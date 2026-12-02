@@ -428,6 +428,203 @@ const applyImpliedWalkingTimesFromEvents = (events) => {
   });
 };
 
+// ─── Pomocná: filter transferov medzi dvomi kotvami (match/catering) ───
+// Pravidlo: ak presun leží medzi dvomi udalosťami typu zápas/stravovanie
+// (t.j. nie pred prvou udalosťou dňa) a jeho začiatok NIE JE na mieste
+// konca predchádzajúcej udalosti, takýto presun sa nesmie zobraziť
+// (ani v UI, ani vo výpise do konzoly).
+const filterTransfersBetweenAnchors = (events, accommodationByKey) => {
+  if (!Array.isArray(events) || events.length === 0) return events;
+
+  const norm = (s) => normalizePlaceName(String(s || ''));
+
+  const getEventPlace = (ev) => {
+    if (!ev) return null;
+    if (ev.kind === 'match') {
+      const parts = String(ev.label || '').split('|').map((s) => s.trim());
+      return parts[1] || null;
+    }
+    if (ev.kind === 'catering') {
+      const parts = String(ev.label || '').split('|').map((s) => s.trim());
+      return parts[2] || null;
+    }
+    if (ev.kind === 'transfer') {
+      const legs = ev.legs || [];
+      if (legs.length === 0) return null;
+      return legs[legs.length - 1].toName || null;
+    }
+    return null;
+  };
+
+  const getTransferFrom = (ev) => {
+    const legs = ev?.legs || [];
+    if (legs.length === 0) return null;
+    return legs[0].fromName || null;
+  };
+
+  const getDayKey = (ev) => {
+    if (ev.dayKey) return String(ev.dayKey);
+    const ts = ev.ts ?? (Array.isArray(ev.legs) && ev.legs.length > 0
+      ? (ev.legs[0]?.startTs ?? ev.legs[ev.legs.length - 1]?.endTs)
+      : null);
+    if (ts == null || !isFinite(ts)) return '';
+    const d = new Date(ts);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  const transferHasTimes = (t) => {
+    const legs = t?.legs || [];
+    if (legs.length > 0 && legs.some((l) => l.startTs != null && l.endTs != null)) return true;
+    if (t?.ts != null && isFinite(t.ts)) return true;
+    return false;
+  };
+
+  const getTransferRange = (t) => {
+    const legs = t?.legs || [];
+    let startTs = null;
+    let endTs = null;
+    for (const leg of legs) {
+      if (leg.startTs != null && isFinite(leg.startTs)) {
+        startTs = startTs == null ? leg.startTs : Math.min(startTs, leg.startTs);
+      }
+      if (leg.endTs != null && isFinite(leg.endTs)) {
+        endTs = endTs == null ? leg.endTs : Math.max(endTs, leg.endTs);
+      }
+    }
+    if (startTs == null && t?.ts != null && isFinite(t.ts)) startTs = t.ts;
+    if (endTs == null && t?.endTs != null && isFinite(t.endTs)) endTs = t.endTs;
+    if (endTs == null) endTs = startTs;
+    return { startTs, endTs };
+  };
+
+  const getEventRange = (ev) => {
+    if (!ev || ev.ts == null || !isFinite(ev.ts)) return null;
+    let startTs = ev.ts;
+    let endTs = ev.endTs != null && isFinite(ev.endTs) && ev.endTs > startTs ? ev.endTs : ev.ts;
+
+    if (ev.kind === 'catering') {
+      const m = /(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})/.exec(String(ev.label || ''));
+      if (m) {
+        const d = new Date(startTs);
+        startTs = new Date(d.getFullYear(), d.getMonth(), d.getDate(), Number(m[1]), Number(m[2]), 0, 0).getTime();
+        endTs = new Date(d.getFullYear(), d.getMonth(), d.getDate(), Number(m[3]), Number(m[4]), 0, 0).getTime();
+      }
+    }
+    return { startTs, endTs };
+  };
+
+  const KIND_PRIORITY = { match: 0, transfer: 1, catering: 2 };
+
+  // 1) Rozdeľ podľa dňa (dayKey)
+  const byDay = new Map();
+  for (const ev of events) {
+    const dk = getDayKey(ev);
+    if (!dk) continue;
+    if (!byDay.has(dk)) byDay.set(dk, []);
+    byDay.get(dk).push(ev);
+  }
+
+  const result = [];
+
+  for (const [dk, dayEvents] of byDay.entries()) {
+    const sorted = dayEvents.slice().sort((a, b) => {
+      const aTs = a.ts != null && isFinite(a.ts) ? a.ts : Number.POSITIVE_INFINITY;
+      const bTs = b.ts != null && isFinite(b.ts) ? b.ts : Number.POSITIVE_INFINITY;
+      if (aTs !== bTs) return aTs - bTs;
+      return (KIND_PRIORITY[a.kind] ?? 9) - (KIND_PRIORITY[b.kind] ?? 9);
+    });
+
+    // 2) Nájdi kotvy (match/catering)
+    const anchors = sorted.filter((ev) => ev.kind === 'match' || ev.kind === 'catering');
+    const firstAnchor = anchors[0] || null;
+    const firstAnchorRange = firstAnchor ? getEventRange(firstAnchor) : null;
+    const firstAnchorStartTs = firstAnchorRange?.startTs ?? null;
+
+    // 3) Prejdi zoradený zoznam; každý transfer overí, či leží medzi dvomi kotvami
+    let prevAnchor = null;
+    let prevAnchorRange = null;
+    const pendingTransfers = []; // transfery, ktoré prišli po prevAnchor a pred nextAnchor
+
+    const flushPendingTransfers = (nextAnchor, nextAnchorRange) => {
+      if (pendingTransfers.length === 0) return;
+
+      const prevPlace = prevAnchor ? norm(getEventPlace(prevAnchor)) : null;
+      const nextPlace = nextAnchor ? norm(getEventPlace(nextAnchor)) : null;
+      const prevEndTs = prevAnchorRange?.endTs ?? null;
+      const nextStartTs = nextAnchorRange?.startTs ?? null;
+
+      // Ak nemáme ani predchádzajúcu ani nasledujúcu kotvu → nie je to "medzi dvomi"
+      const isBetweenAnchors = Boolean(prevAnchor) && Boolean(nextAnchor);
+
+      for (const t of pendingTransfers) {
+        const nFrom = norm(getTransferFrom(t));
+
+        // Prechod pred prvou udalosťou dňa → vždy nechaj
+        if (!prevAnchor && nextAnchor) {
+          // transfer pred prvou udalosťou dňa → OK
+          result.push(t);
+          continue;
+        }
+
+        // Ak nie je medzi dvomi kotvami → nechaj (napr. transfer po poslednej udalosti dňa)
+        if (!isBetweenAnchors) {
+          result.push(t);
+          continue;
+        }
+
+        // ─── KĽÚČOVÉ PRAVIDLO ───
+        // Je medzi dvomi kotvami (match/catering). Musí začínať na mieste
+        // konca predchádzajúcej udalosti. Inak sa zahodí.
+        if (!nFrom || !prevPlace || nFrom !== prevPlace) {
+          continue; // zahodiť – nezačína tam, kde skončila predchádzajúca udalosť
+        }
+
+        // Voliteľne: musí končiť na mieste nasledujúcej udalosti
+        const nTo = norm(getEventPlace(t));
+        if (nextPlace && nTo && nTo !== nextPlace) {
+          // ak končí inde, ale začína správne → aj tak ho necháme?
+          // Podľa zadania: "nezačína/nekončí na mieste udalosti" → zahodiť
+          continue;
+        }
+
+        result.push(t);
+      }
+
+      pendingTransfers.length = 0;
+    };
+
+    for (const ev of sorted) {
+      if (ev.kind === 'transfer') {
+        pendingTransfers.push(ev);
+        continue;
+      }
+
+      // Prišla nová kotva → vyhodnoť predchádzajúce pending transfery
+      if (ev.kind === 'match' || ev.kind === 'catering') {
+        const evRange = getEventRange(ev);
+        flushPendingTransfers(ev, evRange);
+        prevAnchor = ev;
+        prevAnchorRange = evRange;
+        result.push(ev);
+      } else {
+        // iný typ → nechaj
+        result.push(ev);
+      }
+    }
+
+    // Na konci dňa → flush s nextAnchor = null (transfery po poslednej udalosti)
+    flushPendingTransfers(null, null);
+  }
+
+  // Záverečné zoradenie
+  return result.sort((a, b) => {
+    const aTs = a.ts != null && isFinite(a.ts) ? a.ts : Number.POSITIVE_INFINITY;
+    const bTs = b.ts != null && isFinite(b.ts) ? b.ts : Number.POSITIVE_INFINITY;
+    if (aTs !== bTs) return aTs - bTs;
+    return (KIND_PRIORITY[a.kind] ?? 9) - (KIND_PRIORITY[b.kind] ?? 9);
+  });
+};
+
 const tryPrintPerTeamTimeline = () => {
   if (
     !__transportPerTeamBuffer.matchesReady ||
@@ -935,6 +1132,11 @@ const tryPrintPerTeamTimeline = () => {
     // a applyImpliedWalkingTimesFromEvents sa postará len o pešie presuny bez časov.
     const enrichedList = applyImpliedWalkingTimesFromEvents(listWithRealTransfers);
     // ─── koniec doplnenia ───
+
+    const filteredList = filterTransfersBetweenAnchors(
+      enrichedList,
+      __transportPerTeamBuffer.accommodationByKey
+    );
     
     // kľúč výstupu = "TÍM (KATEGÓRIA)"
     const displayKey = cat ? `${team} (${cat})` : team;
@@ -942,7 +1144,7 @@ const tryPrintPerTeamTimeline = () => {
     // Pre každú udalosť: ak má legLabels (transfer), rozbalíme na samostatné riadky.
     // ─── NOVÉ: pre transfery doplníme do riadku aj dátum, ak tam ešte nie je ───
     const rows = [];
-    for (const ev of enrichedList) {
+    for (const ev of filteredList) {
       if (ev.kind === 'transfer' && Array.isArray(ev.legLabels) && ev.legLabels.length > 0) {
         // Zistíme dátum transferu: primárne z ev.dayKey, inak z ev.ts
         let transferDayLabel = '';
@@ -1049,6 +1251,11 @@ const tryPrintPerTeamTimeline = () => {
   /* ------------------------------------------------------------------ */
   const allTransfers = __transportPerTeamBuffer.transfers || [];
 
+  const allTransfersFiltered = filterTransfersBetweenAnchors(
+    allTransfers,
+    __transportPerTeamBuffer.accommodationByKey
+  );
+
   // Pomocná: vytiahne "surový" identifikátor tímu z transferu (bez mapovania)
   const getRawTransferTeamKey = (t) => {
     const teamName = String(t.teamName || '').trim();
@@ -1080,7 +1287,7 @@ const tryPrintPerTeamTimeline = () => {
 
   (async () => {
     // Pre mapovaný výpis potrebujeme async resolve
-    for (const t of allTransfers) {
+    for (const t of allTransfersFiltered) {
       const rawKey = getRawTransferTeamKey(t);
       if (!transfersByRawKey.has(rawKey)) transfersByRawKey.set(rawKey, []);
       transfersByRawKey.get(rawKey).push(t);
