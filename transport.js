@@ -3579,8 +3579,150 @@ const TransportApp = ({ userProfileData }) => {
       return String(a.title).localeCompare(String(b.title), 'sk');
     });
 
-    return updatedTransfers;
-  }, [savedTransfers, buses, selectedDayKey, selectedCategory, selectedTeam, allPlaces, matchesVersion, trackerResolvedNames]);
+    // ─── ROVNAKÝ FILTER AKO V KONZOLE (pre UI) ───
+    const dayFilterForAnchor = selectedDayKey || null;
+    const catFilterForAnchor = selectedCategory ? cleanCategory(selectedCategory) : null;
+    let teamFilterNameForAnchor = null;
+    let teamFilterCategoryForAnchor = null;
+    if (selectedTeam) {
+      const sepIdx = selectedTeam.indexOf('|');
+      if (sepIdx >= 0) {
+        teamFilterCategoryForAnchor = cleanCategory(selectedTeam.slice(0, sepIdx));
+        teamFilterNameForAnchor = selectedTeam.slice(sepIdx + 1).trim();
+      } else {
+        teamFilterNameForAnchor = selectedTeam.trim();
+      }
+    }
+
+    const matchesUiFilter = (ev) => {
+      if (catFilterForAnchor && cleanCategory(ev.category || '') !== catFilterForAnchor) return false;
+      if (teamFilterNameForAnchor && String(ev.teamName || '').trim() !== teamFilterNameForAnchor) return false;
+      if (teamFilterCategoryForAnchor && cleanCategory(ev.category || '') !== teamFilterCategoryForAnchor) return false;
+      if (dayFilterForAnchor) {
+        if (ev.ts == null || !isFinite(ev.ts)) return false;
+        const d = new Date(ev.ts);
+        const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        if (k !== dayFilterForAnchor) return false;
+      }
+      return true;
+    };
+
+    const uiAnchors = [
+      ...(__transportPerTeamBuffer.matches || []),
+      ...(__transportPerTeamBuffer.catering || []),
+    ].filter(matchesUiFilter);
+
+    const uiTransfersAsEvents = updatedTransfers.map((ev) => ({
+      ...ev,
+      kind: 'transfer',
+      ts: ev.sortTs != null && isFinite(ev.sortTs) ? ev.sortTs : (ev.ts ?? Number.POSITIVE_INFINITY),
+    }));
+
+    const finalUiTransfers = filterLastDayTransfersBeforeFirstAnchor([
+      ...uiAnchors,
+      ...uiTransfersAsEvents,
+    ]).filter((ev) => ev.kind === 'transfer');
+
+    finalUiTransfers.sort((a, b) => {
+      if (a.sortTs !== b.sortTs) return a.sortTs - b.sortTs;
+      return String(a.title).localeCompare(String(b.title), 'sk');
+    });
+
+    return finalUiTransfers;
+  }, [savedTransfers, buses, selectedDayKey, selectedCategory, selectedTeam, allPlaces, matchesVersion, trackerResolvedNames, bufferVersion]);
+
+  const filterLastDayTransfersBeforeFirstAnchor = (eventsList) => {
+    if (!Array.isArray(eventsList) || eventsList.length === 0) return [];
+
+    const getEvDayKey = (ev) => {
+      if (ev?.dayKey) return String(ev.dayKey);
+      const ts = ev?.ts ?? ev?.sortTs ?? ev?.startTs;
+      if (ts != null && isFinite(ts)) {
+        const d = new Date(ts);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      const m = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(String(ev?.label || ''));
+      if (m) {
+        return `${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+      }
+      return '';
+    };
+
+    const getEvStartTs = (ev) => {
+      const ts = ev?.ts ?? ev?.sortTs ?? ev?.startTs;
+      return ts != null && isFinite(ts) ? ts : Number.POSITIVE_INFINITY;
+    };
+
+    // Zoskupenie podľa KATEGÓRIA|TÍM (s rešpektovaním mapovaného názvu)
+    const byTeam = new Map();
+    for (const ev of eventsList) {
+      const rawTeam = String(ev.teamName || '').trim();
+      if (!rawTeam) continue;
+      const team = __transportPerTeamBuffer.resolvedNames?.[rawTeam] || rawTeam;
+      const cat = cleanCategory(ev.category || '');
+      const key = `${cat}|${team}`;
+      if (!byTeam.has(key)) byTeam.set(key, []);
+      byTeam.get(key).push(ev);
+    }
+
+    const result = [];
+
+    for (const [key, teamEvs] of byTeam.entries()) {
+      const [cat, team] = key.split('|');
+      const accomKey = `${cat}|${team}`;
+      const accommodationName =
+        __transportPerTeamBuffer.accommodationByKey.get(accomKey) || 'bez ubytovania';
+      const hasAccommodation = accommodationName && accommodationName !== 'bez ubytovania';
+      const normAccom = hasAccommodation ? normalizePlaceName(accommodationName) : '';
+
+      const lastDayKey =
+        window.__transportPerTeamBuffer?.lastTournamentDayKey ||
+        teamEvs.reduce((maxDk, ev) => {
+          const dk = getEvDayKey(ev);
+          return dk && (!maxDk || dk > maxDk) ? dk : maxDk;
+        }, '');
+
+      const firstAnchorInLastDay = lastDayKey
+        ? teamEvs
+            .filter(
+              (ev) =>
+                (ev.kind === 'match' || ev.kind === 'catering') &&
+                getEvDayKey(ev) === lastDayKey &&
+                isFinite(getEvStartTs(ev))
+            )
+            .sort((a, b) => getEvStartTs(a) - getEvStartTs(b))[0] || null
+        : null;
+
+      if (!hasAccommodation || !lastDayKey || !firstAnchorInLastDay) {
+        result.push(...teamEvs);
+        continue;
+      }
+
+      const firstAnchorTs = getEvStartTs(firstAnchorInLastDay);
+
+      for (const ev of teamEvs) {
+        if (ev.kind !== 'transfer') {
+          result.push(ev);
+          continue;
+        }
+        if (getEvDayKey(ev) !== lastDayKey) {
+          result.push(ev);
+          continue;
+        }
+        if (!(getEvStartTs(ev) < firstAnchorTs)) {
+          result.push(ev);
+          continue;
+        }
+
+        const fromPlace = ev.legs?.[0]?.fromName || ev.fromName || '';
+        if (normalizePlaceName(fromPlace) === normAccom) {
+          result.push(ev);
+        }
+      }
+    }
+
+    return result;
+  };
 
   useEffect(() => {
     // Spustí sa až vtedy, keď sú načítané všetky zdroje dát
@@ -3784,9 +3926,21 @@ const TransportApp = ({ userProfileData }) => {
       return String(teamA).localeCompare(String(teamB), 'sk', { sensitivity: 'base' });
     });
 
-    // 5) Zoradenie udalostí v rámci tímu + filter cudzích presunov v posledný deň pred prvým zápasom/stravovaním
+    // 5) Zoradenie udalostí v rámci tímu + filter cudzích presunov v posledný deň
     const KIND_PRIORITY = { match: 0, transfer: 1, catering: 2 };
     const output = {};
+    for (const key of teamsSorted) {
+      const sortedList = byTeam.get(key).slice().sort((a, b) => {
+        const aTs = a.ts != null && isFinite(a.ts) ? a.ts : Number.POSITIVE_INFINITY;
+        const bTs = b.ts != null && isFinite(b.ts) ? b.ts : Number.POSITIVE_INFINITY;
+        if (aTs !== bTs) return aTs - bTs;
+        const aP = KIND_PRIORITY[a.kind] ?? 9;
+        const bP = KIND_PRIORITY[b.kind] ?? 9;
+        if (aP !== bP) return aP - bP;
+        return String(a.sortKey || '').localeCompare(String(b.sortKey || ''), 'sk');
+      });
+      output[key] = filterLastDayTransfersBeforeFirstAnchor(sortedList);
+    }
 
     const getEvDayKey = (ev) => {
       if (ev?.dayKey) return String(ev.dayKey);
