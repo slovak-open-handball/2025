@@ -1,14 +1,4 @@
 // transport.js
-// Modul zobrazuje PRESUNY tímov (transfery) v rovnakom vizuálnom štýle.
-//
-// Dáta čerpá z Firestore kolekcií:
-//   - settings/transportTravelTimes  (times, transfers)
-//   - transport                      (bus, busRow, teamShortcut, walkingRule)
-//   - places, users
-//   - settings/categories, settings/registration,
-//     settings/superstructureGroups
-//
-// Renderovanie je plne cez React.createElement (žiadne JSX).
 
 import {
   doc, getDoc, getDocs, onSnapshot, collection, Timestamp,
@@ -16,10 +6,6 @@ import {
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 
 const { useState, useEffect, useRef, useMemo } = React;
-
-/* ------------------------------------------------------------------ */
-/* Buffer pre per-tím timeline (zápasy + stravovanie)                 */
-/* ------------------------------------------------------------------ */
 
 const __transportPerTeamBuffer = {
   matches: [],
@@ -37,7 +23,6 @@ let __onBufferUpdatedCallback = null;
 
 window.__transportPerTeamBuffer = __transportPerTeamBuffer;
 
-// ─── Doplnenie chýbajúcich časov pre presun PEŠI medzi dvomi rôznymi miestami ───
 const applyImpliedWalkingTimesFromEvents = (events) => {
   if (!Array.isArray(events) || events.length < 2) return events;
 
@@ -145,10 +130,8 @@ const applyImpliedWalkingTimesFromEvents = (events) => {
     const firstDay = window.__transportPerTeamBuffer?.firstTournamentDayKey;
     const arrivalTs = window.__transportPerTeamBuffer?.arrivalTimestamp;
 
-    // Ak je známy prvý deň turnaja, porovnávame s ním
     if (firstDay && dk) return dk === firstDay;
   
-    // Fallback: ak nie je firstDay, ale je arrivalTimestamp, berieme deň príchodu
     if (arrivalTs && dk) {
       return dk === getDayKeyFromTs(arrivalTs);
     }
@@ -299,18 +282,10 @@ const applyImpliedWalkingTimesFromEvents = (events) => {
           const { from: wFrom, to: wTo } = getEventPlaces(cand);
           const nFrom = normPlace(wFrom);
           const nTo = normPlace(wTo);
-          // ─── NOVÉ: ak nemení miesto, nemá zmysel ───
           if (!nFrom || !nTo || nFrom === nTo) return false;
           return nFrom === lastPlace && Boolean(nTo);
         });
       
-        // ─── NOVÉ: end-of-day walking pridáme LEN ak nie je v ten deň už žiadna
-        // neskoršia udalosť na mieste, kam by mal presun viesť (t.j. tím sa naozaj
-        // niekam presúva po skončení poslednej udalosti). Ak posledná udalosť dňa
-        // je zároveň poslednou udalosťou pobytu (napr. večera na ubytovaní a tím
-        // nemá kam ísť), end-of-day walking je zbytočný.
-        // ⬅️ ZMENA: NEKONTROLUJEME, či existuje budúca udalosť na cieľovom mieste.
-        // Všetky pešie presuny bez časov dostanú časový interval, aby sa zobrazili.
         if (endWalkIdx !== -1) {
           const startTs = lastItem.range.endTs;
           const dObj = new Date(startTs);
@@ -1304,10 +1279,49 @@ const tryPrintPerTeamTimeline = () => {
   /* ------------------------------------------------------------------ */
   const allTransfers = __transportPerTeamBuffer.transfers || [];
 
-  const allTransfersFiltered = filterTransfersBetweenAnchors(
-    allTransfers,
-    __transportPerTeamBuffer.accommodationByKey
-  );
+  // ─── NOVÉ: filtruj per tím (rovnako ako v UI), nie globálne ───
+  // Zoskup transfery podľa tímu (kategória + tím), aby filter pracoval
+  // v kontexte jedného tímu a nie miešal eventy rôznych tímov.
+  const transfersByTeamForFilter = new Map();
+  for (const t of allTransfers) {
+    const rawTeam = String(t.teamName || '').trim();
+    if (!rawTeam) continue;
+    const cat = cleanCategory(t.category || '');
+    const key = `${cat}|${rawTeam}`;
+    if (!transfersByTeamForFilter.has(key)) transfersByTeamForFilter.set(key, []);
+    transfersByTeamForFilter.get(key).push(t);
+  }
+
+  const allTransfersFiltered = [];
+  for (const [teamKey, teamTransfers] of transfersByTeamForFilter.entries()) {
+    const [cat, team] = teamKey.split('|');
+  
+    // Zober eventy daného tímu z bufferu (matches + catering + transfers)
+    const teamEvents = [
+      ...__transportPerTeamBuffer.matches.filter((ev) => {
+        const evCat = cleanCategory(ev.category || '');
+        const evTeam = String(ev.teamName || '').trim();
+        return evCat === cat && evTeam === team;
+      }),
+      ...__transportPerTeamBuffer.catering.filter((ev) => {
+        const evCat = cleanCategory(ev.category || '');
+        const evTeam = String(ev.teamName || '').trim();
+        return evCat === cat && evTeam === team;
+      }),
+      ...teamTransfers,
+    ];
+  
+    // Aplikuj filter v kontexte jedného tímu
+    const filtered = filterTransfersBetweenAnchors(
+      teamEvents,
+      __transportPerTeamBuffer.accommodationByKey
+    );
+  
+    // Z výsledku vyber iba transfery (matches/catering už máme inde)
+    for (const ev of filtered) {
+      if (ev.kind === 'transfer') allTransfersFiltered.push(ev);
+    }
+  }
 
   // Pomocná: vytiahne "surový" identifikátor tímu z transferu (bez mapovania)
   const getRawTransferTeamKey = (t) => {
