@@ -990,3 +990,45 @@ function NotificationsApp() {
   );
 }
 window.NotificationsApp = NotificationsApp;
+
+
+/*
+
+(async () => {
+  try {
+    const { getFirestore, collection, getDocs, deleteDoc, doc } = await import(
+      "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js"
+    );
+    const db = getFirestore();
+
+    const notificationsRef = collection(db, 'notifications');
+    const snapshot = await getDocs(notificationsRef);
+
+    if (snapshot.empty) {
+      console.log('✅ Žiadne upozornenia v databáze.');
+      return;
+    }
+
+    console.log(`🔎 Nájdených ${snapshot.size} upozornení. Mažem...`);
+
+    let deleted = 0;
+    let failed = 0;
+
+    // Firestore batch má limit 500 operácií – ideme po jednom, aby to bolo jednoduché a bezpečné
+    for (const document of snapshot.docs) {
+      try {
+        await deleteDoc(doc(db, 'notifications', document.id));
+        deleted++;
+      } catch (e) {
+        failed++;
+        console.error(`❌ Chyba pri mazaní ${document.id}:`, e);
+      }
+    }
+
+    console.log(`✅ Hotovo. Vymazané: ${deleted}, zlyhalo: ${failed}`);
+  } catch (e) {
+    console.error('❌ Chyba:', e);
+  }
+})();
+
+*/
