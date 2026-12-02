@@ -675,6 +675,139 @@ const handleLogout = async () => {
     }
 };
 
+
+
+
+
+
+
+
+
+/**
+ * Otvorí login stránku v modálnom okne s iframe.
+ * Po úspešnom prihlásení sa modálne okno zavrie a stránka sa obnoví,
+ * aby sa načítali používateľské dáta a hlavička sa aktualizovala.
+ */
+const openLoginModal = () => {
+    // Ak už existuje, nič nerobíme
+    if (document.getElementById('login-modal-overlay')) return;
+
+    // Overlay
+    const overlay = document.createElement('div');
+    overlay.id = 'login-modal-overlay';
+    overlay.style.cssText = `
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.6);
+        z-index: 99999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        backdrop-filter: blur(3px);
+    `;
+
+    // Kontajner modálneho okna
+    const modal = document.createElement('div');
+    modal.style.cssText = `
+        position: relative;
+        width: 100%;
+        max-width: 480px;
+        height: 90vh;
+        max-height: 720px;
+        background: #fff;
+        border-radius: 16px;
+        box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+    `;
+
+    // Zatváracie tlačidlo
+    const closeBtn = document.createElement('button');
+    closeBtn.innerHTML = '✕';
+    closeBtn.setAttribute('aria-label', 'Zavrieť');
+    closeBtn.style.cssText = `
+        position: absolute;
+        top: 10px;
+        right: 12px;
+        z-index: 2;
+        width: 36px;
+        height: 36px;
+        border: none;
+        border-radius: 50%;
+        background: rgba(0,0,0,0.08);
+        color: #333;
+        font-size: 20px;
+        cursor: pointer;
+        line-height: 1;
+    `;
+    closeBtn.onmouseover = () => closeBtn.style.background = 'rgba(0,0,0,0.18)';
+    closeBtn.onmouseout = () => closeBtn.style.background = 'rgba(0,0,0,0.08)';
+
+    // Iframe so samotnou login stránkou
+    const iframe = document.createElement('iframe');
+    iframe.src = 'login';
+    iframe.style.cssText = `
+        width: 100%;
+        height: 100%;
+        border: none;
+        flex: 1;
+    `;
+
+    modal.appendChild(closeBtn);
+    modal.appendChild(iframe);
+    overlay.appendChild(modal);
+    document.body.appendChild(overlay);
+
+    // Zablokovanie scrollu pozadia
+    document.body.style.overflow = 'hidden';
+
+    const closeModal = () => {
+        overlay.remove();
+        document.body.style.overflow = '';
+    };
+
+    closeBtn.addEventListener('click', closeModal);
+
+    // Zavretie kliknutím mimo modálneho okna
+    overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) closeModal();
+    });
+
+    // Zavretie klávesou Escape
+    const escHandler = (e) => {
+        if (e.key === 'Escape') {
+            closeModal();
+            document.removeEventListener('keydown', escHandler);
+        }
+    };
+    document.addEventListener('keydown', escHandler);
+
+    // Sledovanie úspešného prihlásenia cez postMessage z iframe
+    window.addEventListener('message', function onMessage(e) {
+        // Prijmeme len správy z nášho iframe
+        if (e.source !== iframe.contentWindow) return;
+
+        if (e.data && e.data.type === 'login-success') {
+            window.removeEventListener('message', onMessage);
+            closeModal();
+            // Obnovíme stránku, aby sa hlavička aktualizovala na prihláseného používateľa
+            window.location.reload();
+        }
+    });
+};
+
+window.openLoginModal = openLoginModal;
+
+
+
+
+
+
+
+
+
 const getHeaderColorByRole = (role) => {
   switch (role) {
     case 'admin':
