@@ -3297,6 +3297,99 @@ const TransportApp = ({ userProfileData }) => {
     return startOk && endOk;
   };
 
+  const filterLastDayTransfersBeforeFirstAnchor = (eventsList) => {
+    if (!Array.isArray(eventsList) || eventsList.length === 0) return [];
+
+    const getEvDayKey = (ev) => {
+      if (ev?.dayKey) return String(ev.dayKey);
+      const ts = ev?.ts ?? ev?.sortTs ?? ev?.startTs;
+      if (ts != null && isFinite(ts)) {
+        const d = new Date(ts);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      const m = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(String(ev?.label || ''));
+      if (m) {
+        return `${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+      }
+      return '';
+    };
+
+    const getEvStartTs = (ev) => {
+      const ts = ev?.ts ?? ev?.sortTs ?? ev?.startTs;
+      return ts != null && isFinite(ts) ? ts : Number.POSITIVE_INFINITY;
+    };
+
+    // Zoskupenie podľa KATEGÓRIA|TÍM (s rešpektovaním mapovaného názvu)
+    const byTeam = new Map();
+    for (const ev of eventsList) {
+      const rawTeam = String(ev.teamName || '').trim();
+      if (!rawTeam) continue;
+      const team = __transportPerTeamBuffer.resolvedNames?.[rawTeam] || rawTeam;
+      const cat = cleanCategory(ev.category || '');
+      const key = `${cat}|${team}`;
+      if (!byTeam.has(key)) byTeam.set(key, []);
+      byTeam.get(key).push(ev);
+    }
+
+    const result = [];
+
+    for (const [key, teamEvs] of byTeam.entries()) {
+      const [cat, team] = key.split('|');
+      const accomKey = `${cat}|${team}`;
+      const accommodationName =
+        __transportPerTeamBuffer.accommodationByKey.get(accomKey) || 'bez ubytovania';
+      const hasAccommodation = accommodationName && accommodationName !== 'bez ubytovania';
+      const normAccom = hasAccommodation ? normalizePlaceName(accommodationName) : '';
+
+      const lastDayKey =
+        window.__transportPerTeamBuffer?.lastTournamentDayKey ||
+        teamEvs.reduce((maxDk, ev) => {
+          const dk = getEvDayKey(ev);
+          return dk && (!maxDk || dk > maxDk) ? dk : maxDk;
+        }, '');
+
+      const firstAnchorInLastDay = lastDayKey
+        ? teamEvs
+            .filter(
+              (ev) =>
+                (ev.kind === 'match' || ev.kind === 'catering') &&
+                getEvDayKey(ev) === lastDayKey &&
+                isFinite(getEvStartTs(ev))
+            )
+            .sort((a, b) => getEvStartTs(a) - getEvStartTs(b))[0] || null
+        : null;
+
+      if (!hasAccommodation || !lastDayKey || !firstAnchorInLastDay) {
+        result.push(...teamEvs);
+        continue;
+      }
+
+      const firstAnchorTs = getEvStartTs(firstAnchorInLastDay);
+
+      for (const ev of teamEvs) {
+        if (ev.kind !== 'transfer') {
+          result.push(ev);
+          continue;
+        }
+        if (getEvDayKey(ev) !== lastDayKey) {
+          result.push(ev);
+          continue;
+        }
+        if (!(getEvStartTs(ev) < firstAnchorTs)) {
+          result.push(ev);
+          continue;
+        }
+
+        const fromPlace = ev.legs?.[0]?.fromName || ev.fromName || '';
+        if (normalizePlaceName(fromPlace) === normAccom) {
+          result.push(ev);
+        }
+      }
+    }
+
+    return result;
+  };
+
   /* -------------------- Zostavenie timeline eventov -------------------- */
   const timelineEvents = useMemo(() => {
     if (!travelTimesLoadedRef.current) return [];
@@ -3631,100 +3724,7 @@ const TransportApp = ({ userProfileData }) => {
     return finalUiTransfers;
   }, [savedTransfers, buses, selectedDayKey, selectedCategory, selectedTeam, allPlaces, matchesVersion, trackerResolvedNames, bufferVersion]);
 
-  const filterLastDayTransfersBeforeFirstAnchor = (eventsList) => {
-    if (!Array.isArray(eventsList) || eventsList.length === 0) return [];
-
-    const getEvDayKey = (ev) => {
-      if (ev?.dayKey) return String(ev.dayKey);
-      const ts = ev?.ts ?? ev?.sortTs ?? ev?.startTs;
-      if (ts != null && isFinite(ts)) {
-        const d = new Date(ts);
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      }
-      const m = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(String(ev?.label || ''));
-      if (m) {
-        return `${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
-      }
-      return '';
-    };
-
-    const getEvStartTs = (ev) => {
-      const ts = ev?.ts ?? ev?.sortTs ?? ev?.startTs;
-      return ts != null && isFinite(ts) ? ts : Number.POSITIVE_INFINITY;
-    };
-
-    // Zoskupenie podľa KATEGÓRIA|TÍM (s rešpektovaním mapovaného názvu)
-    const byTeam = new Map();
-    for (const ev of eventsList) {
-      const rawTeam = String(ev.teamName || '').trim();
-      if (!rawTeam) continue;
-      const team = __transportPerTeamBuffer.resolvedNames?.[rawTeam] || rawTeam;
-      const cat = cleanCategory(ev.category || '');
-      const key = `${cat}|${team}`;
-      if (!byTeam.has(key)) byTeam.set(key, []);
-      byTeam.get(key).push(ev);
-    }
-
-    const result = [];
-
-    for (const [key, teamEvs] of byTeam.entries()) {
-      const [cat, team] = key.split('|');
-      const accomKey = `${cat}|${team}`;
-      const accommodationName =
-        __transportPerTeamBuffer.accommodationByKey.get(accomKey) || 'bez ubytovania';
-      const hasAccommodation = accommodationName && accommodationName !== 'bez ubytovania';
-      const normAccom = hasAccommodation ? normalizePlaceName(accommodationName) : '';
-
-      const lastDayKey =
-        window.__transportPerTeamBuffer?.lastTournamentDayKey ||
-        teamEvs.reduce((maxDk, ev) => {
-          const dk = getEvDayKey(ev);
-          return dk && (!maxDk || dk > maxDk) ? dk : maxDk;
-        }, '');
-
-      const firstAnchorInLastDay = lastDayKey
-        ? teamEvs
-            .filter(
-              (ev) =>
-                (ev.kind === 'match' || ev.kind === 'catering') &&
-                getEvDayKey(ev) === lastDayKey &&
-                isFinite(getEvStartTs(ev))
-            )
-            .sort((a, b) => getEvStartTs(a) - getEvStartTs(b))[0] || null
-        : null;
-
-      if (!hasAccommodation || !lastDayKey || !firstAnchorInLastDay) {
-        result.push(...teamEvs);
-        continue;
-      }
-
-      const firstAnchorTs = getEvStartTs(firstAnchorInLastDay);
-
-      for (const ev of teamEvs) {
-        if (ev.kind !== 'transfer') {
-          result.push(ev);
-          continue;
-        }
-        if (getEvDayKey(ev) !== lastDayKey) {
-          result.push(ev);
-          continue;
-        }
-        if (!(getEvStartTs(ev) < firstAnchorTs)) {
-          result.push(ev);
-          continue;
-        }
-
-        const fromPlace = ev.legs?.[0]?.fromName || ev.fromName || '';
-        if (normalizePlaceName(fromPlace) === normAccom) {
-          result.push(ev);
-        }
-      }
-    }
-
-    return result;
-  };
-
-useEffect(() => {
+  useEffect(() => {
     // Spustí sa až vtedy, keď sú načítané všetky zdroje dát
     if (
       !travelTimesLoadedRef.current ||
