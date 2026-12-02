@@ -3724,7 +3724,7 @@ const TransportApp = ({ userProfileData }) => {
     return result;
   };
 
-  useEffect(() => {
+useEffect(() => {
     // Spustí sa až vtedy, keď sú načítané všetky zdroje dát
     if (
       !travelTimesLoadedRef.current ||
@@ -3942,69 +3942,6 @@ const TransportApp = ({ userProfileData }) => {
       output[key] = filterLastDayTransfersBeforeFirstAnchor(sortedList);
     }
 
-    const getEvDayKey = (ev) => {
-      if (ev?.dayKey) return String(ev.dayKey);
-      if (ev?.ts != null && isFinite(ev.ts)) {
-        const d = new Date(ev.ts);
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      }
-      const m = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(String(ev?.label || ''));
-      if (m) {
-        return `${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
-      }
-      return '';
-    };
-
-    for (const key of teamsSorted) {
-      const sortedList = byTeam.get(key).slice().sort((a, b) => {
-        const aTs = a.ts != null && isFinite(a.ts) ? a.ts : Number.POSITIVE_INFINITY;
-        const bTs = b.ts != null && isFinite(b.ts) ? b.ts : Number.POSITIVE_INFINITY;
-        if (aTs !== bTs) return aTs - bTs;
-        const aP = KIND_PRIORITY[a.kind] ?? 9;
-        const bP = KIND_PRIORITY[b.kind] ?? 9;
-        if (aP !== bP) return aP - bP;
-        return String(a.sortKey || '').localeCompare(String(b.sortKey || ''), 'sk');
-      });
-
-      const [cat, team] = key.split('|');
-      const accomKey = `${cat}|${team}`;
-      const accommodationName = __transportPerTeamBuffer.accommodationByKey.get(accomKey) || 'bez ubytovania';
-      const hasAccommodation = accommodationName && accommodationName !== 'bez ubytovania';
-      const normAccom = hasAccommodation ? normalizePlaceName(accommodationName) : '';
-
-      const lastDayKey =
-        window.__transportPerTeamBuffer?.lastTournamentDayKey ||
-        sortedList.reduce((maxDk, ev) => {
-          const dk = getEvDayKey(ev);
-          return dk && (!maxDk || dk > maxDk) ? dk : maxDk;
-        }, '');
-
-      const firstAnchorInLastDay = lastDayKey
-        ? sortedList.find(
-            (ev) =>
-              (ev.kind === 'match' || ev.kind === 'catering') &&
-              getEvDayKey(ev) === lastDayKey &&
-              ev.ts != null &&
-              isFinite(ev.ts)
-          )
-        : null;
-
-      const list = hasAccommodation && lastDayKey && firstAnchorInLastDay
-        ? sortedList.filter((ev) => {
-            if (ev.kind !== 'transfer') return true;
-            if (getEvDayKey(ev) !== lastDayKey) return true;
-
-            const evStartTs = ev.ts != null && isFinite(ev.ts) ? ev.ts : Number.POSITIVE_INFINITY;
-            if (!(evStartTs < firstAnchorInLastDay.ts)) return true;
-
-            const fromPlace = ev.legs?.[0]?.fromName || ev.fromName || '';
-            return normalizePlaceName(fromPlace) === normAccom;
-          })
-        : sortedList;
-
-      output[key] = list;
-    }
-
     // 6) Signatúra (aby sa výpis zbytočne neopakoval pri rovnakých dátach)
     const sig = JSON.stringify(
       Object.fromEntries(
@@ -4094,7 +4031,7 @@ const TransportApp = ({ userProfileData }) => {
     matchesVersion,
     trackerResolvedNames,
     bufferVersion,
-  ]);  
+  ]);
 
   /* --- Skupiny podľa dňa --- */
   const eventsByDay = useMemo(() => {
