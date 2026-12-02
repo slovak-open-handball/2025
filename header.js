@@ -1588,6 +1588,15 @@ window.loadHeaderAndScripts = async () => {
             headerPlaceholder.innerHTML = headerHtml;
         }
 
+        const authLinkEl = document.getElementById('auth-link');
+        if (authLinkEl) {
+            authLinkEl.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                openLoginModal();
+            });
+        }
+
         // INICIALIZÁCIA: Najprv všetky odkazy skryjeme
         initializeNavigationVisibility();
         
