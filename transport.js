@@ -550,6 +550,22 @@ const filterTransfersBetweenAnchors = (events, accommodationByKey) => {
 
       const prevPlace = prevAnchor ? norm(getEventPlace(prevAnchor)) : null;
       const nextPlace = nextAnchor ? norm(getEventPlace(nextAnchor)) : null;
+
+// zmaž--------------------------------------------------
+      console.log('[FILTER] flush', {
+          prevAnchor: prevAnchor?.kind,
+          prevPlace,
+          nextAnchor: nextAnchor?.kind,
+          nextPlace,
+          pendingCount: pendingTransfers.length,
+        });
+      
+        for (const t of pendingTransfers) {
+          const nFrom = norm(getTransferFrom(t));
+          console.log('[FILTER] transfer', { from: getTransferFrom(t), nFrom, prevPlace, isBetween: Boolean(prevAnchor) && Boolean(nextAnchor) });
+        }
+// zmaž--------------------------------------------------      
+    
       const prevEndTs = prevAnchorRange?.endTs ?? null;
       const nextStartTs = nextAnchorRange?.startTs ?? null;
 
