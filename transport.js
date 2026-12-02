@@ -227,7 +227,6 @@ const applyImpliedWalkingTimesFromEvents = (events) => {
   const excludedTransferIndexes = new Set();
   const assignments = new Map();
 
-  // Pre tímy bez ubytovania: presun na miesto prvej udalosti dňa a po poslednej udalosti dňa
   if (isWithoutAccommodation) {
     const timedByDay = new Map();
     sorted.forEach((ev, idx) => {
@@ -254,7 +253,6 @@ const applyImpliedWalkingTimesFromEvents = (events) => {
           const { from: wFrom, to: wTo } = getEventPlaces(cand);
           const nFrom = normPlace(wFrom);
           const nTo = normPlace(wTo);
-          // ─── NOVÉ: ak nemení miesto, nemá zmysel ───
           if (!nFrom || !nTo || nFrom === nTo) return false;
           return Boolean(nFrom) && nTo === firstPlace;
         });
@@ -341,10 +339,6 @@ const applyImpliedWalkingTimesFromEvents = (events) => {
       const secondIsMismatchedTransfer =
         second.kind === 'transfer' && secondFrom && secondFrom !== firstPlace;
 
-      // ⬅️ NOVÉ: Pre tím S ubytovaním musí walking transfer začínať na ubytovaní.
-      // Ak tím ubytovanie nemá, musí začínať na mieste predchádzajúcej kotvy
-      // (t.j. miesto zrazu / posledná udalosť). Cieľ musí vždy zodpovedať
-      // miestu nasledujúcej kotvy, aby presun nedopadol na nesprávne miesto.
       const accommodationNorm = isWithoutAccommodation
         ? ''
         : normPlace(accommodationName);
@@ -358,16 +352,11 @@ const applyImpliedWalkingTimesFromEvents = (events) => {
         const nTo = normPlace(wTo);
         if (!nFrom || !nTo || nFrom === nTo) return false;
 
-        // Cieľ walking transferu musí byť miesto nasledujúcej kotvy
         if (nTo !== secondPlace) return false;
 
-        // Štart walking transferu:
         if (!isWithoutAccommodation) {
-          // Tím má ubytovanie → presun musí začínať na ubytovaní
           if (!accommodationNorm || nFrom !== accommodationNorm) return false;
         } else {
-          // Tím nemá ubytovanie → presun začína na mieste zrazu
-          // (miesto predchádzajúcej kotvy)
           if (nFrom !== firstPlace) return false;
         }
 
@@ -403,11 +392,6 @@ const applyImpliedWalkingTimesFromEvents = (events) => {
   });
 };
 
-// ─── Pomocná: filter transferov medzi dvomi kotvami (match/catering) ───
-// Pravidlo: ak presun leží medzi dvomi udalosťami typu zápas/stravovanie
-// (t.j. nie pred prvou udalosťou dňa) a jeho začiatok NIE JE na mieste
-// konca predchádzajúcej udalosti, takýto presun sa nesmie zobraziť
-// (ani v UI, ani vo výpise do konzoly).
 const filterTransfersBetweenAnchors = (events, accommodationByKey) => {
   if (!Array.isArray(events) || events.length === 0) return events;
 
@@ -438,21 +422,17 @@ const filterTransfersBetweenAnchors = (events, accommodationByKey) => {
   };
 
   const getDayKey = (ev) => {
-    // normalizuj dayKey na "YYYY-MM-DD"
     const normalizeDayKey = (raw) => {
       if (raw == null) return '';
-      // Timestamp objekt
       if (typeof raw === 'object' && typeof raw.toDate === 'function') {
         const d = raw.toDate();
         if (isNaN(d.getTime())) return '';
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       }
-      // Date objekt
       if (raw instanceof Date) {
         if (isNaN(raw.getTime())) return '';
         return `${raw.getFullYear()}-${String(raw.getMonth() + 1).padStart(2, '0')}-${String(raw.getDate()).padStart(2, '0')}`;
       }
-      // string – ak už je "YYYY-MM-DD", vráť; inak skús parsovať
       const s = String(raw).trim();
       if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
       const m = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(s);
@@ -467,7 +447,6 @@ const filterTransfersBetweenAnchors = (events, accommodationByKey) => {
     const fromDayKey = normalizeDayKey(ev.dayKey);
     if (fromDayKey) return fromDayKey;
   
-    // fallback: z ts alebo z legs
     let ts = ev.ts;
     if ((ts == null || !isFinite(ts) || ts === Number.POSITIVE_INFINITY) && Array.isArray(ev.legs) && ev.legs.length > 0) {
       ts = ev.legs[0]?.startTs ?? ev.legs[ev.legs.length - 1]?.endTs;
@@ -477,7 +456,6 @@ const filterTransfersBetweenAnchors = (events, accommodationByKey) => {
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
   
-    // fallback: parsuj dátum z labelu
     const m = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(String(ev.label || ''));
     if (m) return `${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
   
@@ -527,7 +505,6 @@ const filterTransfersBetweenAnchors = (events, accommodationByKey) => {
 
   const KIND_PRIORITY = { match: 0, transfer: 1, catering: 2 };
 
-  // 1) Rozdeľ podľa dňa (dayKey)
   const byDay = new Map();
   for (const ev of events) {
     const dk = getDayKey(ev);
@@ -546,72 +523,45 @@ const filterTransfersBetweenAnchors = (events, accommodationByKey) => {
       return (KIND_PRIORITY[a.kind] ?? 9) - (KIND_PRIORITY[b.kind] ?? 9);
     });
 
-    // 2) Nájdi kotvy (match/catering)
     const anchors = sorted.filter((ev) => ev.kind === 'match' || ev.kind === 'catering');
     const firstAnchor = anchors[0] || null;
     const firstAnchorRange = firstAnchor ? getEventRange(firstAnchor) : null;
     const firstAnchorStartTs = firstAnchorRange?.startTs ?? null;
 
-    // 3) Prejdi zoradený zoznam; každý transfer overí, či leží medzi dvomi kotvami
     let prevAnchor = null;
     let prevAnchorRange = null;
-    const pendingTransfers = []; // transfery, ktoré prišli po prevAnchor a pred nextAnchor
+    const pendingTransfers = []; 
 
     const flushPendingTransfers = (nextAnchor, nextAnchorRange) => {
       if (pendingTransfers.length === 0) return;
 
       const prevPlace = prevAnchor ? norm(getEventPlace(prevAnchor)) : null;
-      const nextPlace = nextAnchor ? norm(getEventPlace(nextAnchor)) : null;
-
-// zmaž--------------------------------------------------
-      console.log('[FILTER] flush', {
-          prevAnchor: prevAnchor?.kind,
-          prevPlace,
-          nextAnchor: nextAnchor?.kind,
-          nextPlace,
-          pendingCount: pendingTransfers.length,
-        });
-      
-        for (const t of pendingTransfers) {
-          const nFrom = norm(getTransferFrom(t));
-          console.log('[FILTER] transfer', { from: getTransferFrom(t), nFrom, prevPlace, isBetween: Boolean(prevAnchor) && Boolean(nextAnchor) });
-        }
-// zmaž--------------------------------------------------      
+      const nextPlace = nextAnchor ? norm(getEventPlace(nextAnchor)) : null;   
     
       const prevEndTs = prevAnchorRange?.endTs ?? null;
       const nextStartTs = nextAnchorRange?.startTs ?? null;
 
-      // Ak nemáme ani predchádzajúcu ani nasledujúcu kotvu → nie je to "medzi dvomi"
       const isBetweenAnchors = Boolean(prevAnchor) && Boolean(nextAnchor);
 
       for (const t of pendingTransfers) {
         const nFrom = norm(getTransferFrom(t));
 
-        // Prechod pred prvou udalosťou dňa → vždy nechaj
         if (!prevAnchor && nextAnchor) {
-          // transfer pred prvou udalosťou dňa → OK
           result.push(t);
           continue;
         }
 
-        // Ak nie je medzi dvomi kotvami → nechaj (napr. transfer po poslednej udalosti dňa)
         if (!isBetweenAnchors) {
           result.push(t);
           continue;
         }
 
-        // ─── KĽÚČOVÉ PRAVIDLO ───
-        // Je medzi dvomi kotvami (match/catering). Musí začínať na mieste
-        // konca predchádzajúcej udalosti. Inak sa zahodí.
         if (!nFrom || !prevPlace || nFrom !== prevPlace) {
-          continue; // zahodiť – nezačína tam, kde skončila predchádzajúca udalosť
+          continue; 
         }
 
-        // Voliteľne: musí končiť na mieste nasledujúcej udalosti
         const nTo = norm(getEventPlace(t));
         if (nextPlace && nTo && nTo !== nextPlace) {
-          // ak končí inde, ale začína správne → aj tak ho necháme?
-          // Podľa zadania: "nezačína/nekončí na mieste udalosti" → zahodiť
           continue;
         }
 
@@ -627,7 +577,6 @@ const filterTransfersBetweenAnchors = (events, accommodationByKey) => {
         continue;
       }
 
-      // Prišla nová kotva → vyhodnoť predchádzajúce pending transfery
       if (ev.kind === 'match' || ev.kind === 'catering') {
         const evRange = getEventRange(ev);
         flushPendingTransfers(ev, evRange);
@@ -635,16 +584,13 @@ const filterTransfersBetweenAnchors = (events, accommodationByKey) => {
         prevAnchorRange = evRange;
         result.push(ev);
       } else {
-        // iný typ → nechaj
         result.push(ev);
       }
     }
 
-    // Na konci dňa → flush s nextAnchor = null (transfery po poslednej udalosti)
     flushPendingTransfers(null, null);
   }
 
-  // Záverečné zoradenie
   return result.sort((a, b) => {
     const aTs = a.ts != null && isFinite(a.ts) ? a.ts : Number.POSITIVE_INFINITY;
     const bTs = b.ts != null && isFinite(b.ts) ? b.ts : Number.POSITIVE_INFINITY;
@@ -670,20 +616,17 @@ const tryPrintPerTeamTimeline = () => {
     ...__transportPerTeamBuffer.transfers,
   ];
 
-  // Zoskupenie podľa KATEGÓRIA + TÍM (aby sa tímy s rovnakým menom v rôznych kategóriách nemiešali)
   const byTeam = new Map();
   for (const ev of all) {
     const rawTeam = String(ev.teamName || '').trim();
     if (!rawTeam) continue;
-    // ⬅️ NOVÉ: použi mapovaný názov, ak existuje (rovnako ako v MAPPED výpise)
     const team = __transportPerTeamBuffer.resolvedNames?.[rawTeam] || rawTeam;
-    const cat = cleanCategory(ev.category || '');  // ⬅️ cleanCategory namiesto trim
+    const cat = cleanCategory(ev.category || '');
     const key = `${cat}|${team}`;
     if (!byTeam.has(key)) byTeam.set(key, []);
     byTeam.get(key).push(ev);
   }
 
-  // Zoradenie tímov: najprv podľa kategórie, potom podľa názvu tímu
   const teamsSorted = [...byTeam.keys()].sort((a, b) => {
     const [catA, teamA] = a.split('|');
     const [catB, teamB] = b.split('|');
@@ -692,7 +635,6 @@ const tryPrintPerTeamTimeline = () => {
     return String(teamA).localeCompare(String(teamB), 'sk', { sensitivity: 'base' });
   });
 
-  // Zoradenie udalostí v rámci tímu chronologicky
   const output = {};
   
   for (const key of teamsSorted) {
@@ -703,7 +645,6 @@ const tryPrintPerTeamTimeline = () => {
     const hasAccommodation = accommodationForTeam && accommodationForTeam !== 'bez ubytovania';
     const nAccom = hasAccommodation ? normalizePlaceName(accommodationForTeam) : '';
 
-    // Zoznam všetkých miest, kde tím reálne bol (miesta zápasov, stravovania) + ubytovanie
     const allTeamEvents = byTeam.get(key) || [];
     const teamPlaces = new Set();
     if (hasAccommodation) teamPlaces.add(nAccom);
@@ -724,8 +665,6 @@ const tryPrintPerTeamTimeline = () => {
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     };
 
-    // ⬅️ NOVÉ: Posledný deň odvoď z udalostí tímu (najväčší dayKey spomedzi
-    // match/catering/transferov). Nepotrebujeme settings/registration.
     let lastTournamentDayKey = null;
     for (const ev of allTeamEvents) {
       const dk = getEventDayKey(ev);
@@ -739,9 +678,8 @@ const tryPrintPerTeamTimeline = () => {
       const hasRealTimes =
         (Array.isArray(ev.legs) && ev.legs.some((l) => l.startTs != null && l.endTs != null)) ||
         (ev.ts != null && isFinite(ev.ts));
-      if (!hasRealTimes) return true; // syntetické walking → necháme
+      if (!hasRealTimes) return true;
 
-      // ⬅️ Filter aplikuj LEN na posledný deň turnaja
       const evDayKey = getEventDayKey(ev);
       if (!lastTournamentDayKey || evDayKey !== lastTournamentDayKey) return true;
 
@@ -755,14 +693,10 @@ const tryPrintPerTeamTimeline = () => {
       const nTo = normalizePlaceName(transferTo);
 
       if (hasAccommodation) {
-        // Tím s ubytovaním: transfer musí začínať na ubytovaní alebo na mieste,
-        // kde tím reálne bol. Inak je to cudzí transfer → vynechať.
         if (nFrom === nAccom) return true;
         if (teamPlaces.has(nFrom)) return true;
         return false;
       } else {
-        // Tím bez ubytovania: transfer musí začínať alebo končiť na mieste,
-        // kde tím reálne bol (miesto zrazu = miesto prvej udalosti dňa)
         if (teamPlaces.has(nFrom) || teamPlaces.has(nTo)) return true;
         return false;
       }
@@ -779,7 +713,6 @@ const tryPrintPerTeamTimeline = () => {
     const enrichTransfersWithImpliedWalking = (events) => {
       if (!Array.isArray(events) || events.length < 2) return events;
     
-      // Pomocná funkcia: vytiahne miesto z eventu (match/catering/transfer)
       const getEventPlace = (ev) => {
         if (!ev) return null;
         if (ev.kind === 'match') {
@@ -883,13 +816,11 @@ const tryPrintPerTeamTimeline = () => {
         return String(a.sortKey || '').localeCompare(String(b.sortKey || ''), 'sk');
       });
     
-      // ─── KROK 1: Rozdeľ eventy na "kotvy" (match/catering) a transfery ───
       const anchors = sorted.filter((ev) => ev.kind === 'match' || ev.kind === 'catering');
       const transfers = sorted.filter((ev) => ev.kind === 'transfer');
     
-      // ─── KROK 2: Pre každú medzeru medzi susednými kotvami nájdi vhodný transfer ───
       const usedTransfers = new Set();
-      const gapAssignments = new Map(); // index kotvy (prev) -> transfer event
+      const gapAssignments = new Map();
     
       const transferMatchesPlaces = (t, fromPlace, toPlace) => {
         const legs = t?.legs || [];
@@ -943,8 +874,6 @@ const tryPrintPerTeamTimeline = () => {
         }
       }
     
-      // ─── KROK 3: Zostav výsledok – kotvy + priradené reálne transfery ───
-      // (žiadne syntetické pešie presuny)
       const result = [];
     
       for (let i = 0; i < anchors.length; i++) {
@@ -961,7 +890,6 @@ const tryPrintPerTeamTimeline = () => {
     
         const assignedTransfer = gapAssignments.get(i);
         if (assignedTransfer) {
-          // Použijeme existujúci transfer; ak nemá časy, doplníme mu ich
           if (!transferHasTimes(assignedTransfer)) {
             const prevRange = getEventTimeRange(ev);
             const nextRange = getEventTimeRange(next);
@@ -995,30 +923,24 @@ const tryPrintPerTeamTimeline = () => {
                 continue;
               }
             }
-            // Ak sa nedá doplniť čas, transfer preskočíme (žiadny syntetický presun)
           } else {
             result.push(assignedTransfer);
             continue;
           }
         }
-        // Žiadny vhodný transfer → nič nevkladáme (žiadny syntetický presun)
       }
     
-      // ─── KROK 4: Pridaj zostávajúce nepoužité transfery ───
       const lastAnchor = anchors[anchors.length - 1];
       const lastAnchorRange = lastAnchor ? getEventTimeRange(lastAnchor) : null;
       const lastAnchorPlace = lastAnchor ? getEventPlace(lastAnchor) : null;
 
-      // ─── Ubytovanie pre daný tím – skúsime VIACERO kľúčov ───
       const teamCategory = String(events[0]?.category || '').trim();
       const teamName = String(events[0]?.teamName || '').trim();
 
-      // 1) namapovaný názov tímu
       const accomKeyForTeam = `${cleanCategory(teamCategory)}|${teamName}`;
       let teamAccommodation =
         __transportPerTeamBuffer.accommodationByKey.get(accomKeyForTeam) || '';
 
-      // 2) fallback: surové názvy z transferov (tie sú v accommodationByKey pod surovým kľúčom)
       if (!teamAccommodation) {
         for (const t of transfers) {
           const rawName = String(t.teamName || '').trim();
@@ -1035,7 +957,6 @@ const tryPrintPerTeamTimeline = () => {
       for (const t of transfers) {
         if (usedTransfers.has(t)) continue;
 
-        // DOPLNIŤ ČASY Z `when`, ak transfer nemá žiadne časy
         if (!transferHasTimes(t)) {
           const r = t.when ? parseWhenRangeToTs(t.when) : null;
           if (!r) continue;
@@ -1083,7 +1004,6 @@ const tryPrintPerTeamTimeline = () => {
 
         if (!nFrom || !nTo || nFrom === nTo) continue;
 
-        // Nájdi najbližšiu kotvu pred a po transfere
         let prevAnchor = null;
         let nextAnchor = null;
         for (const a of anchors) {
@@ -1103,12 +1023,10 @@ const tryPrintPerTeamTimeline = () => {
         const prevPlace = prevAnchor ? norm(getEventPlace(prevAnchor)) : null;
         const nextPlace = nextAnchor ? norm(getEventPlace(nextAnchor)) : null;
 
-        // Zbytočný presun z A do A
         if (prevPlace && nextPlace && prevPlace === nextPlace && nFrom === prevPlace && nTo === prevPlace) {
           continue;
         }
 
-        // Ubytovanie tímu – prijmeme transfer, ak ide na/ubytovania tímu
         const isAccommodationTransfer =
           teamAccommodation &&
           teamAccommodation !== 'bez ubytovania' &&
@@ -1122,7 +1040,6 @@ const tryPrintPerTeamTimeline = () => {
           continue;
         }
 
-        // Transfer po poslednej kotve, ktorý končí tam, kde už tím bol → zbytočný
         if (lastAnchorRange && lastAnchorRange.endTs != null && startTs >= lastAnchorRange.endTs) {
           const lastAnchorNorm = norm(lastAnchorPlace);
           if (lastAnchorNorm && nTo === lastAnchorNorm && nFrom === lastAnchorNorm) {
@@ -1134,7 +1051,6 @@ const tryPrintPerTeamTimeline = () => {
         usedTransfers.add(t);
       }
       
-      // ─── KROK 5: Záverečné zoradenie ───
       return result.sort((a, b) => {
         const aTs = a.ts != null && isFinite(a.ts) ? a.ts : Number.POSITIVE_INFINITY;
         const bTs = b.ts != null && isFinite(b.ts) ? b.ts : Number.POSITIVE_INFINITY;
@@ -1143,38 +1059,26 @@ const tryPrintPerTeamTimeline = () => {
       });
     };
     
-    // ⬅️ ZMENA: reálne transfery z DB necháme tak ako sú (majú časy aj miesta),
-    // applyImpliedWalkingTimesFromEvents aplikujeme len na tie, ktoré naozaj nemajú časy.
     const listWithRealTransfers = list.map((ev) => {
       if (ev.kind !== 'transfer') return ev;
       const hasRealTimes =
         (Array.isArray(ev.legs) && ev.legs.some((l) => l.startTs != null && l.endTs != null)) ||
         (ev.ts != null && isFinite(ev.ts));
-      if (!hasRealTimes) return ev; // necháme applyImpliedWalkingTimesFromEvents doplniť
+      if (!hasRealTimes) return ev;
       return ev;
     });
 
-    // ⬅️ ZMENA: enrichTransfersWithImpliedWalking už NEVOLÁME — spôsoboval,
-    // že sa reálne transfery zahadzovali podľa zhody miesta medzi kotvami.
-    // Namiesto toho všetky reálne transfery pridáme priamo do zoznamu
-    // a applyImpliedWalkingTimesFromEvents sa postará len o pešie presuny bez časov.
     const enrichedList = applyImpliedWalkingTimesFromEvents(listWithRealTransfers);
-    // ─── koniec doplnenia ───
-
     const filteredList = filterTransfersBetweenAnchors(
       enrichedList,
       __transportPerTeamBuffer.accommodationByKey
     );
     
-    // kľúč výstupu = "TÍM (KATEGÓRIA)"
     const displayKey = cat ? `${team} (${cat})` : team;
 
-    // Pre každú udalosť: ak má legLabels (transfer), rozbalíme na samostatné riadky.
-    // ─── NOVÉ: pre transfery doplníme do riadku aj dátum, ak tam ešte nie je ───
     const rows = [];
     for (const ev of filteredList) {
       if (ev.kind === 'transfer' && Array.isArray(ev.legLabels) && ev.legLabels.length > 0) {
-        // Zistíme dátum transferu: primárne z ev.dayKey, inak z ev.ts
         let transferDayLabel = '';
         if (ev.dayKey) {
           const parts = String(ev.dayKey).split('-');
@@ -1185,7 +1089,6 @@ const tryPrintPerTeamTimeline = () => {
         if (!transferDayLabel && ev.ts != null && isFinite(ev.ts)) {
           transferDayLabel = formatDateDDMMYYYY(ev.ts) || '';
         }
-        // ─── NOVÉ: fallback z legs (každý leg má startTs/endTs, ak má reálne časy) ───
         if (!transferDayLabel && Array.isArray(ev.legs)) {
           for (const leg of ev.legs) {
             if (leg.startTs != null && isFinite(leg.startTs)) {
@@ -1200,20 +1103,14 @@ const tryPrintPerTeamTimeline = () => {
         }
 
         for (const legLine of ev.legLabels) {
-          // Ak legLine už obsahuje dátum (napr. "🚌 Bus 2 25. 12. 2026 11:15 – 11:30 | ..."),
-          // nepridávame ho znova.
           const hasDateInLine = /\d{1,2}\.\s*\d{1,2}\.\s*\d{4}/.test(String(legLine));
           if (hasDateInLine || !transferDayLabel) {
             rows.push(legLine);
           } else {
-            // Vložíme dátum za ikonu/typ (za prvú medzeru po "🚌")
-            // Formát: "🚌 <TYP> | <dátum> <zvyšok>"
-            // Alebo jednoduchšie: prefix pred celý riadok
             rows.push(`📅 ${transferDayLabel} | ${legLine}`);
           }
         }
       } else {
-        // ─── NOVÉ: pre eventy bez legLabels (napr. peší presun bez časov)
         let evDayLabel = '';
         if (ev.dayKey) {
           const parts = String(ev.dayKey).split('-');
@@ -1224,7 +1121,6 @@ const tryPrintPerTeamTimeline = () => {
         if (!evDayLabel && ev.ts != null && isFinite(ev.ts)) {
           evDayLabel = formatDateDDMMYYYY(ev.ts) || '';
         }
-        // ─── NOVÉ: fallback z legs ───
         if (!evDayLabel && Array.isArray(ev.legs)) {
           for (const leg of ev.legs) {
             if (leg.startTs != null && isFinite(leg.startTs)) {
@@ -1246,7 +1142,6 @@ const tryPrintPerTeamTimeline = () => {
       }
     }
     
-    // ─── Oddeľovacia čiara medzi rôznymi dňami v chronologickom výpise tímu ───
     const extractRowDayKey = (rowStr) => {
       const m = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(String(rowStr || ''));
       if (!m) return '';
@@ -1273,15 +1168,8 @@ const tryPrintPerTeamTimeline = () => {
   if (sig === __transportPerTeamBuffer.lastPrintedSignature) return;
   __transportPerTeamBuffer.lastPrintedSignature = sig;
 
-  /* ------------------------------------------------------------------ */
-  /* NOVÉ: Výpis VŠETKÝCH presunov (transferov) pre každý tím v kategórii */
-  /* – aj bez mapovania názvu tímu, aj s mapovaním názvu tímu            */
-  /* ------------------------------------------------------------------ */
   const allTransfers = __transportPerTeamBuffer.transfers || [];
 
-  // ─── NOVÉ: filtruj per tím (rovnako ako v UI), nie globálne ───
-  // Zoskup transfery podľa tímu (kategória + tím), aby filter pracoval
-  // v kontexte jedného tímu a nie miešal eventy rôznych tímov.
   const transfersByTeamForFilter = new Map();
   for (const t of allTransfers) {
     const rawTeam = String(t.teamName || '').trim();
@@ -1296,7 +1184,6 @@ const tryPrintPerTeamTimeline = () => {
   for (const [teamKey, teamTransfers] of transfersByTeamForFilter.entries()) {
     const [cat, team] = teamKey.split('|');
   
-    // Zober eventy daného tímu z bufferu (matches + catering + transfers)
     const teamEvents = [
       ...__transportPerTeamBuffer.matches.filter((ev) => {
         const evCat = cleanCategory(ev.category || '');
@@ -1311,30 +1198,25 @@ const tryPrintPerTeamTimeline = () => {
       ...teamTransfers,
     ];
   
-    // Aplikuj filter v kontexte jedného tímu
     const filtered = filterTransfersBetweenAnchors(
       teamEvents,
       __transportPerTeamBuffer.accommodationByKey
     );
   
-    // Z výsledku vyber iba transfery (matches/catering už máme inde)
     for (const ev of filtered) {
       if (ev.kind === 'transfer') allTransfersFiltered.push(ev);
     }
   }
 
-  // Pomocná: vytiahne "surový" identifikátor tímu z transferu (bez mapovania)
   const getRawTransferTeamKey = (t) => {
     const teamName = String(t.teamName || '').trim();
     const cat = String(t.category || '').trim();
     const uid = t.teamUid != null ? String(t.teamUid) : '';
     const idx = t.teamIndex != null ? String(t.teamIndex) : '';
-    // Preferujeme teamUid|teamIndex|cat, ak sú dostupné; inak teamName|cat
     if (uid || idx) return `${cat}|${uid}|${idx}|${teamName}`;
     return `${cat}|${teamName}`;
   };
 
-  // Pomocná: vytiahne "mapovaný" identifikátor tímu z transferu (cez resolveTeamNameForDisplay)
   const resolveMappedTeamKey = async (t) => {
     const rawName = String(t.teamName || '').trim();
     const cat = String(t.category || '').trim();
@@ -1347,13 +1229,10 @@ const tryPrintPerTeamTimeline = () => {
     return `${cat}|${rawName}`;
   };
 
-  // Zoskupenie transferov podľa surového kľúča (bez mapovania)
   const transfersByRawKey = new Map();
-  // Zoskupenie transferov podľa mapovaného kľúča (s mapovaním)
   const transfersByMappedKey = new Map();
 
   (async () => {
-    // Pre mapovaný výpis potrebujeme async resolve
     for (const t of allTransfersFiltered) {
       const rawKey = getRawTransferTeamKey(t);
       if (!transfersByRawKey.has(rawKey)) transfersByRawKey.set(rawKey, []);
@@ -1372,7 +1251,6 @@ const tryPrintPerTeamTimeline = () => {
     });
 
     const formatTransferLine = (t) => {
-      // Preferujeme legLabels (rozbalené na riadky), inak label
       if (Array.isArray(t.legLabels) && t.legLabels.length > 0) {
         return t.legLabels.join('\n      ');
       }
@@ -1391,10 +1269,6 @@ const tryPrintPerTeamTimeline = () => {
     console.error('transport.js: výpis presunov pre tím zlyhal', e);
   });
 };
-
-/* ------------------------------------------------------------------ */
-/* Okamžitý záchyt udalostí mapovania (aj pred mountom komponenty)    */
-/* ------------------------------------------------------------------ */
 
 const MAPPING_READY_EVENTS = [
   'teamNameMappingReady',
@@ -1415,10 +1289,6 @@ if (!window.__transportEarlyMappingHookInstalled) {
     });
   });
 }
-
-/* ------------------------------------------------------------------ */
-/* Pomocné funkcie                                                     */
-/* ------------------------------------------------------------------ */
 
 window.showGlobalNotification = (message, type = 'success') => {
   let el = document.getElementById('global-notification');
@@ -1534,10 +1404,6 @@ const computeMatchDurationMs = (cat) => {
   return totalMinutes * 60 * 1000;
 };
 
-/* ------------------------------------------------------------------ */
-/* Resolve názvu tímu cez teamManager + matchTracker                   */
-/* ------------------------------------------------------------------ */
-
 const isLetterDigitCode = (s) => /^[A-ZÁ-Ž]\d+$/.test(String(s || '').trim());
 const isDigitLetterCode = (s) => /^\d+[A-ZÁ-Ž]$/.test(String(s || '').trim());
 
@@ -1561,7 +1427,6 @@ const resolveTeamNameForDisplay = async (identifier, categoryName) => {
   const original = String(identifier).trim();
   const cat = categoryName ? String(categoryName).trim() : '';
 
-  // 1) teamManager sync
   let intermediate = original;
   try {
     if (window.teamManager && typeof window.teamManager.getTeamNameByDisplayIdSync === 'function') {
@@ -1572,7 +1437,6 @@ const resolveTeamNameForDisplay = async (identifier, categoryName) => {
     }
   } catch (e) {}
 
-  // 2) VŽDY skús matchTracker (nielen keď shouldCallMatchTracker)
   try {
     if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
       const asyncRes = await window.matchTracker.getTeamNameByDisplayId(intermediate);
@@ -1587,13 +1451,8 @@ const resolveTeamNameForDisplay = async (identifier, categoryName) => {
     }
   } catch (e) {}
 
-  // 3) fallback na intermediate
   return intermediate;
 };
-
-/* ------------------------------------------------------------------ */
-/* Čakanie na pripravenosť mapovania – s podporou skorých udalostí   */
-/* ------------------------------------------------------------------ */
 
 const isMappingReady = () => {
   if (window.__transportMappingSeen === true) return true;
@@ -1677,7 +1536,6 @@ const waitForMappingReady = (eventTimeoutMs = 1500, pollMs = 50, maxWaitMs = 400
     });
     window.addEventListener('transport:mappingReadyInternal', onReadyEvent);
 
-    // Opätovná kontrola hneď po zaregistrovaní poslúchačov
     if (isMappingReady()) {
       finish(true);
       return;
@@ -1702,20 +1560,12 @@ const waitForMappingReady = (eventTimeoutMs = 1500, pollMs = 50, maxWaitMs = 400
   });
 };
 
-/* ------------------------------------------------------------------ */
-/* Ikonky pre typy miest                                              */
-/* ------------------------------------------------------------------ */
-
 const placeTypeIcons = {
   sportova_hala: { icon: 'fa-futbol', color: '#dc2626', label: 'Športová hala' },
   stravovanie:   { icon: 'fa-utensils', color: '#16a34a', label: 'Stravovanie' },
   ubytovanie:    { icon: 'fa-bed', color: '#6b7280', label: 'Ubytovanie' },
   zastavka:      { icon: 'fa-bus', color: '#2563eb', label: 'Zastávka' },
 };
-
-/* ------------------------------------------------------------------ */
-/* Farby pre typy udalostí (catering aj zápasy odstránené)            */
-/* ------------------------------------------------------------------ */
 
 const EVENT_COLORS = {
   transfer_bus:        { bg: 'bg-blue-50',   text: 'text-blue-800',   icon: 'fa-bus',             label: 'Presun busom' },
@@ -1724,18 +1574,12 @@ const EVENT_COLORS = {
   accommodation:       { bg: 'bg-purple-50', text: 'text-purple-800', icon: 'fa-bed',             label: 'Ubytovanie' },
 };
 
-/* ------------------------------------------------------------------ */
-/* Výpis stravovania iba do konzoly (na základe logged-in-catering.js) */
-/* ------------------------------------------------------------------ */
-
 const useCateringConsoleLog = (
   db,
   { trackerResolvedNames, resolvePlaceNameById }
 ) => {
   const loggedSignatureRef = useRef('');
 
-  // Ref na najnovšie hodnoty, aby log vždy používal aktuálne dáta
-  // bez toho, aby sa effect re-subscriboval pri každej zmene.
   const trackerResolvedNamesRef = useRef(trackerResolvedNames);
   const resolvePlaceNameByIdRef = useRef(resolvePlaceNameById);
 
@@ -1803,9 +1647,6 @@ const useCateringConsoleLog = (
     const logCatering = async () => {
       if (cancelled) return;
 
-      // Rovnako ako pri zápasoch: počkáme, kým je mapovanie pripravené,
-      // aby matchTracker.getTeamNameByDisplayId mal naplnené mapovanie
-      // (inak by sa superstructure tímy ako "U12 D 1E" nezmapovali správne).
       if (!isMappingReady()) {
         await waitForMappingReady(1500, 50, 4000);
       }
@@ -1861,12 +1702,6 @@ const useCateringConsoleLog = (
 
         const trimmedRawTeam = String(rawTeamName || '').trim();
 
-        // ROVNAKÉ mapovanie ako v tabuľke zápasov:
-        // resolveTeamNameForDisplay(identifier, categoryName)
-        // - najprv teamManager.getTeamNameByDisplayIdSync
-        // - potom matchTracker.getTeamNameByDisplayId
-        // Voláme ho VŽDY, keď názov tímu obsahuje kategóriu (rovnako ako pri zápasoch),
-        // aby sa aj superstructure tímy (napr. "U12 D 1E") namapovali rovnako.
         let resolvedTeamName = trimmedRawTeam || '-';
         if (trimmedRawTeam) {
           try {
@@ -1878,11 +1713,9 @@ const useCateringConsoleLog = (
             ) {
               resolvedTeamName = String(viaDisplay).trim();
             } else if (trackerResolvedNamesRef.current?.[trimmedRawTeam]) {
-              // fallback na cache, ak resolver nič nevrátil
               resolvedTeamName = trackerResolvedNamesRef.current[trimmedRawTeam];
             }
           } catch (e) {
-            // ak resolver zlyhá, skúsime cache
             if (trackerResolvedNamesRef.current?.[trimmedRawTeam]) {
               resolvedTeamName = trackerResolvedNamesRef.current[trimmedRawTeam];
             }
@@ -1914,14 +1747,11 @@ const useCateringConsoleLog = (
       if (sig === loggedSignatureRef.current) return;
       loggedSignatureRef.current = sig;
 
-      // Naplnenie bufferu pre per-tím timeline (stravovanie)
       const cateringEventsForBuffer = [];
       for (const row of mappedCatering) {
         const teamName = String(row.tím || '').trim();
         if (!teamName || teamName === '-') continue;
 
-        // Získame timestamp zo dňa + času (slotFrom)
-        // row.čas je formát "17:00 – 17:30", row.dátum je "25. 12. 2026"
         const ts = (() => {
           const dateMatch = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(String(row.dátum || ''));
           const timeMatch = /(\d{1,2}):(\d{2})/.exec(String(row.čas || ''));
@@ -2017,12 +1847,7 @@ const useCateringConsoleLog = (
   }, [db]);
 };
 
-/* ------------------------------------------------------------------ */
-/* Hlavná komponenta                                                  */
-/* ------------------------------------------------------------------ */
-
 const TransportApp = ({ userProfileData }) => {
-  /* -------------------- Refs -------------------- */
   const placesMapRef = useRef({});
   const allPlacesRef = useRef([]);
   const teamsLookupRef = useRef({});
@@ -2036,8 +1861,6 @@ const TransportApp = ({ userProfileData }) => {
   const matchesLoadedRef = useRef(false);
   const categoryMatchDurationsRef = useRef({}); 
   const categoryMatchDurationsByNameRef = useRef({});
-
-  /* -------------------- State -------------------- */
   const [loading, setLoading] = useState(true);
   const [allPlaces, setAllPlaces] = useState([]);
   const [stopsList, setStopsList] = useState([]);
@@ -2054,7 +1877,6 @@ const TransportApp = ({ userProfileData }) => {
   const matchStatusesRef = useRef({});
   const trackerResolvedNamesRef = useRef({});
   const [trackerResolvedNames, setTrackerResolvedNames] = useState({});
-
   const arrivalTimestampRef = useRef(null);
   const firstTournamentDayKeyRef = useRef(null);
 
@@ -2062,7 +1884,6 @@ const TransportApp = ({ userProfileData }) => {
 
   useEffect(() => {
     __onBufferUpdatedCallback = () => setBufferVersion((v) => v + 1);
-    // Ak už boli dáta načítané pred mountom, okamžite inkrementuj
     if (
       __transportPerTeamBuffer.matchesReady &&
       __transportPerTeamBuffer.cateringReady &&
@@ -2080,7 +1901,6 @@ const TransportApp = ({ userProfileData }) => {
       __transportPerTeamBuffer.resolvedNames = trackerResolvedNames;
   }, [trackerResolvedNames]);
 
-  /* -------------------- Pomocné resolve funkcie -------------------- */
   const resolvePlaceNameById = (placeId) => {
     if (!placeId) return '';
     const id = String(placeId);
@@ -2094,18 +1914,15 @@ const TransportApp = ({ userProfileData }) => {
   };
 
   const getMatchDurationMsForMatch = (m) => {
-    // 1) podľa categoryId
     if (m?.categoryId) {
       const byId = categoryMatchDurationsRef.current[m.categoryId];
       if (byId != null) return byId;
     }
-    // 2) podľa categoryName
     const catName = String(m?.categoryName || '').trim();
     if (catName) {
       const byName = categoryMatchDurationsByNameRef.current[catName];
       if (byName != null) return byName;
     }
-    // 3) fallback – skús window.categoriesData
     try {
       const catId = m?.categoryId;
       const catData = catId && window.categoriesData ? window.categoriesData[catId] : null;
@@ -2148,7 +1965,6 @@ const TransportApp = ({ userProfileData }) => {
     });
   };
 
-  /* -------------------- Výpočet zobrazenia pešieho segmentu -------------------- */
   const getWalkingSegmentDisplayRange = (parent, segmentIndex) => {
     if (!parent || !Array.isArray(parent.segments)) return null;
 
@@ -2229,7 +2045,6 @@ const TransportApp = ({ userProfileData }) => {
     return { startTs: displayStartTs, endTs: displayEndTs };
   };
 
-  /* -------------------- Rozdelenie celkového času medzi segmenty bez vlastných časov -------------------- */
   const getUnassignedSegmentDisplayRange = (parent, segmentIndex, routeIds, parentSegments) => {
     if (!parent) return null;
     const parentRange = parseWhenRangeToTs(parent.when);
@@ -2268,7 +2083,6 @@ const TransportApp = ({ userProfileData }) => {
     return { startTs: displayStartTs, endTs: displayEndTs };
   };
 
-  /* -------------------- Firestore subscriptions -------------------- */
   useEffect(() => {
     if (!window.db) {
       console.error('transport.js: window.db nie je inicializované.');
@@ -2277,7 +2091,6 @@ const TransportApp = ({ userProfileData }) => {
     }
     const unsubs = [];
 
-    // Reakcia na window správu o dokončení mapovania (vrátane už zachytených skorých udalostí)
     const handleMappingCompleted = (event) => {
       const detail = event?.detail;
       if (detail && detail.ready === false) return;
@@ -2293,13 +2106,11 @@ const TransportApp = ({ userProfileData }) => {
     window.addEventListener('transport:mappingReadyInternal', handleMappingCompleted);
     unsubs.push(() => window.removeEventListener('transport:mappingReadyInternal', handleMappingCompleted));
 
-    // Ak už mapovanie zbehlo pred pripojením effect-u, spracuj ho okamžite
     if (isMappingReady()) {
       resolveTransfersViaMatchTracker(savedTransfersRef.current);
       setMatchesVersion((v) => v + 1);
     }
 
-    // places (map + list)
     try {
       const placesRef = collection(window.db, 'places');
       unsubs.push(onSnapshot(placesRef, (snap) => {
@@ -2326,7 +2137,6 @@ const TransportApp = ({ userProfileData }) => {
       }, (e) => {}));
     } catch (e) {}
 
-    // settings/transportTravelTimes → times + transfers
     try {
       const ttRef = doc(window.db, 'settings', 'transportTravelTimes');
       unsubs.push(onSnapshot(ttRef, (snap) => {
@@ -2379,7 +2189,6 @@ const TransportApp = ({ userProfileData }) => {
         travelTimesLoadedRef.current = true;
 
         const transfersForBuffer = transfers.map((t) => {
-          // ⬅️ NOVÉ: definuj mappedTeamName
           const rawTeamName = String(t.teamName || '').trim();
           const mappedTeamName = trackerResolvedNamesRef.current?.[rawTeamName] || rawTeamName;
   
@@ -2406,11 +2215,9 @@ const TransportApp = ({ userProfileData }) => {
             ) || null;
             const isWalking = t.isWalking === true || !!(seg && seg.isWalking === true);
         
-            // ⬅️ ZMENA: časy z `segments` (ak sú timestampy) ALEBO z `segments` stringu ("10:50 – 10:57")
             let startTs = seg?.startTs != null && isFinite(seg.startTs) ? seg.startTs : null;
             let endTs = seg?.endTs != null && isFinite(seg.endTs) ? seg.endTs : null;
         
-            // ⬅️ ZMENA: ak segment nemá timestampy, skúsime parsovať stringové časy
             if ((startTs == null || endTs == null) && seg) {
               const segText = String(seg.text || seg.label || '').match(
                 /(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})/
@@ -2438,12 +2245,10 @@ const TransportApp = ({ userProfileData }) => {
             });
           }
         
-          // ⬅️ ZMENA: doplniť chýbajúce okraje z `when` (aj keď už niektoré legy majú časy)
           if (whenRange) {
             if (legs.length > 0) {
               if (legs[0].startTs == null) legs[0].startTs = whenRange.startTs;
               if (legs[legs.length - 1].endTs == null) legs[legs.length - 1].endTs = whenRange.endTs;
-              // ak legy nemajú vôbec časy, rozdeľme interval rovnomerne (aby mali aspoň niečo)
               const anyTime = legs.some((l) => l.startTs != null && l.endTs != null);
               if (!anyTime) {
                 const total = whenRange.endTs - whenRange.startTs;
@@ -2512,7 +2317,6 @@ const TransportApp = ({ userProfileData }) => {
 
         __transportPerTeamBuffer.transfers = transfersForBuffer;
         __transportPerTeamBuffer.transfersReady = true;
-        // Reset signatúry, aby sa výpis prekreslil s reálnymi transfermi
         __transportPerTeamBuffer.lastPrintedSignature = '';
 
         tryPrintPerTeamTimeline();
@@ -2521,15 +2325,12 @@ const TransportApp = ({ userProfileData }) => {
         console.error('transportTravelTimes error', e);
         travelTimesLoadedRef.current = true;
         setLoading(false);
-        // Aj pri chybe nastavíme transfersReady, aby sa per-tím timeline
-        // aspoň raz skúsil vykresliť (napr. so syntetickými presunmi).
         __transportPerTeamBuffer.transfers = __transportPerTeamBuffer.transfers || [];
         __transportPerTeamBuffer.transfersReady = true;
         tryPrintPerTeamTimeline();
       }));
     } catch (e) {}
 
-    // transport → bus + busRow
     try {
       const transportRef = collection(window.db, 'transport');
       unsubs.push(onSnapshot(transportRef, (snap) => {
@@ -2571,7 +2372,6 @@ const TransportApp = ({ userProfileData }) => {
       }, (e) => {}));
     } catch (e) {}
 
-    // users → teams lookup + arrival buffer + kategórie
     const loadTeams = async () => {
       try {
         const usersSnap = await getDocs(collection(window.db, 'users'));
@@ -2622,7 +2422,6 @@ const TransportApp = ({ userProfileData }) => {
     };
     loadTeams();
 
-    // users → mapa (kategória|tím) -> názov ubytovne (alebo 'bez ubytovania')
     try {
       const usersRef = collection(window.db, 'users');
       unsubs.push(onSnapshot(usersRef, (snap) => {
@@ -2654,15 +2453,12 @@ const TransportApp = ({ userProfileData }) => {
         __transportPerTeamBuffer.accommodationByKey = nextMap;
         __transportPerTeamBuffer.accommodationReady = true;
 
-        // Reset signatúry, aby sa výpis prekreslil aj keď sa zmenilo len ubytovanie
         __transportPerTeamBuffer.lastPrintedSignature = '';
 
-        // Ak už máme zápasy aj stravovanie, prekreslíme výpis s ubytovaním
         tryPrintPerTeamTimeline();
       }, () => {}));
     } catch (e) {}
 
-    // settings/registration → tournament days
     try {
       const regRef = doc(window.db, 'settings', 'registration');
       unsubs.push(onSnapshot(regRef, (snap) => {
@@ -2676,7 +2472,6 @@ const TransportApp = ({ userProfileData }) => {
           return isNaN(d.getTime()) ? null : d;
         };
     
-        // OPRAVA: bezpečný prístup k window bufferu
         if (!window.__transportPerTeamBuffer) {
           window.__transportPerTeamBuffer = __transportPerTeamBuffer;
         }
@@ -2696,13 +2491,11 @@ const TransportApp = ({ userProfileData }) => {
         window.__transportPerTeamBuffer.firstTournamentDayKey = startDayKey;
         firstTournamentDayKeyRef.current = startDayKey;
 
-        // ⬅️ NOVÉ: ulož aj posledný deň turnaja pre filter transferov
         const endDayKey = end && !isNaN(end.getTime())
           ? `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`
           : null;
         window.__transportPerTeamBuffer.lastTournamentDayKey = endDayKey;
     
-        // Prekresliť per-tím timeline, keď sa zmenil arrival / prvý deň
         __transportPerTeamBuffer.lastPrintedSignature = '';
         tryPrintPerTeamTimeline();
     
@@ -2724,7 +2517,6 @@ const TransportApp = ({ userProfileData }) => {
       }, (e) => {}));
     } catch (e) {}
 
-    // settings/categories → drawColors + durations
     try {
       const catRef = doc(window.db, 'settings', 'categories');
       unsubs.push(onSnapshot(catRef, (snap) => {
@@ -2736,14 +2528,12 @@ const TransportApp = ({ userProfileData }) => {
           Object.entries(data).forEach(([catId, catData]) => {
             if (!catData) return;
 
-            // farby (pôvodná logika)
             const dc = catData.drawColor || null;
             if (dc) {
               if (catData.name) colorMap[String(catData.name).trim()] = dc;
               colorMap[catId] = dc;
             }
 
-            // ─── NOVÉ: trvanie zápasu pre kategóriu ───
             const durationMs = computeMatchDurationMs(catData);
             if (durationMs != null) {
               durById[catId] = durationMs;
@@ -2759,7 +2549,6 @@ const TransportApp = ({ userProfileData }) => {
       }, (e) => {}));
     } catch (e) {}
 
-    // settings/superstructureGroups
     try {
       const ssgRef = doc(window.db, 'settings', 'superstructureGroups');
       unsubs.push(onSnapshot(ssgRef, (snap) => {
@@ -2784,7 +2573,6 @@ const TransportApp = ({ userProfileData }) => {
       }, (e) => {}));
     } catch (e) {}
 
-    // matches → sledovanie VŠETKÝCH zápasov + completed stavov + matchTracker mapovanie
     try {
       const matchesRef = collection(window.db, 'matches');
       unsubs.push(onSnapshot(matchesRef, (snap) => {
@@ -2807,7 +2595,6 @@ const TransportApp = ({ userProfileData }) => {
           }
         });
 
-        // 2) Zozbieranie VŠETKÝCH zápasov (nielen completed)
         const allMatches = [];
         snap.forEach((d) => {
           const data = d.data() || {};
@@ -2886,7 +2673,6 @@ const TransportApp = ({ userProfileData }) => {
               });
             }
 
-            // Naplnenie bufferu pre per-tím timeline (zápasy)
             const matchEventsForBuffer = [];
             for (const m of allMatches) {
               const categoryName = m.categoryName
@@ -2918,7 +2704,6 @@ const TransportApp = ({ userProfileData }) => {
 
               const matchCategory = String(m.categoryName || m.categoryId || '').trim();
 
-              // ─── NOVÉ: dopočítanie konca zápasu z trvania kategórie ───
               const durationMs = getMatchDurationMsForMatch(m);
               const startTsForMatch =
                 m.scheduledTime
@@ -2952,7 +2737,6 @@ const TransportApp = ({ userProfileData }) => {
                   })()
                 : null;
               
-              // pre domáci tím
               if (homeMapped && homeMapped !== '?') {
                 matchEventsForBuffer.push({
                   kind: 'match',
@@ -2965,7 +2749,6 @@ const TransportApp = ({ userProfileData }) => {
                   label: `⚽ ZÁPAS ${whenLabelWithEnd} | ${placeLabel} | ${homeMapped} vs ${awayMapped} | ${m.categoryName || m.categoryId || '-'}${m.groupName ? ` | ${m.groupName}` : ''} | ${m.status === 'completed' ? `výsledok ${(m.homeScore ?? '-')}:${(m.awayScore ?? '-')}` : 'naplánovaný'}`,
                 });
               }
-              // pre hostí
               if (awayMapped && awayMapped !== '?') {
                 matchEventsForBuffer.push({
                   kind: 'match',
@@ -3024,7 +2807,6 @@ const TransportApp = ({ userProfileData }) => {
       if (!rawTeamName) continue;
 
       try {
-        // Rovnaké mapovanie ako pri zápasoch: resolveTeamNameForDisplay
         const result = await resolveTeamNameForDisplay(rawTeamName, rawCategory);
         if (
           result !== undefined &&
@@ -3040,7 +2822,6 @@ const TransportApp = ({ userProfileData }) => {
           }
         }
       } catch (e) {
-        // ignorovať chybu pri jednotlivých názvoch
       }
     }
 
@@ -3079,13 +2860,6 @@ const TransportApp = ({ userProfileData }) => {
     __transportPerTeamBuffer.lastPrintedSignature = '';
     tryPrintPerTeamTimeline();
   }, [trackerResolvedNames]);
-
-  /* ------------------------------------------------------------------ */
-  /* Filter presunov: ak je tím ubytovaný, v deň s viacerými presunmi    */
-  /* pred prvou udalosťou (zápas/stravovanie) zobraz iba logický presun  */
-  /* (začína na ubytovaní, končí na mieste prvej udalosti).              */
-  /* Ak tím nie je ubytovaný, ber miesto zrazu z parent (už je v dátach).*/
-  /* ------------------------------------------------------------------ */
   
   const pickFirstEventOfDayForTeam = (category, teamName, dayKey) => {
     const cat = cleanCategory(category || '');
@@ -3101,7 +2875,6 @@ const TransportApp = ({ userProfileData }) => {
         cleanCategory(ev.category || '') === cat &&
         ev.ts != null &&
         isFinite(ev.ts) &&
-        // dayKey z ts
         (() => {
           const d = new Date(ev.ts);
           const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -3115,16 +2888,13 @@ const TransportApp = ({ userProfileData }) => {
   };
   
   const getPlaceNameFromEventLabel = (ev) => {
-    // label formát:
-    //   ⚽ ZÁPAS <when> | <place> | ...
-    //   🍽️ STRAVOVANIE <dátum> <čas> | <jedlo> | <miesto> | ...
     if (!ev || !ev.label) return null;
     const parts = String(ev.label).split('|').map((s) => s.trim());
     if (ev.kind === 'match') {
-      return parts[1] || null; // place je druhý segment
+      return parts[1] || null; 
     }
     if (ev.kind === 'catering') {
-      return parts[2] || null; // miesto je tretí segment
+      return parts[2] || null;
     }
     return null;
   };
@@ -3138,7 +2908,7 @@ const TransportApp = ({ userProfileData }) => {
   
     const startOk = accommodationName
       ? normalizePlaceName(firstFrom) === normalizePlaceName(accommodationName)
-      : true; // bez ubytovania → necháme (miesto zrazu je už z parent)
+      : true; 
   
     const endOk = firstEventPlaceName
       ? normalizePlaceName(lastTo) === normalizePlaceName(firstEventPlaceName)
@@ -3147,7 +2917,6 @@ const TransportApp = ({ userProfileData }) => {
     return startOk && endOk;
   };
 
-  // Naplnenie bufferu pre per-tím timeline (transfery)
   useEffect(() => {
     if (!savedTransfers || savedTransfers.length === 0) {
       __transportPerTeamBuffer.transfers = [];
@@ -3159,7 +2928,6 @@ const TransportApp = ({ userProfileData }) => {
     let cancelled = false;
 
     (async () => {
-      // Počkáme na mapovanie (rovnako ako pri zápasoch a stravovaní)
       if (!isMappingReady()) {
         await waitForMappingReady(1500, 50, 4000);
       }
@@ -3174,9 +2942,6 @@ const TransportApp = ({ userProfileData }) => {
         const rawTeamName = String(parent.teamName || '').trim();
         if (!rawTeamName) continue;
 
-        // Mapovanie názvu tímu rovnako ako pri zápasoch.
-        // Priorita: cache z resolveTransfersViaMatchTracker (rovnaká ako timelineEvents),
-        // fallback: resolveTeamNameForDisplay.
         let mappedTeamName = rawTeamName;
         const cachedMapped = trackerResolvedNamesRef.current?.[rawTeamName];
         if (cachedMapped) {
@@ -3193,7 +2958,6 @@ const TransportApp = ({ userProfileData }) => {
         const parentSegments = Array.isArray(parent.segments) ? parent.segments : [];
         const parentRange = parseWhenRangeToTs(parent.when);
 
-        // Zostavíme trasu z fromId + intermediateStopIds + toId
         const stopsIds = Array.isArray(parent.intermediateStopIds)
           ? parent.intermediateStopIds.filter(Boolean)
           : [];
@@ -3204,7 +2968,6 @@ const TransportApp = ({ userProfileData }) => {
         });
         if (routeIds.length < 2) continue;
 
-        // Pre každý leg vypočítame čas ROVNAKO ako v UI (timelineEvents)
         const legs = [];
         let startTs = null;
         let endTs = null;
@@ -3226,7 +2989,6 @@ const TransportApp = ({ userProfileData }) => {
           let legEndTs = null;
 
           if (legWalking) {
-            // ROVNAKÁ logika ako v UI: dopočítať peší segment z okolitých bus segmentov
             const walkingRange = getWalkingSegmentDisplayRange(parent, i);
             if (walkingRange) {
               legStartTs = walkingRange.startTs;
@@ -3239,7 +3001,6 @@ const TransportApp = ({ userProfileData }) => {
             legStartTs = seg.startTs;
             legEndTs = seg.endTs;
           } else {
-            // ROVNAKÁ logika ako v UI: dopočítať nepriradený segment z parent.when
             const unassignedRange = getUnassignedSegmentDisplayRange(parent, i, routeIds, parentSegments);
             if (unassignedRange) {
               legStartTs = unassignedRange.startTs;
@@ -3273,7 +3034,6 @@ const TransportApp = ({ userProfileData }) => {
 
         const overallIsWalking = legs.every((l) => l.isWalking);
 
-        // Zostavíme timeLabel ROVNAKO ako v UI
         let timeLabel = '';
         if (overallIsWalking) {
           if (startTs != null) {
@@ -3290,13 +3050,11 @@ const TransportApp = ({ userProfileData }) => {
           timeLabel = 'nepriradený';
         }
 
-        // Určenie typu presunu
         let typeLabel = 'PRESUN';
         if (overallIsWalking) typeLabel = 'PRESUN PEŠI';
         else if (hasRealTimes) typeLabel = 'PRESUN BUSOM';
         else typeLabel = 'PRESUN (nepriradený)';
 
-        // Dátum (pre label aj dayKey) – z parent.when alebo z dopočítaného startTs
         let dayKey = parent.dayKey || null;
         if (!dayKey && startTs != null) {
           const d = new Date(startTs);
@@ -3307,12 +3065,8 @@ const TransportApp = ({ userProfileData }) => {
           dayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         }
 
-        // ─── NOVÉ: pre peší presun BEZ časov zistiť dátum aspoň z parent.when ───
-        // Ak je celý presun peší a nemá startTs, ale parent.when obsahuje dátum,
-        // použijeme tento dátum (aspoň pre zobrazenie v labeli a pre dayKey).
         let fallbackDayLabel = '';
         if (startTs == null && parent.when) {
-          // Skúsime z parent.when vytiahnuť dátum (aj bez času)
           const dateMatch = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(String(parent.when));
           if (dateMatch) {
             fallbackDayLabel = `${String(dateMatch[1]).padStart(2, '0')}. ${String(dateMatch[2]).padStart(2, '0')}. ${dateMatch[3]}`;
@@ -3322,8 +3076,6 @@ const TransportApp = ({ userProfileData }) => {
           }
         }
 
-        // whenLabel – ak sú reálne časy, použiť dopočítaný timeLabel s dátumom;
-        // inak parent.when alebo "-"
         let whenLabel = '';
         if (startTs != null) {
           const startDateLabel = formatDateDDMMYYYY(startTs) || '';
@@ -3340,10 +3092,8 @@ const TransportApp = ({ userProfileData }) => {
           whenLabel = '-';
         }
 
-        // Pre sortTs použijeme startTs (dopočítaný), inak parent.when
         const ts = startTs != null ? startTs : (parentRange?.startTs ?? Number.POSITIVE_INFINITY);
 
-        // ─── NOVÉ: robustný fallback pre dátum z parent.when (aj pre peší presun bez časov) ───
         let robustFallbackDayLabel = '';
         if (parent.when) {
           const dateMatch = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(String(parent.when));
@@ -3351,7 +3101,6 @@ const TransportApp = ({ userProfileData }) => {
             robustFallbackDayLabel = `${String(dateMatch[1]).padStart(2, '0')}. ${String(dateMatch[2]).padStart(2, '0')}. ${dateMatch[3]}`;
           }
         }
-        // Ak dayKey chýba, ale parent.when obsahuje dátum, dopočítame ho
         if (!dayKey && robustFallbackDayLabel) {
           const dm = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(String(parent.when));
           if (dm) {
@@ -3370,7 +3119,6 @@ const TransportApp = ({ userProfileData }) => {
             ? 'PEŠI'
             : (l.busName || 'PRESUN');
         
-          // Dátum legu – z jeho vlastného startTs, inak z parent dňa
           let legDateLabel = '';
           if (l.startTs != null) {
             legDateLabel = formatDateDDMMYYYY(l.startTs) || '';
@@ -3382,16 +3130,13 @@ const TransportApp = ({ userProfileData }) => {
           } else if (parentRange?.startTs) {
             legDateLabel = formatDateDDMMYYYY(parentRange.startTs) || '';
           } else if (robustFallbackDayLabel) {
-            // ─── NOVÉ: robustný fallback z parent.when ───
             legDateLabel = robustFallbackDayLabel;
           }
 
-          // ─── NOVÉ: pre peší presun bez časov nezobrazovať "PEŠI" dvakrát ───
           const timeAndType = (l.isWalking && l.startTs == null && !legTimeLabel.includes('–'))
             ? 'PEŠI'
             : `${legTimeLabel}`;
         
-          // ─── NOVÉ: ak je PEŠI bez časov, nepridávame typ dvakrát ───
           const typePart = (l.isWalking && l.startTs == null && !legTimeLabel.includes('–'))
             ? ''
             : `${legTypeLabel} `;
@@ -3434,7 +3179,6 @@ const TransportApp = ({ userProfileData }) => {
 
       const transfersEventsForBuffer = [];
 
-      // ─── NOVÉ: filter podľa ubytovania a prvej udalosti dňa ───
       const grouped = new Map();
       for (const ev of rawEvents) {
         const key = `${cleanCategory(ev.category)}|${String(ev.teamName).trim()}|${ev.dayKey || ''}`;
@@ -3488,7 +3232,6 @@ const TransportApp = ({ userProfileData }) => {
           transfersEventsForBuffer.push(...events);
         }
       }
-      // ─── koniec filtra ───
 
       __transportPerTeamBuffer.transfers = transfersEventsForBuffer;
       __transportPerTeamBuffer.transfersReady = true;
@@ -3497,7 +3240,6 @@ const TransportApp = ({ userProfileData }) => {
     })();
 
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savedTransfers, trackerResolvedNames, buses, allPlaces]);
 
   const isTeamNameResolved = (teamName, categoryName) => {
@@ -3505,7 +3247,6 @@ const TransportApp = ({ userProfileData }) => {
     const tn = String(teamName).trim();
     const cat = categoryName ? cleanCategory(categoryName) : '';
 
-    // Ak už máme namapovaný názov v cache, je vyriešený
     const mapped = trackerResolvedNamesRef.current[tn] ?? trackerResolvedNames[tn];
     if (
       mapped !== undefined &&
@@ -3517,15 +3258,11 @@ const TransportApp = ({ userProfileData }) => {
       return true;
     }
 
-    // Ak názov neobsahuje kategóriu, netreba mapovať
     if (!cat || !tn.includes(cat)) return true;
 
     return false;
   };
 
-  /* ------------------------------------------------------------------ */
-  /* Filter presunov pre UI (rovnaká logika ako v tryPrintPerTeamTimeline) */
-  /* ------------------------------------------------------------------ */
   const pickFirstEventOfDayForTeamUi = (category, teamName, dayKey) => {
     const cat = cleanCategory(category || '');
     const team = String(teamName || '').trim();
@@ -3600,7 +3337,6 @@ const TransportApp = ({ userProfileData }) => {
       return ts != null && isFinite(ts) ? ts : Number.POSITIVE_INFINITY;
     };
 
-    // Zoskupenie podľa KATEGÓRIA|TÍM (s rešpektovaním mapovaného názvu)
     const byTeam = new Map();
     for (const ev of eventsList) {
       const rawTeam = String(ev.teamName || '').trim();
@@ -3671,7 +3407,6 @@ const TransportApp = ({ userProfileData }) => {
     return result;
   };
 
-  /* -------------------- Zostavenie timeline eventov -------------------- */
   const timelineEvents = useMemo(() => {
     if (!travelTimesLoadedRef.current) return [];
     const rawEvents = [];
@@ -3679,7 +3414,6 @@ const TransportApp = ({ userProfileData }) => {
     const dayFilter = selectedDayKey || null;
     const catFilter = selectedCategory ? cleanCategory(selectedCategory) : null;
 
-    // selectedTeam teraz obsahuje "Kategória|Názov tímu" (alebo prázdny string)
     let teamFilterName = null;
     let teamFilterCategory = null;
     if (selectedTeam) {
@@ -3688,14 +3422,12 @@ const TransportApp = ({ userProfileData }) => {
         teamFilterCategory = cleanCategory(selectedTeam.slice(0, sepIdx));
         teamFilterName = selectedTeam.slice(sepIdx + 1).trim();
       } else {
-        // fallback – keby náhodou prišla len samotná hodnota
         teamFilterName = selectedTeam.trim();
       }
     }
 
     (savedTransfers || []).forEach((parent) => {
       if (parent._parentKey && parent._parentKey !== parent.key) return;
-      // ─── NOVÉ: namapovaný názov tímu (rovnako ako v zápasoch) ───
       const rawTeamNameForFilter = String(parent.teamName || '').trim();
       const mappedTeamNameForFilter =
         trackerResolvedNamesRef.current[rawTeamNameForFilter] ??
@@ -3861,9 +3593,6 @@ const TransportApp = ({ userProfileData }) => {
       });
     });
 
-    // ─── ROVNAKÁ LOGIKA FILTROVANIA AKO V tryPrintPerTeamTimeline ───
-    // Ak je tím ubytovaný a v deň má viac presunov pred prvou udalosťou (zápas/stravovanie),
-    // zobrazí sa iba logický presun z ubytovania na miesto prvej udalosti.
     const groupedUi = new Map();
     for (const ev of rawEvents) {
       const key = `${cleanCategory(ev.category)}|${String(ev.teamName).trim()}|${ev.dayKey || ''}`;
@@ -3918,9 +3647,7 @@ const TransportApp = ({ userProfileData }) => {
         filteredUiEvents.push(...events);
       }
     }
-    // ─── koniec filtra ───
 
-    // Spojíme zápasy + stravovanie z buffra s presunmi pre UI, aby sa doplnili časy pre PEŠI
     const transferWrappers = filteredUiEvents.map((ev) => ({
       ...ev,
       kind: 'transfer',
@@ -3953,7 +3680,6 @@ const TransportApp = ({ userProfileData }) => {
       return String(a.title).localeCompare(String(b.title), 'sk');
     });
 
-    // ─── ROVNAKÝ FILTER AKO V KONZOLE (pre UI) ───
     const dayFilterForAnchor = selectedDayKey || null;
     const catFilterForAnchor = selectedCategory ? cleanCategory(selectedCategory) : null;
     let teamFilterNameForAnchor = null;
@@ -4006,7 +3732,6 @@ const TransportApp = ({ userProfileData }) => {
   }, [savedTransfers, buses, selectedDayKey, selectedCategory, selectedTeam, allPlaces, matchesVersion, trackerResolvedNames, bufferVersion]);
 
   useEffect(() => {
-    // Spustí sa až vtedy, keď sú načítané všetky zdroje dát
     if (
       !travelTimesLoadedRef.current ||
       !__transportPerTeamBuffer.matchesReady ||
@@ -4017,7 +3742,6 @@ const TransportApp = ({ userProfileData }) => {
       return;
     }
 
-    // 1) Všetky transfery zo savedTransfers (bez ohľadu na selectbox filtre)
     const allTransferEvents = (savedTransfers || []).flatMap((parent) => {
       if (parent._parentKey && parent._parentKey !== parent.key) return [];
       const rawTeamName = String(parent.teamName || '').trim();
@@ -4163,11 +3887,9 @@ const TransportApp = ({ userProfileData }) => {
       }];
     });
 
-    // 2) Všetky zápasy a stravovanie z buffra (bez selectbox filtrov)
     const matchEvents = (__transportPerTeamBuffer.matches || []).map((ev) => ({ ...ev, _fromBuffer: true }));
     const cateringEvents = (__transportPerTeamBuffer.catering || []).map((ev) => ({ ...ev, _fromBuffer: true }));
 
-    // 3) Zoskupenie podľa KATEGÓRIA|TÍM a doplnenie časov peších presunov (applyImpliedWalkingTimesFromEvents)
     const byTeamRaw = new Map();
     for (const ev of [...matchEvents, ...cateringEvents, ...allTransferEvents]) {
       const rawTeam = String(ev.teamName || '').trim();
@@ -4198,7 +3920,6 @@ const TransportApp = ({ userProfileData }) => {
       byTeam.set(key, resolved);
     }
 
-    // 4) Zoradenie tímov
     const teamsSorted = [...byTeam.keys()].sort((a, b) => {
       const [catA, teamA] = a.split('|');
       const [catB, teamB] = b.split('|');
@@ -4207,7 +3928,6 @@ const TransportApp = ({ userProfileData }) => {
       return String(teamA).localeCompare(String(teamB), 'sk', { sensitivity: 'base' });
     });
 
-    // 5) Zoradenie udalostí v rámci tímu + filter cudzích presunov v posledný deň
     const KIND_PRIORITY = { match: 0, transfer: 1, catering: 2 };
     const output = {};
     for (const key of teamsSorted) {
@@ -4223,7 +3943,6 @@ const TransportApp = ({ userProfileData }) => {
       output[key] = filterLastDayTransfersBeforeFirstAnchor(sortedList);
     }
 
-    // 6) Signatúra (aby sa výpis zbytočne neopakoval pri rovnakých dátach)
     const sig = JSON.stringify(
       Object.fromEntries(
         Object.entries(output).map(([k, list]) => [
@@ -4240,7 +3959,6 @@ const TransportApp = ({ userProfileData }) => {
     if (sig === window.__lastUiConsoleSig) return;
     window.__lastUiConsoleSig = sig;
 
-    // 7) Výpis pre všetky tímy
     console.log('📅 KOMPLETNÁ TIMELINE PRE VŠETKY TÍMY — zápasy + stravovanie + transfery:');
 
     for (const key of teamsSorted) {
@@ -4315,7 +4033,6 @@ const TransportApp = ({ userProfileData }) => {
     bufferVersion,
   ]);
 
-  /* --- Skupiny podľa dňa --- */
   const eventsByDay = useMemo(() => {
     const map = {};
     timelineEvents.forEach((e) => {
@@ -4327,7 +4044,6 @@ const TransportApp = ({ userProfileData }) => {
     return map;
   }, [timelineEvents]);
 
-  /* -------------------- Render: loading -------------------- */
   if (loading) {
     return React.createElement('div', { className: 'flex justify-center pt-16' },
       React.createElement('div', { className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500' })
@@ -4336,7 +4052,6 @@ const TransportApp = ({ userProfileData }) => {
 
   const dayKeys = Object.keys(eventsByDay).sort();
 
-  /* -------------------- Render: hlavička -------------------- */
   const headerSection = React.createElement('div', { className: 'mb-6' },
     React.createElement('h1', { className: 'text-2xl font-bold text-gray-800 flex items-center gap-2' },
       React.createElement('i', { className: 'fa-solid fa-bus text-blue-600' }),
@@ -4344,7 +4059,6 @@ const TransportApp = ({ userProfileData }) => {
     )
   );
 
-  /* -------------------- Render: filtre -------------------- */
   const filtersSection = React.createElement('div', { className: 'bg-white rounded-lg shadow p-4 mb-6 border border-gray-200' },
     React.createElement('div', { className: 'grid grid-cols-1 md:grid-cols-3 gap-4' },
       React.createElement('div', null,
@@ -4388,13 +4102,11 @@ const TransportApp = ({ userProfileData }) => {
     )
   );
 
-  /* -------------------- Render: prázdny stav -------------------- */
   const emptySection = React.createElement('div', { className: 'bg-white rounded-lg shadow p-12 text-center text-gray-500' },
     React.createElement('i', { className: 'fa-solid fa-inbox text-4xl mb-3 text-gray-300' }),
     React.createElement('p', null, 'Žiadne udalosti pre zvolené filtre.')
   );
 
-  /* -------------------- Render: jedna udalosť -------------------- */
   const renderEvent = (ev) => {
     const color = EVENT_COLORS[ev.typeKey] || EVENT_COLORS.transfer_unassigned;
 
@@ -4510,7 +4222,6 @@ const TransportApp = ({ userProfileData }) => {
     );
   };
 
-  /* -------------------- Render: jeden deň -------------------- */
   const renderDay = (dayKey) => {
     const dayMeta = tournamentDays.find((d) => d.dayKey === dayKey);
     const dayLabel = dayMeta ? `${dayMeta.dateLabel} (${dayMeta.dayName})` : dayKey;
@@ -4532,14 +4243,12 @@ const TransportApp = ({ userProfileData }) => {
     );
   };
 
-  /* -------------------- Render: timeline -------------------- */
   const timelineSection = dayKeys.length === 0
     ? emptySection
     : React.createElement('div', { className: 'space-y-8' },
         ...dayKeys.map(renderDay)
       );
 
-  /* -------------------- Render: root -------------------- */
   return React.createElement('div', { className: 'p-4 max-w-7xl mx-auto' },
     headerSection,
     filtersSection,
@@ -4547,17 +4256,9 @@ const TransportApp = ({ userProfileData }) => {
   );
 };
 
-/* ------------------------------------------------------------------ */
-/* Export / mount                                                     */
-/* ------------------------------------------------------------------ */
-
 export default function Transport({ userProfileData }) {
   return React.createElement(TransportApp, { userProfileData });
 }
-
-/* ------------------------------------------------------------------ */
-/* Auto-mount do #root (ak ešte nie je namountovaný)                  */
-/* ------------------------------------------------------------------ */
 
 const rootEl = document.getElementById('root');
 
