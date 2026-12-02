@@ -3857,7 +3857,7 @@ function AllRegistrationsApp() {
               setUser(currentUser);
               setUserProfileData(window.globalUserProfileData);
               if (!currentUser) {
-                  window.location.href = 'login.html';
+                  window.location.href = 'login';
               }
           });
       }
@@ -3907,7 +3907,7 @@ function AllRegistrationsApp() {
           setUserProfileData(null);
         }
       } else if (isAuthReady && user === null) {
-          window.location.href = 'login.html';
+          window.location.href = 'login';
           return;
       }
   
@@ -4086,11 +4086,11 @@ function AllRegistrationsApp() {
           setError(`Chyba pri načítaní používateľov: ${e.message}`);
         }
       } else if (isAuthReady && user === null) {
-        window.location.href = 'login.html';
+        window.location.href = 'login';
         return;
       } else if (isAuthReady && userProfileData && (userProfileData.role !== 'admin' || userProfileData.approved === false)) {
         setError("Nemáte oprávnenie na zobrazenie tejto stránky. Iba schválení administrátori majú prístup.");
-        window.location.href = 'logged-in-my-data.html';
+        window.location.href = 'logged-in-my-data';
         return;
       }
     
@@ -4363,7 +4363,7 @@ function AllRegistrationsApp() {
       try {
         await auth.signOut();
         setUserNotificationMessage("Odhlásený.");
-        window.location.href = 'login.html';
+        window.location.href = 'login';
         setUser(null);
         setUserProfileData(null);
       } catch (e) {
@@ -5814,7 +5814,7 @@ function AllRegistrationsApp() {
     if (userProfileData && (userProfileData.role !== 'admin' || userProfileData.approved === false)) {
         setError("Nemáte oprávnenie na zobrazenie tejto stránky. Iba schválení administrátori majú prístup.");
         setUserNotificationMessage("Nemáte oprávnenie na zobrazenie tejto stránky.");
-        window.location.href = 'logged-in-my-data.html';
+        window.location.href = 'logged-in-my-data';
         return null;
     }
 
