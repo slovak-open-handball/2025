@@ -740,7 +740,7 @@ const openLoginModal = () => {
         width: 100%;
         max-width: 480px;
         height: 70vh;
-        max-height: 400px;
+        max-height: 420px;
         background: #fff;
         border-radius: 16px;
         box-shadow: 0 20px 60px rgba(0,0,0,0.4);
