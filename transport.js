@@ -1251,11 +1251,10 @@ const computeMatchDurationMs = (cat) => {
   const periods = Number(cat.periods ?? 2);
   const periodDuration = Number(cat.periodDuration ?? 20);
   const breakDuration = Number(cat.breakDuration ?? 2);
-  const matchBreak = Number(cat.matchBreak ?? 5);
 
   const playingTime = periods * periodDuration;
   const breaksBetweenPeriods = (periods - 1) * breakDuration;
-  const totalMinutes = playingTime + breaksBetweenPeriods + matchBreak;
+  const totalMinutes = playingTime + breaksBetweenPeriods;
 
   if (!isFinite(totalMinutes) || totalMinutes <= 0) return null;
   return totalMinutes * 60 * 1000;
