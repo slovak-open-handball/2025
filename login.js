@@ -199,6 +199,11 @@ const App = () => {
                 }
             } catch (firestoreErr) {
             }
+          // nové
+            if (window.parent && window.parent !== window) {
+                window.parent.postMessage({ type: 'login-success' }, '*');
+            }
+          // zmaz
         } catch (err) {
             if (err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') {
                 setError('Nesprávny e-mail alebo heslo.');
