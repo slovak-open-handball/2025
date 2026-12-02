@@ -3784,11 +3784,25 @@ const TransportApp = ({ userProfileData }) => {
       return String(teamA).localeCompare(String(teamB), 'sk', { sensitivity: 'base' });
     });
 
-    // 5) Zoradenie udalostí v rámci tímu
+    // 5) Zoradenie udalostí v rámci tímu + filter cudzích presunov v posledný deň pred prvým zápasom/stravovaním
     const KIND_PRIORITY = { match: 0, transfer: 1, catering: 2 };
     const output = {};
+
+    const getEvDayKey = (ev) => {
+      if (ev?.dayKey) return String(ev.dayKey);
+      if (ev?.ts != null && isFinite(ev.ts)) {
+        const d = new Date(ev.ts);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      const m = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(String(ev?.label || ''));
+      if (m) {
+        return `${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+      }
+      return '';
+    };
+
     for (const key of teamsSorted) {
-      const list = byTeam.get(key).slice().sort((a, b) => {
+      const sortedList = byTeam.get(key).slice().sort((a, b) => {
         const aTs = a.ts != null && isFinite(a.ts) ? a.ts : Number.POSITIVE_INFINITY;
         const bTs = b.ts != null && isFinite(b.ts) ? b.ts : Number.POSITIVE_INFINITY;
         if (aTs !== bTs) return aTs - bTs;
@@ -3797,6 +3811,43 @@ const TransportApp = ({ userProfileData }) => {
         if (aP !== bP) return aP - bP;
         return String(a.sortKey || '').localeCompare(String(b.sortKey || ''), 'sk');
       });
+
+      const [cat, team] = key.split('|');
+      const accomKey = `${cat}|${team}`;
+      const accommodationName = __transportPerTeamBuffer.accommodationByKey.get(accomKey) || 'bez ubytovania';
+      const hasAccommodation = accommodationName && accommodationName !== 'bez ubytovania';
+      const normAccom = hasAccommodation ? normalizePlaceName(accommodationName) : '';
+
+      const lastDayKey =
+        window.__transportPerTeamBuffer?.lastTournamentDayKey ||
+        sortedList.reduce((maxDk, ev) => {
+          const dk = getEvDayKey(ev);
+          return dk && (!maxDk || dk > maxDk) ? dk : maxDk;
+        }, '');
+
+      const firstAnchorInLastDay = lastDayKey
+        ? sortedList.find(
+            (ev) =>
+              (ev.kind === 'match' || ev.kind === 'catering') &&
+              getEvDayKey(ev) === lastDayKey &&
+              ev.ts != null &&
+              isFinite(ev.ts)
+          )
+        : null;
+
+      const list = hasAccommodation && lastDayKey && firstAnchorInLastDay
+        ? sortedList.filter((ev) => {
+            if (ev.kind !== 'transfer') return true;
+            if (getEvDayKey(ev) !== lastDayKey) return true;
+
+            const evStartTs = ev.ts != null && isFinite(ev.ts) ? ev.ts : Number.POSITIVE_INFINITY;
+            if (!(evStartTs < firstAnchorInLastDay.ts)) return true;
+
+            const fromPlace = ev.legs?.[0]?.fromName || ev.fromName || '';
+            return normalizePlaceName(fromPlace) === normAccom;
+          })
+        : sortedList;
+
       output[key] = list;
     }
 
