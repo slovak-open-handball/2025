@@ -185,10 +185,10 @@ function NotificationsApp() {
       if (window.isGlobalAuthReady && globalUser && globalProfileData) {
         setLoading(false);
       } else if (window.isGlobalAuthReady && !globalUser) {
-        window.location.href = 'login.html';
+        window.location.href = 'login';
       }
       if (globalProfileData && (globalProfileData.role !== 'admin' || globalProfileData.approved !== true)) {
-        window.location.href = 'logged-in-my-data.html';
+        window.location.href = 'logged-in-my-data';
       }
     };
     window.addEventListener('globalDataUpdated', handleGlobalDataUpdated);
@@ -614,11 +614,11 @@ function NotificationsApp() {
     );
   }
   if (!user) {
-    window.location.href = 'login.html';
+    window.location.href = 'login';
     return null;
   }
   if (userProfileData && (userProfileData.role !== 'admin' || userProfileData.approved !== true)) {
-    window.location.href = 'logged-in-my-data.html'; 
+    window.location.href = 'logged-in-my-data'; 
     return null;
   }
   const displayedNotifications = showRestoreView 
