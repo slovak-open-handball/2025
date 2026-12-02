@@ -2104,7 +2104,6 @@ const TransportApp = ({ userProfileData }) => {
         savedTransfersRef.current = transfers;
         setSavedTransfers(transfers);
         travelTimesLoadedRef.current = true;
-        setLoading(false);
 
         const transfersForBuffer = transfers.map((t) => {
           // ⬅️ NOVÉ: definuj mappedTeamName
@@ -4024,6 +4023,7 @@ const TransportApp = ({ userProfileData }) => {
 
       console.groupEnd();
     }
+    setLoading(false);    
   }, [
     savedTransfers,
     buses,
