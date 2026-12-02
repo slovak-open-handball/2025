@@ -692,6 +692,31 @@ const openLoginModal = () => {
     // Ak už existuje, nič nerobíme
     if (document.getElementById('login-modal-overlay')) return;
 
+    // ▼▼▼ Vloženie keyframes (raz) ▼▼▼
+    if (!document.getElementById('login-modal-animations')) {
+        const styleEl = document.createElement('style');
+        styleEl.id = 'login-modal-animations';
+        styleEl.textContent = `
+            @keyframes loginModalOverlayIn {
+                from { opacity: 0; }
+                to   { opacity: 1; }
+            }
+            @keyframes loginModalOverlayOut {
+                from { opacity: 1; }
+                to   { opacity: 0; }
+            }
+            @keyframes loginModalBoxIn {
+                from { transform: translateY(-100vh); opacity: 0; }
+                to   { transform: translateY(0);      opacity: 1; }
+            }
+            @keyframes loginModalBoxOut {
+                from { transform: translateY(0);       opacity: 1; }
+                to   { transform: translateY(-100vh);  opacity: 0; }
+            }
+        `;
+        document.head.appendChild(styleEl);
+    }
+
     // Overlay
     const overlay = document.createElement('div');
     overlay.id = 'login-modal-overlay';
@@ -705,6 +730,7 @@ const openLoginModal = () => {
         justify-content: center;
         padding: 20px;
         backdrop-filter: blur(3px);
+        animation: loginModalOverlayIn 0.3s ease-out forwards;
     `;
 
     // Kontajner modálneho okna
@@ -721,6 +747,7 @@ const openLoginModal = () => {
         overflow: hidden;
         display: flex;
         flex-direction: column;
+        animation: loginModalBoxIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     `;
 
     // Zatváracie tlačidlo
@@ -763,10 +790,20 @@ const openLoginModal = () => {
     // Zablokovanie scrollu pozadia
     document.body.style.overflow = 'hidden';
 
+    // ▼▼▼ Zatváranie s animáciou ▼▼▼
+    let isClosing = false;
     const closeModal = () => {
-        overlay.remove();
-        document.body.style.overflow = '';
+        if (isClosing) return;
+        isClosing = true;
+        modal.style.animation = 'loginModalBoxOut 0.35s cubic-bezier(0.55, 0, 0.55, 0.2) forwards';
+        overlay.style.animation = 'loginModalOverlayOut 0.35s ease-in forwards';
+        // Po skončení animácie overlay odstránime
+        setTimeout(() => {
+            overlay.remove();
+            document.body.style.overflow = '';
+        }, 350);
     };
+    // ▲▲▲ koniec ▲▲▲
 
     closeBtn.addEventListener('click', closeModal);
 
@@ -786,14 +823,18 @@ const openLoginModal = () => {
 
     // Sledovanie úspešného prihlásenia cez postMessage z iframe
     window.addEventListener('message', function onMessage(e) {
-        // Prijmeme len správy z nášho iframe
         if (e.source !== iframe.contentWindow) return;
 
         if (e.data && e.data.type === 'login-success') {
             window.removeEventListener('message', onMessage);
-            closeModal();
-            // Obnovíme stránku, aby sa hlavička aktualizovala na prihláseného používateľa
-            window.location.reload();
+            // Po úspešnom prihlásení zavrieme s animáciou a obnovíme stránku
+            modal.style.animation = 'loginModalBoxOut 0.35s cubic-bezier(0.55, 0, 0.55, 0.2) forwards';
+            overlay.style.animation = 'loginModalOverlayOut 0.35s ease-in forwards';
+            setTimeout(() => {
+                overlay.remove();
+                document.body.style.overflow = '';
+                window.location.reload();
+            }, 350);
         }
     });
 };
