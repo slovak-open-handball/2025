@@ -1,6 +1,14 @@
 // login.js
 import { onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { doc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+if (window.parent && window.parent !== window) {
+    const style = document.createElement('style');
+    style.textContent = `
+        header, #header-placeholder { display: none !important; }
+        body { padding-top: 0 !important; }
+    `;
+    document.head.appendChild(style);
+}
 const RECAPTCHA_SITE_KEY = "6LekXLgrAAAAAB6HYeGZG-tu_N42DER2fh1aVBjF";
 const EyeIcon = React.createElement(
   'svg',
