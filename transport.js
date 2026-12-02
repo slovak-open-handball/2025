@@ -3388,6 +3388,103 @@ const TransportApp = ({ userProfileData }) => {
     return result;
   };
 
+  const filterTransfersBetweenAnchors = (eventsList) => {
+    if (!Array.isArray(eventsList) || eventsList.length < 3) return eventsList || [];
+
+    const getAnchorPlaceNorm = (ev) => {
+      if (!ev) return '';
+      if (ev.kind === 'match') {
+        const parts = String(ev.label || '').split('|').map((s) => s.trim());
+        return normalizePlaceName(parts[1] || ev.placeName || '');
+      }
+      if (ev.kind === 'catering') {
+        const parts = String(ev.label || '').split('|').map((s) => s.trim());
+        return normalizePlaceName(parts[2] || ev.placeName || '');
+      }
+      return '';
+    };
+
+    const getTransferFromNorm = (ev) => {
+      const from = ev?.legs?.[0]?.fromName || ev?.fromName || '';
+      return normalizePlaceName(from);
+    };
+
+    const getTransferToNorm = (ev) => {
+      const legs = ev?.legs || [];
+      const to = (legs.length > 0 ? legs[legs.length - 1]?.toName : '') || ev?.toName || '';
+      return normalizePlaceName(to);
+    };
+
+    const getEvTs = (ev) => {
+      const ts = ev?.ts ?? ev?.sortTs ?? ev?.startTs;
+      return ts != null && isFinite(ts) ? ts : Number.POSITIVE_INFINITY;
+    };
+
+    const byTeam = new Map();
+    const withoutTeam = [];
+
+    for (const ev of eventsList) {
+      const rawTeam = String(ev.teamName || '').trim();
+      if (!rawTeam) {
+        withoutTeam.push(ev);
+        continue;
+      }
+      const team = __transportPerTeamBuffer.resolvedNames?.[rawTeam] || rawTeam;
+      const cat = cleanCategory(ev.category || '');
+      const key = `${cat}|${team}`;
+      if (!byTeam.has(key)) byTeam.set(key, []);
+      byTeam.get(key).push(ev);
+    }
+
+    const result = [...withoutTeam];
+
+    for (const teamEvs of byTeam.values()) {
+      const sortedEvs = teamEvs.slice().sort((a, b) => getEvTs(a) - getEvTs(b));
+      const excludedIds = new Set();
+
+      const anchorIndices = [];
+      sortedEvs.forEach((ev, idx) => {
+        if (ev.kind === 'match' || ev.kind === 'catering') {
+          anchorIndices.push(idx);
+        }
+      });
+
+      for (let a = 0; a < anchorIndices.length - 1; a++) {
+        const prevIdx = anchorIndices[a];
+        const nextIdx = anchorIndices[a + 1];
+        const prevPlace = getAnchorPlaceNorm(sortedEvs[prevIdx]);
+        const nextPlace = getAnchorPlaceNorm(sortedEvs[nextIdx]);
+        if (!prevPlace || !nextPlace) continue;
+
+        const betweenTransferIndices = [];
+        for (let k = prevIdx + 1; k < nextIdx; k++) {
+          if (sortedEvs[k].kind === 'transfer') {
+            betweenTransferIndices.push(k);
+          }
+        }
+
+        if (betweenTransferIndices.length > 1) {
+          for (const tIdx of betweenTransferIndices) {
+            const tEv = sortedEvs[tIdx];
+            const tFrom = getTransferFromNorm(tEv);
+            const tTo = getTransferToNorm(tEv);
+            if (tFrom !== prevPlace || tTo !== nextPlace) {
+              excludedIds.add(tEv);
+            }
+          }
+        }
+      }
+
+      for (const ev of sortedEvs) {
+        if (!excludedIds.has(ev)) {
+          result.push(ev);
+        }
+      }
+    }
+
+    return result;
+  };
+
   /* -------------------- Zostavenie timeline eventov -------------------- */
   const timelineEvents = useMemo(() => {
     if (!travelTimesLoadedRef.current) return [];
@@ -3709,10 +3806,12 @@ const TransportApp = ({ userProfileData }) => {
       ts: ev.sortTs != null && isFinite(ev.sortTs) ? ev.sortTs : (ev.ts ?? Number.POSITIVE_INFINITY),
     }));
 
-    const finalUiTransfers = filterLastDayTransfersBeforeFirstAnchor([
-      ...uiAnchors,
-      ...uiTransfersAsEvents,
-    ]).filter((ev) => ev.kind === 'transfer');
+    const finalUiTransfers = filterTransfersBetweenAnchors(
+      filterLastDayTransfersBeforeFirstAnchor([
+        ...uiAnchors,
+        ...uiTransfersAsEvents,
+      ])
+    ).filter((ev) => ev.kind === 'transfer');
 
     finalUiTransfers.sort((a, b) => {
       if (a.sortTs !== b.sortTs) return a.sortTs - b.sortTs;
@@ -3937,7 +4036,9 @@ const TransportApp = ({ userProfileData }) => {
         if (aP !== bP) return aP - bP;
         return String(a.sortKey || '').localeCompare(String(b.sortKey || ''), 'sk');
       });
-      output[key] = filterLastDayTransfersBeforeFirstAnchor(sortedList);
+      output[key] = filterTransfersBetweenAnchors(
+        filterLastDayTransfersBeforeFirstAnchor(sortedList)
+      );
     }
 
     // 6) Signatúra (aby sa výpis zbytočne neopakoval pri rovnakých dátach)
