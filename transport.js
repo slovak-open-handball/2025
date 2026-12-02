@@ -463,13 +463,50 @@ const filterTransfersBetweenAnchors = (events, accommodationByKey) => {
   };
 
   const getDayKey = (ev) => {
-    if (ev.dayKey) return String(ev.dayKey);
-    const ts = ev.ts ?? (Array.isArray(ev.legs) && ev.legs.length > 0
-      ? (ev.legs[0]?.startTs ?? ev.legs[ev.legs.length - 1]?.endTs)
-      : null);
-    if (ts == null || !isFinite(ts)) return '';
-    const d = new Date(ts);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    // normalizuj dayKey na "YYYY-MM-DD"
+    const normalizeDayKey = (raw) => {
+      if (raw == null) return '';
+      // Timestamp objekt
+      if (typeof raw === 'object' && typeof raw.toDate === 'function') {
+        const d = raw.toDate();
+        if (isNaN(d.getTime())) return '';
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      // Date objekt
+      if (raw instanceof Date) {
+        if (isNaN(raw.getTime())) return '';
+        return `${raw.getFullYear()}-${String(raw.getMonth() + 1).padStart(2, '0')}-${String(raw.getDate()).padStart(2, '0')}`;
+      }
+      // string – ak už je "YYYY-MM-DD", vráť; inak skús parsovať
+      const s = String(raw).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      const m = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(s);
+      if (m) return `${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+      const d = new Date(s);
+      if (!isNaN(d.getTime())) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      return '';
+    };
+  
+    const fromDayKey = normalizeDayKey(ev.dayKey);
+    if (fromDayKey) return fromDayKey;
+  
+    // fallback: z ts alebo z legs
+    let ts = ev.ts;
+    if ((ts == null || !isFinite(ts) || ts === Number.POSITIVE_INFINITY) && Array.isArray(ev.legs) && ev.legs.length > 0) {
+      ts = ev.legs[0]?.startTs ?? ev.legs[ev.legs.length - 1]?.endTs;
+    }
+    if (ts != null && isFinite(ts) && ts !== Number.POSITIVE_INFINITY) {
+      const d = new Date(ts);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+  
+    // fallback: parsuj dátum z labelu
+    const m = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(String(ev.label || ''));
+    if (m) return `${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+  
+    return '';
   };
 
   const transferHasTimes = (t) => {
@@ -2893,6 +2930,13 @@ const TransportApp = ({ userProfileData }) => {
                 }
                 return `${startDate} ${startTime}`.trim();
               })();
+
+              const dayKeyForMatch = startTsForMatch != null
+                ? (() => {
+                    const d = new Date(startTsForMatch);
+                    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                  })()
+                : null;
               
               // pre domáci tím
               if (homeMapped && homeMapped !== '?') {
@@ -2902,6 +2946,7 @@ const TransportApp = ({ userProfileData }) => {
                   category: matchCategory,
                   ts,
                   endTs: endTsForMatch,
+                  dayKey: dayKeyForMatch,
                   sortKey: `${whenLabel}|vs ${awayMapped}|${m.id}`,
                   label: `⚽ ZÁPAS ${whenLabelWithEnd} | ${placeLabel} | ${homeMapped} vs ${awayMapped} | ${m.categoryName || m.categoryId || '-'}${m.groupName ? ` | ${m.groupName}` : ''} | ${m.status === 'completed' ? `výsledok ${(m.homeScore ?? '-')}:${(m.awayScore ?? '-')}` : 'naplánovaný'}`,
                 });
@@ -2914,6 +2959,7 @@ const TransportApp = ({ userProfileData }) => {
                   category: matchCategory,
                   ts,
                   endTs: endTsForMatch,
+                  dayKey: dayKeyForMatch,
                   sortKey: `${whenLabel}|vs ${homeMapped}|${m.id}`,
                   label: `⚽ ZÁPAS ${whenLabelWithEnd} | ${placeLabel} | ${awayMapped} vs ${homeMapped} | ${m.categoryName || m.categoryId || '-'}${m.groupName ? ` | ${m.groupName}` : ''} | ${m.status === 'completed' ? `výsledok ${(m.awayScore ?? '-')}:${(m.homeScore ?? '-')}` : 'naplánovaný'}`,
                 });
