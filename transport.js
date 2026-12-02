@@ -412,15 +412,6 @@ const applyImpliedWalkingTimesFromEvents = (events) => {
     }
   }
 
-  if (sampleEv.teamName === 'ŠŠK pri SLŠ Prešov') {
-    console.log('🚫 excludedTransferIndexes:', [...excludedTransferIndexes]);
-    console.log('📋 sorted (label + kind + dayKey + ts):', sorted.map((e, i) => ({
-      i, kind: e.kind, dayKey: e.dayKey, ts: e.ts,
-      from: e.legs?.[0]?.fromName, to: e.legs?.[e.legs.length-1]?.toName,
-      label: e.label?.slice(0, 80),
-    })));
-  }
-
   return sorted
   .map((ev, origIdx) => {
     const assigned = assignments.get(origIdx);
@@ -472,20 +463,6 @@ const tryPrintPerTeamTimeline = () => {
 
   // Zoradenie udalostí v rámci tímu chronologicky
   const output = {};
-  
-  console.log('🔍 Všetky transfery v buffery pre tím ŠŠK:', 
-    __transportPerTeamBuffer.transfers.filter(t => 
-      String(t.teamName||'').includes('ŠŠK') || String(t.teamName||'').includes('Prešov')
-    ).map(t => ({
-      key: t.key, teamName: t.teamName, category: t.category, 
-      dayKey: t.dayKey, ts: t.ts, 
-      from: t.legs?.[0]?.fromName, to: t.legs?.[t.legs.length-1]?.toName
-    }))
-  );
-
-  console.log('🔍 byTeam keys obsahujúce ŠŠK:', 
-    [...byTeam.keys()].filter(k => k.includes('ŠŠK') || k.includes('Prešov'))
-  );
   
   for (const key of teamsSorted) {
     const [cat, team] = key.split('|');
@@ -934,19 +911,6 @@ const tryPrintPerTeamTimeline = () => {
         return (KIND_PRIORITY[a.kind] ?? 9) - (KIND_PRIORITY[b.kind] ?? 9);
       });
     };
-
-    if (team === 'ŠŠK pri SLŠ Prešov' && cat === 'U12 D') {
-      console.log('🔍 DEBUG list (pred applyImpliedWalking):', list.map(e => ({
-        kind: e.kind,
-        ts: e.ts,
-        dayKey: e.dayKey,
-        teamName: e.teamName,
-        category: e.category,
-        from: e.legs?.[0]?.fromName,
-        to: e.legs?.[e.legs.length-1]?.toName,
-        hasRealTimes: (Array.isArray(e.legs) && e.legs.some(l => l.startTs != null && l.endTs != null)) || (e.ts != null && isFinite(e.ts)),
-      })));
-    }
     
     // ⬅️ ZMENA: reálne transfery z DB necháme tak ako sú (majú časy aj miesta),
     // applyImpliedWalkingTimesFromEvents aplikujeme len na tie, ktoré naozaj nemajú časy.
@@ -968,16 +932,6 @@ const tryPrintPerTeamTimeline = () => {
     
     // kľúč výstupu = "TÍM (KATEGÓRIA)"
     const displayKey = cat ? `${team} (${cat})` : team;
-
-    if (team === 'ŠŠK pri SLŠ Prešov' && cat === 'U12 D') {
-      console.log('🔍 enrichedList pre tím:', enrichedList.map(e => ({
-        kind: e.kind,
-        ts: e.ts,
-        dayKey: e.dayKey,
-        label: e.label,
-        legs: (e.legs||[]).map(l => ({from: l.fromName, to: l.toName, isWalking: l.isWalking, startTs: l.startTs, endTs: l.endTs})),
-      })));
-    }
 
     // Pre každú udalosť: ak má legLabels (transfer), rozbalíme na samostatné riadky.
     // ─── NOVÉ: pre transfery doplníme do riadku aj dátum, ak tam ešte nie je ───
@@ -1083,24 +1037,6 @@ const tryPrintPerTeamTimeline = () => {
   if (sig === __transportPerTeamBuffer.lastPrintedSignature) return;
   __transportPerTeamBuffer.lastPrintedSignature = sig;
 
-  console.log('📅 TRANSPORT.JS – CHRONOLOGICKÝ PREHĽAD UDALOSTÍ PRE KAŽDÝ TÍM (zápasy + stravovanie + ubytovanie):');
-  Object.entries(output).forEach(([displayKey, items]) => {
-    // Zistíme kategóriu + názov tímu z displayKey ("TÍM (KATEGÓRIA)" alebo len "TÍM")
-    let teamName = displayKey;
-    let category = '';
-    const m = /^(.*)\s+\(([^()]+)\)$/.exec(displayKey);
-    if (m) {
-      teamName = m[1].trim();
-      category = m[2].trim();
-    }
-    const accomKey = `${category}|${teamName}`;
-    const accommodationName = __transportPerTeamBuffer.accommodationByKey.get(accomKey) || 'bez ubytovania';
-
-    console.groupCollapsed(`👥 ${displayKey} (${items.length}) – 🏠 ${accommodationName}`);
-    items.forEach((line, i) => console.log(`${i + 1}. ${line}`));
-    console.groupEnd();
-  });
-
   /* ------------------------------------------------------------------ */
   /* NOVÉ: Výpis VŠETKÝCH presunov (transferov) pre každý tím v kategórii */
   /* – aj bez mapovania názvu tímu, aj s mapovaním názvu tímu            */
@@ -1163,74 +1099,14 @@ const tryPrintPerTeamTimeline = () => {
       return t.label || '(bez popisu)';
     };
 
-    console.log('══════════════════════════════════════════════════════════════');
-    console.log('🚌 TRANSPORT.JS – VÝPIS VŠETKÝCH PRESUNOV PRE KAŽDÝ TÍM V KATEGÓRII');
-    console.log('   (bez mapovania názvu tímu)');
-    console.log('══════════════════════════════════════════════════════════════');
-
     const rawKeysSorted = [...transfersByRawKey.keys()].sort((a, b) => {
       return String(a).localeCompare(String(b), 'sk', { sensitivity: 'base' });
     });
-
-    for (const rawKey of rawKeysSorted) {
-      const list = sortTransfers(transfersByRawKey.get(rawKey));
-      if (list.length === 0) continue;
-
-      // Rozparsujeme rawKey na kategóriu + tím (pre label)
-      const parts = rawKey.split('|');
-      const cat = parts[0] || '';
-      const uid = parts[1] || '';
-      const idx = parts[2] || '';
-      const teamName = parts.slice(3).join('|') || '';
-
-      const rawLabel = [
-        teamName ? `tím="${teamName}"` : 'tím=?',
-        cat ? `kategória="${cat}"` : 'kategória=?',
-        uid ? `uid=${uid}` : null,
-        idx ? `index=${idx}` : null,
-      ].filter(Boolean).join(' ');
-
-      console.groupCollapsed(`🚌 [RAW] ${rawLabel} — ${list.length} presunov`);
-      list.forEach((t, i) => {
-        const line = formatTransferLine(t);
-        console.log(`${i + 1}. ${line}`);
-      });
-      console.groupEnd();
-    }
-
-    console.log('══════════════════════════════════════════════════════════════');
-    console.log('🚌 TRANSPORT.JS – VÝPIS VŠETKÝCH PRESUNOV PRE KAŽDÝ TÍM V KATEGÓRII');
-    console.log('   (s mapovaním názvu tímu)');
-    console.log('══════════════════════════════════════════════════════════════');
 
     const mappedKeysSorted = [...transfersByMappedKey.keys()].sort((a, b) => {
       return String(a).localeCompare(String(b), 'sk', { sensitivity: 'base' });
     });
 
-    for (const mappedKey of mappedKeysSorted) {
-      const list = sortTransfers(transfersByMappedKey.get(mappedKey));
-      if (list.length === 0) continue;
-
-      const parts = mappedKey.split('|');
-      const cat = parts[0] || '';
-      const mappedTeam = parts.slice(1).join('|') || '';
-
-      const mappedLabel = [
-        mappedTeam ? `tím="${mappedTeam}"` : 'tím=?',
-        cat ? `kategória="${cat}"` : 'kategória=?',
-      ].filter(Boolean).join(' ');
-
-      // Zistíme ubytovanie pre mapovaný tím (ak existuje)
-      const accomKey = `${cat}|${mappedTeam}`;
-      const accomName = __transportPerTeamBuffer.accommodationByKey.get(accomKey) || 'bez ubytovania';
-
-      console.groupCollapsed(`🚌 [MAPPED] ${mappedLabel} — ${list.length} presunov – 🏠 ${accomName}`);
-      list.forEach((t, i) => {
-        const line = formatTransferLine(t);
-        console.log(`${i + 1}. ${line}`);
-      });
-      console.groupEnd();
-    }
   })().catch((e) => {
     console.error('transport.js: výpis presunov pre tím zlyhal', e);
   });
@@ -1758,13 +1634,6 @@ const useCateringConsoleLog = (
       const sig = JSON.stringify(mappedCatering);
       if (sig === loggedSignatureRef.current) return;
       loggedSignatureRef.current = sig;
-
-      console.log(`🍽️ TRANSPORT.JS – načítaných ${mappedCatering.length} záznamov stravovania z kolekcie 'catering':`);
-      if (console.table) {
-        console.table(mappedCatering);
-      } else {
-        console.log(mappedCatering);
-      }
 
       // Naplnenie bufferu pre per-tím timeline (stravovanie)
       const cateringEventsForBuffer = [];
@@ -2720,13 +2589,6 @@ const TransportApp = ({ userProfileData }) => {
                 hostia: awayMapped,
                 skóre: (m.homeScore ?? '-') + ':' + (m.awayScore ?? '-'),
               });
-            }
-
-            console.log(`📋 TRANSPORT.JS – načítaných ${mappedMatches.length} zápasov z kolekcie 'matches':`);
-            if (console.table) {
-              console.table(mappedMatches);
-            } else {
-              console.log(mappedMatches);
             }
 
             // Naplnenie bufferu pre per-tím timeline (zápasy)
