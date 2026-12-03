@@ -689,7 +689,6 @@ function UsersManagementApp() {
           };
   
           if (userData.hasOwnProperty('email')) {
-            await updateDoc(doc(db, 'users', userData.id), { email: deleteField() });
             delete userData.email;
           }
   
