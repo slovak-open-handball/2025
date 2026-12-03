@@ -330,7 +330,6 @@ function App() {
 
       // CHANGE: Set role to 'admin' and approved to 'true' directly on first write
       const userDataToSave = {
-        email: email,
         firstName: firstName,
         lastName: lastName,
         displayName: `${firstName} ${lastName}`, // Added displayName
@@ -347,7 +346,11 @@ function App() {
         // Corrected: Use doc and setDoc functions
         const userDocRef = doc(db, 'users', userCredential.user.uid);
         await setDoc(userDocRef, userDataToSave);
-        console.log(`Firestore: Používateľ ${email} s rolou 'admin' a schválením '${approvedStatus}' bol uložený.`);
+
+        const userPrivateDocRef = doc(db, 'usersprivate', userCredential.user.uid);
+        await setDoc(userPrivateDocRef, {
+          email: email
+        });
 
         // NEW: Zväčšenie hodnoty adminCount o 1 po uložení používateľa
         // Ak je schválený, zvýšime počet. Inak nie.
