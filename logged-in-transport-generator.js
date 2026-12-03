@@ -139,7 +139,6 @@ const buildDefaultSegments = (parent) => {
             isWalking: false,
             busAssigned: false,
             walkingSetAt: null,
-            walkingSetBy: null,
         });
     }
     return out;
@@ -421,7 +420,7 @@ class TransportGenerator {
                 toId: routeIds[i + 1],
                 startTs: null, endTs: null, when: null,
                 isWalking: false, busAssigned: false,
-                walkingSetAt: null, walkingSetBy: null,
+                walkingSetAt: null,
             }));
         } else {
             draft.segments = draft.segments.map((s, i) => ({
@@ -4308,7 +4307,6 @@ class TransportGenerator {
                                     if (existingSaved.isWalking === true) {
                                         baseRecord.isWalking = true;
                                         baseRecord.walkingSetAt = existingSaved.walkingSetAt || Timestamp.fromDate(new Date());
-                                        baseRecord.walkingSetBy = existingSaved.walkingSetBy || (this.ctx.userProfileData && this.ctx.userProfileData.email) || null;
                                     }
                                 }
                             
@@ -4363,7 +4361,6 @@ class TransportGenerator {
                                                     isWalking: false,
                                                     busAssigned: false,
                                                     walkingSetAt: null,
-                                                    walkingSetBy: null,
                                                 });
                                             }
                                         }
@@ -4403,7 +4400,6 @@ class TransportGenerator {
                                                 isWalking: false,
                                                 busAssigned: false,
                                                 walkingSetAt: null,
-                                                walkingSetBy: null,
                                             });
                                         }
                                     }
@@ -4431,7 +4427,6 @@ class TransportGenerator {
                                 if (draft.isWalking === true) {
                                     transfersPatch[key].isWalking = true;
                                     transfersPatch[key].walkingSetAt = draft.walkingSetAt;
-                                    transfersPatch[key].walkingSetBy = draft.walkingSetBy;
                             
                                     transfersPatch[key].when = '';
                                     transfersPatch[key].segments = (draft.segments || []).map((s) => ({
@@ -4447,7 +4442,6 @@ class TransportGenerator {
                                     if (existingSaved.isWalking === true) {
                                         transfersPatch[key].isWalking = true;
                                         transfersPatch[key].walkingSetAt = existingSaved.walkingSetAt || Timestamp.fromDate(new Date());
-                                        transfersPatch[key].walkingSetBy = existingSaved.walkingSetBy || (this.ctx.userProfileData && this.ctx.userProfileData.email) || null;
                                     }
                                 }
                             });
@@ -4568,11 +4562,9 @@ class TransportGenerator {
                             s.endTs = null;
                             s.when = null;
                             s.walkingSetAt = Timestamp.fromDate(new Date());
-                            s.walkingSetBy = (this.ctx.userProfileData && this.ctx.userProfileData.email) || null;
                         });
                         draft.isWalking = true;
                         draft.walkingSetAt = Timestamp.fromDate(new Date());
-                        draft.walkingSetBy = (this.ctx.userProfileData && this.ctx.userProfileData.email) || null;
                         if (!draft.when || String(draft.when).trim() === '') {
                             if (parent.when && String(parent.when).trim() !== '') draft.when = parent.when;
                         }
@@ -4592,7 +4584,6 @@ class TransportGenerator {
                             endTs: null,
                             when: null,
                             walkingSetAt: Timestamp.fromDate(new Date()),
-                            walkingSetBy: (this.ctx.userProfileData && this.ctx.userProfileData.email) || null,
                         };
                     });
                 });
@@ -4725,11 +4716,9 @@ class TransportGenerator {
                             s.endTs = null;
                             s.when = null;
                             s.walkingSetAt = Timestamp.fromDate(new Date());
-                            s.walkingSetBy = (this.ctx.userProfileData && this.ctx.userProfileData.email) || null;
                         });
                         draft.isWalking = true;
                         draft.walkingSetAt = Timestamp.fromDate(new Date());
-                        draft.walkingSetBy = (this.ctx.userProfileData && this.ctx.userProfileData.email) || null;
                         if (!draft.when || String(draft.when).trim() === '') {
                             if (parent.when && String(parent.when).trim() !== '') draft.when = parent.when;
                         }
@@ -4750,7 +4739,6 @@ class TransportGenerator {
                             endTs: null,
                             when: null,
                             walkingSetAt: Timestamp.fromDate(new Date()),
-                            walkingSetBy: (this.ctx.userProfileData && this.ctx.userProfileData.email) || null,
                         };
                     });
                 });
