@@ -1,8 +1,4 @@
 // countryDialCodes.js
-// Tento súbor obsahuje globálny zoznam predvolieb pre formátovanie telefónnych čísel.
-
-// Zoznam predvolieb s pridanými názvami krajín, zoradený zostupne podľa dĺžky pre správne rozpoznávanie
-// Pripojenie tohto súboru do <head> HTML súboru sprístupní tento zoznam globálne.
 export const countryDialCodes = [
     { name: 'Afganistan', code: 'AF', dialCode: '+93' },
     { name: 'Albánsko', code: 'AL', dialCode: '+355' },
