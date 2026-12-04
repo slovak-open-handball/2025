@@ -38,6 +38,39 @@ const PAGE_BUTTON_DEFINITIONS = [
     { id: 'statistics',      label: 'Štatistiky', href: 'statistics' },
     { id: 'map',             label: 'Mapa',    href: 'map' },
 ];
+const getButtonColorByRole = (role) => {
+    switch (role) {
+        case 'admin':
+            return '#47b3ff';
+        case 'hall':
+            return '#b06835';
+        case 'club':
+            return '#9333EA';
+        case 'referee':
+            return '#007800';
+        case 'volunteer':
+            return '#FFAC1C';
+        default:
+            return '#1D4ED8';
+    }
+};
+
+const getButtonHoverColorByRole = (role) => {
+    const baseColor = getButtonColorByRole(role);
+    let hex = baseColor.replace('#', '');
+    if (hex.length === 3) {
+        hex = hex.split('').map(c => c + c).join('');
+    }
+    const r = parseInt(hex.substring(0, 2), 16);
+    const g = parseInt(hex.substring(2, 4), 16);
+    const b = parseInt(hex.substring(4, 6), 16);
+    const mix = 0.5;
+    const nr = Math.round(r + (255 - r) * mix);
+    const ng = Math.round(g + (255 - g) * mix);
+    const nb = Math.round(b + (255 - b) * mix);
+    const toHex = (v) => v.toString(16).padStart(2, '0');
+    return `#${toHex(nr)}${toHex(ng)}${toHex(nb)}`;
+};
 const formatDate = (timestamp) => {
     if (!timestamp) return 'Neurčený dátum';
     const date = timestamp.toDate();
@@ -319,22 +352,37 @@ const renderPublicPageButtons = (pagesSnapshot) => {
         return;
     }
     container.style.display = 'flex';
+    const isLoggedIn = isReallyLoggedIn();
+    const role = isLoggedIn && window.globalUserProfileData
+        ? window.globalUserProfileData.role
+        : null;
+    const buttonColor = getButtonColorByRole(role);
+    const hoverColor = getButtonHoverColorByRole(role);
+
     visiblePages.forEach(def => {
         const a = document.createElement('a');
         a.href = def.href;
         a.textContent = def.label;
-        a.className = 'inline-block px-5 py-2 rounded-lg bg-blue-600 text-white font-semibold shadow hover:bg-blue-700 transition-colors duration-200';
+        // Tailwind triedy pre tvar/typografiu, farba sa nastaví cez inline style
+        a.className = 'inline-block px-5 py-2 rounded-lg text-white font-semibold shadow transition-colors duration-200';
+        a.style.backgroundColor = buttonColor;
         a.dataset.pageHref = def.href;
+
+        // Hover efekt – zosvetlená farba podľa roly (rovnaká logika ako v header.js)
         a.addEventListener('mouseenter', () => {
+            a.style.backgroundColor = hoverColor;
             showPagePreviewTooltip(a, def.href);
         });
         a.addEventListener('mouseleave', () => {
+            a.style.backgroundColor = buttonColor;
             hidePagePreviewTooltip();
         });
         a.addEventListener('focus', () => {
+            a.style.backgroundColor = hoverColor;
             showPagePreviewTooltip(a, def.href);
         });
         a.addEventListener('blur', () => {
+            a.style.backgroundColor = buttonColor;
             hidePagePreviewTooltip();
         });
         a.addEventListener('click', () => {
