@@ -5,9 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SOH 2025 - account</title>
     <link rel="icon" href="favicon.ico" type="image/x-icon">
-    <!-- GitHub Pages - development only -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts - Inter -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         body {
@@ -48,9 +46,7 @@
             align-items: center;
             padding: 1rem;
         }
-    </style>
-    
-    <!-- 🔥 POUŽÍVAME IBA JEDNU VERZIU FIREBASE SDK - 11.6.1 CEZ importmap -->
+    </style>    
     <script type="importmap">
         {
             "imports": {
@@ -59,9 +55,7 @@
                 "firebase/firestore": "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js"
             }
         }
-    </script>
-    
-    <!-- React a ReactDOM -->
+    </script>    
     <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
     <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
 </head>
@@ -70,23 +64,15 @@
     <div id="left-menu-placeholder"></div>
     <div id="header-notification-root"></div>
     <div id="authentication-root"></div>
-
     <div id="main-content-area">
         <div id="root"></div>
     </div>
-
-    <!-- 🔥 VŠETKY SKRIPTY NAČÍTAME AKO MODULY -->
     <script type="module">
-        // Najprv načítame authentication.js, ktorý inicializuje Firebase
         import './authentication.js';
-    </script>
-    
+    </script>    
     <script type="module">
-        // Počkáme na inicializáciu Firebase a potom načítame header a account
         import './header.js';
-        import './account.js';
-        
-        // Funkcia na získanie URL parametrov
+        import './account.js';        
         function getUrlParams() {
             const params = {};
             window.location.search.substring(1).split('&').forEach(param => {
@@ -95,80 +81,44 @@
             });
             return params;
         }
-
-        // Čakáme na inicializáciu Firebase z authentication.js
         const waitForFirebase = () => {
             return new Promise((resolve) => {
-                // Kontrola či je Firebase inicializovaný
                 if (window.auth && window.db) {
-                    console.log("account.html: Firebase už je inicializovaný.");
-                    console.log("account.html: window.applyActionCode je funkcia?", typeof window.applyActionCode === 'function');
                     resolve();
                     return;
                 }
-
-                // Počkáme na udalosť dbInitialized
                 const handleDbInitialized = () => {
-                    console.log("account.html: Zachytená udalosť dbInitialized.");
                     window.removeEventListener('dbInitialized', handleDbInitialized);
-                    console.log("account.html: window.applyActionCode je funkcia?", typeof window.applyActionCode === 'function');
                     resolve();
                 };
-
-                window.addEventListener('dbInitialized', handleDbInitialized);
-                
-                // Timeout pre prípad, že by sa udalosť neodoslala
+                window.addEventListener('dbInitialized', handleDbInitialized);                
                 setTimeout(() => {
-                    console.warn("account.html: Timeout čakania na Firebase inicializáciu...");
-                    window.removeEventListener('dbInitialized', handleDbInitialized);
-                    
+                    window.removeEventListener('dbInitialized', handleDbInitialized);                    
                     if (window.auth && window.db) {
-                        console.log("account.html: Firebase nájdený po timeoute.");
-                        console.log("account.html: window.applyActionCode je funkcia?", typeof window.applyActionCode === 'function');
                         resolve();
                     } else {
-                        console.error("account.html: Firebase sa nepodarilo inicializovať.");
                         resolve();
                     }
                 }, 5000);
             });
         };
-
-        // Spustenie aplikácie
-        document.addEventListener('DOMContentLoaded', async () => {
-            console.log("account.html: DOMContentLoaded - čakám na Firebase...");
-            
-            // 🔥 Počkáme na Firebase
-            await waitForFirebase();
-            
-            console.log("account.html: Firebase je pripravený. Spúšťam aplikáciu.");
-            
-            // Kontrola Reactu
+        document.addEventListener('DOMContentLoaded', async () => {            
+            await waitForFirebase();            
             if (typeof React === 'undefined' || typeof ReactDOM === 'undefined') {
-                console.error("Chyba: React alebo ReactDOM nie sú načítané.");
                 document.getElementById('root').innerHTML = '<div style="color: red; text-align: center; padding: 20px;">Chyba pri načítaní aplikácie.</div>';
                 return;
-            }
-            
-            // Kontrola komponentu
+            }            
             if (typeof window.ResetPasswordApp === 'undefined') {
-                console.error("Chyba: Komponent window.ResetPasswordApp nie je definovaný.");
                 document.getElementById('root').innerHTML = '<div style="color: red; text-align: center; padding: 20px;">Chyba pri načítaní komponentu aplikácie.</div>';
                 return;
             }
-
-            // Kontrola Firebase Auth
             if (!window.auth) {
-                console.error("Chyba: Firebase Auth nie je inicializovaný.");
                 document.getElementById('root').innerHTML = '<div style="color: red; text-align: center; padding: 20px;">Chyba pri inicializácii autentifikácie.</div>';
                 return;
             }
-
-            // Dynamická zmena názvu karty
             const params = getUrlParams();
             const mode = params.mode;
             const titleElement = document.querySelector('title');
-
             if (titleElement) {
                 if (mode === 'verifyAndChangeEmail') {
                     titleElement.textContent = 'SOH 2025 - Potvrdenie e-mailovej adresy';
@@ -177,16 +127,13 @@
                 } else if (mode === 'recoverEmail') {
                     titleElement.textContent = 'SOH 2025 - Obnovenie e-mailovej adresy';
                 } else {
-                    titleElement.textContent = 'SOH 2025 - account';
+                    titleElement.textContent = 'SOH 2025 - účet';
                 }
             }
-
             try {
                 const root = ReactDOM.createRoot(document.getElementById('root'));
                 root.render(React.createElement(window.ResetPasswordApp, null));
-                console.log("account.html: React App vykreslená.");
             } catch (error) {
-                console.error("Chyba pri vykresľovaní React aplikácie:", error);
                 document.getElementById('root').innerHTML = '<div style="color: red; text-align: center; padding: 20px;">Chyba pri vykresľovaní aplikácie.</div>';
             }
         });
