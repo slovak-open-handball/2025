@@ -1,9 +1,6 @@
 // catering.js
-// Importy pre Firebase funkcie
 import { doc, getDoc, onSnapshot, collection, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
 const { useState, useEffect, useRef } = React;
-
 window.showGlobalNotification = (message, type = 'success') => {
     let notificationElement = document.getElementById('global-notification');
     if (!notificationElement) {
@@ -25,7 +22,6 @@ window.showGlobalNotification = (message, type = 'success') => {
     setTimeout(() => { notificationElement.className = `${baseClasses} ${typeClasses} opacity-100 scale-100`; }, 10);
     setTimeout(() => { notificationElement.className = `${baseClasses} ${typeClasses} opacity-0 scale-95`; }, 5000);
 };
-
 const buildTournamentDays = (arrivalDate, tournamentEnd) => {
     if (!arrivalDate || !tournamentEnd) return [];
     const start = new Date(arrivalDate);
@@ -51,9 +47,7 @@ const buildTournamentDays = (arrivalDate, tournamentEnd) => {
     }
     return days;
 };
-
 const cleanCategory = (cat) => String(cat || '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
-
 const getLastLetterFromTeamName = (teamName) => {
     if (!teamName) return null;
     const trimmed = String(teamName).trim();
@@ -62,7 +56,6 @@ const getLastLetterFromTeamName = (teamName) => {
     const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÄČĎÉÍĽĹŇÓÔŘŠŤÚÝŽabcdefghijklmnopqrstuvwxyzáäčďéíĺľňóôřšťúýž';
     return letters.includes(lastChar) ? lastChar.toUpperCase() : null;
 };
-
 const findGroupsByLastLetter = (teamName, categoryId, groupsData) => {
     const lastLetter = getLastLetterFromTeamName(teamName);
     if (!lastLetter) return [];
@@ -73,38 +66,28 @@ const findGroupsByLastLetter = (teamName, categoryId, groupsData) => {
         return g.name.trim().slice(-1).toUpperCase() === lastLetter;
     });
 };
-
 const isGroupFullyCompleted = (groupName, categoryName, allMatchesList) => {
     if (!groupName || !categoryName || !Array.isArray(allMatchesList) || allMatchesList.length === 0) {
         return true;
     }
-
     const groupLastLetter = String(groupName).trim().slice(-1).toUpperCase();
     if (!groupLastLetter) return true;
-
     const cleanCat = String(categoryName).replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
     const cleanCatLower = cleanCat.toLowerCase();
-
     const groupMatches = allMatchesList.filter(m => {
         if (!m || m.isPlacementMatch) return false;
-
         const mCat = String(m.categoryName || m.category || '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
         if (mCat !== cleanCatLower) return false;
-
         const mGroup = String(m.groupName || '').trim();
         if (!mGroup) return false;
-
         return mGroup.slice(-1).toUpperCase() === groupLastLetter;
     });
-
     if (groupMatches.length === 0) {
         return false;
     }
-
     const completedCount = groupMatches.filter(m => m.status === 'completed').length;
     return completedCount === groupMatches.length;
 };
-
 const getUnfinishedPriorityGroupsForDayMeal = (
     dayKey,
     mealType,
@@ -116,28 +99,22 @@ const getUnfinishedPriorityGroupsForDayMeal = (
     const result = [];
     if (!Array.isArray(cateringAssignments) || cateringAssignments.length === 0) return result;
     if (!categoriesData || !groupsData) return result;
-
     const ssForDayMeal = cateringAssignments.filter(a =>
         a && a.isSuperstructure === true &&
         a.dayKey === dayKey &&
         a.mealType === mealType
     );
     if (ssForDayMeal.length === 0) return result;
-
     const seen = new Set();
-
     for (const ss of ssForDayMeal) {
         const ssCategory = String(ss.category || ss.categoryName || '')
             .replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
         const priorityTeamName = String(ss.teamName || '').trim();
         if (!priorityTeamName) continue;
-
         const priorityCategoryId = Object.keys(categoriesData).find(
             id => categoriesData[id] === ssCategory
         );
         if (!priorityCategoryId) continue;
-
-        // 🔥 Primárne použi ss.groupName, sekundárne odvoď z posledného písmena názvu.
         let priorityGroupNames = [];
         if (ss.groupName) {
             priorityGroupNames = [String(ss.groupName).trim()];
@@ -147,7 +124,6 @@ const getUnfinishedPriorityGroupsForDayMeal = (
         }
         priorityGroupNames = priorityGroupNames.filter(Boolean);
         if (priorityGroupNames.length === 0) continue;
-
         for (const groupNameToCheck of priorityGroupNames) {
             const isCompleted = isGroupFullyCompleted(groupNameToCheck, ssCategory, allMatchesList);
             if (!isCompleted) {
@@ -159,10 +135,8 @@ const getUnfinishedPriorityGroupsForDayMeal = (
             }
         }
     }
-
     return result;
 };
-
 const memberHasMeal = (member, dayKey, mealType, teamPackageDetails) => {
     const memberMealSetting = member?.packageDetails?.meals?.[dayKey]?.[mealType];
     if (memberMealSetting !== undefined) return memberMealSetting === 1 || memberMealSetting === true;
@@ -170,7 +144,6 @@ const memberHasMeal = (member, dayKey, mealType, teamPackageDetails) => {
     if (teamMealSetting !== undefined) return teamMealSetting === 1 || teamMealSetting === true;
     return true;
 };
-
 const countMembersWithMeal = (teamData, dayKey, mealType) => {
     if (!teamData) return { players: 0, others: 0 };
     const teamPackageDetails = teamData.packageDetails || null;
@@ -185,7 +158,6 @@ const countMembersWithMeal = (teamData, dayKey, mealType) => {
     const womenDrivers = countInArray(teamData.driverDetailsFemale);
     return { players, others: menTeamMembers + womenTeamMembers + menDrivers + womenDrivers };
 };
-
 const loadUserTeams = async (db) => {
     if (!db) return [];
     const usersRef = collection(db, 'users');
@@ -228,7 +200,6 @@ const loadUserTeams = async (db) => {
     });
     return teams;
 };
-
 const timeToMinutes = (t) => {
     if (!t || typeof t !== 'string') return null;
     const parts = t.split(':');
@@ -238,13 +209,11 @@ const timeToMinutes = (t) => {
     if (isNaN(h) || isNaN(m)) return null;
     return h * 60 + m;
 };
-
 const minutesToTime = (mins) => {
     const h = Math.floor(mins / 60);
     const m = mins % 60;
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 };
-
 const hasValidMealRange = (mealTimes, unitMinutes) => {
     if (!mealTimes) return false;
     const fromMin = timeToMinutes(mealTimes.from);
@@ -255,7 +224,6 @@ const hasValidMealRange = (mealTimes, unitMinutes) => {
     if (toMin - fromMin < unit) return false;
     return true;
 };
-
 const buildMealSlots = (from, to, unitMinutes) => {
     const fromMin = timeToMinutes(from);
     const toMin = timeToMinutes(to);
@@ -274,7 +242,6 @@ const buildMealSlots = (from, to, unitMinutes) => {
     }
     return slots;
 };
-
 const getMappedNameForTeam = async (categoryName, teamName) => {
     if (!teamName) return teamName;
     const candidates = [];
@@ -282,7 +249,6 @@ const getMappedNameForTeam = async (categoryName, teamName) => {
         candidates.push(`${categoryName} ${teamName}`);
     }
     candidates.push(teamName);
-
     const isValidMappedValue = (val, input) => {
         if (val === null || val === undefined) return false;
         const s = String(val).trim();
@@ -291,14 +257,12 @@ const getMappedNameForTeam = async (categoryName, teamName) => {
         if (s === String(input)) return false;
         return true;
     };
-
     if (window.teamNames && typeof window.teamNames === 'object') {
         for (const key of candidates) {
             const val = window.teamNames[key];
             if (isValidMappedValue(val, key)) return val;
         }
     }
-
     if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
         for (const key of candidates) {
             try {
@@ -307,10 +271,8 @@ const getMappedNameForTeam = async (categoryName, teamName) => {
             } catch (e) { }
         }
     }
-
     return teamName;
 };
-
 const cateringApp = ({ userProfileData }) => {
     const [tournamentDays, setTournamentDays] = useState([]);
     const [userTeams, setUserTeams] = useState([]);
@@ -329,15 +291,12 @@ const cateringApp = ({ userProfileData }) => {
     const [groupsData, setGroupsData] = useState({});
     const [allMatchesList, setAllMatchesList] = useState([]);
     const [categoriesData, setCategoriesData] = useState({});
-
     const cateringAssignmentsRef = useRef([]);
     useEffect(() => { cateringAssignmentsRef.current = cateringAssignments; }, [cateringAssignments]);
-
     const availableCategories = React.useMemo(() => {
         return Array.from(new Set(userTeams.map((t) => t.category).filter(Boolean)))
             .sort((a, b) => a.localeCompare(b, 'sk', { sensitivity: 'base' }));
     }, [userTeams]);
-
     const visibleDays = React.useMemo(() => {
         if (!tournamentDays || tournamentDays.length === 0) return [];
         return tournamentDays.filter((day) => {
@@ -349,7 +308,6 @@ const cateringApp = ({ userProfileData }) => {
             return lunchSlots.length + dinnerSlots.length > 0;
         });
     }, [tournamentDays, cateringTimes, unitMinutes]);
-
     const loadFiltersFromURL = () => {
         const params = new URLSearchParams(window.location.search);
         const categoryRaw = params.get('category') || '';
@@ -359,7 +317,6 @@ const cateringApp = ({ userProfileData }) => {
         const sort = params.get('sort') || 'chronological';
         return { category: categoryName, day: dayKey, mealType, sort };
     };
-
     const updateURLWithFilters = (filters) => {
         const params = new URLSearchParams();
         if (filters.category) params.set('category', filters.category.replace(/\s+/g, '-'));
@@ -369,7 +326,6 @@ const cateringApp = ({ userProfileData }) => {
         const newUrl = `${window.location.pathname}${params.toString() ? '?' + params.toString() : ''}${window.location.hash}`;
         window.history.replaceState({}, '', newUrl);
     };
-
     useEffect(() => {
         if (!window.db) return;
         const settingsRef = doc(window.db, 'settings', 'categories');
@@ -394,7 +350,6 @@ const cateringApp = ({ userProfileData }) => {
         }, () => {});
         return () => unsubscribe();
     }, []);
-
     useEffect(() => {
         if (availableCategories.length === 0 && tournamentDays.length === 0) return;
         if (!unitMinutes && Object.keys(cateringTimes).length === 0) return;
@@ -404,7 +359,6 @@ const cateringApp = ({ userProfileData }) => {
         if (filters.mealType === 'lunch' || filters.mealType === 'dinner') setFilterMealType(filters.mealType);
         if (filters.sort === 'team' || filters.sort === 'chronological') setSortMode(filters.sort);
     }, [availableCategories, tournamentDays, cateringTimes, unitMinutes]);
-
     useEffect(() => {
         if (availableCategories.length === 0 && tournamentDays.length === 0) return;
         const timeoutId = setTimeout(() => {
@@ -412,7 +366,6 @@ const cateringApp = ({ userProfileData }) => {
         }, 300);
         return () => clearTimeout(timeoutId);
     }, [filterCategory, filterDayKey, filterMealType, sortMode, availableCategories, tournamentDays]);
-
     useEffect(() => {
         if (!window.db) { setLoading(false); return; }
         const settingsDocRef = doc(window.db, 'settings', 'registration');
@@ -432,7 +385,6 @@ const cateringApp = ({ userProfileData }) => {
         });
         return () => unsubscribe();
     }, []);
-
     useEffect(() => {
         if (!window.db) return;
         const cateringDocRef = doc(window.db, 'settings', 'catering');
@@ -450,7 +402,6 @@ const cateringApp = ({ userProfileData }) => {
         });
         return () => unsubscribe();
     }, []);
-
     useEffect(() => {
         if (!window.db) return;
         const usersRef = collection(window.db, 'users');
@@ -464,7 +415,6 @@ const cateringApp = ({ userProfileData }) => {
         }, (error) => { });
         return () => unsubscribe();
     }, []);
-
     useEffect(() => {
         if (!window.db) return;
         const unsubscribe = onSnapshot(collection(window.db, 'places'), (snapshot) => {
@@ -485,8 +435,6 @@ const cateringApp = ({ userProfileData }) => {
         }, (error) => { });
         return () => unsubscribe();
     }, []);
-
-        // Načítaj groups (rovnako ako v teams.js)
     useEffect(() => {
         if (!window.db) return;
         const loadGroups = async () => {
@@ -502,8 +450,6 @@ const cateringApp = ({ userProfileData }) => {
         };
         loadGroups();
     }, []);
-
-    // Načítaj všetky zápasy (pre kontrolu dokončenia skupín)
     useEffect(() => {
         if (!window.db) return;
         const matchesRef = collection(window.db, 'matches');
@@ -514,7 +460,6 @@ const cateringApp = ({ userProfileData }) => {
         }, () => {});
         return () => unsubscribe();
     }, []);
-
     useEffect(() => {
         if (!window.db) return;
         const packagesCollectionRef = collection(window.db, 'settings', 'packages', 'list');
@@ -534,7 +479,6 @@ const cateringApp = ({ userProfileData }) => {
         }, (error) => { });
         return () => unsubscribe();
     }, []);
-
     useEffect(() => {
         if (!window.db) return;
         const unsubscribe = onSnapshot(collection(window.db, 'catering'), (snapshot) => {
@@ -547,14 +491,12 @@ const cateringApp = ({ userProfileData }) => {
         }, (error) => { });
         return () => unsubscribe();
     }, []);
-
     const getCategoryDrawColor = (categoryId) => {
         if (!window.categoryDrawColors || !categoryId) return '#3B82F6';
         const color = window.categoryDrawColors[categoryId];
         if (color && color !== '#3B82F6') return color;
         return '#3B82F6';
     };
-
     const getLighterColor = (color) => {
         const hex = color.replace('#', '');
         const r = parseInt(hex.substring(0, 2), 16);
@@ -565,7 +507,6 @@ const cateringApp = ({ userProfileData }) => {
         const lighterB = Math.min(255, Math.floor(b + (255 - b) * 0.8));
         return `#${lighterR.toString(16).padStart(2, '0')}${lighterG.toString(16).padStart(2, '0')}${lighterB.toString(16).padStart(2, '0')}`;
     };
-
     const triggerTeamNameRemap = async () => {
         const assignments = cateringAssignmentsRef.current || [];
         const pairsMap = new Map();
@@ -596,16 +537,13 @@ const cateringApp = ({ userProfileData }) => {
             });
         }
     };
-
     useEffect(() => {
         const runRemap = () => { triggerTeamNameRemap(); };
         runRemap();
         const intervalId = setInterval(runRemap, 800);
         return () => clearInterval(intervalId);
     }, []);
-
     const prevMatchStatusesRef = useRef({});
-
     useEffect(() => {
         if (!window.db) return;
         const matchesRef = collection(window.db, 'matches');
@@ -623,7 +561,6 @@ const cateringApp = ({ userProfileData }) => {
         }, (error) => { });
         return () => unsubscribe();
     }, []);
-
     useEffect(() => {
         const handleMappingReady = () => { triggerTeamNameRemap(); };
         window.addEventListener('teamNameMappingReady', handleMappingReady);
@@ -633,7 +570,6 @@ const cateringApp = ({ userProfileData }) => {
             window.removeEventListener('teamNamesReplaced', handleMappingReady);
         };
     }, []);
-
     const assignmentsBySlot = React.useMemo(() => {
         const map = new Map();
         (cateringAssignments || []).forEach((a) => {
@@ -644,7 +580,6 @@ const cateringApp = ({ userProfileData }) => {
         });
         return map;
     }, [cateringAssignments]);
-
     const daySlots = React.useMemo(() => {
         const result = {};
         (tournamentDays || []).forEach((day) => {
@@ -658,13 +593,11 @@ const cateringApp = ({ userProfileData }) => {
         });
         return result;
     }, [tournamentDays, cateringTimes, unitMinutes]);
-
     const findCateringAssignment = (team, dayKey, mealType, slotFrom) => {
         const cat = cleanCategory(team.category);
         const key = `${team.uid}|${team.teamIndex}|${cat}|${dayKey}|${mealType}|${slotFrom}`;
         return assignmentsBySlot.get(key) || null;
     };
-
     const findSuperstructureAssignmentForCell = (team, dayKey, mealType, slotFrom) => {
         const teamCat = cleanCategory(team.category);
         return cateringAssignments.find(
@@ -678,7 +611,6 @@ const cateringApp = ({ userProfileData }) => {
                 a.slotFrom === slotFrom
         );
     };
-
     const getMappedTeamName = (category, teamName) => {
         if (!teamName) return teamName;
         const key = `${category}||${teamName}`;
@@ -688,31 +620,22 @@ const cateringApp = ({ userProfileData }) => {
         if (!s || s === 'null' || s === 'undefined') return teamName;
         return val;
     };
-
     const shouldShowMealType = (mealType) => {
         if (!filterMealType) return true;
         return filterMealType === mealType;
     };
-
     const filteredTeams = filterCategory
         ? userTeams.filter((t) => t.category === filterCategory)
         : userTeams;
-
-    // 🔥 Nájde superstructure tím v userTeams – LEN podľa daného "searchName".
-    // Ak hľadáme podľa namapovaného názvu, NESMIEME hľadať aj podľa pôvodného.
     const findSsTeamInUserTeamsByName = (ssCategory, searchName) => {
         if (!ssCategory || !searchName) return null;
         const catClean = cleanCategory(ssCategory);
         const searchClean = String(searchName).trim();
-
-        // 1) Podľa kategórie + presný názov
         let found = userTeams.find(t =>
             cleanCategory(t.category) === catClean &&
             String(t.teamName).trim() === searchClean
         );
         if (found) return found;
-
-        // 2) Ak searchName obsahuje kategóriu, skús bez nej
         if (searchClean.startsWith(catClean + ' ')) {
             const stripped = searchClean.substring(catClean.length + 1).trim();
             found = userTeams.find(t =>
@@ -721,14 +644,10 @@ const cateringApp = ({ userProfileData }) => {
             );
             if (found) return found;
         }
-
-        // 3) Fallback – bez kategórie (niekedy sa kategória mierne líši)
         found = userTeams.find(t => String(t.teamName).trim() === searchClean);
         if (found) return found;
-
         return null;
     };
-
     const teamHasMealInPackage = (team, dayKey, mealType) => {
         if (!team) return false;
         if (!team.packageName) return true;
@@ -739,13 +658,9 @@ const cateringApp = ({ userProfileData }) => {
         const val = mealsForDay[mealType];
         return val === 1 || val === true;
     };
-
     const assignmentRows = React.useMemo(() => {
         const rows = [];
         const daysToUse = filterDayKey ? visibleDays.filter((d) => d.key === filterDayKey) : visibleDays;
-
-        // 🔥 Predpočítame si množinu blokovaných kombinácií "dayKey|mealType|categoryName|groupName"
-        // pre skupiny, ktoré majú prioritizované stravovanie a nie sú 100% dokončené.
         const blockedGroupDayMealKeys = new Set();
         const daysToCheck = filterDayKey
             ? visibleDays.filter((d) => d.key === filterDayKey)
@@ -765,21 +680,16 @@ const cateringApp = ({ userProfileData }) => {
                 });
             });
         });
-
         filteredTeams.forEach((team) => {
             daysToUse.forEach((day) => {
                 ['lunch', 'dinner'].forEach((mealType) => {
                     if (!shouldShowMealType(mealType)) return;
-
                     const slots = daySlots[day.key]?.[mealType] || [];
                     slots.forEach((slot) => {
                         const existing = findCateringAssignment(team, day.key, mealType, slot.from);
                         const ss = findSuperstructureAssignmentForCell(team, day.key, mealType, slot.from);
-
                         if (existing) {
                             if (!teamHasMealInPackage(team, day.key, mealType)) return;
-
-                                                        // 🔥 Skontroluj, či tím patrí do prioritizovanej nedokončenej skupiny.
                             const teamCategoryClean = cleanCategory(team.category);
                             const teamNameClean = String(team.teamName || '').trim();
                             const teamCatId = Object.keys(window.categoriesData || {}).find(
@@ -794,7 +704,6 @@ const cateringApp = ({ userProfileData }) => {
                                     teamGroupNames = (teamGroups || []).map(g => String(g.name || '').trim());
                                 }
                                 teamGroupNames = teamGroupNames.filter(Boolean);
-
                                 const isBlocked = teamGroupNames.some(gName =>
                                     blockedGroupDayMealKeys.has(
                                         `${day.key}|${mealType}|${teamCategoryClean}|${gName}`
@@ -802,7 +711,6 @@ const cateringApp = ({ userProfileData }) => {
                                 );
                                 if (isBlocked) return;
                             }
-
                             rows.push({
                                 key: `${team.id}-${day.key}-${mealType}-${slot.from}-cl`,
                                 category: team.category,
@@ -820,13 +728,10 @@ const cateringApp = ({ userProfileData }) => {
                             });
                             return;
                         }
-
                         if (ss) {
                             const ssCategory = cleanCategory(ss.category || ss.categoryName || '');
                             const ssOriginalTeamName = String(ss.teamName || '').trim();
                             let ssMappedName = getMappedTeamName(ssCategory, ssOriginalTeamName);
-
-                            // Ak je ssMappedName neplatný, použi pôvodný
                             if (
                                 ssMappedName === null ||
                                 ssMappedName === undefined ||
@@ -836,38 +741,23 @@ const cateringApp = ({ userProfileData }) => {
                             ) {
                                 ssMappedName = ssOriginalTeamName;
                             }
-
-                            // wasMapped = true len ak sa názov REÁLNE zmenil
                             const wasMapped = String(ssMappedName).trim() !== ssOriginalTeamName;
-
                             if (wasMapped) {
-                                // 🔥 Namapovaný názov existuje – hľadáme VÝHRADNE podľa neho
                                 const ssTeam = findSsTeamInUserTeamsByName(ssCategory, ssMappedName);
-
                                 if (!ssTeam) {
-                                    // Namapovaný tím neexistuje v userTeams → nemáme balíček → NEZOBRAZUJEME
                                     return;
                                 }
-
                                 if (!teamHasMealInPackage(ssTeam, day.key, mealType)) {
-                                    // Namapovaný tím nemá dané stravovanie podľa balíčka → NEZOBRAZUJEME
                                     return;
                                 }
                             } else {
-                                // Mapovanie zlyhalo (názov je pôvodný)
-                                // Skúsime nájsť tím podľa pôvodného názvu
                                 const ssTeam = findSsTeamInUserTeamsByName(ssCategory, ssOriginalTeamName);
-
                                 if (ssTeam) {
-                                    // Tím existuje v userTeams → skontroluj balíček
                                     if (!teamHasMealInPackage(ssTeam, day.key, mealType)) {
                                         return;
                                     }
                                 }
-                                // Ak tím neexistuje v userTeams → zobrazíme (nemáme ako overiť balíček)
                             }
-
-                                                        // 🔥 Skontroluj, či prioritizovaná skupina nie je blokovaná
                             const ssCategoryClean = cleanCategory(ss.category || ss.categoryName || '');
                             const ssPriorityTeamName = String(ss.teamName || '').trim();
                             const ssPriorityCatId = Object.keys(window.categoriesData || {}).find(
@@ -890,7 +780,6 @@ const cateringApp = ({ userProfileData }) => {
                                 );
                                 if (isBlocked) return;
                             }
-
                             rows.push({
                                 key: `${team.id}-${day.key}-${mealType}-${slot.from}-ss`,
                                 category: team.category,
@@ -912,8 +801,6 @@ const cateringApp = ({ userProfileData }) => {
                 });
             });
         });
-
-                // ===== DEDUPLIKÁCIA =====
         const dedupMap = new Map();
         rows.forEach((row) => {
             const key = `${cleanCategory(row.category)}||${String(row.teamName).trim()}||${row.dayKey}||${row.mealType}`;
@@ -929,8 +816,6 @@ const cateringApp = ({ userProfileData }) => {
             }
         });
         const dedupedRows = Array.from(dedupMap.values());
-        // ========================
-
         if (sortMode === 'team') {
             dedupedRows.sort((a, b) => {
                 const catCmp = (a.category || '').localeCompare(b.category || '', 'sk', { sensitivity: 'base' });
@@ -955,19 +840,16 @@ const cateringApp = ({ userProfileData }) => {
                 return (a.teamName || '').localeCompare(b.teamName || '', 'sk', { sensitivity: 'base' });
             });
         }
-
         return dedupedRows;
     }, [
         filteredTeams, filterDayKey, visibleDays, daySlots, filterMealType,
         cateringAssignments, sortMode, teamNameMap, packagesList, userTeams,
         groupsData, allMatchesList,
     ]);
-
     if (loading) {
         return React.createElement('div', { className: 'flex justify-center items-center h-full pt-16' },
             React.createElement('div', { className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500' }));
     }
-
     if (tournamentDays.length === 0) {
         return React.createElement('div', { className: 'flex-grow flex justify-center items-start p-6' },
             React.createElement('div', { className: 'w-full max-w-7xl bg-white rounded-xl shadow-xl p-8' },
@@ -975,8 +857,6 @@ const cateringApp = ({ userProfileData }) => {
                 React.createElement('p', { className: 'text-center text-gray-500' },
                     'Nie sú dostupné žiadne dátumy turnaja. Nastavte prosím dátum príchodu a koniec turnaja.')));
     }
-
-    // Pomocná funkcia na zoskupenie riadkov podľa dňa
     const groupRowsByDay = (rows) => {
         const groups = {};
         rows.forEach((row) => {
@@ -992,20 +872,15 @@ const cateringApp = ({ userProfileData }) => {
         });
         return Object.values(groups).sort((a, b) => a.daySort - b.daySort);
     };
-
     const groupedRows = groupRowsByDay(assignmentRows);
-
     return React.createElement(
         'div',
         { className: 'max-w-7xl mx-auto px-4 py-6' },
-
         React.createElement(
             'div',
             { className: 'mb-8 text-center' },
             React.createElement('h1', { className: 'text-2xl font-bold text-gray-800' }, 'Stravovanie')
         ),
-
-        // Filtre
         React.createElement(
             'div',
             { className: 'mb-3 flex flex-wrap gap-2 justify-center' },
@@ -1016,7 +891,7 @@ const cateringApp = ({ userProfileData }) => {
                     onChange: (e) => setFilterCategory(e.target.value),
                     className: 'px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition',
                 },
-                    React.createElement('option', { value: '' }, 'Všetky'),
+                React.createElement('option', { value: '' }, 'Všetky'),
                     availableCategories.map((cat) => React.createElement('option', { key: cat, value: cat }, cat)))),
             React.createElement('div', { className: 'flex items-center gap-2' },
                 React.createElement('label', { className: 'text-sm font-medium text-gray-700' }, 'Dátum:'),
@@ -1025,7 +900,7 @@ const cateringApp = ({ userProfileData }) => {
                     onChange: (e) => setFilterDayKey(e.target.value),
                     className: 'px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition',
                 },
-                    React.createElement('option', { value: '' }, 'Všetky'),
+                React.createElement('option', { value: '' }, 'Všetky'),
                     visibleDays.map((day) => React.createElement('option', { key: day.key, value: day.key }, day.label)))),
             React.createElement('div', { className: 'flex items-center gap-2' },
                 React.createElement('label', { className: 'text-sm font-medium text-gray-700' }, 'Typ:'),
@@ -1034,11 +909,10 @@ const cateringApp = ({ userProfileData }) => {
                     onChange: (e) => setFilterMealType(e.target.value),
                     className: 'px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition',
                 },
-                    React.createElement('option', { value: '' }, 'Všetky'),
-                    React.createElement('option', { value: 'lunch' }, 'Obed'),
-                    React.createElement('option', { value: 'dinner' }, 'Večera')))
+                React.createElement('option', { value: '' }, 'Všetky'),
+                React.createElement('option', { value: 'lunch' }, 'Obed'),
+                React.createElement('option', { value: 'dinner' }, 'Večera')))
         ),
-
         React.createElement(
             'div',
             { className: 'mb-3 flex flex-wrap gap-2 justify-center border-t border-gray-200 pt-3' },
@@ -1056,7 +930,6 @@ const cateringApp = ({ userProfileData }) => {
                         (sortMode === 'team' ? 'bg-white text-gray-900 shadow' : 'text-gray-600 hover:text-gray-900'),
                 }, 'Podľa názvu tímu'))
         ),
-
         assignmentRows.length === 0
             ? React.createElement(
                 'div',
@@ -1084,14 +957,11 @@ const cateringApp = ({ userProfileData }) => {
                             React.createElement('th', { className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-48' }, 'Info')
                         )
                     ),
-
                     React.createElement(
                         'tbody',
                         { className: 'divide-y divide-gray-100' },
                         groupedRows.map((dayGroup, dayIndex) => {
                             const dayRows = [];
-
-                            // Hlavička dňa
                             dayRows.push(
                                 React.createElement(
                                     'tr',
@@ -1108,19 +978,14 @@ const cateringApp = ({ userProfileData }) => {
                                     )
                                 )
                             );
-
-                            // Riadky stravovania
                             dayGroup.rows.forEach((row, rowIndex) => {
                                 const infoTags = [];
-
-                                // Tag kategórie – dynamická farba podľa kategórie
                                 if (row.category) {
                                     const categoryId = Object.keys(window.categoriesData || {}).find(
                                         id => window.categoriesData[id] === row.category
                                     );
                                     const categoryColor = getCategoryDrawColor(categoryId);
-                                    const lighterCategoryColor = getLighterColor(categoryColor);
-                                    
+                                    const lighterCategoryColor = getLighterColor(categoryColor);                                    
                                     infoTags.push(
                                         React.createElement('span', {
                                             key: 'category',
@@ -1133,8 +998,6 @@ const cateringApp = ({ userProfileData }) => {
                                         }, row.category)
                                     );
                                 }
-
-                                // Tag priority
                                 if (row.isPriority === true) {
                                     infoTags.push(
                                         React.createElement('span', {
@@ -1148,13 +1011,10 @@ const cateringApp = ({ userProfileData }) => {
                                         }, 'Priorita')
                                     );
                                 }
-
                                 dayRows.push(
                                     React.createElement(
                                         'tr',
                                         { key: row.key, className: 'hover:bg-gray-50 transition-colors' },
-
-                                        // Čas
                                         React.createElement(
                                             'td',
                                             { className: 'px-4 py-3 whitespace-nowrap' },
@@ -1165,15 +1025,11 @@ const cateringApp = ({ userProfileData }) => {
                                                 React.createElement('span', { className: 'font-mono font-medium text-gray-700 text-sm' }, `${row.slotFrom}`)
                                             )
                                         ),
-
-                                        // Tím
                                         React.createElement(
                                             'td',
                                             { className: 'px-4 py-3 whitespace-nowrap' },
                                             React.createElement('span', { className: 'font-medium text-gray-800 text-sm' }, row.teamName)
                                         ),
-
-                                        // Typ
                                         React.createElement(
                                             'td',
                                             { className: 'px-4 py-3 whitespace-nowrap' },
@@ -1190,8 +1046,6 @@ const cateringApp = ({ userProfileData }) => {
                                                 row.mealTypeLabel
                                             )
                                         ),
-
-                                        // Miesto
                                         React.createElement(
                                             'td',
                                             { className: 'px-4 py-3 whitespace-nowrap' },
@@ -1202,8 +1056,6 @@ const cateringApp = ({ userProfileData }) => {
                                                 React.createElement('span', { className: 'text-gray-600 text-sm' }, row.placeName || '–')
                                             )
                                         ),
-
-                                        // Info tagy
                                         React.createElement(
                                             'td',
                                             { className: 'px-4 py-3' },
@@ -1216,7 +1068,6 @@ const cateringApp = ({ userProfileData }) => {
                                     )
                                 );
                             });
-
                             return dayRows;
                         }).flat()
                     )
@@ -1224,10 +1075,6 @@ const cateringApp = ({ userProfileData }) => {
             )
     );
 };
-
-// ============================================================
-// Render
-// ============================================================
 const renderCateringApp = () => {
     const rootElement = document.getElementById('root');
     if (!rootElement) return;
@@ -1236,6 +1083,5 @@ const renderCateringApp = () => {
     const root = ReactDOM.createRoot(rootElement);
     root.render(React.createElement(cateringApp, { userProfileData }));
 };
-
 window.addEventListener('globalDataUpdated', renderCateringApp);
 renderCateringApp();
