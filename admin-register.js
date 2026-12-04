@@ -1,23 +1,16 @@
-// admin-register.js (now uses global Firebase instances from authentication.js)
-// Explicitly import functions for Firebase Auth and Firestore for modular access (SDK v11)
+// admin-register.js
 import { createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { collection, doc, setDoc, addDoc, serverTimestamp, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js"; // Pridaný onSnapshot pre sledovanie zmien
-import { updateDoc, increment } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js"; // NEW: Pridané updateDoc a increment
-
+import { collection, doc, setDoc, addDoc, serverTimestamp, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { updateDoc, increment } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 const RECAPTCHA_SITE_KEY = "6Lc5mPAsAAAAAJhSEytDinjEsUNn8q1A3DeaZc6x";
 const GOOGLE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwYROR2fU0s4bVri_CTOMOTNeNi4tE0YxeekgtJncr-fPvGCGo3igXJfZlJR4Vq1Gwz4g/exec";
-
-// PasswordInput Component for password fields with visibility toggle (converted to React.createElement)
-// Added 'validationStatus' prop for detailed visual indication of password validity
 function PasswordInput({ id, label, value, onChange, placeholder, autoComplete, showPassword, toggleShowPassword, onCopy, onPaste, onCut, disabled, validationStatus, onFocus }) { // Added onFocus prop
-  // Corrected SVG icons for eye (show password) and crossed-out eye (hide password)
   const EyeIcon = React.createElement(
     'svg',
     { className: 'h-5 w-5 text-gray-500', fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor' },
     React.createElement('path', { strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z' }),
     React.createElement('path', { strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', d: 'M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z' })
   );
-
   const EyeOffIcon = React.createElement(
     'svg',
     { className: 'h-5 w-5 text-gray-500', fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor' },
@@ -25,13 +18,10 @@ function PasswordInput({ id, label, value, onChange, placeholder, autoComplete, 
     React.createElement('path', { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', d: 'M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z' }),
     React.createElement('line', { x1: '21', y1: '3', x2: '3', y2: '21', stroke: 'currentColor', strokeWidth: '2' })
   );
-
-  // Input border will always be default (border-gray-300)
   const borderClass = 'border-gray-300';
-
   return React.createElement(
     'div',
-    { className: 'mb-4' }, // Added mb-4 class for consistent spacing
+    { className: 'mb-4' },
     React.createElement('label', { className: 'block text-gray-700 text-sm font-bold mb-2', htmlFor: id }, label),
     React.createElement(
       'div',
@@ -39,18 +29,17 @@ function PasswordInput({ id, label, value, onChange, placeholder, autoComplete, 
       React.createElement('input', {
         type: showPassword ? 'text' : 'password',
         id: id,
-        // Using only the default border class
         className: `shadow appearance-none border ${borderClass} rounded-lg w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500 pr-10`,
         value: value,
         onChange: onChange,
-        onCopy: (e) => e.preventDefault(), // Prevent copying
-        onPaste: (e) => e.preventDefault(), // Prevent pasting
-        onCut: (e) => e.preventDefault(),   // Prevent cutting
+        onCopy: (e) => e.preventDefault(),
+        onPaste: (e) => e.preventDefault(),
+        onCut: (e) => e.preventDefault(),
         required: true,
         placeholder: placeholder,
         autoComplete: autoComplete,
         disabled: disabled,
-        onFocus: onFocus // Added onFocus prop
+        onFocus: onFocus
       }),
       React.createElement(
         'button',
@@ -63,14 +52,13 @@ function PasswordInput({ id, label, value, onChange, placeholder, autoComplete, 
         showPassword ? EyeIcon : EyeOffIcon
       )
     ),
-    // CHANGE: Condition for displaying password description - only shown if validationStatus is defined
     validationStatus && React.createElement(
       'div',
-      { className: `text-xs italic mt-1 text-gray-600` }, // Text "Heslo musí obsahovať" is always gray
+      { className: `text-xs italic mt-1 text-gray-600` },
       'Heslo musí obsahovať:',
       React.createElement(
         'ul',
-        { className: 'list-none pl-4' }, // Using list-none and custom bullets for dynamism
+        { className: 'list-none pl-4' },
         React.createElement(
           'li',
           { className: `flex items-center ${validationStatus.minLength ? 'text-green-600' : 'text-gray-600'}` },
@@ -99,12 +87,9 @@ function PasswordInput({ id, label, value, onChange, placeholder, autoComplete, 
     )
   );
 }
-
-// NotificationModal Component for displaying temporary messages (converted to React.createElement)
-function NotificationModal({ message, onClose, type = 'info' }) { // Added 'type' prop
+function NotificationModal({ message, onClose, type = 'info' }) {
   const [show, setShow] = React.useState(false);
   const timerRef = React.useRef(null);
-
   React.useEffect(() => {
     if (message) {
       setShow(true);
@@ -122,26 +107,21 @@ function NotificationModal({ message, onClose, type = 'info' }) { // Added 'type
         timerRef.current = null;
       }
     }
-
     return () => {
       if (timerRef.current) {
         clearTimeout(timerRef.current);
       }
     };
   }, [message, onClose]);
-
   if (!show && !message) return null;
-
-  // Dynamic classes for background color based on message type
   let bgColorClass;
   if (type === 'success') {
     bgColorClass = 'bg-green-500';
   } else if (type === 'error') {
-    bgColorClass = 'bg-red-600'; // Setting red for errors
+    bgColorClass = 'bg-red-600';
   } else {
-    bgColorClass = 'bg-blue-500'; // Default blue for info
+    bgColorClass = 'bg-blue-500';
   }
-
   return React.createElement(
     'div',
     {
@@ -151,77 +131,50 @@ function NotificationModal({ message, onClose, type = 'info' }) { // Added 'type
     React.createElement('p', { className: 'font-semibold' }, message)
   );
 }
-
-// Main React component for the admin registration page
 function App() {
-  // Get references to Firebase services and global data from authentication.js
   const auth = window.auth;
   const db = window.db;
-  const user = window.globalUserProfileData; // Use global user profile
-  const isAuthReady = window.isGlobalAuthReady; // Use global authentication ready state
-
-  const [pageLoading, setPageLoading] = React.useState(true); // New state for initial page loading
-  const [formSubmitting, setFormSubmitting] = React.useState(false); // New state for form submission
-
-  // CHANGE: Using 'errorMessage' for errors and 'successMessage' for the success page message
-  const [errorMessage, setErrorMessage] = React.useState(''); // For errors (red box and modal)
-  const [successMessage, setSuccessMessage] = React.useState(''); // For the green success page
-  
-  // NEW: State for storing admin count from Firestore
+  const user = window.globalUserProfileData;
+  const isAuthReady = window.isGlobalAuthReady;
+  const [pageLoading, setPageLoading] = React.useState(true);
+  const [formSubmitting, setFormSubmitting] = React.useState(false);
+  const [errorMessage, setErrorMessage] = React.useState('');
+  const [successMessage, setSuccessMessage] = React.useState('');  
   const [adminCount, setAdminCount] = React.useState(0);
-
   const [email, setEmail] = React.useState('');
   const [password, setPassword] = React.useState('');
   const [confirmPassword, setConfirmPassword] = React.useState('');
   const [firstName, setFirstName] = React.useState('');
   const [lastName, setLastName] = React.useState('');
-
   const [showPasswordReg, setShowPasswordReg] = React.useState(false);
   const [showConfirmPasswordReg, setShowConfirmPasswordReg] = React.useState(false);
-
-  // New states for password validation
   const [passwordValidationStatus, setPasswordValidationStatus] = React.useState({
     minLength: false,
-    maxLength: false, // maxLength is still checked, but not displayed in the list
+    maxLength: false,
     hasUpperCase: false,
     hasLowerCase: false,
     hasNumber: false,
-    isValid: false, // Overall password validity
+    isValid: false,
   });
   const [isConfirmPasswordMatching, setIsConfirmPasswordMatching] = React.useState(false);
-  // NEW: State for tracking whether the "Confirm password" input has been touched
   const [confirmPasswordTouched, setConfirmPasswordTouched] = React.useState(false);
-  // NEW: State for tracking whether the "Email" input has been touched
   const [emailTouched, setEmailTouched] = React.useState(false);
-
-
-  // Effect for Firebase initialization and Auth Listener setup (runs only once)
   React.useEffect(() => {
-    // Wait until auth and db instances are available from authentication.js
-    if (auth && db && isAuthReady) { // Also wait for isAuthReady
-      setPageLoading(false); // Page je teraz plne načítaná (auth a db sú pripravené)
-
-      // Pridanie sledovania hodnoty adminCount z Firestore, aby sa načítala hneď a potom pri každej zmene
+    if (auth && db && isAuthReady) {
+      setPageLoading(false);
       const settingsDocRef = doc(db, 'settings', 'adminCount');
       const unsubscribe = onSnapshot(settingsDocRef, (docSnap) => {
         if (docSnap.exists()) {
           const count = docSnap.data().count;
-          setAdminCount(count); // NEW: Update the adminCount state
-//          console.log(`Hodnota adminCount: ${count}`); // Vypíše sa aj pri prvom načítaní aj pri zmene
+          setAdminCount(count);
         } else {
-          setAdminCount(0); // NEW: Set to 0 if the document doesn't exist
-          console.log("Dokument 'settings/adminCount' neexistuje.");
+          setAdminCount(0);
         }
       });
-
-      // Vráťte funkciu na odhlásenie odberu, aby sa predišlo úniku pamäte
       return () => unsubscribe();
 
-    } else {
-        console.log("AdminRegisterApp: Čakám na inicializáciu Auth a DB v authentication.js.");
     }
-  }, [auth, db, isAuthReady]); // Závisí od auth, db a isAuthReady (globálne inštancie)
-
+  }, [auth, db, isAuthReady]);
 
   const getRecaptchaToken = async (action) => {
     if (typeof grecaptcha === 'undefined' || !grecaptcha.execute) {
@@ -232,54 +185,37 @@ function App() {
       const token = await grecaptcha.execute(RECAPTCHA_SITE_KEY, { action: action });
       return token;
     } catch (e) {
-      console.error("Chyba pri získavaní reCAPTCHA tokenu:", e);
       setErrorMessage(`reCAPTCHA Chyba: ${e.message}`);
       return null;
     }
   };
-
-  // CHANGE: validatePassword now returns an object with individual requirement statuses
   const validatePassword = (pwd) => {
     const status = {
       minLength: pwd.length >= 10,
-      maxLength: pwd.length <= 4096, // maxLength is still checked, but not displayed in the list
+      maxLength: pwd.length <= 4096,
       hasUpperCase: /[A-Z]/.test(pwd),
       hasLowerCase: /[a-z]/.test(pwd),
       hasNumber: /[0-9]/.test(pwd),
     };
-    // Overall validity depends on all conditions including maxLength
     status.isValid = status.minLength && status.maxLength && status.hasUpperCase && status.hasLowerCase && status.hasNumber;
     return status;
   };
-
-  // NEW: Function to validate email
   const validateEmail = (email) => {
-    // Check for '@'
     const atIndex = email.indexOf('@');
     if (atIndex === -1) return false;
-
-    // Check for '.' after '@'
     const domainPart = email.substring(atIndex + 1);
     const dotIndexInDomain = domainPart.indexOf('.');
     if (dotIndexInDomain === -1) return false;
-
-    // Check for at least two characters after the last dot in the domain
     const lastDotIndex = email.lastIndexOf('.');
-    if (lastDotIndex === -1 || lastDotIndex < atIndex) return false;
-    
+    if (lastDotIndex === -1 || lastDotIndex < atIndex) return false;    
     const charsAfterLastDot = email.substring(lastDotIndex + 1);
     return charsAfterLastDot.length >= 2;
   };
-
-  // Effect for password validation on 'password' or 'confirmPassword' change
   React.useEffect(() => {
     const pwdStatus = validatePassword(password);
     setPasswordValidationStatus(pwdStatus);
-
     setIsConfirmPasswordMatching(password === confirmPassword && password.length > 0 && pwdStatus.isValid);
   }, [password, confirmPassword]);
-
-
   const handleRegisterAdmin = async (e) => {
     e.preventDefault();
     if (!auth || !db) {
@@ -298,75 +234,45 @@ function App() {
       setErrorMessage("Heslá sa nezhodujú. Skontrolujte ich prosím.");
       return;
     }
-
-    // CHANGE: Using overall validity status from passwordValidationStatus
     if (!passwordValidationStatus.isValid) {
       setErrorMessage("Heslo nespĺňa všetky požiadavky. Skontrolujte prosím zoznam pod heslom.");
       return;
     }
-
     const recaptchaToken = await getRecaptchaToken('admin_register');
     if (!recaptchaToken) {
       setErrorMessage("Overenie reCAPTCHA zlyhalo. Skúste to prosím znova.");
-      return; // Return here as there's an error
+      return;
     }
-    console.log("reCAPTCHA Token pre registráciu admina:", recaptchaToken);
-
-    setFormSubmitting(true); // Show loading indicator for form submission
-    setErrorMessage(''); // Clear previous errors
-    setSuccessMessage(''); // Clear any previous success message
-
-    // NEW: Set global flag that admin registration is in progress
+    setFormSubmitting(true);
+    setErrorMessage('');
+    setSuccessMessage('');
     window.isRegisteringAdmin = true;
-
     try {
-      // --- ZMENA: Upravená podmienka. Ak je počet adminov menší ako 2, nastav schválenie na true. Inak na false. ---
-      const approvedStatus = adminCount === 0; // Iba prvý admin má approved: true
-      console.log(`Počet adminov je ${adminCount}, preto bude status schválenia: ${approvedStatus}`);
-      // --------------------------------------------------------------------------
-
-      // Corrected: Use createUserWithEmailAndPassword as a top-level function with 'auth' instance
+      const approvedStatus = adminCount === 0;
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-
-      // CHANGE: Set role to 'admin' and approved to 'true' directly on first write
       const userDataToSave = {
         firstName: firstName,
         lastName: lastName,
-        displayName: `${firstName} ${lastName}`, // Added displayName
-        role: 'admin', // Directly set as admin
-        approved: approvedStatus, // NEW: Use the dynamically determined status
-        registrationDate: serverTimestamp(), // Corrected: Use serverTimestamp() from modular import
+        displayName: `${firstName} ${lastName}`,
+        role: 'admin',
+        approved: approvedStatus,
+        registrationDate: serverTimestamp(),
         displayNotifications: true,
-        passwordLastChanged: serverTimestamp() // Corrected: Use serverTimestamp() from modular import
+        passwordLastChanged: serverTimestamp()
       };
-
-      console.log("Attempting to save user to Firestore with initial data:", userDataToSave);
-
       try {
-        // Corrected: Use doc and setDoc functions
         const userDocRef = doc(db, 'users', userCredential.user.uid);
         await setDoc(userDocRef, userDataToSave);
-
         const userPrivateDocRef = doc(db, 'usersprivate', userCredential.user.uid);
         await setDoc(userPrivateDocRef, {
           email: email
         });
-
-        // NEW: Zväčšenie hodnoty adminCount o 1 po uložení používateľa
-        // Ak je schválený, zvýšime počet. Inak nie.
         if (approvedStatus) {
           const settingsDocRef = doc(db, 'settings', 'adminCount');
           await updateDoc(settingsDocRef, {
             count: increment(1)
           });
-          console.log('Hodnota adminCount bola úspešne zvýšená o 1 v Firestore.');
-        } else {
-          console.log('Používateľ nebol schválený, hodnota adminCount nebola zvýšená.');
         }
-
-        // --------------------------------------------------------------------------
-
-        // Attempt to send email via Apps Script immediately after saving initial data
         try {
           const payload = {
             action: 'sendRegistrationEmail',
@@ -374,106 +280,73 @@ function App() {
             isAdmin: true,
             firstName: firstName,
             lastName: lastName,
-          };
-          console.log("Odosielam údaje do Apps Script (e-mail o registrácii admina):", payload);
-          
-          // CHANGE: Add mode: 'no-cors'
+          };          
           const response = await fetch(GOOGLE_APPS_SCRIPT_URL, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
             },
-            mode: 'no-cors', // Important for Apps Script to prevent CORS errors
+            mode: 'no-cors',
             body: JSON.stringify(payload)
           });
-
-          // With mode: 'no-cors', response.ok will always be false and response.status will be 0.
-          // Therefore, we must assume success if there is no network error.
-          // If you need success verification, it is better to use CORS and configure Apps Script correctly.
-          console.log("Odpoveď z Apps Script (e-mail o registrácii admina) s no-cors:", response);
-
         } catch (emailError) {
-          console.error("Chyba pri odosielaní e-mailu o registrácii admina cez Apps Script (fetch error):", emailError);
-          // CHANGE: Set errorMessage for this secondary error
           setErrorMessage(`Registrácia prebehla úspešne, ale nepodarilo sa odoslať potvrdzovací e-mail: ${emailError.message}. Skontrolujte pripojenie a Apps Script.`);
         }
-
-        // --- Logic for saving notification for administrators ---
         try {
-            // const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id'; // This is no longer needed for the 'notifications' collection
             const notificationMessage = approvedStatus
               ? `Nový administrátor ${email} sa zaregistroval a bol automaticky schválený.`
               : `Nový používateľ ${email} sa zaregistroval ako administrátor.`;
             const notificationRecipientId = 'all_admins'; 
-
-            // ZMENA: Ukladanie do kolekcie /notifications/ s náhodným ID
             const notificationsCollectionRef = collection(db, 'notifications');
             await addDoc(notificationsCollectionRef, {
                 userEmail: email,
                 message: notificationMessage,
-                timestamp: serverTimestamp(), // Corrected: Use serverTimestamp() from modular import
+                timestamp: serverTimestamp(),
                 recipientId: notificationRecipientId,
                 performedBy: email || null,
                 read: false
             });
-            console.log("Oznámenie o novej registrácii administrátora bolo úspešne uložené do Firestore do kolekcie /notifications/.");
         } catch (e) {
-            console.error("App: Chyba pri ukladaní oznámenia o registrácii administrátora do /notifications/:", e);
         }
-        // --- End logic for saving notification ---
-
       } catch (firestoreError) {
-        console.error("Chyba pri ukladaní/aktualizácii Firestore:", firestoreError);
         setErrorMessage(`Chyba pri ukladaní/aktualizácii používateľa do databázy: ${firestoreError.message}. Skontrolujte bezpečnostné pravidlá Firebase.`);
-        setFormSubmitting(false); // Reset formSubmitting on error
-        window.isRegisteringAdmin = false; // Reset global flag on error
+        setFormSubmitting(false);
+        window.isRegisteringAdmin = false;
         return;
       }
-
-      // CHANGE: Set successMessage only after all successful steps
       const successMessageText = approvedStatus
         ? `Administrátorský účet pre ${email} bol vytvorený a automaticky schválený.`
         : `Administrátorský účet pre ${email} bol vytvorený. Čaká sa na schválenie iným administrátorom.`;
       setSuccessMessage(successMessageText);
-      setFormSubmitting(false); // Stop loading so the message is visible on the form
-
-      // user will be null after signOut, no need to set explicitly
-
-      // NEW: Redirect after 20 seconds, same as register.js
+      setFormSubmitting(false);
       setTimeout(async () => {
-        console.log("Presmerovanie. Odhlasujem používateľa (oneskorené o 20s).");
         if (auth && auth.currentUser) {
             await auth.signOut();
         }
-        window.isRegisteringAdmin = false; // Reset global flag after redirect
+        window.isRegisteringAdmin = false;
         window.location.href = 'login';
-      }, 20000); // 20-sekundové oneskorenie
+      }, 20000);
 
     } catch (e) {
-      console.error("Chyba počas registrácie (Auth alebo iné):", e);
       if (e.code === 'auth/email-already-in-use') {
         setErrorMessage("E-mailová adresa už existuje. Vyberte prosím inú.");
       } else if (e.code === 'auth/weak-password') {
-        setErrorMessage("Heslo je príliš slabé. " + e.message); // Use message from Firebase Auth
+        setErrorMessage("Heslo je príliš slabé. " + e.message);
       } else if (e.code === 'auth/invalid-email') {
         setErrorMessage("Neplatný formát e-mailovej adresy.");
       } else {
         setErrorMessage(`Chyba pri registrácii: ${e.message}`);
       }
-      setFormSubmitting(false); // Reset formSubmitting on error
-      window.isRegisteringAdmin = false; // Reset global flag on error
+      setFormSubmitting(false);
+      window.isRegisteringAdmin = false;
     }
   };
-
-  // NEW: Check overall form validity
   const isFormValid = firstName.trim() !== '' &&
                       lastName.trim() !== '' &&
                       email.trim() !== '' &&
-                      validateEmail(email) && // Email format check
+                      validateEmail(email) &&
                       passwordValidationStatus.isValid &&
                       isConfirmPasswordMatching;
-
-  // Display initial page loading state
   if (pageLoading) {
     return React.createElement(
       'div',
@@ -481,9 +354,6 @@ function App() {
       React.createElement('div', { className: 'text-xl font-semibold text-gray-700' }, 'Načítavam...')
     );
   }
-
-  // Priority display of successful registration message (green page)
-  // CHANGE: Check 'successMessage' instead of 'message' and 'notificationType'
   if (successMessage) { 
     return React.createElement(
       'div',
@@ -493,11 +363,11 @@ function App() {
         { className: 'w-full max-w-md mt-20 mb-10 p-4' },
         React.createElement(
           'div',
-          { className: 'bg-green-700 text-white p-8 rounded-lg shadow-xl w-full text-center' }, // Changed background to darker green (green-700)
-          React.createElement('h1', { className: 'text-3xl font-bold text-center text-gray-800 mb-6' }, 'Registrácia úspešná!'), // Changed heading text color to black
+          { className: 'bg-green-700 text-white p-8 rounded-lg shadow-xl w-full text-center' },
+          React.createElement('h1', { className: 'text-3xl font-bold text-center text-gray-800 mb-6' }, 'Registrácia úspešná!'),
           React.createElement(
             'p',
-            { className: 'text-white' }, // Text remains white for contrast
+            { className: 'text-white' },
             successMessage
           ),
           React.createElement('p', { className: 'text-gray-200 text-sm mt-4' }, 'Presmerovanie na prihlasovaciu stránku (20s)...')
@@ -505,25 +375,20 @@ function App() {
       )
     );
   }
-
-  // Dynamic classes for button based on disabled state
   const buttonClasses = `
     font-bold py-2 px-4 rounded-lg focus:outline-none focus:shadow-outline w-full transition-colors duration-200
-    ${formSubmitting || successMessage || !isFormValid // CHANGE: Use isFormValid
-      ? 'bg-white text-green-500 border border-green-500 cursor-not-allowed' // Disabled state
-      : 'bg-green-500 hover:bg-green-700 text-white' // Active state
+    ${formSubmitting || successMessage || !isFormValid
+      ? 'bg-white text-green-500 border border-green-500 cursor-not-allowed'
+      : 'bg-green-500 hover:bg-green-700 text-white'
     }
   `;
-
-  // Display registration form
   return React.createElement(
     'div',
     { className: 'min-h-screen bg-gray-100 flex flex-col items-center font-inter overflow-y-auto' },
-    // Notification window will be displayed ONLY for errors (errorMessage)
     errorMessage && React.createElement(NotificationModal, {
-        message: errorMessage, // Use errorMessage for modal window
-        onClose: () => setErrorMessage(''), // Clear errorMessage on modal close
-        type: 'error' // Type is always 'error' for this notification
+        message: errorMessage,
+        onClose: () => setErrorMessage(''),
+        type: 'error'
     }),
     React.createElement(
       'div',
@@ -531,7 +396,6 @@ function App() {
       React.createElement(
         'div',
         { className: 'bg-white p-8 rounded-lg shadow-xl w-full' },
-        // Red alert box for errors (above the form)
         errorMessage && React.createElement(
           'div',
           { className: 'bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-4 whitespace-pre-wrap', role: 'alert' },
@@ -554,7 +418,7 @@ function App() {
               required: true,
               placeholder: 'Zadajte svoje meno',
               autoComplete: 'given-name',
-              disabled: formSubmitting || successMessage, // Disable if form is submitting or success message is displayed
+              disabled: formSubmitting || successMessage,
             })
           ),
           React.createElement(
@@ -570,7 +434,7 @@ function App() {
               required: true,
               placeholder: 'Zadajte svoje priezvisko',
               autoComplete: 'family-name',
-              disabled: formSubmitting || successMessage, // Disable if form is submitting or success message is displayed
+              disabled: formSubmitting || successMessage,
             })
           ),
           React.createElement(
@@ -580,16 +444,15 @@ function App() {
             React.createElement('input', {
               type: 'email',
               id: 'reg-email',
-              className: `shadow appearance-none border rounded-lg w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500 ${emailTouched && email.trim() !== '' && !validateEmail(email) ? 'border-red-500' : ''}`, // CHANGE: red border for invalid email
+              className: `shadow appearance-none border rounded-lg w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500 ${emailTouched && email.trim() !== '' && !validateEmail(email) ? 'border-red-500' : ''}`,
               value: email,
               onChange: (e) => setEmail(e.target.value),
-              onFocus: () => setEmailTouched(true), // NEW: Sets touched state
+              onFocus: () => setEmailTouched(true),
               required: true,
               placeholder: 'Zadajte svoju e-mailovú adresu',
               autoComplete: 'email',
-              disabled: formSubmitting || successMessage, // Disable if form is submitting or success message is displayed
+              disabled: formSubmitting || successMessage,
             }),
-            // NEW: Display message for invalid email
             emailTouched && email.trim() !== '' && !validateEmail(email) &&
             React.createElement(
               'p',
@@ -609,8 +472,8 @@ function App() {
             autoComplete: 'new-password',
             showPassword: showPasswordReg,
             toggleShowPassword: () => setShowPasswordReg(!showPasswordReg),
-            disabled: formSubmitting || successMessage, // Disable if form is submitting or success message is displayed
-            validationStatus: passwordValidationStatus // Pass detailed password validation status
+            disabled: formSubmitting || successMessage,
+            validationStatus: passwordValidationStatus
           }),
           React.createElement(PasswordInput, {
             id: 'reg-confirm-password',
@@ -618,9 +481,9 @@ function App() {
             value: confirmPassword,
             onChange: (e) => {
                 setConfirmPassword(e.target.value);
-                setConfirmPasswordTouched(true); // Set touched state
+                setConfirmPasswordTouched(true);
             },
-            onFocus: () => setConfirmPasswordTouched(true), // Set touched state on focus
+            onFocus: () => setConfirmPasswordTouched(true),
             onCopy: (e) => e.preventDefault(),
             onPaste: (e) => e.preventDefault(),
             onCut: (e) => e.preventDefault(),
@@ -628,9 +491,8 @@ function App() {
             autoComplete: 'new-password',
             showPassword: showConfirmPasswordReg,
             toggleShowPassword: () => setShowConfirmPasswordReg(!showConfirmPasswordReg),
-            disabled: formSubmitting || successMessage, // Disable if form is submitting or success message is displayed
+            disabled: formSubmitting || successMessage,
           }),
-          // NEW: Display "Passwords do not match" message
           !isConfirmPasswordMatching && confirmPassword.length > 0 && confirmPasswordTouched &&
           React.createElement(
             'p',
@@ -641,10 +503,10 @@ function App() {
             'button',
             {
               type: 'submit',
-              className: buttonClasses, // Use dynamic classes
-              disabled: formSubmitting || successMessage || !isFormValid, // CHANGE: Use isFormValid
+              className: buttonClasses,
+              disabled: formSubmitting || successMessage || !isFormValid,
             },
-            formSubmitting ? ( // Use formSubmitting
+            formSubmitting ? ( 
               React.createElement(
                 'div',
                 { className: 'flex items-center justify-center' },
@@ -661,6 +523,4 @@ function App() {
     )
   );
 }
-
-// Export the component globally to be rendered by admin-register.html
 window.App = App;
