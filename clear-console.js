@@ -1,3 +1,4 @@
+// clear-console.js
 var CLEAR_CONSOLE = 0;
 // 0 - vypisovanie
 // 1 - mazanie
