@@ -1,8 +1,4 @@
 // account.js
-// Tento súbor predpokladá, že Firebase SDK je už načítané a inicializované
-// v authentication.js, ktorý spravuje globálnu autentifikáciu a stav používateľa.
-
-// Pomocná funkcia na získanie URL parametrov
 function getUrlParams() {
     const params = {};
     window.location.search.substring(1).split('&').forEach(param => {
@@ -11,8 +7,6 @@ function getUrlParams() {
     });
     return params;
 }
-
-// PasswordInput Component pre polia hesla s prepínačom viditeľnosti
 function PasswordInput({ id, label, value, onChange, placeholder, autoComplete, showPassword, toggleShowPassword, onCopy, onPaste, onCut, disabled, validationStatus, onFocus }) {
   const EyeIcon = React.createElement(
     'svg',
@@ -20,7 +14,6 @@ function PasswordInput({ id, label, value, onChange, placeholder, autoComplete, 
     React.createElement('path', { strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z' }),
     React.createElement('path', { strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', d: 'M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z' })
   );
-
   const EyeOffIcon = React.createElement(
     'svg',
     { className: 'h-5 w-5 text-gray-500', fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor' },
@@ -28,9 +21,7 @@ function PasswordInput({ id, label, value, onChange, placeholder, autoComplete, 
     React.createElement('path', { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', d: 'M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z' }),
     React.createElement('line', { x1: '21', y1: '3', x2: '3', y2: '21', stroke: 'currentColor', strokeWidth: '2' })
   );
-
   const borderClass = 'border-gray-300';
-
   return React.createElement(
     'div',
     { className: 'mb-4' },
@@ -99,8 +90,6 @@ function PasswordInput({ id, label, value, onChange, placeholder, autoComplete, 
     )
   );
 }
-
-// Funkcia pre validáciu hesla
 const validatePassword = (pwd) => {
     const status = {
       minLength: pwd.length >= 10,
@@ -111,8 +100,6 @@ const validatePassword = (pwd) => {
     status.isValid = status.minLength && status.hasUpperCase && status.hasLowerCase && status.hasNumber;
     return status;
 };
-
-// Main React component for the reset password / email verification page
 function ResetPasswordApp() {
     const [mode, setMode] = React.useState(null);
     const [oobCode, setOobCode] = React.useState(null);
@@ -133,36 +120,25 @@ function ResetPasswordApp() {
     });
     const [isConfirmPasswordMatching, setIsConfirmPasswordMatching] = React.useState(false);
     const [confirmPasswordTouched, setConfirmPasswordTouched] = React.useState(false);
-
     React.useEffect(() => {
         try {
-            // 🔥 Použijeme globálne funkcie z authentication.js
             const authInstance = window.auth;
             const applyActionCodeFn = window.applyActionCode;
             const checkActionCodeFn = window.checkActionCode;
             const verifyPasswordResetCodeFn = window.verifyPasswordResetCode;
             const confirmPasswordResetFn = window.confirmPasswordReset;
-
             if (!authInstance) {
                 setError("Firebase Authentication nie je inicializované. Skontrolujte authentication.js.");
                 setLoading(false);
                 return;
             }
-
             const params = getUrlParams();
             const currentMode = params.mode;
             const currentOobCode = params.oobCode;
-
-            console.log("account.js: currentMode:", currentMode);
-            console.log("account.js: currentOobCode:", currentOobCode);
-            console.log("account.js: applyActionCodeFn je funkcia?", typeof applyActionCodeFn === 'function');
-
             if (currentMode && currentOobCode) {
                 setMode(currentMode);
                 setOobCode(currentOobCode);
-
                 if (currentMode === 'resetPassword') {
-                    // Pre reset hesla používame verifyPasswordResetCode
                     if (typeof verifyPasswordResetCodeFn === 'function') {
                         verifyPasswordResetCodeFn(authInstance, currentOobCode)
                             .then(email => {
@@ -170,31 +146,24 @@ function ResetPasswordApp() {
                                 setLoading(false);
                             })
                             .catch(e => {
-                                console.error("Chyba pri overovaní reset kódu:", e);
                                 setError("Neplatný alebo expirovaný odkaz na resetovanie hesla.");
                                 setLoading(false);
                             });
                     } else {
-                        // Fallback na staršiu metódu
                         authInstance.verifyPasswordResetCode(currentOobCode)
                             .then(email => {
                                 setMessage(`Prosím, zadajte nové heslo pre ${email}.`);
                                 setLoading(false);
                             })
                             .catch(e => {
-                                console.error("Chyba pri overovaní reset kódu:", e);
                                 setError("Neplatný alebo expirovaný odkaz na resetovanie hesla.");
                                 setLoading(false);
                             });
                     }
-                } else if (currentMode === 'verifyAndChangeEmail') {
-                    console.log("account.js: Režim 'verifyAndChangeEmail' detekovaný.");
-                    
+                } else if (currentMode === 'verifyAndChangeEmail') {                    
                     if (typeof applyActionCodeFn === 'function') {
-                        // 🔥 Použijeme importovanú funkciu applyActionCode
                         applyActionCodeFn(authInstance, currentOobCode)
                             .then(() => {
-                                console.log("account.js: applyActionCode úspešné. E-mail bol overený.");
                                 setSuccessMessage("Vaša e-mailová adresa bola overená. Na jej aktualizáciu sa, prosím, prihláste. Budete presmerovaný na prihlasovaciu stránku.");
                                 setLoading(false);
                                 setTimeout(() => {
@@ -202,7 +171,6 @@ function ResetPasswordApp() {
                                 }, 3000);
                             })
                             .catch(e => {
-                                console.error("account.js: Chyba pri overovaní e-mailu:", e);
                                 setError("Neplatný alebo expirovaný odkaz na overenie e-mailu.");
                                 setLoading(false);
                             });
@@ -210,13 +178,10 @@ function ResetPasswordApp() {
                         setError("Funkcia applyActionCode nie je dostupná.");
                         setLoading(false);
                     }
-                } else if (currentMode === 'recoverEmail') {
-                    console.log("account.js: Režim 'recoverEmail' detekovaný.");
-                    
+                } else if (currentMode === 'recoverEmail') {                    
                     if (typeof applyActionCodeFn === 'function') {
                         applyActionCodeFn(authInstance, currentOobCode)
                             .then(() => {
-                                console.log("account.js: applyActionCode úspešné pre recoverEmail. Pôvodný e-mail bol obnovený.");
                                 setSuccessMessage("Vaša pôvodná e-mailová adresa bola obnovená. Budete presmerovaný na prihlasovaciu stránku.");
                                 setLoading(false);
                                 setTimeout(() => {
@@ -224,7 +189,6 @@ function ResetPasswordApp() {
                                 }, 3000);
                             })
                             .catch(e => {
-                                console.error("account.js: Chyba pri obnovovaní e-mailu:", e);
                                 setError("Neplatný alebo expirovaný odkaz na obnovenie e-mailu.");
                                 setLoading(false);
                             });
@@ -241,42 +205,33 @@ function ResetPasswordApp() {
                 setLoading(false);
             }
         } catch (e) {
-            console.error("Chyba pri inicializácii:", e);
             setError(`Chyba pri inicializácii: ${e.message}`);
             setLoading(false);
         }
     }, []);
-
-    // Effect pre validáciu hesla
     React.useEffect(() => {
         const pwdStatus = validatePassword(newPassword);
         setPasswordValidationStatus(pwdStatus);
         setIsConfirmPasswordMatching(newPassword === confirmNewPassword && newPassword.length > 0 && pwdStatus.isValid);
     }, [newPassword, confirmNewPassword]);
-
     const handleResetPassword = async (e) => {
         e.preventDefault();
         setError('');
         setSuccessMessage('');
-
         const authInstance = window.auth;
         const confirmPasswordResetFn = window.confirmPasswordReset;
-
         if (!authInstance || !oobCode) {
             setError("Chyba: Autentifikácia nie je pripravená alebo chýba kód.");
             return;
         }
-
         if (newPassword !== confirmNewPassword) {
             setError("Heslá sa nezhodujú.");
             return;
         }
-
         if (!passwordValidationStatus.isValid) {
             setError("Nové heslo nespĺňa všetky požiadavky. Skontrolujte prosím zoznam pod heslom.");
             return;
         }
-
         setLoading(true);
         try {
             if (typeof confirmPasswordResetFn === 'function') {
@@ -285,13 +240,11 @@ function ResetPasswordApp() {
                 await authInstance.confirmPasswordReset(oobCode, newPassword);
             }
             setSuccessMessage("Vaše heslo bolo úspešne resetované! Budete presmerovaní na prihlasovaciu stránku.");
-            setMessage('');
-            
+            setMessage('');            
             setTimeout(() => {
-                window.location.href = 'login.html';
+                window.location.href = 'login';
             }, 3000);
         } catch (e) {
-            console.error("Chyba pri resetovaní hesla:", e);
             if (e.code === 'auth/expired-action-code') {
                 setError("Odkaz na resetovanie hesla vypršal. Požiadajte o nový.");
             } else if (e.code === 'auth/invalid-action-code') {
@@ -304,8 +257,7 @@ function ResetPasswordApp() {
                 if (!validationResults.minLength) errors.push("aspoň 10 znakov");
                 if (!validationResults.hasLowerCase) errors.push("aspoň jedno malé písmeno");
                 if (!validationResults.hasUpperCase) errors.push("aspoň jedno veľké písmeno");
-                if (!validationResults.hasNumber) errors.push("aspoň jednu číslicu");
-                
+                if (!validationResults.hasNumber) errors.push("aspoň jednu číslicu");                
                 setError("Heslo je príliš slabé. Heslo musí obsahovať:\n• " + errors.join("\n• ") + ".");
             } else {
                 setError(`Chyba pri resetovaní hesla: ${e.message}`);
@@ -314,7 +266,6 @@ function ResetPasswordApp() {
             setLoading(false);
         }
     };
-
     const buttonClasses = `
         font-bold py-2 px-4 rounded-lg focus:outline-none focus:shadow-outline w-full transition-colors duration-200
         ${loading || !newPassword || !confirmNewPassword || !passwordValidationStatus.isValid || !isConfirmPasswordMatching
@@ -322,7 +273,6 @@ function ResetPasswordApp() {
             : 'bg-blue-500 hover:bg-blue-700 text-white'
         }
     `;
-
     if (loading) {
         return React.createElement(
             'div',
@@ -330,7 +280,6 @@ function ResetPasswordApp() {
             React.createElement('div', { className: 'text-xl font-semibold text-gray-700' }, 'Načítavam...')
         );
     }
-
     if (error && !successMessage) {
         return React.createElement(
             'div',
@@ -348,7 +297,6 @@ function ResetPasswordApp() {
             )
         );
     }
-
     if (successMessage) {
         return React.createElement(
             'div',
@@ -366,7 +314,6 @@ function ResetPasswordApp() {
             )
         );
     }
-
     if (mode === 'resetPassword' && oobCode) {
         return React.createElement(
             'div',
@@ -445,10 +392,6 @@ function ResetPasswordApp() {
 
     return null;
 }
-
-// 🔥 DÔLEŽITÉ: Sprístupníme komponent globálne pre použitie v HTML
 window.ResetPasswordApp = ResetPasswordApp;
 window.getUrlParams = getUrlParams;
 window.validatePassword = validatePassword;
-
-console.log("account.js: ResetPasswordApp bol sprístupnený globálne cez window.ResetPasswordApp");
