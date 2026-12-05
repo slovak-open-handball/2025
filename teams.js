@@ -5592,56 +5592,74 @@ const TeamsOverviewApp = (props) => {
                     `Celkový počet tímov: ${selectedTeamDetails.occurrences.length}`
                 )
             ),
-            // --- BOX S PREPÍNAČOM ZÁPASY / STRAVOVANIE ---
-        // Zobrazí sa len ak je viditeľná aspoň jedna z verejných stránok (matches alebo catering)
-        (isCateringVisible || isMatchesVisible) ? React.createElement(
-            'div',
-            { className: 'bg-white rounded-xl shadow-xl p-4 mt-4' },
-            React.createElement(
+            // --- BOX S PREPÍNAČOM ZÁPASY / STRAVOVANIE / DOPRAVA ---
+            // Zobrazí sa len ak je viditeľná aspoň jedna z verejných stránok
+            // (matches, catering alebo transports)
+            (isCateringVisible || isMatchesVisible || showTransport) ? React.createElement(
                 'div',
-                { className: 'flex flex-wrap gap-3' },
-                // Tlačidlo "Zápasy" sa zobrazí len ak je verejná stránka matches
-                isMatchesVisible ? React.createElement(
-                    'button',
-                    {
-                        onClick: () => {
-                            setTeamEventsFilter((prev) => prev === 'matches' ? null : 'matches');
+                { className: 'bg-white rounded-xl shadow-xl p-4 mt-4' },
+                React.createElement(
+                    'div',
+                    { className: 'flex flex-wrap gap-3' },
+                    // Tlačidlo "Zápasy" sa zobrazí len ak je verejná stránka matches
+                    isMatchesVisible ? React.createElement(
+                        'button',
+                        {
+                            onClick: () => {
+                                setTeamEventsFilter((prev) => prev === 'matches' ? null : 'matches');
+                            },
+                            className: `px-5 py-2 rounded-lg transition-colors text-sm font-medium ${
+                                teamEventsFilter === 'matches'
+                                    ? 'bg-blue-500 text-white hover:bg-blue-600'
+                                    : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                            }`
                         },
-                        className: `px-5 py-2 rounded-lg transition-colors text-sm font-medium ${
-                            teamEventsFilter === 'matches'
-                                ? 'bg-blue-500 text-white hover:bg-blue-600'
-                                : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-                        }`
-                    },
-                    'Zápasy'
-                ) : null,
-                // Tlačidlo "Stravovanie" sa zobrazí len ak je verejná stránka catering
-                isCateringVisible ? React.createElement(
-                    'button',
-                    {
-                        onClick: () => {
-                            setTeamEventsFilter((prev) => prev === 'catering' ? null : 'catering');
+                        'Zápasy'
+                    ) : null,
+                    // Tlačidlo "Stravovanie" sa zobrazí len ak je verejná stránka catering
+                    isCateringVisible ? React.createElement(
+                        'button',
+                        {
+                            onClick: () => {
+                                setTeamEventsFilter((prev) => prev === 'catering' ? null : 'catering');
+                            },
+                            className: `px-5 py-2 rounded-lg transition-colors text-sm font-medium ${
+                                teamEventsFilter === 'catering'
+                                    ? 'bg-blue-500 text-white hover:bg-blue-600'
+                                    : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                            }`
                         },
-                        className: `px-5 py-2 rounded-lg transition-colors text-sm font-medium ${
-                            teamEventsFilter === 'catering'
-                                ? 'bg-blue-500 text-white hover:bg-blue-600'
-                                : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-                        }`
-                    },
-                    'Stravovanie'
-                ) : null
-            ),
-            // Textový popis pod tlačidlami – zobrazí sa len ak je aspoň jedno tlačidlo viditeľné
-            React.createElement(
-                'div',
-                { className: 'mt-3 text-xs text-gray-500' },
-                teamEventsFilter === 'matches'
-                    ? 'Zobrazené: iba zápasy'
-                    : teamEventsFilter === 'catering'
-                        ? 'Zobrazené: iba stravovanie'
-                        : 'Zobrazené: všetky udalosti (chronologicky)'
-            )
-        ) : null,
+                        'Stravovanie'
+                    ) : null,
+                    // Tlačidlo "Doprava" sa zobrazí len ak je v DB nastavené showTransport === true
+                    showTransport ? React.createElement(
+                        'button',
+                        {
+                            onClick: () => {
+                                setTeamEventsFilter((prev) => prev === 'transports' ? null : 'transports');
+                            },
+                            className: `px-5 py-2 rounded-lg transition-colors text-sm font-medium ${
+                                teamEventsFilter === 'transports'
+                                    ? 'bg-blue-500 text-white hover:bg-blue-600'
+                                    : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                            }`
+                        },
+                        'Doprava'
+                    ) : null
+                ),
+                // Textový popis pod tlačidlami – zobrazí sa len ak je aspoň jedno tlačidlo viditeľné
+                React.createElement(
+                    'div',
+                    { className: 'mt-3 text-xs text-gray-500' },
+                    teamEventsFilter === 'matches'
+                        ? 'Zobrazené: iba zápasy'
+                        : teamEventsFilter === 'catering'
+                            ? 'Zobrazené: iba stravovanie'
+                            : teamEventsFilter === 'transports'
+                                ? 'Zobrazené: iba doprava'
+                                : 'Zobrazené: všetky udalosti (chronologicky)'
+                )
+            ) : null,
             // --- UDALOSTI TÍMU (zlúčené zápasy + stravovanie) ---
             // Zobrazí sa len ak je vybraný tím a aspoň jedna z verejných stránok je viditeľná
             (isAnyButtonSelected && (isCateringVisible || isMatchesVisible)) ? React.createElement(TeamEventsList, {
