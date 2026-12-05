@@ -2911,7 +2911,7 @@ const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySet
                     )
                 ),
                 React.createElement('div', { className: 'flex flex-wrap items-center justify-center gap-2' },
-                    React.createElement('button', { 
+                    React.createElement('button', {
                         onClick: () => setShowResetModal(true), 
                         className: 'px-4 py-2 rounded-lg font-semibold transition-colors text-sm bg-yellow-500 hover:bg-yellow-600 text-white cursor-pointer'
                     }, 
@@ -5123,7 +5123,7 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
             renderMatchEvents(),
             renderDeleteConfirmModal()
         );
-    )
+    );
 };
 
 const MatchesHallApp = () => {
