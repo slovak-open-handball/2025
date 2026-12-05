@@ -3098,7 +3098,7 @@ const StickyMatchHeader = ({
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
-    // 🔥 Sledovanie šírky ľavého menu – PLYNULÁ ANIMÁCIA
+    // 🔥 Sledovanie šírky ľavého menu – OKAMŽITÁ reakcia (bez rAF)
     React.useEffect(() => {
         const findLeftMenu = () => {
             return (
@@ -3114,7 +3114,6 @@ const StickyMatchHeader = ({
 
         const leftMenu = findLeftMenu();
 
-        // 🔥 Čítanie šírky z reálneho elementu
         const readWidth = () => {
             if (leftMenu) {
                 const w = leftMenu.getBoundingClientRect().width;
@@ -3131,66 +3130,37 @@ const StickyMatchHeader = ({
             return 64;
         };
 
-        // 🔥 Okamžité nastavenie
-        const setWidthImmediate = () => {
+        const updateWidth = () => {
             setMenuWidth(readWidth());
         };
 
-        setWidthImmediate();
+        updateWidth();
 
-        // 🔥 requestAnimationFrame slučka – plynulé sledovanie šírky počas animácie
-        let rafId = null;
-        let isAnimating = false;
-
-        const startAnimationTracking = () => {
-            if (isAnimating) return;
-            isAnimating = true;
-            
-            const track = () => {
-                if (!isAnimating) return;
-                const w = readWidth();
-                setMenuWidth(w);
-                rafId = requestAnimationFrame(track);
-            };
-            rafId = requestAnimationFrame(track);
-        };
-
-        const stopAnimationTracking = () => {
-            isAnimating = false;
-            if (rafId) {
-                cancelAnimationFrame(rafId);
-                rafId = null;
-            }
-            // Finálne nastavenie presnej šírky
-            setWidthImmediate();
-        };
-
-        // 🔥 MutationObserver – spustí sledovanie pri zmene triedy
+        // 🔥 MutationObserver – reaguje OKAMŽITE na zmenu triedy
         let observer = null;
         if (leftMenu) {
             observer = new MutationObserver(() => {
-                // Spusti plynulé sledovanie počas animácie
-                startAnimationTracking();
+                // Okamžite nastav podľa triedy – bez čakania na animáciu
+                const cl = leftMenu.className || '';
+                if (cl.includes('w-64') || cl.includes('w-72') || cl.includes('expanded')) {
+                    setMenuWidth(256);
+                } else if (cl.includes('w-16') || cl.includes('w-20') || cl.includes('collapsed')) {
+                    setMenuWidth(64);
+                }
+                // Aj tak skús presnú šírku
+                updateWidth();
             });
             observer.observe(leftMenu, { attributes: true, attributeFilter: ['class', 'style'] });
         }
 
-        // 🔥 transitionend – zastaví sledovanie po skončení animácie
-        const handleTransitionEnd = () => {
-            stopAnimationTracking();
-        };
-        if (leftMenu) {
-            leftMenu.addEventListener('transitionend', handleTransitionEnd);
-        }
-
-        // Fallback: resize okna
-        window.addEventListener('resize', setWidthImmediate);
+        const handleTransitionEnd = () => updateWidth();
+        if (leftMenu) leftMenu.addEventListener('transitionend', handleTransitionEnd);
+        window.addEventListener('resize', updateWidth);
 
         return () => {
             if (observer) observer.disconnect();
             if (leftMenu) leftMenu.removeEventListener('transitionend', handleTransitionEnd);
-            window.removeEventListener('resize', setWidthImmediate);
-            stopAnimationTracking();
+            window.removeEventListener('resize', updateWidth);
         };
     }, []);
 
@@ -3335,8 +3305,8 @@ const StickyMatchHeader = ({
                 top: '60px',
                 left: `calc(50% + ${menuHalfWidth}px)`,
                 transform: isVisible ? 'translateX(-50%) translateY(0)' : 'translateX(-50%) translateY(-100%)',
-                // 🔥 PRIDANÝ transition na 'left' – plynulý posun spolu s menu
-                transition: 'transform 0.2s ease, opacity 0.2s ease, left 0.3s ease',
+                // 🔥 ODSTRÁNENÉ 'left' z transition – panel sa posúva OKAMŽITE s obsahom
+                transition: 'transform 0.2s ease, opacity 0.2s ease',
                 opacity: isVisible ? 1 : 0,
                 width: '50%',
                 maxWidth: '50%'
