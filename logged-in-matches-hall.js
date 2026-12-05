@@ -3083,6 +3083,7 @@ const StickyMatchHeader = ({
     const periodDurationRef = React.useRef(20);
     const totalPeriodsRef = React.useRef(1);
     
+    // 🔥 Ref pre aktuálne dáta z match dokumentu (aktualizované cez onSnapshot)
     const matchStartedAtRef = React.useRef(null);
     const matchManualOffsetRef = React.useRef(0);
     const matchCurrentPeriodRef = React.useRef(1);
@@ -3114,7 +3115,6 @@ const StickyMatchHeader = ({
 
         const leftMenu = findLeftMenu();
 
-        // 🔥 Okamžité čítanie šírky – bez čakania na animáciu
         const updateWidth = () => {
             if (leftMenu) {
                 const w = leftMenu.getBoundingClientRect().width;
@@ -3143,20 +3143,17 @@ const StickyMatchHeader = ({
         let observer = null;
         if (leftMenu) {
             observer = new MutationObserver(() => {
-                // 🔥 Okamžite nastav podľa triedy – bez čakania na animáciu
                 const cl = leftMenu.className || '';
                 if (cl.includes('w-64') || cl.includes('w-72') || cl.includes('expanded')) {
                     setMenuWidth(256);
                 } else if (cl.includes('w-16') || cl.includes('w-20') || cl.includes('collapsed')) {
                     setMenuWidth(64);
                 }
-                // Aj tak skús presnú šírku
                 updateWidth();
             });
             observer.observe(leftMenu, { attributes: true, attributeFilter: ['class', 'style'] });
         }
 
-        // 🔥 transitionend – po skončení animácie menu nastav presnú šírku
         const handleTransitionEnd = () => updateWidth();
         if (leftMenu) leftMenu.addEventListener('transitionend', handleTransitionEnd);
         window.addEventListener('resize', updateWidth);
@@ -3204,25 +3201,37 @@ const StickyMatchHeader = ({
         }
     }, [categorySettings, match?.categoryId]);
 
-    // 🔥 Aktualizácia lokálnych refs z match prop
+    // 🔥 LIVE LISTENER NA MATCH DOKUMENT – vždy aktuálne dáta
     React.useEffect(() => {
-        if (!match) return;
-        
-        matchStartedAtRef.current = match.startedAt || null;
-        matchManualOffsetRef.current = match.manualTimeOffset || 0;
-        matchCurrentPeriodRef.current = match.currentPeriod || 1;
-        matchStatusRef.current = match.status || 'scheduled';
-        
-        setCurrentPeriod(match.currentPeriod || 1);
-        setMatchStatus(match.status || 'scheduled');
-        
-        if (match.homeScore !== undefined && match.homeScore !== null) {
-            setCurrentHomeScore(match.homeScore);
-        }
-        if (match.awayScore !== undefined && match.awayScore !== null) {
-            setCurrentAwayScore(match.awayScore);
-        }
-    }, [match]);
+        if (!window.db || !matchId) return;
+
+        const matchRef = doc(window.db, 'matches', matchId);
+        const unsubscribe = onSnapshot(matchRef, (docSnap) => {
+            if (!docSnap.exists()) return;
+            const data = docSnap.data();
+            
+            // 🔥 Aktualizuj refs – časovač ich číta každých 100ms
+            matchStartedAtRef.current = data.startedAt || null;
+            matchManualOffsetRef.current = data.manualTimeOffset || 0;
+            matchCurrentPeriodRef.current = data.currentPeriod || 1;
+            matchStatusRef.current = data.status || 'scheduled';
+            
+            // 🔥 Aktualizuj aj state pre zobrazenie
+            setCurrentPeriod(data.currentPeriod || 1);
+            setMatchStatus(data.status || 'scheduled');
+            
+            if (data.homeScore !== undefined && data.homeScore !== null) {
+                setCurrentHomeScore(data.homeScore);
+            }
+            if (data.awayScore !== undefined && data.awayScore !== null) {
+                setCurrentAwayScore(data.awayScore);
+            }
+        }, (error) => {
+            // ignore
+        });
+
+        return () => unsubscribe();
+    }, [matchId]);
 
     // Live listener na matchEvents – počítanie gólov v reálnom čase
     React.useEffect(() => {
@@ -3250,7 +3259,7 @@ const StickyMatchHeader = ({
         return () => unsubscribe();
     }, [matchId]);
 
-    // 🔥 LOKÁLNY ČASOVAČ
+    // 🔥 LOKÁLNY ČASOVAČ – číta refs, ktoré sa aktualizujú z onSnapshot
     React.useEffect(() => {
         const updateTime = () => {
             const periodLength = periodDurationRef.current * 60;
@@ -3299,8 +3308,6 @@ const StickyMatchHeader = ({
                 top: '60px',
                 left: `calc(50% + ${menuHalfWidth}px)`,
                 transform: isVisible ? 'translateX(-50%) translateY(0)' : 'translateX(-50%) translateY(-100%)',
-                // 🔥 ŽIADNY transition na 'left' – panel sa posúva OKAMŽITE s menu
-                // Transition len pre transform a opacity (animácia viditeľnosti)
                 transition: 'transform 0.2s ease, opacity 0.2s ease',
                 opacity: isVisible ? 1 : 0,
                 width: '50%',
