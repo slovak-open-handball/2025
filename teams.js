@@ -3519,8 +3519,25 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             (filter === null || filter === 'transports') &&
             transports.length > 0;
         if (shouldshowTransportPage) {
+            const seenTransports = new Set();
+            const normText = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+
             transports.forEach((t) => {
                 if (!t._dateObj) return;
+
+                // Kľúč tvorí presne to, čo sa zobrazuje v UI
+                const dedupKey = [
+                    t._dateObj.toDateString(),
+                    formatTimeOnly(t._startTs),
+                    formatTimeOnly(t._endTs),
+                    normText(t._typeLabel),
+                    normText(t.fromPlace),
+                    normText(t.toPlace),
+                ].join('|');
+
+                if (seenTransports.has(dedupKey)) return;
+                seenTransports.add(dedupKey);
+
                 rows.push({
                     kind: 'transport',
                     key: `transport-${t.id}`,
