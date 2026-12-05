@@ -634,6 +634,25 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
     const [transports, setTransports] = useState([]);
     const [transportsLoading, setTransportsLoading] = useState(true);
     const [showTransport, setShowTransport] = useState(false);
+
+    useEffect(() => {
+      if (!window.db) { setShowTransport(false); return; }
+      const unsub = onSnapshot(doc(window.db, 'settings', 'transport'), (snap) => {
+          if (snap.exists()) {
+              const data = snap.data() || {};
+              const val =
+                  data.showTransport === true ||
+                  data.showTransports === true ||
+                  data.showTransportation === true ||
+                  data.isTransportVisible === true ||
+                  data.transportVisible === true;
+              setShowTransport(val);
+          } else {
+              setShowTransport(false);
+          }
+      }, () => { setShowTransport(false); });
+      return () => unsub();
+  }, []);
   
     useEffect(() => { 
         teamNamesRef.current = teamNames; 
