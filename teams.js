@@ -2692,6 +2692,17 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 return true;
             };
 
+            // 🔥 Prvé ukotvenie (zápas/stravovanie) pre každý deň
+            const firstAnchorStartByDay = new Map();
+            for (const a of anchors) {
+                const r = getEventTimeRange(a);
+                if (!r || r.startTs == null) continue;
+                const dk = a.dayKey || getDayKeyFromTs(r.startTs);
+                if (!dk) continue;
+                const cur = firstAnchorStartByDay.get(dk);
+                if (cur == null || r.startTs < cur) firstAnchorStartByDay.set(dk, r.startTs);
+            }
+
             for (let i = 0; i < anchors.length - 1; i++) {
                 const prev = anchors[i];
                 const next = anchors[i + 1];
@@ -2796,6 +2807,20 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 const nFrom = normP(tFromPlace);
                 const nTo = normP(tToPlace);
                 if (!nFrom || !nTo || nFrom === nTo) continue;
+
+                // 🔥 Ranný transfer pred prvou udalosťou dňa – ponechaj vždy
+                // (štart môže byť miesto zrazu alebo nástupná/výstupná zastávka)
+                {
+                    const tDayKey = t.dayKey || getDayKeyFromTs(startTs);
+                    const firstAnchorTs = firstAnchorStartByDay.get(tDayKey);
+                    const isBeforeFirstAnchor =
+                        firstAnchorTs == null || (endTs != null ? endTs <= firstAnchorTs + 5 * 60 * 1000 : startTs < firstAnchorTs);
+                    if (isBeforeFirstAnchor) {
+                        result.push(t);
+                        usedTransfers.add(t);
+                        continue;
+                    }
+                }
 
                 const accomNorm = teamAccommodation ? normP(teamAccommodation) : '';
                 const isAccomTransfer = accomNorm && accomNorm !== 'bez ubytovania' &&
@@ -3181,6 +3206,16 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 }
             }
 
+            // 🔥 Prvé ukotvenie dňa pre finálny filter
+            const firstAnchorTsByDayFinal = new Map();
+            for (const ev of filteredEvents) {
+                if (ev.kind !== 'match' && ev.kind !== 'catering') continue;
+                const dk = ev.dayKey || getDayKeyFromTs(ev.ts);
+                if (!dk || ev.ts == null || !isFinite(ev.ts)) continue;
+                const cur = firstAnchorTsByDayFinal.get(dk);
+                if (cur == null || ev.ts < cur) firstAnchorTsByDayFinal.set(dk, ev.ts);
+            }
+
             const finalFiltered = filteredEvents.filter((ev) => {
                 if (ev.kind !== 'transfer') return true;
                 const hasRealTimes =
@@ -3189,6 +3224,16 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 if (!hasRealTimes) return true;
 
                 const evDayKey = ev.dayKey || getDayKeyFromTs(ev.ts);
+
+                // 🔥 Ranné transfery pred prvou udalosťou dňa vždy ponechaj
+                {
+                    const firstAnchorTs = firstAnchorTsByDayFinal.get(evDayKey);
+                    const evStart = ev.ts != null && isFinite(ev.ts)
+                        ? ev.ts
+                        : (ev.legs?.[0]?.startTs ?? null);
+                    if (firstAnchorTs != null && evStart != null && evStart < firstAnchorTs) return true;
+                }
+                
                 if (!lastTournamentDayKey || evDayKey !== lastTournamentDayKey) return true;
 
                 const legs = ev.legs || [];
