@@ -1309,7 +1309,6 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         const cleanCat = cleanCategory(categoryName);
         const cleanTeam = String(teamName).trim();
 
-        // Zistíme možné varianty názvu tímu (s kategóriou / bez / po odstránení suffixu)
         const teamNameVariants = new Set();
         teamNameVariants.add(cleanTeam);
         const strippedTeam = cleanTeam.startsWith(cleanCat + ' ')
@@ -1321,6 +1320,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
         let unsubscribe = null;
         let cancelled = false;
+        let timeoutId = null;
 
         const processSnapshot = (snapshot) => {
             if (cancelled) return;
@@ -1333,11 +1333,9 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 const rawTeamName = String(data.teamName || '').trim();
                 if (!rawTeamName) return;
 
-                // Skús priamu zhodu alebo cez varianty / mapovanie
                 const teamMatchDirect = teamNameVariants.has(rawTeamName);
                 let teamMatchMapped = false;
                 if (!teamMatchDirect) {
-                    // cez teamNameMap (kľúč `category||teamName`)
                     const key = `${dataCat}||${rawTeamName}`;
                     const mapped = teamNameMap[key];
                     if (mapped && teamNameVariants.has(String(mapped).trim())) {
@@ -1362,45 +1360,31 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             setTransportsLoading(false);
         };
 
-        const loadInitial = async () => {
-            try {
-                const transportsRef = collection(window.db, 'transports');
-                const q = query(transportsRef, where('category', '==', categoryName));
-                const snap = await getDocs(q);
-                processSnapshot(snap);
-            } catch (e) {
-                // fallback – skús aj 'categoryName'
-                try {
-                    const transportsRef = collection(window.db, 'transports');
-                    const q2 = query(transportsRef, where('categoryName', '==', categoryName));
-                    const snap2 = await getDocs(q2);
-                    processSnapshot(snap2);
-                } catch (e2) {
-                    setTransports([]);
-                    setTransportsLoading(false);
-                }
-            }
-        };
-
-        loadInitial();
-
-        // Live listener – celá kolekcia (kvôli rôznym názvom polí)
+        // Live listener na celú kolekciu – najspoľahlivejšie
         try {
             const transportsRef = collection(window.db, 'transports');
             unsubscribe = onSnapshot(transportsRef, (snapshot) => {
                 processSnapshot(snapshot);
-            }, () => {
+            }, (err) => {
+                console.warn('[transports] onSnapshot error:', err);
                 setTransportsLoading(false);
             });
         } catch (e) {
+            console.warn('[transports] init error:', e);
             setTransportsLoading(false);
         }
+
+        // Fallback timeout – ak do 5s nič nepríde, vypni loading
+        timeoutId = setTimeout(() => {
+            setTransportsLoading(false);
+        }, 5000);
 
         return () => {
             cancelled = true;
             if (unsubscribe) {
                 try { unsubscribe(); } catch (e) {}
             }
+            if (timeoutId) clearTimeout(timeoutId);
         };
     }, [teamName, categoryName, teamNameMap]);
 
@@ -2012,7 +1996,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             });
         }
 
-        // 🔥 Pridaj transporty len ak sú viditeľné a filter to dovoľuje
+        // 🔥 Pridaj transporty – zobrazujú sa vždy, keď existujú (nezávisle od matches/catering viditeľnosti)
         const shouldShowTransports = (filter === null || filter === 'transports') && transports.length > 0;
         if (shouldShowTransports) {
             transports.forEach((t) => {
