@@ -633,8 +633,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
     const teamNamesRef = useRef({});
     const [transports, setTransports] = useState([]);
     const [transportsLoading, setTransportsLoading] = useState(true);
-    const [showTransport, setShowTransport] = useState(false);
-
+  
     useEffect(() => {
       if (!window.db) { setShowTransport(false); return; }
       const unsub = onSnapshot(doc(window.db, 'settings', 'transport'), (snap) => {
@@ -3951,6 +3950,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 };
 
 const renderTeamDetails = () => {
+    const [showTransport, setShowTransport] = useState(false);
     if (!selectedTeamDetails) return null;
 
     const categoryFromUrl = getCategoryFromUrl();
