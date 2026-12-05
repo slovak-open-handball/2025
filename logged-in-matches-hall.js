@@ -3125,53 +3125,26 @@ const StickyMatchHeader = ({
             resizeObserver.observe(targetEl);
         }
     
-        // 🔥 MutationObserver na menu – pri zmene triedy POČKAJ NA transitionend
+        // 🔥 MutationObserver na menu – OKAMŽITÉ meranie (2× rAF pre istotu)
         let menuObserver = null;
-        let pendingUpdate = null;
-    
-        const scheduleUpdate = () => {
-            // Zruš predchádzajúci pending update
-            if (pendingUpdate) {
-                clearTimeout(pendingUpdate);
-                pendingUpdate = null;
-            }
-            // Počkaj dostatočne dlho, kým sa animácia menu dokončí (300ms + rezerva)
-            pendingUpdate = setTimeout(() => {
-                updateRect();
-                pendingUpdate = null;
-            }, 350);
-        };
-    
         if (leftMenu) {
             menuObserver = new MutationObserver(() => {
-                scheduleUpdate();
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => updateRect());
+                });
             });
             menuObserver.observe(leftMenu, { attributes: true, attributeFilter: ['class', 'style'] });
         }
     
-        // 🔥 transitionend na menu – po skončení animácie nastav presnú pozíciu
-        const handleMenuTransitionEnd = () => {
-            updateRect();
-        };
-        if (leftMenu) {
-            leftMenu.addEventListener('transitionend', handleMenuTransitionEnd);
-        }
-    
-        // 🔥 MutationObserver na placeholder (tiež sa mení pri rozbalení/zbalení menu)
+        // 🔥 MutationObserver na placeholder – tiež sa mení pri rozbalení/zbalení menu
         let placeholderObserver = null;
         if (placeholder) {
             placeholderObserver = new MutationObserver(() => {
-                scheduleUpdate();
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => updateRect());
+                });
             });
             placeholderObserver.observe(placeholder, { attributes: true, attributeFilter: ['class', 'style'] });
-        }
-    
-        // 🔥 transitionend na placeholder
-        const handlePlaceholderTransitionEnd = () => {
-            updateRect();
-        };
-        if (placeholder) {
-            placeholder.addEventListener('transitionend', handlePlaceholderTransitionEnd);
         }
     
         // Fallback: resize okna
@@ -3191,9 +3164,6 @@ const StickyMatchHeader = ({
             if (resizeObserver) resizeObserver.disconnect();
             if (menuObserver) menuObserver.disconnect();
             if (placeholderObserver) placeholderObserver.disconnect();
-            if (leftMenu) leftMenu.removeEventListener('transitionend', handleMenuTransitionEnd);
-            if (placeholder) placeholder.removeEventListener('transitionend', handlePlaceholderTransitionEnd);
-            if (pendingUpdate) clearTimeout(pendingUpdate);
             window.removeEventListener('resize', updateRect);
             clearInterval(zoomInterval);
         };
