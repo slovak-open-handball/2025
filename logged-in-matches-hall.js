@@ -3065,7 +3065,7 @@ const StickyMatchHeader = ({
     lighterCategoryColor, 
     matchColors, 
     isResultAvailable,
-    categorySettings // voliteľné – ak chceš presnejší výpočet času
+    categorySettings
 }) => {
     const [isVisible, setIsVisible] = React.useState(false);
     const [currentHomeScore, setCurrentHomeScore] = React.useState(homeScore ?? 0);
@@ -3075,6 +3075,9 @@ const StickyMatchHeader = ({
     const [totalPeriods, setTotalPeriods] = React.useState(1);
     const [periodDuration, setPeriodDuration] = React.useState(20);
     const [matchStatus, setMatchStatus] = React.useState(match?.status || 'scheduled');
+
+    // 🔥 Šírka ľavého menu – dynamická podľa stavu (zbalené / rozbalené)
+    const [menuWidth, setMenuWidth] = React.useState(64);
 
     const headerRef = React.useRef(null);
     const matchDataRef = React.useRef(null);
@@ -3090,6 +3093,49 @@ const StickyMatchHeader = ({
         window.addEventListener('scroll', handleScroll, { passive: true });
         handleScroll();
         return () => window.removeEventListener('scroll', handleScroll);
+    }, []);
+
+    // 🔥 Sledovanie šírky ľavého menu – reaguje na zbalenie/rozbalenie
+    React.useEffect(() => {
+        const leftMenu = document.querySelector('.left-menu, #left-menu, nav[class*="fixed"], aside[class*="fixed"]');
+        if (!leftMenu) {
+            // Ak nenájdeme menu, skúsime použiť placeholder vľavo v HTML
+            const placeholder = document.querySelector('main > .flex-shrink-0');
+            if (placeholder) {
+                const updateWidth = () => {
+                    const w = placeholder.offsetWidth;
+                    if (w > 0) setMenuWidth(w);
+                };
+                updateWidth();
+                const observer = new MutationObserver(updateWidth);
+                observer.observe(placeholder, { attributes: true, attributeFilter: ['class', 'style'] });
+                window.addEventListener('resize', updateWidth);
+                return () => {
+                    observer.disconnect();
+                    window.removeEventListener('resize', updateWidth);
+                };
+            }
+            return;
+        }
+
+        const updateWidth = () => {
+            const w = leftMenu.offsetWidth;
+            if (w > 0) setMenuWidth(w);
+        };
+
+        updateWidth();
+
+        // MutationObserver sleduje zmeny tried (napr. w-16 ↔ w-64)
+        const observer = new MutationObserver(updateWidth);
+        observer.observe(leftMenu, { attributes: true, attributeFilter: ['class', 'style'] });
+
+        // Fallback – reaguje aj na resize okna
+        window.addEventListener('resize', updateWidth);
+
+        return () => {
+            observer.disconnect();
+            window.removeEventListener('resize', updateWidth);
+        };
     }, []);
 
     // Animácia viditeľnosti
@@ -3228,6 +3274,9 @@ const StickyMatchHeader = ({
     const isCompleted = matchStatus === 'completed';
     const showScore = isResultAvailable || isCompleted || currentHomeScore > 0 || currentAwayScore > 0;
 
+    // 🔥 Výpočet posunu a šírky podľa aktuálnej šírky menu
+    const menuHalfWidth = menuWidth / 2;
+
     return React.createElement(
         'div',
         {
@@ -3235,15 +3284,14 @@ const StickyMatchHeader = ({
             className: 'fixed z-40 bg-white shadow-md border border-gray-200 rounded-xl transition-transform duration-200',
             style: {
                 top: '60px',
-                // 🔥 Posun o polovicu šírky ľavého menu (64px / 2 = 32px) doprava,
-                // aby bol panel centrovaný v obsahovej časti, nie v celom okne
-                left: 'calc(50% + 32px)',
+                // 🔥 Posun o polovicu šírky menu doprava (centrovanie v obsahovej časti)
+                left: `calc(50% + ${menuHalfWidth}px)`,
                 transform: isVisible ? 'translateX(-50%) translateY(0)' : 'translateX(-50%) translateY(-100%)',
-                transition: 'transform 0.2s ease, opacity 0.2s ease',
+                transition: 'transform 0.2s ease, opacity 0.2s ease, left 0.3s ease, width 0.3s ease',
                 opacity: isVisible ? 1 : 0,
-                // 🔥 Šírka je 50% mínus šírka ľavého menu, aby panel nezasahoval do menu
-                width: 'calc(50% - 32px)',
-                maxWidth: 'calc(50% - 32px)'
+                // 🔥 Šírka je 50% mínus polovica šírky menu (aby panel nezasahoval do menu)
+                width: `calc(50% - ${menuWidth}px)`,
+                maxWidth: `calc(50% - ${menuWidth}px)`
             }
         },
         React.createElement(
