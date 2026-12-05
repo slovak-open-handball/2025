@@ -1196,8 +1196,8 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                             'span',
                             { className: 'text-xs font-medium text-gray-700' },
                             activeJerseyColor === 'home' 
-                                ? (jerseyColors.home || '-') 
-                                : (jerseyColors.away || '-')
+                                ? (jerseyColors.home || '0') 
+                                : (jerseyColors.away || '0')
                         )
                     )
             )
@@ -3365,7 +3365,7 @@ const StickyMatchHeader = ({
                             color: matchColors.textColor
                         }
                     },
-                    showScore ? currentHomeScore : '-'
+                    showScore ? currentHomeScore : '0'
                 ),
                 // 3. Čas hry + perióda
                 React.createElement(
@@ -3392,7 +3392,7 @@ const StickyMatchHeader = ({
                             color: matchColors.textColor
                         }
                     },
-                    showScore ? currentAwayScore : '-'
+                    showScore ? currentAwayScore : '0'
                 ),
                 // 5. Hostia tím
                 React.createElement(
