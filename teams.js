@@ -3518,7 +3518,62 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             const seenTransports = new Set();
             const normText = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
 
+            // 🔥 Normalizácia názvu miesta (rovnaká ako v transport.js)
+            const normPlaceLocal = (name) => normText(
+                String(name || '')
+                    .replace(/^zastávka\s+/i, '')
+                    .replace(/^zastavka\s+/i, '')
+                    .replace(/^ubytovanie\s+/i, '')
+                    .replace(/^ubytovňa\s+/i, '')
+                    .replace(/^ubytovna\s+/i, '')
+                    .replace(/^miesto\s+zrazu\s+/i, '')
+                    .replace(/^miesta\s+zrazu\s+/i, '')
+            );
+        
+            // 🔥 Filter busových legov: ak ten istý bus začína v čase, kedy predchádzajúci
+            // leg tohto busu skončil, ale nezačína na mieste, kde predchádzajúci leg skončil,
+            // takýto riadok sa nezobrazí.
+            const SAME_TIME_TOLERANCE_MS = 60 * 1000;
+        
+            const busLegsByName = new Map();
             transports.forEach((t) => {
+                if (t.type !== 'bus') return;
+                const busKey = normText(t._typeLabel);
+                if (!busKey) return;
+                if (!busLegsByName.has(busKey)) busLegsByName.set(busKey, []);
+                busLegsByName.get(busKey).push(t);
+            });
+        
+            const hiddenTransportIds = new Set();
+        
+            busLegsByName.forEach((legs) => {
+                const sortedLegs = legs.slice().sort((a, b) => {
+                    const aTs = a._startTs ?? Number.POSITIVE_INFINITY;
+                    const bTs = b._startTs ?? Number.POSITIVE_INFINITY;
+                    if (aTs !== bTs) return aTs - bTs;
+                    return (a._legIdx ?? 0) - (b._legIdx ?? 0);
+                });
+        
+                let prevKept = null;
+                for (const leg of sortedLegs) {
+                    if (
+                        prevKept &&
+                        prevKept._endTs != null && leg._startTs != null &&
+                        Math.abs(leg._startTs - prevKept._endTs) <= SAME_TIME_TOLERANCE_MS &&
+                        Math.abs(leg._startTs - prevKept._endTs) <= SAME_TIME_TOLERANCE_MS &&
+                        normPlaceLocal(leg.fromPlace) !== normPlaceLocal(prevKept.toPlace)
+                    ) {
+                        // začína v čase konca predchádzajúceho legu, ale na inom mieste -> skry
+                        hiddenTransportIds.add(leg.id);
+                        continue;
+                    }
+                    prevKept = leg;
+                }
+            });
+        
+            const visibleTransports = transports.filter((t) => !hiddenTransportIds.has(t.id));
+        
+            visibleTransports.forEach((t) => {
                 if (!t._dateObj) return;
 
                 // Kľúč tvorí presne to, čo sa zobrazuje v UI
