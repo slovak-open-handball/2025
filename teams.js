@@ -1890,6 +1890,12 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         let cancelled = false;
         let timeoutId = null;
 
+        let runId = 0;          // 🔥 token najnovšieho behu processTransfers
+        let dataReady = null;   // 🔥 promise, ktorý sa vyrieši po načítaní places/buses/durations
+
+        // 🔥 Cache medzi re-rendermi – mapy sú dostupné okamžite
+        const refCache = (window.__transportRefCache = window.__transportRefCache || {});
+
         const cleanCat = cleanCategory(categoryName);
         const cleanTeam = String(teamName).trim();
 
@@ -1978,6 +1984,17 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         let categoryMatchDurationsById = {};
         let categoryMatchDurationsByName = {};
 
+        if (refCache.placesMap) {
+            placesMap = refCache.placesMap;
+            meetingPointNormSet = refCache.meetingPointNormSet || new Set();
+            externalArrivalNormSet = refCache.externalArrivalNormSet || new Set();
+        }
+        if (refCache.busesMap) busesMap = refCache.busesMap;
+        if (refCache.durationsById) {
+            categoryMatchDurationsById = refCache.durationsById;
+            categoryMatchDurationsByName = refCache.durationsByName || {};
+        }
+
         const computeMatchDurationMs = (cat) => {
             if (!cat) return null;
             const periods = Number(cat.periods ?? 2);
@@ -2008,6 +2025,8 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 });
                 categoryMatchDurationsById = byId;
                 categoryMatchDurationsByName = byName;
+                refCache.durationsById = categoryMatchDurationsById;
+                refCache.durationsByName = categoryMatchDurationsByName;
             } catch (e) {
                 console.warn('[transports] categories duration load error:', e);
             }
@@ -2030,6 +2049,9 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 placesMap = mapP;
                 meetingPointNormSet = meetingSet;
                 externalArrivalNormSet = externalSet;
+                refCache.placesMap = placesMap;
+                refCache.meetingPointNormSet = meetingPointNormSet;
+                refCache.externalArrivalNormSet = externalArrivalNormSet;
             } catch (e) {
                 console.warn('[transports] places load error:', e);
             }
@@ -2044,6 +2066,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                     }
                 });
                 busesMap = mapB;
+                if (Object.keys(mapB).length > 0) refCache.busesMap = busesMap;
             } catch (e) {
                 console.warn('[transports] buses load error:', e);
             }
@@ -3125,10 +3148,13 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         // --- Spracovanie transferov ---
         const processTransfers = async (transfersObj) => {
             if (cancelled) return;
-
+            const myRun = ++runId;
+        
+            if (dataReady) await dataReady;
+            if (cancelled || myRun !== runId) return;
+        
             teamAccommodation = await loadTeamAccommodation(categoryName, teamName);
-            console.log('[transports] teamAccommodation pre tím:', teamName, '| kat:', categoryName, '→', teamAccommodation || '(žiadne)');
-            if (cancelled) return;
+            if (cancelled || myRun !== runId) return;
 
             const rawTransfers = buildRawTransfers(transfersObj);
 
@@ -3434,16 +3460,13 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             });
             console.groupEnd();
 
+            if (cancelled || myRun !== runId) return; 
+
             setTransports(items);
             setTransportsLoading(false);
         };
 
-        // Načítaj places + buses, potom spusti
-        Promise.all([loadPlacesAndBuses(), loadMatchDurations()]).then(() => {
-            if (lastTransfersObj) {
-                processTransfers(lastTransfersObj);
-            }
-        });
+        dataReady = Promise.all([loadPlacesAndBuses(), loadMatchDurations()]);
 
         try {
             const ttRef = doc(window.db, 'settings', 'transportTravelTimes');
