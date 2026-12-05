@@ -1298,6 +1298,8 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
     // ============================================================
     // NAČÍTANIE TRANSPORTOV PRE KONKRÉTNY TÍM / KATEGÓRIU
+    // Rovnaký princíp ako transport.js – cez getDocs s where()
+    // (celá kolekcia nemusí byť povolená v pravidlách)
     // ============================================================
     useEffect(() => {
         if (!window.db || !teamName || !categoryName) {
@@ -1318,14 +1320,12 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         teamNameVariants.add(removeSuffix(cleanTeam));
         teamNameVariants.add(removeSuffix(strippedTeam));
 
-        let unsubscribe = null;
         let cancelled = false;
-        let timeoutId = null;
 
-        const processSnapshot = (snapshot) => {
+        const filterAndSet = (docs) => {
             if (cancelled) return;
             const items = [];
-            snapshot.forEach((d) => {
+            docs.forEach((d) => {
                 const data = d.data() || {};
                 const dataCat = cleanCategory(data.category || data.categoryName || '');
                 if (dataCat !== cleanCat) return;
@@ -1344,7 +1344,9 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 }
                 if (!teamMatchDirect && !teamMatchMapped) return;
 
-                const dt = formatTransportDateTime(data.scheduledTime || data.datetime || data.date || null);
+                const dt = formatTransportDateTime(
+                    data.scheduledTime || data.datetime || data.date || data.startTime || null
+                );
                 if (!dt) return;
 
                 items.push({
@@ -1360,31 +1362,102 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             setTransportsLoading(false);
         };
 
-        // Live listener na celú kolekciu – najspoľahlivejšie
-        try {
+        const loadTransports = async () => {
             const transportsRef = collection(window.db, 'transports');
-            unsubscribe = onSnapshot(transportsRef, (snapshot) => {
-                processSnapshot(snapshot);
-            }, (err) => {
-                console.warn('[transports] onSnapshot error:', err);
-                setTransportsLoading(false);
-            });
-        } catch (e) {
-            console.warn('[transports] init error:', e);
-            setTransportsLoading(false);
-        }
 
-        // Fallback timeout – ak do 5s nič nepríde, vypni loading
-        timeoutId = setTimeout(() => {
-            setTransportsLoading(false);
+            // Skúsime viacero variantov polí, ktoré sa v DB môžu používať.
+            // Rovnako ako transport.js – najprv skúsime where('category', ...),
+            // potom where('categoryName', ...), a ak zlyhá, skúsime where('teamName', ...).
+            const tried = [];
+            const results = [];
+
+            // 1) where category
+            try {
+                const q1 = query(transportsRef, where('category', '==', categoryName));
+                const snap1 = await getDocs(q1);
+                if (!cancelled && snap1.size > 0) {
+                    results.push(snap1);
+                }
+                tried.push({ variant: 'category', ok: true, size: snap1.size });
+            } catch (e) {
+                tried.push({ variant: 'category', ok: false, error: String(e && e.message || e) });
+            }
+
+            // 2) where categoryName
+            if (results.length === 0) {
+                try {
+                    const q2 = query(transportsRef, where('categoryName', '==', categoryName));
+                    const snap2 = await getDocs(q2);
+                    if (!cancelled && snap2.size > 0) {
+                        results.push(snap2);
+                    }
+                    tried.push({ variant: 'categoryName', ok: true, size: snap2.size });
+                } catch (e) {
+                    tried.push({ variant: 'categoryName', ok: false, error: String(e && e.message || e) });
+                }
+            }
+
+            // 3) where teamName (bez kategórie – prefiltrujeme nižšie)
+            if (results.length === 0) {
+                try {
+                    const q3 = query(transportsRef, where('teamName', '==', cleanTeam));
+                    const snap3 = await getDocs(q3);
+                    if (!cancelled && snap3.size > 0) {
+                        results.push(snap3);
+                    }
+                    tried.push({ variant: 'teamName', ok: true, size: snap3.size });
+                } catch (e) {
+                    tried.push({ variant: 'teamName', ok: false, error: String(e && e.message || e) });
+                }
+            }
+
+            // 4) where teamName pre stripped variant
+            if (results.length === 0 && strippedTeam !== cleanTeam) {
+                try {
+                    const q4 = query(transportsRef, where('teamName', '==', strippedTeam));
+                    const snap4 = await getDocs(q4);
+                    if (!cancelled && snap4.size > 0) {
+                        results.push(snap4);
+                    }
+                    tried.push({ variant: 'teamName(stripped)', ok: true, size: snap4.size });
+                } catch (e) {
+                    tried.push({ variant: 'teamName(stripped)', ok: false, error: String(e && e.message || e) });
+                }
+            }
+
+            if (cancelled) return;
+
+            console.log('[transports] pokusy o načítanie:', tried);
+
+            if (results.length === 0) {
+                // Nič sa nenašlo – transporty pre tento tím neexistujú
+                setTransports([]);
+                setTransportsLoading(false);
+                return;
+            }
+
+            // Zlúčime výsledky (môžu sa prekrývať) – podľa id
+            const merged = new Map();
+            results.forEach((snap) => {
+                snap.forEach((d) => {
+                    if (!merged.has(d.id)) merged.set(d.id, d);
+                });
+            });
+
+            filterAndSet(Array.from(merged.values()));
+        };
+
+        loadTransports();
+
+        // Fallback – ak by getDocs zlyhalo (napr. pravidlá nepovolia ani where),
+        // po 5s vypneme loading a necháme prázdne pole
+        const timeoutId = setTimeout(() => {
+            if (!cancelled) setTransportsLoading(false);
         }, 5000);
 
         return () => {
             cancelled = true;
-            if (unsubscribe) {
-                try { unsubscribe(); } catch (e) {}
-            }
-            if (timeoutId) clearTimeout(timeoutId);
+            clearTimeout(timeoutId);
         };
     }, [teamName, categoryName, teamNameMap]);
 
