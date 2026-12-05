@@ -3205,12 +3205,13 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 const nFrom = normPlace(transferFrom);
                 const nTo = normPlace(transferTo);
 
-                // 🔥 NOVÉ: Posledný deň turnaja – prvý ranný presun o 00:00,
-                //    ktorý nezačína na ubytovaní, skry
+                // 🔥 Prvý ranný presun o 00:00, ktorý nezačína na ubytovaní:
+                //    – ak ide o POSLEDNÝ deň turnaja → skry (pôvodné správanie)
+                //    – ak ide o PRVÝ deň turnaja → VŽDY zobraz (aj keď nezačína na ubytovaní,
+                //      napr. začína na mieste zrazu alebo na nástupnej/výstupnej zastávke)
                 const firstTransferForDay = firstTransferByDay.get(evDayKey);
                 const isFirstTransferOfDay = firstTransferForDay && firstTransferForDay.key === ev.key;
                 if (isFirstTransferOfDay) {
-                    // Zisti, či transfer začína o 00:00
                     const transferStartTs = ev.ts != null && isFinite(ev.ts)
                         ? ev.ts
                         : (legs[0]?.startTs != null && isFinite(legs[0].startTs) ? legs[0].startTs : null);
@@ -3218,9 +3219,23 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                         const d = new Date(transferStartTs);
                         const isMidnight = d.getHours() === 0 && d.getMinutes() === 0;
                         if (isMidnight) {
-                            // Ak má tím ubytovanie a transfer nezačína na ubytovaní → skry
+                            // Zisti prvý deň turnaja (najmenší dayKey spomedzi všetkých eventov)
+                            let firstTournamentDayKey = null;
+                            for (const e of filteredEvents) {
+                                const dk = e.dayKey || getDayKeyFromTs(e.ts);
+                                if (!dk) continue;
+                                if (!firstTournamentDayKey || dk < firstTournamentDayKey) firstTournamentDayKey = dk;
+                            }
+                            const isFirstTournamentDay = firstTournamentDayKey && evDayKey === firstTournamentDayKey;
+
                             if (hasAccom && nFrom !== nAccom) {
-                                return false;
+                                // Ak je to PRVÝ deň turnaja → nechaj zobraziť
+                                if (isFirstTournamentDay) {
+                                    // pokračuj (nezahadzuj)
+                                } else {
+                                    // inak (posledný deň alebo iný deň) → skry
+                                    return false;
+                                }
                             }
                         }
                     }
