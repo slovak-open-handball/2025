@@ -5958,3 +5958,107 @@ if (window.db && window.globalUserProfileData) {
         }
     }, 3000);
 }
+
+
+/* 
+
+// ============================================================
+// KONZOLOVÝ SKRIPT – VYMAZANIE UDALOSTÍ + RESET ZÁPASOV
+// Spusti v konzole prehliadača, kde je načítaný Firebase (window.db)
+// ============================================================
+
+(async function resetAllMatchesAndEvents() {
+    // Dynamický import Firebase Firestore (rovnaká verzia ako v appke)
+    const {
+        collection,
+        getDocs,
+        doc,
+        updateDoc,
+        deleteDoc,
+        Timestamp,
+        writeBatch
+    } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+
+    if (!window.db) {
+        console.error("❌ window.db nie je dostupné. Spusti skript na stránke, kde je Firebase inicializovaný.");
+        return;
+    }
+
+    const db = window.db;
+
+    // ---------- 1) VYMAZANIE VŠETKÝCH matchEvents ----------
+    console.log("🗑️  Načítavam udalosti z kolekcie 'matchEvents'...");
+    const eventsRef = collection(db, "matchEvents");
+    const eventsSnapshot = await getDocs(eventsRef);
+
+    const totalEvents = eventsSnapshot.size;
+    console.log(`📊 Nájdených udalostí: ${totalEvents}`);
+
+    if (totalEvents > 0) {
+        // Batch po 500 (limit Firestore)
+        const eventDocs = eventsSnapshot.docs;
+        let deletedCount = 0;
+
+        for (let i = 0; i < eventDocs.length; i += 500) {
+            const batch = writeBatch(db);
+            const chunk = eventDocs.slice(i, i + 500);
+            chunk.forEach((d) => batch.delete(d.ref));
+            await batch.commit();
+            deletedCount += chunk.length;
+            console.log(`   ✅ Vymazaných ${deletedCount}/${totalEvents} udalostí...`);
+        }
+        console.log(`✅ Všetky udalosti vymazané (${totalEvents}).`);
+    } else {
+        console.log("ℹ️  Žiadne udalosti na vymazanie.");
+    }
+
+    // ---------- 2) RESET VŠETKÝCH ZÁPASOV ----------
+    console.log("🔄 Načítavam zápasy z kolekcie 'matches'...");
+    const matchesRef = collection(db, "matches");
+    const matchesSnapshot = await getDocs(matchesRef);
+    const totalMatches = matchesSnapshot.size;
+    console.log(`📊 Nájdených zápasov: ${totalMatches}`);
+
+    if (totalMatches === 0) {
+        console.log("ℹ️  Žiadne zápasy na reset.");
+        return;
+    }
+
+    // Reset iba týchto polí (ostatné – hallId, categoryId, tímy, scheduledTime – zostanú)
+    const resetData = {
+        status: "scheduled",
+        homeScore: null,
+        awayScore: null,
+        finalScore: null,
+        manualTimeOffset: 0,
+        currentPeriod: 1,
+        startedAt: null,
+        pausedAt: null,
+        completedAt: null,
+        isForfeit: null,
+        forfeitTeam: null,
+        forfeitAt: null,
+        forfeitResult: null,
+        manualResultEntered: null,
+        manualResultEnteredAt: null,
+        resultCalculatedFromEvents: null,
+        updatedAt: Timestamp.now()
+    };
+
+    const matchDocs = matchesSnapshot.docs;
+    let resetCount = 0;
+
+    for (let i = 0; i < matchDocs.length; i += 500) {
+        const batch = writeBatch(db);
+        const chunk = matchDocs.slice(i, i + 500);
+        chunk.forEach((d) => batch.update(d.ref, resetData));
+        await batch.commit();
+        resetCount += chunk.length;
+        console.log(`   ✅ Resetovaných ${resetCount}/${totalMatches} zápasov...`);
+    }
+
+    console.log(`✅ Všetky zápasy resetované (${totalMatches}).`);
+    console.log("🎉 HOTOVO – udalosti vymazané, zápasy resetované do stavu 'scheduled'.");
+})();
+
+*/
