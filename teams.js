@@ -2863,9 +2863,10 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             // 🔥 Posledný deň: presuny pred prvou udalosťou musia začínať na ubytovaní
             const finalTransfers = filterLastDayTransfersBeforeFirstAnchor(anchors, updatedTransfers);
 
-            // 🔥 Presun medzi dvoma udalosťami (zápas/stravovanie) sa zobrazí len ak
-            //    začína na mieste predchádzajúcej ALEBO končí na mieste nasledujúcej udalosti.
-            //    Inak sa vyhodí celý presun (všetky jeho legy).
+            // 🔥 Presun sa zobrazí LEN ak začína na mieste, kde skončila predchádzajúca udalosť
+            //    (zápas/stravovanie) v ten istý deň, alebo na mieste, kde skončil iný už povolený presun
+            //    (reťazenie presunov). Presuny pred prvou udalosťou dňa sa ponechávajú
+            //    (tie rieši filter vyššie).
             const anchorsSorted = anchors
                 .filter((a) => a.ts != null && isFinite(a.ts))
                 .slice()
@@ -2878,42 +2879,79 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 return null;
             };
             
-            const transfersBetweenAnchorsOk = finalTransfers.filter((ev) => {
-                const evStart = ev.startTs != null && isFinite(ev.startTs) ? ev.startTs : ev.sortTs;
-                const evEnd = ev.endTs != null && isFinite(ev.endTs) ? ev.endTs : evStart;
-                if (evStart == null || !isFinite(evStart)) return true;
+            const getEvStart = (ev) =>
+                ev.startTs != null && isFinite(ev.startTs) ? ev.startTs : ev.sortTs;
+            const getEvEnd = (ev) => {
+                const s = getEvStart(ev);
+                return ev.endTs != null && isFinite(ev.endTs) ? ev.endTs : s;
+            };
             
+            const transfersBetweenAnchorsOk = [];
+            const sortedFinalTransfers = finalTransfers.slice().sort((a, b) => {
+                const as = getEvStart(a), bs = getEvStart(b);
+                return (as ?? Infinity) - (bs ?? Infinity);
+            });
+            
+            for (const ev of sortedFinalTransfers) {
+                const evStart = getEvStart(ev);
+                if (evStart == null || !isFinite(evStart)) {
+                    transfersBetweenAnchorsOk.push(ev);
+                    continue;
+                }
                 const evDay = ev.dayKey || getDayKeyFromTs(evStart);
             
-                // posledná udalosť, ktorá skončila pred začiatkom presunu (v ten istý deň)
-                let prevAnchor = null;
-                // prvá udalosť, ktorá začína po konci presunu (v ten istý deň)
-                let nextAnchor = null;
+                // Najneskôr skončená udalosť pred začiatkom presunu (rovnaký deň);
+                // ak viac udalostí končí v rovnakom čase, berú sa miesta všetkých
+                let prevEnd = -Infinity;
+                let prevPlaces = [];
                 for (const a of anchorsSorted) {
                     if (getDayKeyFromTs(a.ts) !== evDay) continue;
                     const aEnd = a.endTs != null && isFinite(a.endTs) ? a.endTs : a.ts;
-                    if (aEnd <= evStart + 60 * 1000) {
-                        if (!prevAnchor || aEnd > (prevAnchor.endTs ?? prevAnchor.ts)) prevAnchor = a;
-                    }
-                    if (a.ts >= evEnd - 60 * 1000) {
-                        if (!nextAnchor || a.ts < nextAnchor.ts) nextAnchor = a;
+                    if (aEnd > evStart + 60 * 1000) continue;
+                    if (aEnd > prevEnd) {
+                        prevEnd = aEnd;
+                        prevPlaces = [normPlace(getAnchorPlace(a))];
+                    } else if (aEnd === prevEnd) {
+                        prevPlaces.push(normPlace(getAnchorPlace(a)));
                     }
                 }
             
-                // filtruje sa len presun, ktorý je MEDZI dvoma udalosťami
-                if (!prevAnchor || !nextAnchor) return true;
+                // Pred prvou udalosťou dňa nie je čo kontrolovať
+                if (prevEnd === -Infinity) {
+                    transfersBetweenAnchorsOk.push(ev);
+                    continue;
+                }
             
-                const prevPlace = normPlace(getAnchorPlace(prevAnchor));
-                const nextPlace = normPlace(getAnchorPlace(nextAnchor));
+                const allowedFrom = new Set(prevPlaces.filter(Boolean));
+            
+                // Reťazenie: presun môže nadväzovať na už povolený presun po tej udalosti
+                for (const k of transfersBetweenAnchorsOk) {
+                    const kDay = k.dayKey || getDayKeyFromTs(getEvStart(k));
+                    if (kDay !== evDay) continue;
+                    const kStart = getEvStart(k);
+                    const kEnd = getEvEnd(k);
+                    if (kStart == null || kEnd == null) continue;
+                    if (kStart >= prevEnd - 60 * 1000 && kEnd <= evStart + 60 * 1000) {
+                        const kLegs = k.legs || [];
+                        const kTo = normPlace(kLegs[kLegs.length - 1]?.toName || k.toName);
+                        if (kTo) allowedFrom.add(kTo);
+                    }
+                }
+            
+                // Ak nepoznáme žiadne miesto, nemáme čo porovnať – ponechaj
+                if (allowedFrom.size === 0) {
+                    transfersBetweenAnchorsOk.push(ev);
+                    continue;
+                }
+            
                 const legs = ev.legs || [];
                 const from = normPlace(legs[0]?.fromName || ev.fromName);
-                const to = normPlace(legs[legs.length - 1]?.toName || ev.toName);
             
-                const startsAtPrev = !!prevPlace && from === prevPlace;
-                const endsAtNext = !!nextPlace && to === nextPlace;
-            
-                return startsAtPrev || endsAtNext;
-            });
+                if (allowedFrom.has(from)) {
+                    transfersBetweenAnchorsOk.push(ev);
+                }
+                // inak: presun nezačína tam, kde skončila predchádzajúca udalosť → celý sa zahodí
+            }
     
             transfersBetweenAnchorsOk.sort((a, b) => {
                 if (a.sortTs !== b.sortTs) return a.sortTs - b.sortTs;
