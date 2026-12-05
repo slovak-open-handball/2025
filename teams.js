@@ -3588,8 +3588,77 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             });
 
             const visibleTransports = transports.filter((t) => !hiddenTransportIds.has(t.id));
-        
-            visibleTransports.forEach((t) => {
+
+            // 🔥 Rozdelenie času medzi po sebe idúce pešie presuny, ktoré sú
+            // ohraničené koncom predchádzajúceho a odchodom nasledujúceho busu
+            const MIN_MS = 60 * 1000;
+            const chrono = visibleTransports
+                .filter((t) => t._startTs != null && t._endTs != null)
+                .slice()
+                .sort((a, b) => {
+                    if (a._startTs !== b._startTs) return a._startTs - b._startTs;
+                    if (a._endTs !== b._endTs) return a._endTs - b._endTs;
+                    return (a._legIdx ?? 0) - (b._legIdx ?? 0);
+                });
+
+            const timeOverrides = new Map(); // id -> { startTs, endTs }
+
+            for (let i = 1; i < chrono.length; i++) {
+                if (chrono[i].type !== 'walk' || chrono[i - 1].type === 'walk') continue;
+
+                // súvislá séria peších presunov (nadväzujú miestom)
+                let j = i;
+                while (
+                    j + 1 < chrono.length &&
+                    chrono[j + 1].type === 'walk' &&
+                    normPlaceLocal(chrono[j + 1].fromPlace) === normPlaceLocal(chrono[j].toPlace)
+                ) {
+                    j++;
+                }
+
+                const run = chrono.slice(i, j + 1);
+                const prevBus = chrono[i - 1];
+                const nextBus = chrono[j + 1];
+
+                if (run.length >= 2 && nextBus && nextBus.type !== 'walk') {
+                    const gapStart = prevBus._endTs;
+                    const gapEnd = nextBus._startTs;
+                    const bracketed =
+                        gapEnd > gapStart &&
+                        Math.abs(run[0]._startTs - gapStart) <= MIN_MS &&
+                        Math.abs(run[run.length - 1]._endTs - gapEnd) <= MIN_MS;
+
+                    if (bracketed) {
+                        const step = (gapEnd - gapStart) / run.length;
+                        run.forEach((w, k) => {
+                            const s = k === 0
+                                ? gapStart
+                                : Math.round((gapStart + k * step) / MIN_MS) * MIN_MS;
+                            const e = k === run.length - 1
+                                ? gapEnd
+                                : Math.round((gapStart + (k + 1) * step) / MIN_MS) * MIN_MS;
+                            timeOverrides.set(w.id, { startTs: s, endTs: e });
+                        });
+                    }
+                }
+                i = j;
+            }
+
+            const adjustedTransports = visibleTransports.map((t) => {
+                const o = timeOverrides.get(t.id);
+                if (!o) return t;
+                return {
+                    ...t,
+                    _startTs: o.startTs,
+                    _endTs: o.endTs,
+                    _dateObj: new Date(o.startTs),
+                    _timeLabel: formatTimeOnly(o.startTs),
+                    _timeRangeLabel: `${formatTimeOnly(o.startTs)}–${formatTimeOnly(o.endTs)}`,
+                    _leg: { ...(t._leg || {}), startTs: o.startTs, endTs: o.endTs },
+                };
+            });
+          
+            adjustedTransports.forEach((t) => {
                 if (!t._dateObj) return;
 
                 // Kľúč tvorí presne to, čo sa zobrazuje v UI
@@ -3613,7 +3682,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                     timeLabel: t._timeLabel,
                     transport: t,
                 });
-            });
+            });          
         }
 
         // Zoraď chronologicky
