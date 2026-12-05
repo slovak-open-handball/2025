@@ -2797,43 +2797,6 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             });
         };
 
-        // --- Zber dát z match / catering (kotvy) ---
-        const allMatches = (matches || []).map((m) => {
-            let dateObj = null;
-            try {
-                if (m.scheduledTime) dateObj = m.scheduledTime.toDate();
-            } catch (e) {}
-            if (!dateObj) return null;
-            const place = hallNames[m.hallId] || m.hallName || '-';
-            const startTs = dateObj.getTime();
-
-            // 🔥 Presne ako transport.js – použi trvanie zápasu z settings/categories
-            let durationMs = null;
-            if (m.categoryId && categoryMatchDurationsById[m.categoryId] != null) {
-                durationMs = categoryMatchDurationsById[m.categoryId];
-            } else {
-                const catName = String(m.categoryName || m.category || '').trim();
-                if (catName && categoryMatchDurationsByName[catName] != null) {
-                    durationMs = categoryMatchDurationsByName[catName];
-                }
-            }
-            const endTs = durationMs != null
-                ? startTs + durationMs
-                : startTs + 60 * 60 * 1000;
-
-            return {
-                kind: 'match',
-                teamName: cleanTeam,
-                category: cleanCat,
-                ts: startTs,
-                endTs,
-                dayKey: getDayKeyFromTs(startTs),
-                label: `🏐 ZÁPAS ${formatDateDDMMYYYY(dateObj)} ${formatTimeOnly(startTs)} | ${place} | ${cleanCat}`,
-                match: m,
-                place,
-            };
-        }).filter(Boolean);
-
         const allCatering = (cateringRows || []).map((row) => {
             if (!row.dateObj || !row.placeName) return null;
             const [hh, mm] = String(row.slotFrom || '0:0').split(':').map((x) => parseInt(x, 10));
@@ -2996,6 +2959,58 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             if (cancelled) return;
 
             const rawTransfers = buildRawTransfers(transfersObj);
+
+            const allMatches = (matches || []).map((m) => {
+                let dateObj = null;
+                try {
+                    if (m.scheduledTime) dateObj = m.scheduledTime.toDate();
+                } catch (e) {}
+                if (!dateObj) return null;
+                const place = hallNames[m.hallId] || m.hallName || '-';
+                const startTs = dateObj.getTime();
+                let durationMs = null;
+                if (m.categoryId && categoryMatchDurationsById[m.categoryId] != null) {
+                    durationMs = categoryMatchDurationsById[m.categoryId];
+                } else {
+                    const catName = String(m.categoryName || m.category || '').trim();
+                    if (catName && categoryMatchDurationsByName[catName] != null) {
+                        durationMs = categoryMatchDurationsByName[catName];
+                    }
+                }
+                const endTs = durationMs != null ? startTs + durationMs : startTs + 60 * 60 * 1000;
+                return {
+                    kind: 'match',
+                    teamName: cleanTeam,
+                    category: cleanCat,
+                    ts: startTs,
+                    endTs,
+                    dayKey: getDayKeyFromTs(startTs),
+                    label: `🏐 ZÁPAS ${formatDateDDMMYYYY(dateObj)} ${formatTimeOnly(startTs)} | ${place} | ${cleanCat}`,
+                    match: m,
+                    place,
+                };
+            }).filter(Boolean);
+
+            const allCatering = (cateringRows || []).map((row) => {
+                if (!row.dateObj || !row.placeName) return null;
+                const [hh, mm] = String(row.slotFrom || '0:0').split(':').map((x) => parseInt(x, 10));
+                const [eh, em] = String(row.slotTo || '0:0').split(':').map((x) => parseInt(x, 10));
+                const base = new Date(row.dateObj);
+                const start = new Date(base.getFullYear(), base.getMonth(), base.getDate(), hh || 0, mm || 0).getTime();
+                const end = new Date(base.getFullYear(), base.getMonth(), base.getDate(), eh || 0, em || 0).getTime();
+                const dayKey = getDayKeyFromTs(start);
+                return {
+                    kind: 'catering',
+                    teamName: cleanTeam,
+                    category: cleanCat,
+                    ts: start,
+                    endTs: end > start ? end : start,
+                    dayKey,
+                    label: `🍽️ STRAVOVANIE ${formatDateDDMMYYYY(start)} ${formatTimeOnly(start)} – ${formatTimeOnly(end)} | ${row.mealTypeLabel} | ${row.placeName} | ${cleanCat}`,
+                    row,
+                    place: row.placeName,
+                };
+            }).filter(Boolean);
 
             // 1) Zlúč eventy (matches + catering + transfers)
             const allEvents = [...allMatches, ...allCatering, ...rawTransfers];
