@@ -2002,13 +2002,10 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         };
 
         const loadTeamAccommodation = async (cat, teamNameRaw) => {
-            // 1) Skús buffer
-            if (window.__transportPerTeamBuffer && window.__transportPerTeamBuffer.accommodationByKey) {
-                const key = `${cleanCategoryFn(cat)}|${String(teamNameRaw || '').trim()}`;
-                const val = window.__transportPerTeamBuffer.accommodationByKey.get(key);
-                if (val && val !== 'bez ubytovania') return val;
-            }
-            // 2) Fallback z users
+            const catClean = cleanCategoryFn(cat);
+            const teamClean = String(teamNameRaw || '').trim();
+
+            // 1) PRIORITNE z users (zdroj pravdy)
             try {
                 const usersSnap = await getDocs(collection(window.db, 'users'));
                 for (const userDoc of usersSnap.docs) {
@@ -2016,10 +2013,11 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                     const teamsObj = ud.teams;
                     if (!teamsObj || typeof teamsObj !== 'object') continue;
                     for (const [categoryKey, arr] of Object.entries(teamsObj)) {
-                        if (cleanCategoryFn(categoryKey) !== cleanCategoryFn(cat)) continue;
+                        if (cleanCategoryFn(categoryKey) !== catClean) continue;
                         if (!Array.isArray(arr)) continue;
                         for (const t of arr) {
-                            if (String(t.teamName || '').trim() !== String(teamNameRaw || '').trim()) continue;
+                            const tName = String(t.teamName || '').trim();
+                            if (tName !== teamClean && tName !== removeSuffix(teamClean)) continue;
                             const accomType = String(t.accommodation?.type || '').trim();
                             const accomName = String(t.accommodation?.name || '').trim();
                             const hasAccom = accomType !== '' && accomType.toLowerCase() !== 'bez ubytovania';
@@ -2028,7 +2026,17 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                         }
                     }
                 }
-            } catch (e) {}
+            } catch (e) {
+                console.warn('[transports] accommodation load error:', e);
+            }
+
+            // 2) Fallback z window.__transportPerTeamBuffer
+            if (window.__transportPerTeamBuffer && window.__transportPerTeamBuffer.accommodationByKey) {
+                const key = `${catClean}|${teamClean}`;
+                const val = window.__transportPerTeamBuffer.accommodationByKey.get(key);
+                if (val && val !== 'bez ubytovania') return val;
+            }
+
             return '';
         };
 
@@ -2127,7 +2135,15 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
             const sampleEv = sorted[0] || {};
             const accomKey = `${cleanCategoryFn(sampleEv.category || '')}|${String(sampleEv.teamName || '').trim()}`;
-            const accommodationName = window.__transportPerTeamBuffer?.accommodationByKey?.get(accomKey) || 'bez ubytovania';
+            let accommodationName = 'bez ubytovania';
+            if (window.__transportPerTeamBuffer?.accommodationByKey) {
+                const bufVal = window.__transportPerTeamBuffer.accommodationByKey.get(accomKey);
+                if (bufVal && bufVal !== 'bez ubytovania') accommodationName = bufVal;
+            }
+            // Fallback – použi vopred zistené teamAccommodation
+            if (accommodationName === 'bez ubytovania' && teamAccommodation) {
+                accommodationName = teamAccommodation;
+            }
             const isWithoutAccommodation = !accommodationName || accommodationName === 'bez ubytovania';
 
             const usedWalkingIndexes = new Set();
@@ -2921,6 +2937,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             if (cancelled) return;
 
             teamAccommodation = await loadTeamAccommodation(categoryName, teamName);
+            console.log('[transports] teamAccommodation pre tím:', teamName, '| kat:', categoryName, '→', teamAccommodation || '(žiadne)');
             if (cancelled) return;
 
             const rawTransfers = buildRawTransfers(transfersObj);
