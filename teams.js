@@ -2323,7 +2323,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 }
             }
 
-            / 🔥 Zachovaj PÔVODNÉ poradie (podľa indexu v `sorted`)
+            // 🔥 Zachovaj PÔVODNÉ poradie (podľa indexu v `sorted`)
             //    – legy v rámci transferu sa nesmú vymieňať
             const mapped = sorted.map((ev, origIdx) => {
                 const assigned = assignments.get(origIdx);
