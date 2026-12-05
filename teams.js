@@ -601,6 +601,8 @@ const formatTransportDateTime = (timestamp) => {
     }
 };
 
+const lastRenderedEventsCache = {};
+
 const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey, isMatchesVisible, isCateringVisible, isLoadingEvents, setIsLoadingEvents }) => {
     // --- Matches state ---
     const [matches, setMatches] = useState([]);
@@ -3792,7 +3794,13 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         !transportsLoading;
 
     // 🔥 Zobrazíme loading, ak je isLoadingEvents true ALEBO nie sú načítané všetky dáta
+    const cacheKey = `${teamName}|${categoryName}|${filter || ''}`;
+
     if (isLoadingEvents || !allLoaded) {
+        // Ak už máme predtým zobrazený obsah (tiché obnovenie), ukáž ho namiesto loadingu
+        if (lastRenderedEventsCache[cacheKey]) {
+            return lastRenderedEventsCache[cacheKey];
+        }
         return React.createElement(
             'div',
             { className: 'mt-4 bg-white rounded-xl shadow-xl p-6' },
@@ -4556,21 +4564,7 @@ const TeamsOverviewApp = (props) => {
             // Debounce, aby hromadná zmena (viac zápasov naraz) spustila jedno obnovenie
             clearTimeout(debounceTimer);
             debounceTimer = setTimeout(() => {
-                // Ak je otvorený detail tímu, zobraz loading ako pri prvom načítaní
-                if (selectedTeamDetailsRef.current) {
-                    setIsLoadingEvents(true);
-    
-                    if (window.__eventsLoadingTimeout) {
-                        clearTimeout(window.__eventsLoadingTimeout);
-                    }
-                    // Rovnaký časový odstup ako pri prvom načítaní – dá čas matchTrackeru
-                    // prepočítať mapovanie názvov tímov
-                    window.__eventsLoadingTimeout = setTimeout(() => {
-                        setIsLoadingEvents(false);
-                        window.__eventsLoadingTimeout = null;
-                    }, 5000);
-                }
-                // Zmena kľúča vynúti nové vytvorenie TeamEventsList
+                // Zmena kľúča vynúti nové vytvorenie TeamEventsList (bez loading stavu)
                 setMatchesRefreshKey((prevKey) => prevKey + 1);
             }, 300);
         }, () => {});
