@@ -5122,8 +5122,8 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
             
             renderMatchEvents(),
             renderDeleteConfirmModal()
-        );
-    );
+        )
+    )
 };
 
 const MatchesHallApp = () => {
