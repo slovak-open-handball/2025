@@ -3556,7 +3556,8 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
     const finalContent = React.createElement(
         'div',
-        { className: 'mt-4 bg-white rounded-xl shadow-xl p-6 overflow-hidden' },
+        { className: 'mt-4 bg-white rounded-xl shadow-xl p-6 overflow-hidden max-w-5xl mx-auto' }
+//      { className: 'mt-4 bg-white rounded-xl shadow-xl p-6 overflow-hidden' },
         React.createElement(
             'h3',
             { className: 'text-lg font-semibold text-gray-700 mb-4' },
