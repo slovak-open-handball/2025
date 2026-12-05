@@ -3076,8 +3076,8 @@ const StickyMatchHeader = ({
     const [periodDuration, setPeriodDuration] = React.useState(20);
     const [matchStatus, setMatchStatus] = React.useState(match?.status || 'scheduled');
 
-    // 🔥 Šírka ľavého menu – predvolene 64 (zbalené)
-    const [menuWidth, setMenuWidth] = React.useState(64);
+    // 🔥 Šírka a pozícia cieľového boxu (udalosti zápasu)
+    const [targetRect, setTargetRect] = React.useState({ left: 0, width: 0 });
 
     const headerRef = React.useRef(null);
     const periodDurationRef = React.useRef(20);
@@ -3098,67 +3098,47 @@ const StickyMatchHeader = ({
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
-    // 🔥 Sledovanie šírky ľavého menu – PRIAMO PODĽA TRIEDY (nie podľa getBoundingClientRect)
+    // 🔥 MERANIE CIEĽOVÉHO BOXU – reaguje na resize, zoom, zmenu layoutu
     React.useEffect(() => {
-        const leftMenu = document.getElementById('left-menu');
-        const placeholder = document.querySelector('#main-content-area > .flex-shrink-0');
+        const targetEl = document.getElementById('match-events-box');
+        if (!targetEl) return;
 
-        const updateWidth = () => {
-            // Priorita 1: trieda na left-menu
-            if (leftMenu) {
-                const cl = leftMenu.className || '';
-                if (cl.includes('w-64')) {
-                    setMenuWidth(256);
-                    return;
-                }
-                if (cl.includes('w-16')) {
-                    setMenuWidth(64);
-                    return;
-                }
-            }
-            // Priorita 2: trieda na placeholdri
-            if (placeholder) {
-                const cl = placeholder.className || '';
-                if (cl.includes('w-64')) {
-                    setMenuWidth(256);
-                    return;
-                }
-                if (cl.includes('w-16')) {
-                    setMenuWidth(64);
-                    return;
-                }
-            }
-            // Fallback
-            setMenuWidth(64);
+        const updateRect = () => {
+            const rect = targetEl.getBoundingClientRect();
+            setTargetRect({
+                left: rect.left + window.scrollX,   // pozícia voči dokumentu (X)
+                width: rect.width
+            });
         };
 
-        updateWidth();
+        updateRect();
 
-        // 🔥 MutationObserver na menu
-        let observer = null;
-        if (leftMenu) {
-            observer = new MutationObserver(() => {
-                updateWidth();
+        // 🔥 ResizeObserver – reaguje na zmenu veľkosti elementu (zoom, resize, layout)
+        let resizeObserver = null;
+        if (typeof ResizeObserver !== 'undefined') {
+            resizeObserver = new ResizeObserver(() => {
+                updateRect();
             });
-            observer.observe(leftMenu, { attributes: true, attributeFilter: ['class', 'style'] });
+            resizeObserver.observe(targetEl);
         }
 
-        // 🔥 MutationObserver na placeholder
-        let placeholderObserver = null;
-        if (placeholder) {
-            placeholderObserver = new MutationObserver(() => {
-                updateWidth();
-            });
-            placeholderObserver.observe(placeholder, { attributes: true, attributeFilter: ['class', 'style'] });
-        }
+        // Fallback: resize okna (pre staršie prehliadače bez ResizeObserver)
+        window.addEventListener('resize', updateRect);
 
-        // Fallback: resize
-        window.addEventListener('resize', updateWidth);
+        // 🔥 Fallback: zoom stránky (Ctrl +/-) – sleduje zmenu devicePixelRatio
+        let lastDpr = window.devicePixelRatio;
+        const checkZoom = () => {
+            if (window.devicePixelRatio !== lastDpr) {
+                lastDpr = window.devicePixelRatio;
+                updateRect();
+            }
+        };
+        const zoomInterval = setInterval(checkZoom, 300);
 
         return () => {
-            if (observer) observer.disconnect();
-            if (placeholderObserver) placeholderObserver.disconnect();
-            window.removeEventListener('resize', updateWidth);
+            if (resizeObserver) resizeObserver.disconnect();
+            window.removeEventListener('resize', updateRect);
+            clearInterval(zoomInterval);
         };
     }, []);
 
@@ -3166,10 +3146,10 @@ const StickyMatchHeader = ({
     React.useEffect(() => {
         if (!headerRef.current) return;
         if (isVisible) {
-            headerRef.current.style.transform = 'translateX(-50%) translateY(0)';
+            headerRef.current.style.transform = 'translateY(0)';
             headerRef.current.style.opacity = '1';
         } else {
-            headerRef.current.style.transform = 'translateX(-50%) translateY(-100%)';
+            headerRef.current.style.transform = 'translateY(-100%)';
             headerRef.current.style.opacity = '0';
         }
     }, [isVisible]);
@@ -3292,7 +3272,8 @@ const StickyMatchHeader = ({
     const isCompleted = matchStatus === 'completed';
     const showScore = isResultAvailable || isCompleted || currentHomeScore > 0 || currentAwayScore > 0;
 
-    const menuHalfWidth = menuWidth / 2;
+    // 🔥 Ak ešte nemáme zmeranú šírku, panel sa nezobrazí
+    if (targetRect.width === 0) return null;
 
     return React.createElement(
         'div',
@@ -3301,12 +3282,14 @@ const StickyMatchHeader = ({
             className: 'fixed z-40 bg-white shadow-md border border-gray-200 rounded-xl',
             style: {
                 top: '60px',
-                left: `calc(50% + ${menuHalfWidth}px)`,
-                transform: isVisible ? 'translateX(-50%) translateY(0)' : 'translateX(-50%) translateY(-100%)',
-                transition: 'transform 0.2s ease, opacity 0.2s ease, left 0.3s ease',
-                opacity: isVisible ? 1 : 0,
-                width: 'calc(50% - 40px)',
-                maxWidth: 'calc(50% - 40px)'
+                // 🔥 Pozícia presne podľa cieľového boxu (ľavý okraj)
+                left: `${targetRect.left}px`,
+                // 🔥 Šírka presne podľa cieľového boxu
+                width: `${targetRect.width}px`,
+                maxWidth: `${targetRect.width}px`,
+                transform: isVisible ? 'translateY(0)' : 'translateY(-100%)',
+                transition: 'transform 0.2s ease, opacity 0.2s ease, left 0.3s ease, width 0.3s ease',
+                opacity: isVisible ? 1 : 0
             }
         },
         React.createElement(
@@ -4648,7 +4631,10 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
             { className: 'mt-6 bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden' },
             React.createElement(
                 'div',
-                { className: 'bg-gray-50 px-6 py-3 border-b border-gray-200' },
+                { 
+                    id: 'match-events-box',
+                    className: 'bg-gray-50 px-6 py-3 border-b border-gray-200' 
+                },
                 React.createElement('h3', { className: 'font-semibold text-center text-gray-800' }, 'Udalosti zápasu'),
             ),
             React.createElement(
