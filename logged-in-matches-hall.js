@@ -3324,7 +3324,6 @@ const StickyMatchHeader = ({
 
     const isCompleted = matchStatus === 'completed';
     const showScore = isResultAvailable || isCompleted || currentHomeScore > 0 || currentAwayScore > 0;
-    const scaleX = targetRect.width / window.innerWidth;
     if (targetRect.width === 0) return null;
     return React.createElement(
         'div',
@@ -3333,15 +3332,12 @@ const StickyMatchHeader = ({
             className: 'fixed z-40 bg-white shadow-md border border-gray-200 rounded-xl',
             style: {
                 top: '60px',
-                left: 0,
-                width: '100vw',
-                maxWidth: '100vw',
-                transformOrigin: 'top left',
-                transform: `translateX(${targetRect.left}px) scaleX(${scaleX}) translateY(${isVisible ? 0 : -100}%)`,
-                transition: 'transform 0.3s ease, opacity 0.3s ease',
+                left: `${targetRect.left}px`,
+                width: `${targetRect.width}px`,
+                maxWidth: `${targetRect.width}px`,
+                transform: isVisible ? 'translateY(0)' : 'translateY(-100%)',
+                transition: 'transform 0.3s ease, opacity 0.3s ease',  // ← left/width NIE sú v transition
                 opacity: isVisible ? 1 : 0,
-                pointerEvents: isVisible ? 'auto' : 'none',
-                willChange: 'transform, opacity',
             }
         },
         React.createElement(
