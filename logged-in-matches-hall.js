@@ -3245,7 +3245,7 @@ const StickyMatchHeader = ({
         },
         React.createElement(
             'div',
-            { className: 'px-4 py-2 flex items-center justify-between gap-4' },
+            { className: 'px-4 py-3 flex items-center justify-between gap-4' },
             // ĽAVÁ STRANA – kategória
             React.createElement(
                 'div',
@@ -3253,7 +3253,7 @@ const StickyMatchHeader = ({
                 React.createElement(
                     'span',
                     {
-                        className: 'text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap',
+                        className: 'text-sm font-medium px-2.5 py-1 rounded-full whitespace-nowrap',
                         style: {
                             backgroundColor: lighterCategoryColor,
                             color: categoryColor
@@ -3269,14 +3269,14 @@ const StickyMatchHeader = ({
                 // 1. Domáci tím
                 React.createElement(
                     'span',
-                    { className: 'font-semibold text-gray-800 text-sm truncate max-w-[22%] text-right' },
+                    { className: 'font-semibold text-gray-800 text-base truncate max-w-[22%] text-right' },
                     homeTeamName
                 ),
                 // 2. Góly domáci
                 React.createElement(
                     'div',
                     {
-                        className: 'px-2.5 py-1 rounded-lg font-bold text-base whitespace-nowrap min-w-[32px] text-center',
+                        className: 'px-3 py-1.5 rounded-lg font-bold text-xl whitespace-nowrap min-w-[40px] text-center',
                         style: {
                             backgroundColor: matchColors.backgroundColor,
                             color: matchColors.textColor
@@ -3287,15 +3287,15 @@ const StickyMatchHeader = ({
                 // 3. Čas hry + perióda
                 React.createElement(
                     'div',
-                    { className: 'flex flex-col items-center justify-center px-2 min-w-[70px]' },
+                    { className: 'flex flex-col items-center justify-center px-2 min-w-[85px]' },
                     React.createElement(
                         'div',
-                        { className: 'text-sm font-mono font-bold text-gray-800 whitespace-nowrap' },
+                        { className: 'text-lg font-mono font-bold text-gray-800 whitespace-nowrap' },
                         isCompleted ? 'Koniec' : formatTime(displayTime)
                     ),
                     React.createElement(
                         'div',
-                        { className: 'text-[10px] font-medium text-gray-500 whitespace-nowrap' },
+                        { className: 'text-xs font-medium text-gray-500 whitespace-nowrap' },
                         `P${currentPeriod}/${totalPeriods}`
                     )
                 ),
@@ -3303,7 +3303,7 @@ const StickyMatchHeader = ({
                 React.createElement(
                     'div',
                     {
-                        className: 'px-2.5 py-1 rounded-lg font-bold text-base whitespace-nowrap min-w-[32px] text-center',
+                        className: 'px-3 py-1.5 rounded-lg font-bold text-xl whitespace-nowrap min-w-[40px] text-center',
                         style: {
                             backgroundColor: matchColors.backgroundColor,
                             color: matchColors.textColor
@@ -3314,7 +3314,7 @@ const StickyMatchHeader = ({
                 // 5. Hostia tím
                 React.createElement(
                     'span',
-                    { className: 'font-semibold text-gray-800 text-sm truncate max-w-[22%] text-left' },
+                    { className: 'font-semibold text-gray-800 text-base truncate max-w-[22%] text-left' },
                     awayTeamName
                 )
             ),
