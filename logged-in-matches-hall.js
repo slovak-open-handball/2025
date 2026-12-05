@@ -3069,6 +3069,17 @@ const StickyMatchHeader = ({ match, homeTeamName, awayTeamName, homeScore, awayS
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
+    React.useEffect(() => {
+        if (!headerRef.current) return;
+        if (isVisible) {
+            headerRef.current.style.transform = 'translateY(0)';
+            headerRef.current.style.opacity = '1';
+        } else {
+            headerRef.current.style.transform = 'translateY(-100%)';
+            headerRef.current.style.opacity = '0';
+        }
+    }, [isVisible]);
+
     if (!isVisible) return null;
 
     return React.createElement(
@@ -3077,7 +3088,9 @@ const StickyMatchHeader = ({ match, homeTeamName, awayTeamName, homeScore, awayS
             ref: headerRef,
             className: 'fixed top-0 left-0 right-0 z-40 bg-white shadow-md border-b border-gray-200 transition-transform duration-200',
             style: {
-                transform: isVisible ? 'translateY(0)' : 'translateY(-100%)'
+                transform: isVisible ? 'translateY(0)' : 'translateY(-100%)',
+                transition: 'transform 0.2s ease, opacity 0.2s ease',
+                opacity: isVisible ? 1 : 0
             }
         },
         React.createElement(
