@@ -3098,10 +3098,13 @@ const StickyMatchHeader = ({
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
-    // 🔥 MERANIE CIEĽOVÉHO BOXU – reaguje na resize, zoom, zmenu layoutu
+    // 🔥 MERANIE CIEĽOVÉHO BOXU – reaguje na resize, zoom, zmenu layoutu AJ ZMENU MENU
     React.useEffect(() => {
         const targetEl = document.getElementById('match-events-box');
         if (!targetEl) return;
+
+        const leftMenu = document.getElementById('left-menu');
+        const placeholder = document.querySelector('#main-content-area > .flex-shrink-0');
 
         const updateRect = () => {
             const rect = targetEl.getBoundingClientRect();
@@ -3122,7 +3125,26 @@ const StickyMatchHeader = ({
             resizeObserver.observe(targetEl);
         }
 
-        // Fallback: resize okna (pre staršie prehliadače bez ResizeObserver)
+        // 🔥 MutationObserver na ľavé menu – reaguje na rozbalenie/zbalenie menu
+        let menuObserver = null;
+        if (leftMenu) {
+            menuObserver = new MutationObserver(() => {
+                // Počkaj jeden frame, kým sa layout prepočíta
+                requestAnimationFrame(() => updateRect());
+            });
+            menuObserver.observe(leftMenu, { attributes: true, attributeFilter: ['class', 'style'] });
+        }
+
+        // 🔥 MutationObserver na placeholder – tiež sa mení pri rozbalení/zbalení menu
+        let placeholderObserver = null;
+        if (placeholder) {
+            placeholderObserver = new MutationObserver(() => {
+                requestAnimationFrame(() => updateRect());
+            });
+            placeholderObserver.observe(placeholder, { attributes: true, attributeFilter: ['class', 'style'] });
+        }
+
+        // Fallback: resize okna
         window.addEventListener('resize', updateRect);
 
         // 🔥 Fallback: zoom stránky (Ctrl +/-) – sleduje zmenu devicePixelRatio
@@ -3137,6 +3159,8 @@ const StickyMatchHeader = ({
 
         return () => {
             if (resizeObserver) resizeObserver.disconnect();
+            if (menuObserver) menuObserver.disconnect();
+            if (placeholderObserver) placeholderObserver.disconnect();
             window.removeEventListener('resize', updateRect);
             clearInterval(zoomInterval);
         };
