@@ -633,7 +633,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
     const teamNamesRef = useRef({});
     const [transports, setTransports] = useState([]);
     const [transportsLoading, setTransportsLoading] = useState(true);
-    const [showTransport, setShowTransport] = useState(false)
+    const [showTransportPage , setshowTransportPage ] = useState(false)
   
     useEffect(() => { 
         teamNamesRef.current = teamNames; 
@@ -1223,21 +1223,21 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
     // 🔥 Načítanie flagu, či zobrazovať dopravu (transporty)
     useEffect(() => {
-        if (!window.db) { setShowTransport(false); return; }
+        if (!window.db) { setshowTransportPage (false); return; }
         const unsub = onSnapshot(doc(window.db, 'settings', 'transport'), (snap) => {
             if (snap.exists()) {
                 const data = snap.data() || {};
                 const val =
-                    data.showTransport === true ||
-                    data.showTransports === true ||
-                    data.showTransportation === true ||
+                    data.showTransportPage  === true ||
+                    data.showTransportPage s === true ||
+                    data.showTransportPage ation === true ||
                     data.isTransportVisible === true ||
                     data.transportVisible === true;
-                setShowTransport(val);
+                setshowTransportPage (val);
             } else {
-                setShowTransport(false);
+                setshowTransportPage (false);
             }
-        }, () => { setShowTransport(false); });
+        }, () => { setshowTransportPage (false); });
         return () => unsub();
     }, []);
 
@@ -3428,12 +3428,12 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             });
         }
 
-        // 🔥 Pridaj transporty – LEN ak je v DB nastavené showTransport === true
-        const shouldShowTransports =
-            showTransport === true &&
+        // 🔥 Pridaj transporty – LEN ak je v DB nastavené showTransportPage  === true
+        const shouldshowTransportPage s =
+            showTransportPage  === true &&
             (filter === null || filter === 'transports') &&
             transports.length > 0;
-        if (shouldShowTransports) {
+        if (shouldshowTransportPage s) {
             transports.forEach((t) => {
                 if (!t._dateObj) return;
                 rows.push({
@@ -3456,7 +3456,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         });
     
         return rows;
-    }, [matches, cateringRows, transports, filter, isMatchesVisible, isCateringVisible, showTransport]);
+    }, [matches, cateringRows, transports, filter, isMatchesVisible, isCateringVisible, showTransportPage ]);
 
     // Zoskupenie podľa dňa
     const displayDays = React.useMemo(() => {
@@ -4061,7 +4061,7 @@ const TeamsOverviewApp = (props) => {
     const [matchesRefreshKey, setMatchesRefreshKey] = useState(0);
     const [teamEventsFilter, setTeamEventsFilter] = useState(null);
     const [isLoadingEvents, setIsLoadingEvents] = useState(false);
-    const [showTransport, setShowTransport] = useState(false);
+    const [showTransportPage Page, setshowTransportPage Page] = useState(false);
 
     // 🔥 NOVÉ: Stav pre priamu navigáciu z URL na detail tímu
     const [isUrlDetailLoading, setIsUrlDetailLoading] = useState(() => {
@@ -4096,19 +4096,8 @@ const TeamsOverviewApp = (props) => {
 
     useEffect(() => {
         if (!window.db) return;
-        const unsub = onSnapshot(doc(window.db, 'settings', 'transport'), (snap) => {
-            if (snap.exists()) {
-                const data = snap.data() || {};
-                const val =
-                    data.showTransport === true ||
-                    data.showTransports === true ||
-                    data.showTransportation === true ||
-                    data.isTransportVisible === true ||
-                    data.transportVisible === true;
-                setShowTransport(val);
-            } else {
-                setShowTransport(false);
-            }
+        const unsub = onSnapshot(doc(window.db, 'pages', 'transport'), (snap) => {
+            setshowTransportPage Page(snap.exists() && snap.data().visible === true);
         });
         return () => unsub();
     }, []);
@@ -5615,7 +5604,7 @@ const TeamsOverviewApp = (props) => {
             // --- BOX S PREPÍNAČOM ZÁPASY / STRAVOVANIE / DOPRAVA ---
             // Zobrazí sa len ak je viditeľná aspoň jedna z verejných stránok
             // (matches, catering alebo transports)
-            (isCateringVisible || isMatchesVisible || showTransport) ? React.createElement(
+            (isCateringVisible || isMatchesVisible || showTransportPage ) ? React.createElement(
                 'div',
                 { className: 'bg-white rounded-xl shadow-xl p-4 mt-4' },
                 React.createElement(
@@ -5651,8 +5640,8 @@ const TeamsOverviewApp = (props) => {
                         },
                         'Stravovanie'
                     ) : null,
-                    // Tlačidlo "Doprava" sa zobrazí len ak je v DB nastavené showTransport === true
-                    showTransport ? React.createElement(
+                    // Tlačidlo "Doprava" sa zobrazí len ak je v DB nastavené showTransportPage  === true
+                    showTransportPage  ? React.createElement(
                         'button',
                         {
                             onClick: () => {
