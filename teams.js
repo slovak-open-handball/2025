@@ -1456,6 +1456,39 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             });
 
             items.sort((a, b) => a._startTs - b._startTs);
+
+            // 🔍 DEBUG: vypíš každý presun, ktorý prešiel filtrom (tím + kategória)
+            console.groupCollapsed(
+                `[transports] ${teamName} | ${categoryName} → ${items.length} presunov`
+            );
+            items.forEach((t, idx) => {
+                console.log(
+                    `#${idx + 1}`,
+                    {
+                        key: t.key,
+                        category: t.category,
+                        teamName: t.teamName,
+                        teamUid: t.teamUid,
+                        teamIndex: t.teamIndex,
+                        when: t.when,
+                        dayKey: t.dayKey,
+                        type: t.type,
+                        isWalking: t.isWalking,
+                        fromPlace: t.fromPlace,
+                        toPlace: t.toPlace,
+                        vehicleNumber: t.vehicleNumber,
+                        _startTs: t._startTs,
+                        _endTs: t._endTs,
+                        _timeLabel: t._timeLabel,
+                        _dateObj: t._dateObj ? t._dateObj.toISOString() : null,
+                        rawText: t.text,
+                    },
+                    '\nRAW transfer objekt:',
+                    t
+                );
+            });
+            console.groupEnd();
+
             setTransports(items);
             setTransportsLoading(false);
         };
