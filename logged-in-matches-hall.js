@@ -3076,7 +3076,6 @@ const StickyMatchHeader = ({
     const [periodDuration, setPeriodDuration] = React.useState(20);
     const [matchStatus, setMatchStatus] = React.useState(match?.status || 'scheduled');
 
-    // 🔥 Šírka ľavého menu
     const [menuWidth, setMenuWidth] = React.useState(64);
 
     const headerRef = React.useRef(null);
@@ -3098,31 +3097,16 @@ const StickyMatchHeader = ({
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
-    // 🔥 Sledovanie šírky ľavého menu – OKAMŽITÉ nastavenie (transition na paneli to vyhladí)
+    // 🔥 Sledovanie šírky ľavého menu – OKAMŽITÉ nastavenie
     React.useEffect(() => {
-        const findLeftMenu = () => {
-            return (
-                document.querySelector('.left-menu') ||
-                document.getElementById('left-menu') ||
-                document.querySelector('nav.fixed') ||
-                document.querySelector('aside.fixed') ||
-                document.querySelector('[class*="sidebar"]') ||
-                document.querySelector('[class*="left-menu"]') ||
-                document.querySelector('#menu-placeholder > *')
-            );
-        };
-
-        const leftMenu = findLeftMenu();
+        const leftMenu = document.getElementById('left-menu');
 
         const readWidth = () => {
             if (leftMenu) {
                 const w = leftMenu.getBoundingClientRect().width;
                 if (w > 0) return w;
             }
-            if (typeof window.leftMenuWidth === 'number' && window.leftMenuWidth > 0) {
-                return window.leftMenuWidth;
-            }
-            const placeholder = document.querySelector('main > .flex-shrink-0');
+            const placeholder = document.querySelector('#main-content-area > .flex-shrink-0');
             if (placeholder) {
                 const w = placeholder.getBoundingClientRect().width;
                 if (w > 0) return w;
@@ -3136,28 +3120,30 @@ const StickyMatchHeader = ({
 
         updateWidth();
 
-        // 🔥 MutationObserver – reaguje OKAMŽITE na zmenu triedy
+        // 🔥 MutationObserver na menu – reaguje okamžite na zmenu triedy
         let observer = null;
         if (leftMenu) {
             observer = new MutationObserver(() => {
-                const cl = leftMenu.className || '';
-                if (cl.includes('w-64') || cl.includes('w-72') || cl.includes('expanded')) {
-                    setMenuWidth(256);
-                } else if (cl.includes('w-16') || cl.includes('w-20') || cl.includes('collapsed')) {
-                    setMenuWidth(64);
-                }
                 updateWidth();
             });
             observer.observe(leftMenu, { attributes: true, attributeFilter: ['class', 'style'] });
         }
 
-        const handleTransitionEnd = () => updateWidth();
-        if (leftMenu) leftMenu.addEventListener('transitionend', handleTransitionEnd);
+        // 🔥 MutationObserver aj na placeholder
+        const placeholder = document.querySelector('#main-content-area > .flex-shrink-0');
+        let placeholderObserver = null;
+        if (placeholder) {
+            placeholderObserver = new MutationObserver(() => {
+                updateWidth();
+            });
+            placeholderObserver.observe(placeholder, { attributes: true, attributeFilter: ['class', 'style'] });
+        }
+
         window.addEventListener('resize', updateWidth);
 
         return () => {
             if (observer) observer.disconnect();
-            if (leftMenu) leftMenu.removeEventListener('transitionend', handleTransitionEnd);
+            if (placeholderObserver) placeholderObserver.disconnect();
             window.removeEventListener('resize', updateWidth);
         };
     }, []);
@@ -3198,7 +3184,7 @@ const StickyMatchHeader = ({
         }
     }, [categorySettings, match?.categoryId]);
 
-    // 🔥 LIVE LISTENER NA MATCH DOKUMENT – vždy aktuálne dáta
+    // 🔥 LIVE LISTENER NA MATCH DOKUMENT
     React.useEffect(() => {
         if (!window.db || !matchId) return;
 
@@ -3228,7 +3214,7 @@ const StickyMatchHeader = ({
         return () => unsubscribe();
     }, [matchId]);
 
-    // Live listener na matchEvents – počítanie gólov v reálnom čase
+    // Live listener na matchEvents
     React.useEffect(() => {
         if (!window.db || !matchId) return;
 
@@ -3303,7 +3289,7 @@ const StickyMatchHeader = ({
                 top: '60px',
                 left: `calc(50% + ${menuHalfWidth}px)`,
                 transform: isVisible ? 'translateX(-50%) translateY(0)' : 'translateX(-50%) translateY(-100%)',
-                // 🔥 PRIDANÝ transition na 'left' – panel sa posúva PLYNULO
+                // 🔥 PRIDANÝ transition na 'left' – panel sa posúva PLYNULO spolu s menu
                 transition: 'transform 0.2s ease, opacity 0.2s ease, left 0.3s ease',
                 opacity: isVisible ? 1 : 0,
                 width: '50%',
