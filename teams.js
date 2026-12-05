@@ -1874,7 +1874,10 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         const cleanCat = cleanCategory(categoryName);
         const cleanTeam = String(teamName).trim();
 
-        // --- Pomocné funkcie (rovnaké ako v transport.js) ---
+        // 🔥 Deklarácie premenných (chýbali!)
+        let unsubscribe = null;
+        let cancelled = false;
+        let timeoutId = null;
 
         const cleanCategoryFn = (cat) => String(cat || '')
             .replace(/\u00A0/g, ' ')
