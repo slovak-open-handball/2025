@@ -3806,6 +3806,10 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             );
         }
 
+        if (hasTransportRows) {
+              cells.push(React.createElement('td', { key: 'direction', className: 'px-2 py-3' }, null));
+        }
+
         cells.push(
             React.createElement(
                 'td',
