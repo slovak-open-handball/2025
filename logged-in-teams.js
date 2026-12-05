@@ -71,8 +71,10 @@ const removeSuffix = (teamName) => {
 
 // ============================================================
 // POMOCNÉ FUNKCIE PRE KONTROLU 100% DOKONČENIA SKUPINY
+// (rovnaká logika ako v matchTracker.isGroupFullyCompleted)
 // ============================================================
 
+// Získa posledné písmeno z názvu tímu (napr. "A-tím A" -> "A", "U12 D 3B" -> "B")
 const getLastLetterFromTeamName = (teamName) => {
     if (!teamName) return null;
     const trimmed = String(teamName).trim();
@@ -82,6 +84,8 @@ const getLastLetterFromTeamName = (teamName) => {
     return letters.includes(lastChar) ? lastChar.toUpperCase() : null;
 };
 
+// Nájde skupinu v groupsData, ktorej posledné písmeno názvu je zhodné s posledným znakom názvu tímu.
+// groupsData formát: { [categoryId]: [ { name, type, ... }, ... ] }
 const findGroupsByLastLetter = (teamName, categoryId, groupsData) => {
     const lastLetter = getLastLetterFromTeamName(teamName);
     if (!lastLetter) return [];
@@ -151,6 +155,7 @@ const getUnfinishedPriorityGroupsForDayMeal = async (
         const rawPriorityTeamName = String(ss.teamName || '').trim();
         if (!rawPriorityTeamName) continue;
 
+        // 🔥 1) Skús synchrónne mapovanie cez window.teamNames
         let priorityTeamName = rawPriorityTeamName;
         if (window.teamNames && typeof window.teamNames === 'object') {
             const candidate = window.teamNames[rawPriorityTeamName];
@@ -159,6 +164,7 @@ const getUnfinishedPriorityGroupsForDayMeal = async (
             }
         }
 
+        // 🔥 2) Ak synchrónne mapovanie zlyhalo, skús async cez matchTracker
         if (
             priorityTeamName === rawPriorityTeamName &&
             window.matchTracker &&
@@ -178,6 +184,7 @@ const getUnfinishedPriorityGroupsForDayMeal = async (
                     priorityTeamName = String(mapped).trim();
                 }
             } catch (e) {
+                // ignoruj chybu, použije sa pôvodný názov
             }
         }
 
@@ -187,9 +194,11 @@ const getUnfinishedPriorityGroupsForDayMeal = async (
         if (!priorityCategoryId) continue;
 
         let priorityGroupNames = [];
+        // 🔥 PREDNOSTNE použi ss.groupName (skupina, v ktorej tím REÁLNE hrá)
         if (ss.groupName && String(ss.groupName).trim() !== '') {
             priorityGroupNames = [String(ss.groupName).trim()];
         } else {
+            // Fallback: použi posledné písmeno názvu tímu
             const groups = findGroupsByLastLetter(rawPriorityTeamName, priorityCategoryId, groupsData);
             priorityGroupNames = (groups || []).map(g => String(g.name || '').trim());
         }
@@ -424,7 +433,7 @@ const debugMatches = async () => {
 
 setTimeout(() => {
     debugMatches();
-}, 3000);
+}, 5000);
 
 window.debugMatches = debugMatches;
 
@@ -466,7 +475,7 @@ const debugMatchEvents = async () => {
 
 setTimeout(() => {
     debugMatchEvents();
-}, 4000);
+}, 5000);
 
 window.debugMatchEvents = debugMatchEvents;
 
@@ -559,6 +568,41 @@ const getGroupTypeColors = (groupName, categoryId, groupsData) => {
     return result;
 };
 
+const getTransportTypeLabel = (type) => {
+    if (!type) return 'Presun';
+    const map = {
+        'inbound': 'Príchod',
+        'outbound': 'Odchod',
+        'transfer': 'Presun',
+        'bus': 'Bus',
+        'walk': 'Peši',
+    };
+    return map[type] || type;
+};
+
+const getTransportTypeColor = (type) => {
+    const map = {
+        'walk': { backgroundColor: '#FEF3C7', textColor: '#D97706' },
+        'bus':  { backgroundColor: '#DBEAFE', textColor: '#2563EB' },
+    };
+    return map[type] || { backgroundColor: '#E5E7EB', textColor: '#374151' };
+};
+
+const formatTransportDateTime = (timestamp) => {
+    if (!timestamp) return null;
+    try {
+        const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+        if (isNaN(date.getTime())) return null;
+        const hours = date.getHours().toString().padStart(2, '0');
+        const minutes = date.getMinutes().toString().padStart(2, '0');
+        return { time: `${hours}:${minutes}`, dateObj: date };
+    } catch (e) {
+        return null;
+    }
+};
+
+const lastRenderedEventsCache = {};
+
 const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey, isMatchesVisible, isCateringVisible, isLoadingEvents, setIsLoadingEvents }) => {
     // --- Matches state ---
     const [matches, setMatches] = useState([]);
@@ -572,14 +616,11 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
     const [categoriesData, setCategoriesData] = useState({});
     const [allMatchesList, setAllMatchesList] = useState([]);
     const prevStatusesRef = useRef({});
-
     const [cateringSettingsLoading, setCateringSettingsLoading] = useState(true);
     const [tournamentDaysLoading, setTournamentDaysLoading] = useState(true);
     const [packagesLoading, setPackagesLoading] = useState(true);
     const [cateringAssignmentsLoading, setCateringAssignmentsLoading] = useState(true);
     const [userTeamsLoading, setUserTeamsLoading] = useState(true);
-
-    // --- Catering state ---
     const [cateringTimes, setCateringTimes] = useState({});
     const [unitMinutes, setUnitMinutes] = useState('');
     const [tournamentDays, setTournamentDays] = useState([]);
@@ -587,8 +628,10 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
     const [packagesList, setPackagesList] = useState([]);
     const [userTeams, setUserTeams] = useState([]);
     const [teamNameMap, setTeamNameMap] = useState({});
-
     const teamNamesRef = useRef({});
+    const [transports, setTransports] = useState([]);
+    const [transportsLoading, setTransportsLoading] = useState(true);
+    const [showTransportPage, setShowTransportPage ] = useState(false)
   
     useEffect(() => { 
         teamNamesRef.current = teamNames; 
@@ -639,6 +682,12 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
     // --- Pomocné funkcie ---
     const cleanCategory = (cat) => String(cat || '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+
+    const formatTimeOnly = (ts) => {
+        if (ts == null || !isFinite(ts)) return '';
+        const d = new Date(ts);
+        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    };
 
     const timeToMinutes = (t) => {
         if (!t || typeof t !== 'string') return null;
@@ -764,9 +813,12 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         setPackagesList([]);
         setCateringTimes({});
         setTournamentDays([]);
+        setTransports([]);
+        setTransportsLoading(true);
         prevStatusesRef.current = {};
     }, [teamName, categoryName]);
 
+    // 🔥 NOVÉ: Refresh pri zmene refreshKey (po skončení zápasu)
     useEffect(() => {
         if (!window.db || !teamName || !categoryName) return;
         if (refreshKey === undefined || refreshKey === 0) return;
@@ -961,6 +1013,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         const filtered = [];
         const cleanTeamName = removeSuffix(String(teamName).trim());
 
+        // 1) PRESNÁ ZHODA – prioritne
         allMatches.forEach(match => {
             const homeName = names[match.homeTeamIdentifier] || getDisplayTeamName(match.homeTeamIdentifier) || match.homeTeamIdentifier;
             const awayName = names[match.awayTeamIdentifier] || getDisplayTeamName(match.awayTeamIdentifier) || match.awayTeamIdentifier;
@@ -1029,6 +1082,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
             let convertedNames = await convertTeamNames(allMatches);
 
+            // 🔥 VŽDY nastav teamNames (nielen keď anyCompleted)
             if (anyCompleted) {
                 convertedNames = await refreshTeamNamesIfNeeded(allMatches, convertedNames);
             }
@@ -1090,6 +1144,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
             let convertedNames = await convertTeamNames(allMatches);
 
+            // 🔥 VŽDY nastav teamNames
             if (anyCompleted) {
                 convertedNames = await refreshTeamNamesIfNeeded(allMatches, convertedNames);
             }
@@ -1161,6 +1216,22 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             }
             setCateringSettingsLoading(false);
         }, () => { setCateringSettingsLoading(false); });
+        return () => unsub();
+    }, []);
+
+    // 🔥 Načítanie viditeľnosti stránky Doprava z pages/transport
+    useEffect(() => {
+        if (!window.db) { setShowTransportPage(false); return; }
+
+        const unsub = onSnapshot(doc(window.db, 'pages', 'transport'), (snap) => {
+            if (snap.exists()) {
+                const data = snap.data() || {};
+                setShowTransportPage(data.visible === true);
+            } else {
+                setShowTransportPage(false);
+            }
+        }, () => { setShowTransportPage(false); });
+    
         return () => unsub();
     }, []);
 
@@ -1254,6 +1325,8 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         for (const [key, pair] of pairsMap.entries()) {
             try {
                 const mapped = await getMappedNameForTeam(pair.category, pair.teamName);
+                // 🔥 Uložíme VŽDY, aj keď mapped === pair.teamName (aby getMappedTeamName vedel,
+                // že mapovanie už bolo skúšané a výsledok je totožný s pôvodným názvom)
                 newMap[key] = mapped && String(mapped).trim() !== '' ? String(mapped).trim() : pair.teamName;
             } catch (e) {
                 newMap[key] = pair.teamName;
@@ -1286,11 +1359,12 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             !tournamentDaysLoading &&
             !packagesLoading &&
             !cateringAssignmentsLoading &&
-            !userTeamsLoading;
+            !userTeamsLoading &&
+            !transportsLoading;
         if (allLoaded) {
             setIsLoadingEvents(false);
         }
-    }, [matchesLoading, cateringSettingsLoading, tournamentDaysLoading, packagesLoading, cateringAssignmentsLoading, userTeamsLoading, isLoadingEvents, setIsLoadingEvents]);
+    }, [matchesLoading, cateringSettingsLoading, tournamentDaysLoading, packagesLoading, cateringAssignmentsLoading, userTeamsLoading, transportsLoading, isLoadingEvents, setIsLoadingEvents]);
 
     // --- Presne ako v catering.js ---
     const assignmentsBySlot = React.useMemo(() => {
@@ -1324,10 +1398,11 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         return assignmentsBySlot.get(key) || null;
     };
 
-    const findSuperstructureAssignmentForCell = async (team, dayKey, mealType, slotFrom) => {
+        const findSuperstructureAssignmentForCell = async (team, dayKey, mealType, slotFrom) => {
         const teamCat = cleanCategory(team.category);
         const teamNameClean = String(team.teamName || '').trim();
 
+        // 🔥 Nájdeme všetky superstructure záznamy pre danú bunku (bez mapovania)
         const candidates = cateringAssignments.filter((a) => {
             if (
                 a.isSuperstructure !== true ||
@@ -1347,8 +1422,10 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         for (const a of candidates) {
             const rawPriorityName = String(a.teamName || '').trim();
 
+            // 1) Skús priame porovnanie raw názvu
             if (rawPriorityName === teamNameClean) return a;
 
+            // 2) Skús window.teamNames
             let mappedPriorityName = rawPriorityName;
             if (window.teamNames && typeof window.teamNames === 'object') {
                 const candidate = window.teamNames[rawPriorityName];
@@ -1358,6 +1435,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             }
             if (mappedPriorityName === teamNameClean) return a;
 
+            // 3) Skús teamNameMap (stav) – kľúč je `category||teamName`
             const catForMap = cleanCategory(a.category || a.categoryName || '');
             const key = `${catForMap}||${rawPriorityName}`;
             const valFromMap = teamNameMap[key];
@@ -1365,6 +1443,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 if (String(valFromMap).trim() === teamNameClean) return a;
             }
 
+            // 4) Skús async matchTracker.getTeamNameByDisplayId
             if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
                 try {
                     const mapped = await window.matchTracker.getTeamNameByDisplayId(rawPriorityName);
@@ -1405,8 +1484,10 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             const rawPriorityName = String(a.teamName || '').trim();
             if (!rawPriorityName) continue;
 
+            // 1) Priame porovnanie
             if (rawPriorityName === teamNameClean) return true;
     
+            // 2) window.teamNames
             let mappedPriorityName = rawPriorityName;
             if (window.teamNames && typeof window.teamNames === 'object') {
                 const candidate = window.teamNames[rawPriorityName];
@@ -1416,6 +1497,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             }
             if (mappedPriorityName === teamNameClean) return true;
 
+            // 3) teamNameMap
             const catForMap = cleanCategory(a.category || a.categoryName || '');
             const key = `${catForMap}||${rawPriorityName}`;
             const valFromMap = teamNameMap[key];
@@ -1423,6 +1505,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 if (String(valFromMap).trim() === teamNameClean) return true;
             }
 
+            // 4) matchTracker async
             if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
                 try {
                     const mapped = await window.matchTracker.getTeamNameByDisplayId(rawPriorityName);
@@ -1452,6 +1535,8 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         if (val === null || val === undefined) return teamName;
         const s = String(val).trim();
         if (!s || s === 'null' || s === 'undefined') return teamName;
+        // Ak je namapovaná hodnota totožná s pôvodným názvom, vráť pôvodný názov
+        // (nezmenené správanie, ale aspoň vieme, že mapovanie už bolo skúšané)
         return s;
     };
 
@@ -1517,6 +1602,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
             const rows = [];
 
+            // 🔥 Predpočítame si množinu blokovaných kombinácií "dayKey|mealType|categoryName|groupName".
             const blockedGroupDayMealKeys = new Set();
 
             for (const day of (tournamentDays || [])) {
@@ -1547,6 +1633,8 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                         const slots = daySlots[day.key]?.[mealType] || [];
                         if (slots.length === 0) continue;
 
+                        // 🔥 NOVÉ: Zisti, v ktorých skupinách tento tím hrá (podľa posledného písmena názvu)
+                        // a ak aspoň jedna z týchto skupín je blokovaná pre daný deň+typ, preskoč celý tím.
                         const teamCatId = Object.keys(categoriesData || {}).find(
                             id => categoriesData[id] === teamCategoryClean
                         );
@@ -1642,6 +1730,8 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                                     ssMappedName = ssOriginalTeamName;
                                 }
 
+                                // 🔥 VŽDY skús async cez matchTracker (aj keď getMappedTeamName niečo vrátil),
+                                // aby sme mali garantované správne mapovanie pred finálnym filtrom
                                 if (
                                     window.matchTracker &&
                                     typeof window.matchTracker.getTeamNameByDisplayId === 'function'
@@ -1687,9 +1777,11 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                                 if (priorityCatId && groupsData) {
                                     let priorityGroupNames = [];
 
+                                    // 🔥 PREDNOSTNE použi ss.groupName (skupina, v ktorej tím REÁLNE hrá)
                                     if (ss.groupName && String(ss.groupName).trim() !== '') {
                                         priorityGroupNames = [String(ss.groupName).trim()];
                                     } else {
+                                        // Fallback: použi posledné písmeno pôvodného identifikátora
                                         const groups = findGroupsByLastLetter(ssOriginalTeamName, priorityCatId, groupsData);
                                         priorityGroupNames = (groups || []).map(g => String(g.name || '').trim());
                                     }
@@ -1752,12 +1844,15 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 const rowOriginalTeam = String(row.originalTeamName || '').trim();
                 const rowCat = cleanCategory(row.category);
 
+                // 🔥 Pôvodná kontrola – row.teamName sa rovná zobrazenému tímu
                 if (rowTeam === cleanTeam && rowCat === cleanCat) return true;
                 if (cleanTeam.startsWith(cleanCat + ' ')) {
                     const stripped = cleanTeam.substring(cleanCat.length + 1).trim();
                     if (rowTeam === stripped && rowCat === cleanCat) return true;
                 }
 
+                // 🔥 NOVÉ: Ak ide o superstructure riadok a pôvodný identifikátor (napr. "U12 D 3E")
+                // sa rovná zobrazenému tímu, riadok zobrazíme – aj keď bol namapovaný na iný názov.
                 if (rowOriginalTeam && rowCat === cleanCat) {
                     if (rowOriginalTeam === cleanTeam) return true;
                     if (cleanTeam.startsWith(cleanCat + ' ')) {
@@ -1777,11 +1872,1266 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         return () => { cancelled = true; };
     }, [teamName, categoryName, tournamentDays, cateringTimes, unitMinutes, cateringAssignments, packagesList, userTeams, teamNameMap, assignmentsBySlot, daySlots, groupsData, allMatchesList, categoriesData]);
 
+    // ============================================================
+    // NAČÍTANIE TRANSPORTOV – rovnaká logika ako v transport.js (timelineEvents)
+    // ============================================================
+    useEffect(() => {
+        if (!window.db || !teamName || !categoryName) {
+            setTransports([]);
+            setTransportsLoading(false);
+            return;
+        }
+    
+        let unsubscribe = null;
+        let cancelled = false;
+        let timeoutId = null;
+        let runId = 0;
+        let dataReady = null;
+    
+        const refCache = (window.__transportRefCache = window.__transportRefCache || {});
+    
+        const cleanCat = cleanCategory(categoryName);
+        const cleanTeam = String(teamName).trim();
+    
+        // --- Pomocné funkcie ---
+        const normalizePlaceName = (name) => {
+            if (!name) return '';
+            return String(name).trim()
+                .replace(/^zastávka\s+/i, '')
+                .replace(/^zastavka\s+/i, '')
+                .replace(/^ubytovanie\s+/i, '')
+                .replace(/^ubytovňa\s+/i, '')
+                .replace(/^ubytovna\s+/i, '')
+                .replace(/^miesto\s+zrazu\s+/i, '')
+                .replace(/^miesta\s+zrazu\s+/i, '')
+                .trim();
+        };
+        const normPlace = (s) => normalizePlaceName(String(s || ''));
+    
+        const formatDateDDMMYYYY = (ts) => {
+            if (!ts) return null;
+            let d;
+            if (typeof ts.toDate === 'function') d = ts.toDate();
+            else if (ts instanceof Date) d = ts;
+            else d = new Date(ts);
+            if (isNaN(d.getTime())) return null;
+            return `${String(d.getDate()).padStart(2, '0')}. ${String(d.getMonth() + 1).padStart(2, '0')}. ${d.getFullYear()}`;
+        };
+    
+        const parseWhenRangeToTs = (when) => {
+            if (!when) return null;
+            const s = String(when);
+            const regex = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/g;
+            const found = [];
+            let m;
+            while ((m = regex.exec(s)) !== null) {
+                const ts = new Date(
+                    Number(m[3]), Number(m[2]) - 1, Number(m[1]),
+                    m[4] != null ? Number(m[4]) : 0,
+                    m[5] != null ? Number(m[5]) : 0,
+                    0, 0
+                ).getTime();
+                if (isFinite(ts)) found.push(ts);
+            }
+            if (!found.length) return null;
+            return { startTs: found[0], endTs: found.length > 1 ? found[1] : found[0] };
+        };
+    
+        const KIND_PRIORITY = { match: 0, transfer: 1, catering: 2 };
+    
+        const getDayKeyFromTs = (ts) => {
+            if (ts == null || !isFinite(ts)) return '';
+            const d = new Date(ts);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        };
+    
+        const extractDayKeyFromLabel = (label) => {
+            const m = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(String(label || ''));
+            if (!m) return '';
+            return `${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+        };
+    
+        // --- Referenčné dáta (cache medzi re-rendermi) ---
+        let placesMap = refCache.placesMap || {};
+        let busesMap = refCache.busesMap || {};
+        let categoryMatchDurationsById = refCache.durationsById || {};
+        let categoryMatchDurationsByName = refCache.durationsByName || {};
+        let arrivalTimestamp = refCache.arrivalTimestamp ?? null;
+        let firstTournamentDayKey = refCache.firstTournamentDayKey ?? null;
+        let lastTournamentDayKey = refCache.lastTournamentDayKey ?? null;
+        let teamAccommodation = '';
+    
+        const computeMatchDurationMs = (cat) => {
+            if (!cat) return null;
+            const periods = Number(cat.periods ?? 2);
+            const periodDuration = Number(cat.periodDuration ?? 20);
+            const breakDuration = Number(cat.breakDuration ?? 2);
+            const totalMinutes = periods * periodDuration + (periods - 1) * breakDuration;
+            if (!isFinite(totalMinutes) || totalMinutes <= 0) return null;
+            return totalMinutes * 60 * 1000;
+        };
+    
+        const loadMatchDurations = async () => {
+            try {
+                const catSnap = await getDoc(doc(window.db, 'settings', 'categories'));
+                if (!catSnap.exists()) return;
+                const data = catSnap.data() || {};
+                const byId = {};
+                const byName = {};
+                Object.entries(data).forEach(([catId, catData]) => {
+                    if (!catData) return;
+                    const ms = computeMatchDurationMs(catData);
+                    if (ms == null) return;
+                    byId[catId] = ms;
+                    if (catData.name) byName[String(catData.name).trim()] = ms;
+                });
+                categoryMatchDurationsById = byId;
+                categoryMatchDurationsByName = byName;
+                refCache.durationsById = byId;
+                refCache.durationsByName = byName;
+            } catch (e) {
+                console.warn('[transports] categories duration load error:', e);
+            }
+        };
+    
+        // 🔥 settings/registration: príchod, prvý a posledný deň turnaja (ako v transport.js)
+        const loadRegistration = async () => {
+            try {
+                const snap = await getDoc(doc(window.db, 'settings', 'registration'));
+                if (!snap.exists()) return;
+                const data = snap.data() || {};
+                const toDate = (ts) => {
+                    if (!ts) return null;
+                    if (typeof ts.toDate === 'function') return ts.toDate();
+                    if (ts instanceof Date) return ts;
+                    const d = new Date(ts);
+                    return isNaN(d.getTime()) ? null : d;
+                };
+                const dk = (d) => (d && !isNaN(d.getTime())) ? getDayKeyFromTs(d.getTime()) : null;
+                const arr = toDate(data.arrivalDate);
+                arrivalTimestamp = arr && !isNaN(arr.getTime()) ? arr.getTime() : null;
+                firstTournamentDayKey = dk(toDate(data.tournamentStart));
+                lastTournamentDayKey = dk(toDate(data.tournamentEnd));
+                refCache.arrivalTimestamp = arrivalTimestamp;
+                refCache.firstTournamentDayKey = firstTournamentDayKey;
+                refCache.lastTournamentDayKey = lastTournamentDayKey;
+            } catch (e) {
+                console.warn('[transports] registration load error:', e);
+            }
+        };
+    
+        const loadPlacesAndBuses = async () => {
+            try {
+                const placesSnap = await getDocs(collection(window.db, 'places'));
+                const mapP = {};
+                placesSnap.forEach((d) => {
+                    const data = d.data() || {};
+                    mapP[d.id] = data.name || '';
+                });
+                placesMap = mapP;
+                refCache.placesMap = mapP;
+            } catch (e) {
+                console.warn('[transports] places load error:', e);
+            }
+            try {
+                const busesSnap = await getDocs(collection(window.db, 'transport'));
+                const mapB = {};
+                busesSnap.forEach((d) => {
+                    const data = d.data() || {};
+                    if (data.type === 'bus') {
+                        const num = Number(data.number);
+                        mapB[d.id] = data.name || (isFinite(num) ? `Bus ${num}` : 'Bus');
+                    }
+                });
+                busesMap = mapB;
+                if (Object.keys(mapB).length > 0) refCache.busesMap = mapB;
+            } catch (e) {
+                console.warn('[transports] buses load error:', e);
+            }
+        };
+    
+        const resolvePlaceNameById = (placeId) => {
+            if (!placeId) return '';
+            return placesMap[String(placeId)] || String(placeId);
+        };
+    
+        const resolvePlaceIdByName = (placeName) => {
+            if (!placeName) return null;
+            const raw = String(placeName).trim();
+            if (placesMap[raw]) return raw;
+            const norm = normalizePlaceName(raw);
+            const found = Object.entries(placesMap).find(([, name]) => normalizePlaceName(name) === norm);
+            return found ? found[0] : null;
+        };
+    
+        // 🔥 Rovnaké mapovanie názvu tímu ako v transport.js
+        const resolveTeamNameForDisplay = async (identifier) => {
+            if (!identifier) return identifier;
+            const original = String(identifier).trim();
+            let intermediate = original;
+            try {
+                if (window.teamManager && typeof window.teamManager.getTeamNameByDisplayIdSync === 'function') {
+                    const syncRes = window.teamManager.getTeamNameByDisplayIdSync(original);
+                    if (syncRes && String(syncRes).trim() !== '' && String(syncRes).trim() !== 'null') {
+                        intermediate = String(syncRes).trim();
+                    }
+                }
+            } catch (e) {}
+            try {
+                if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
+                    const asyncRes = await window.matchTracker.getTeamNameByDisplayId(intermediate);
+                    if (
+                        asyncRes &&
+                        String(asyncRes).trim() !== '' &&
+                        String(asyncRes).trim() !== 'null' &&
+                        String(asyncRes).trim() !== intermediate
+                    ) {
+                        return String(asyncRes).trim();
+                    }
+                }
+            } catch (e) {}
+            return intermediate;
+        };
+    
+        const loadTeamAccommodation = async (cat, teamNameRaw) => {
+            const catClean = cleanCategory(cat);
+            const teamClean = String(teamNameRaw || '').trim();
+            try {
+                const usersSnap = await getDocs(collection(window.db, 'users'));
+                for (const userDoc of usersSnap.docs) {
+                    const ud = userDoc.data() || {};
+                    const teamsObj = ud.teams;
+                    if (!teamsObj || typeof teamsObj !== 'object') continue;
+                    for (const [categoryKey, arr] of Object.entries(teamsObj)) {
+                        if (cleanCategory(categoryKey) !== catClean) continue;
+                        if (!Array.isArray(arr)) continue;
+                        for (const t of arr) {
+                            const tName = String(t.teamName || '').trim();
+                            if (tName !== teamClean && tName !== removeSuffix(teamClean)) continue;
+                            const accomType = String(t.accommodation?.type || '').trim();
+                            const accomName = String(t.accommodation?.name || '').trim();
+                            const hasAccom = accomType !== '' && accomType.toLowerCase() !== 'bez ubytovania';
+                            if (hasAccom && accomName) return accomName;
+                            return '';
+                        }
+                    }
+                }
+            } catch (e) {
+                console.warn('[transports] accommodation load error:', e);
+            }
+            return '';
+        };
+    
+        // ============================================================
+        // Pomocné funkcie na časy legov (kópia z transport.js)
+        // ============================================================
+        const getWalkingSegmentDisplayRange = (parent, segmentIndex) => {
+            if (!parent || !Array.isArray(parent.segments)) return null;
+            const segments = parent.segments;
+            const currentSegment = segments[segmentIndex];
+            if (!currentSegment || currentSegment.isWalking !== true) return null;
+    
+            const parentRange = parseWhenRangeToTs(parent.when);
+    
+            let previousBusIndex = -1;
+            let previousBusEndTs = null;
+            for (let i = segmentIndex - 1; i >= 0; i--) {
+                const segment = segments[i];
+                if (!segment || segment.isWalking === true) continue;
+                if (segment.endTs != null) { previousBusIndex = i; previousBusEndTs = segment.endTs; break; }
+                if (segment.startTs != null) { previousBusIndex = i; previousBusEndTs = segment.startTs; break; }
+            }
+    
+            let nextBusIndex = segments.length;
+            let nextBusStartTs = null;
+            for (let i = segmentIndex + 1; i < segments.length; i++) {
+                const segment = segments[i];
+                if (!segment || segment.isWalking === true) continue;
+                if (segment.startTs != null) { nextBusIndex = i; nextBusStartTs = segment.startTs; break; }
+                if (segment.endTs != null) { nextBusIndex = i; nextBusStartTs = segment.endTs; break; }
+            }
+    
+            const intervalStartTs = previousBusEndTs != null ? previousBusEndTs : (parentRange?.startTs ?? null);
+            const intervalEndTs = nextBusStartTs != null ? nextBusStartTs : (parentRange?.endTs ?? null);
+    
+            if (intervalStartTs == null || intervalEndTs == null || intervalEndTs <= intervalStartTs) return null;
+    
+            const walkingIndexes = [];
+            for (let i = previousBusIndex + 1; i < nextBusIndex; i++) {
+                if (segments[i] && segments[i].isWalking === true) walkingIndexes.push(i);
+            }
+    
+            const walkingCount = walkingIndexes.length || 1;
+            const walkingPosition = Math.max(0, walkingIndexes.indexOf(segmentIndex));
+            const partDuration = (intervalEndTs - intervalStartTs) / walkingCount;
+    
+            const displayStartTs = intervalStartTs + walkingPosition * partDuration;
+            const displayEndTs = walkingPosition === walkingCount - 1
+                ? intervalEndTs
+                : displayStartTs + partDuration;
+    
+            return { startTs: displayStartTs, endTs: displayEndTs };
+        };
+    
+        const getUnassignedSegmentDisplayRange = (parent, segmentIndex, routeIds, parentSegments) => {
+            if (!parent) return null;
+            const parentRange = parseWhenRangeToTs(parent.when);
+            if (!parentRange || parentRange.startTs == null || parentRange.endTs == null) return null;
+            if (parentRange.endTs <= parentRange.startTs) return null;
+    
+            const unassignedIndexes = [];
+            for (let i = 0; i < routeIds.length - 1; i++) {
+                const fromId = routeIds[i];
+                const toId = routeIds[i + 1];
+                if (fromId === toId) continue;
+                const seg = parentSegments.find((s) => s && s.fromId === fromId && s.toId === toId) || null;
+                const isWalking = !!(seg && seg.isWalking === true);
+                const hasTimes = !!(seg && seg.startTs != null && seg.endTs != null && seg.endTs > seg.startTs);
+                if (!isWalking && !hasTimes) unassignedIndexes.push(i);
+            }
+    
+            if (unassignedIndexes.length === 0) return null;
+            const position = unassignedIndexes.indexOf(segmentIndex);
+            if (position === -1) return null;
+    
+            const count = unassignedIndexes.length;
+            const isOnlySegment = (routeIds.length - 1) === 1;
+            if (count === 1 && isOnlySegment) {
+                return { startTs: parentRange.startTs, endTs: parentRange.endTs };
+            }
+    
+            const partDuration = (parentRange.endTs - parentRange.startTs) / count;
+            const displayStartTs = parentRange.startTs + position * partDuration;
+            return { startTs: displayStartTs, endTs: displayStartTs + partDuration };
+        };
+    
+        // ============================================================
+        // applyImpliedWalkingTimesFromEvents (kópia z transport.js)
+        // ============================================================
+        const applyImpliedWalkingTimesFromEvents = (events) => {
+            if (!Array.isArray(events) || events.length < 2) return events;
+    
+            const getEventStartEndTs = (ev) => {
+                if (!ev) return null;
+                if (ev.kind === 'match') {
+                    const s = ev.startTs != null && isFinite(ev.startTs)
+                        ? ev.startTs
+                        : (ev.ts != null && isFinite(ev.ts) ? ev.ts : null);
+                    if (s == null) return null;
+                    const e = ev.endTs != null && isFinite(ev.endTs) && ev.endTs > s ? ev.endTs : s;
+                    return { startTs: s, endTs: e };
+                }
+                if (ev.kind === 'catering') {
+                    const m = /(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})/.exec(String(ev.label || ''));
+                    const baseTs = ev.ts != null && isFinite(ev.ts) ? ev.ts : null;
+                    if (m && baseTs != null) {
+                        const d = new Date(baseTs);
+                        const startTs = new Date(d.getFullYear(), d.getMonth(), d.getDate(), Number(m[1]), Number(m[2]), 0, 0).getTime();
+                        const endTs = new Date(d.getFullYear(), d.getMonth(), d.getDate(), Number(m[3]), Number(m[4]), 0, 0).getTime();
+                        return { startTs, endTs };
+                    }
+                    return baseTs != null ? { startTs: baseTs, endTs: baseTs } : null;
+                }
+                if (ev.kind === 'transfer') {
+                    const legs = Array.isArray(ev.legs) ? ev.legs : [];
+                    let s = null, e = null;
+                    for (const leg of legs) {
+                        if (leg.startTs != null && isFinite(leg.startTs)) s = s == null ? leg.startTs : Math.min(s, leg.startTs);
+                        if (leg.endTs != null && isFinite(leg.endTs)) e = e == null ? leg.endTs : Math.max(e, leg.endTs);
+                    }
+                    if (s == null && ev.startTs != null && isFinite(ev.startTs)) s = ev.startTs;
+                    if (s == null && ev.ts != null && isFinite(ev.ts)) s = ev.ts;
+                    if (e == null && ev.endTs != null && isFinite(ev.endTs)) e = ev.endTs;
+                    if (e == null) e = s;
+                    if (s == null && e == null) return null;
+                    return { startTs: s ?? e, endTs: e ?? s };
+                }
+                return null;
+            };
+    
+            const getEventPlaces = (ev) => {
+                if (!ev) return { from: null, to: null };
+                if (ev.kind === 'match') {
+                    const parts = String(ev.label || '').split('|').map((p) => p.trim());
+                    const place = parts[1] || null;
+                    return { from: place, to: place };
+                }
+                if (ev.kind === 'catering') {
+                    const parts = String(ev.label || '').split('|').map((p) => p.trim());
+                    const place = parts[2] || null;
+                    return { from: place, to: place };
+                }
+                if (ev.kind === 'transfer') {
+                    const legs = ev.legs || [];
+                    const from = legs[0]?.fromName || ev.fromName || null;
+                    const to = legs[legs.length - 1]?.toName || ev.toName || null;
+                    return { from, to };
+                }
+                return { from: null, to: null };
+            };
+    
+            const isWalkingTransferWithoutTime = (ev) => {
+                if (!ev || ev.kind !== 'transfer') return false;
+                const legs = ev.legs || [];
+                if (legs.length === 0) return Boolean(ev.isWalking) && !ev.startTs && !ev.endTs;
+                const allWalking = legs.every((l) => l.isWalking === true);
+                const hasAnyTime = legs.some((l) => l.startTs != null && l.endTs != null && l.endTs > l.startTs);
+                return allWalking && !hasAnyTime;
+            };
+    
+            const getEffectiveDayKey = (ev) => {
+                if (ev.dayKey) return String(ev.dayKey);
+                const range = getEventStartEndTs(ev);
+                if (range?.startTs != null && isFinite(range.startTs)) return getDayKeyFromTs(range.startTs);
+                const fromLabel = extractDayKeyFromLabel(ev.label);
+                if (fromLabel) return fromLabel;
+                if (ev.when) {
+                    const fromWhen = extractDayKeyFromLabel(ev.when);
+                    if (fromWhen) return fromWhen;
+                }
+                return '';
+            };
+    
+            const isFirstTournamentDay = (dk) => {
+                if (firstTournamentDayKey && dk) return dk === firstTournamentDayKey;
+                if (arrivalTimestamp && dk) return dk === getDayKeyFromTs(arrivalTimestamp);
+                return false;
+            };
+    
+            const getArrivalStartTsForDay = (dk, fallbackEndTs) => {
+                if (!arrivalTimestamp || !isFinite(arrivalTimestamp) || !isFirstTournamentDay(dk)) return null;
+                const arrDate = new Date(arrivalTimestamp);
+                const baseDate = fallbackEndTs ? new Date(fallbackEndTs) : arrDate;
+                return new Date(
+                    baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(),
+                    arrDate.getHours(), arrDate.getMinutes(), 0, 0
+                ).getTime();
+            };
+    
+            const buildUpdatedWalkingTransfer = (ev, startTs, endTs, dayKeyStr) => {
+                const { from: walkFrom, to: walkTo } = getEventPlaces(ev);
+                const startTimeStr = formatTimeOnly(startTs);
+                const endTimeStr = formatTimeOnly(endTs);
+                const timeRangeStr = `${startTimeStr} – ${endTimeStr}`;
+                const dateStr = formatDateDDMMYYYY(startTs) || '';
+                const catStr = ev.category || '-';
+    
+                const updatedLegs = (ev.legs && ev.legs.length > 0)
+                    ? ev.legs.map((l) => ({
+                        ...l,
+                        startTs,
+                        endTs,
+                        startTime: startTimeStr,
+                        endTime: endTimeStr,
+                        timeLabel: timeRangeStr,
+                        hasTimes: true,
+                    }))
+                    : [{
+                        fromName: walkFrom,
+                        toName: walkTo,
+                        isWalking: true,
+                        busName: null,
+                        startTs,
+                        endTs,
+                        startTime: startTimeStr,
+                        endTime: endTimeStr,
+                        timeLabel: timeRangeStr,
+                        hasTimes: true,
+                    }];
+    
+                return {
+                    ...ev,
+                    ts: startTs,
+                    startTs,
+                    endTs,
+                    sortTs: startTs,
+                    dayKey: dayKeyStr || ev.dayKey || null,
+                    timeLabel: timeRangeStr,
+                    hasRealTimes: true,
+                    isWalking: true,
+                    busName: null,
+                    title: `${walkFrom} → ${walkTo}`,
+                    fromName: walkFrom,
+                    toName: walkTo,
+                    legs: updatedLegs,
+                    label: `🚌 PRESUN PEŠI ${dateStr ? `${dateStr} ` : ''}${timeRangeStr} | ${walkFrom} → ${walkTo} | ${catStr}`,
+                };
+            };
+    
+            const sorted = events.slice().sort((a, b) => {
+                const aTs = a.ts != null && isFinite(a.ts) ? a.ts : Number.POSITIVE_INFINITY;
+                const bTs = b.ts != null && isFinite(b.ts) ? b.ts : Number.POSITIVE_INFINITY;
+                if (aTs !== bTs) return aTs - bTs;
+                return (KIND_PRIORITY[a.kind] ?? 9) - (KIND_PRIORITY[b.kind] ?? 9);
+            });
+    
+            const accommodationName = teamAccommodation || 'bez ubytovania';
+            const isWithoutAccommodation = !accommodationName || accommodationName === 'bez ubytovania';
+    
+            const usedWalkingIndexes = new Set();
+            const assignments = new Map();
+    
+            if (isWithoutAccommodation) {
+                const timedByDay = new Map();
+                sorted.forEach((ev, idx) => {
+                    if (isWalkingTransferWithoutTime(ev)) return;
+                    const range = getEventStartEndTs(ev);
+                    if (!range || range.startTs == null || range.endTs == null) return;
+                    const dk = getEffectiveDayKey(ev) || getDayKeyFromTs(range.startTs);
+                    if (!dk) return;
+                    if (!timedByDay.has(dk)) timedByDay.set(dk, []);
+                    timedByDay.get(dk).push({ ev, idx, range, places: getEventPlaces(ev) });
+                });
+    
+                timedByDay.forEach((dayTimed, dk) => {
+                    dayTimed.sort((a, b) => a.range.startTs - b.range.startTs || a.range.endTs - b.range.endTs);
+                    const firstItem = dayTimed[0];
+                    const lastItem = dayTimed[dayTimed.length - 1];
+    
+                    if (firstItem) {
+                        const firstPlace = normPlace(firstItem.places.from || firstItem.places.to);
+                        const startWalkIdx = sorted.findIndex((cand, k) => {
+                            if (usedWalkingIndexes.has(k) || !isWalkingTransferWithoutTime(cand)) return false;
+                            const candDk = getEffectiveDayKey(cand);
+                            if (candDk && candDk !== dk) return false;
+                            const { from: wFrom, to: wTo } = getEventPlaces(cand);
+                            const nFrom = normPlace(wFrom);
+                            const nTo = normPlace(wTo);
+                            if (!nFrom || !nTo || nFrom === nTo) return false;
+                            return Boolean(nFrom) && nTo === firstPlace;
+                        });
+    
+                        if (startWalkIdx !== -1) {
+                            const endTs = firstItem.range.startTs;
+                            const arrivalStartTs = getArrivalStartTsForDay(dk, endTs);
+                            const dObj = new Date(endTs);
+                            const startTs = arrivalStartTs != null && arrivalStartTs < endTs
+                                ? arrivalStartTs
+                                : new Date(dObj.getFullYear(), dObj.getMonth(), dObj.getDate(), 0, 0, 0, 0).getTime();
+                            if (endTs > startTs) {
+                                usedWalkingIndexes.add(startWalkIdx);
+                                assignments.set(startWalkIdx, { startTs, endTs, dayKey: dk });
+                            }
+                        }
+                    }
+    
+                    if (lastItem) {
+                        const lastPlace = normPlace(lastItem.places.to || lastItem.places.from);
+                        const endWalkIdx = sorted.findIndex((cand, k) => {
+                            if (usedWalkingIndexes.has(k) || !isWalkingTransferWithoutTime(cand)) return false;
+                            const candDk = getEffectiveDayKey(cand);
+                            if (candDk && candDk !== dk) return false;
+                            const { from: wFrom, to: wTo } = getEventPlaces(cand);
+                            const nFrom = normPlace(wFrom);
+                            const nTo = normPlace(wTo);
+                            if (!nFrom || !nTo || nFrom === nTo) return false;
+                            return nFrom === lastPlace && Boolean(nTo);
+                        });
+    
+                        if (endWalkIdx !== -1) {
+                            const startTs = lastItem.range.endTs;
+                            const dObj = new Date(startTs);
+                            const endOfDayTs = new Date(dObj.getFullYear(), dObj.getMonth(), dObj.getDate(), 23, 59, 0, 0).getTime();
+                            if (endOfDayTs > startTs) {
+                                usedWalkingIndexes.add(endWalkIdx);
+                                assignments.set(endWalkIdx, { startTs, endTs: endOfDayTs, dayKey: dk });
+                            }
+                        }
+                    }
+                });
+            }
+    
+            for (let i = 0; i < sorted.length; i++) {
+                const first = sorted[i];
+                if (isWalkingTransferWithoutTime(first)) continue;
+                const firstRange = getEventStartEndTs(first);
+                if (!firstRange || firstRange.endTs == null) continue;
+                const firstPlaces = getEventPlaces(first);
+                const firstPlace = normPlace(firstPlaces.to || firstPlaces.from);
+                if (!firstPlace) continue;
+    
+                let hasLaterEventOnSamePlace = false;
+                for (let k = i + 1; k < sorted.length; k++) {
+                    const later = sorted[k];
+                    if (isWalkingTransferWithoutTime(later)) continue;
+                    const laterRange = getEventStartEndTs(later);
+                    if (!laterRange || laterRange.startTs == null) continue;
+                    const laterPlaces = getEventPlaces(later);
+                    const laterPlace = normPlace(laterPlaces.from || laterPlaces.to);
+                    if (laterPlace === firstPlace && laterRange.endTs > firstRange.endTs) {
+                        hasLaterEventOnSamePlace = true;
+                        break;
+                    }
+                    if (laterPlace && laterPlace !== firstPlace) break;
+                }
+                if (hasLaterEventOnSamePlace) continue;
+    
+                for (let j = i + 1; j < sorted.length; j++) {
+                    const second = sorted[j];
+                    if (isWalkingTransferWithoutTime(second)) continue;
+                    const secondRange = getEventStartEndTs(second);
+                    if (!secondRange || secondRange.startTs == null) continue;
+                    if (!(secondRange.startTs > firstRange.endTs)) continue;
+    
+                    const secondPlaces = getEventPlaces(second);
+                    const secondPlace = normPlace(secondPlaces.from || secondPlaces.to);
+                    if (!secondPlace || firstPlace === secondPlace) continue;
+    
+                    const gapDayKey = getEffectiveDayKey(first) || getEffectiveDayKey(second) || getDayKeyFromTs(firstRange.endTs);
+                    const accommodationNorm = isWithoutAccommodation ? '' : normPlace(accommodationName);
+    
+                    const walkIdx = sorted.findIndex((cand, k) => {
+                        if (usedWalkingIndexes.has(k)) return false;
+                        if (!isWalkingTransferWithoutTime(cand)) return false;
+                        const { from: wFrom, to: wTo } = getEventPlaces(cand);
+                        const nFrom = normPlace(wFrom);
+                        const nTo = normPlace(wTo);
+                        if (!nFrom || !nTo || nFrom === nTo) return false;
+                        if (nTo !== secondPlace) return false;
+                        if (!isWithoutAccommodation) {
+                            if (!accommodationNorm || nFrom !== accommodationNorm) return false;
+                        } else {
+                            if (nFrom !== firstPlace) return false;
+                        }
+                        return true;
+                    });
+    
+                    if (walkIdx !== -1) {
+                        usedWalkingIndexes.add(walkIdx);
+                        assignments.set(walkIdx, {
+                            startTs: firstRange.endTs,
+                            endTs: secondRange.startTs,
+                            dayKey: gapDayKey,
+                        });
+                    }
+                    break;
+                }
+            }
+    
+            return sorted
+                .map((ev, origIdx) => {
+                    const assigned = assignments.get(origIdx);
+                    if (!assigned) return ev;
+                    return buildUpdatedWalkingTransfer(ev, assigned.startTs, assigned.endTs, assigned.dayKey);
+                })
+                .sort((a, b) => {
+                    const aTs = a.ts != null && isFinite(a.ts) ? a.ts : Number.POSITIVE_INFINITY;
+                    const bTs = b.ts != null && isFinite(b.ts) ? b.ts : Number.POSITIVE_INFINITY;
+                    if (aTs !== bTs) return aTs - bTs;
+                    return (KIND_PRIORITY[a.kind] ?? 9) - (KIND_PRIORITY[b.kind] ?? 9);
+                });
+        };
+    
+        // ============================================================
+        // filterLastDayTransfersBeforeFirstAnchor (kópia z transport.js, pre jeden tím)
+        // ============================================================
+        const filterLastDayTransfersBeforeFirstAnchor = (anchorsList, transfersList) => {
+            const hasAccom = teamAccommodation && teamAccommodation !== 'bez ubytovania';
+            const normAccom = hasAccom ? normPlace(teamAccommodation) : '';
+    
+            const getEvDayKey = (ev) => {
+                if (ev?.dayKey) return String(ev.dayKey);
+                const ts = ev?.ts ?? ev?.sortTs ?? ev?.startTs;
+                if (ts != null && isFinite(ts)) return getDayKeyFromTs(ts);
+                return extractDayKeyFromLabel(ev?.label);
+            };
+            const getEvStartTs = (ev) => {
+                const ts = ev?.ts ?? ev?.sortTs ?? ev?.startTs;
+                return ts != null && isFinite(ts) ? ts : Number.POSITIVE_INFINITY;
+            };
+    
+            const allEvs = [...anchorsList, ...transfersList];
+            const lastDayKey = lastTournamentDayKey ||
+                allEvs.reduce((maxDk, ev) => {
+                    const dk = getEvDayKey(ev);
+                    return dk && (!maxDk || dk > maxDk) ? dk : maxDk;
+                }, '');
+    
+            const firstAnchorInLastDay = lastDayKey
+                ? anchorsList
+                    .filter((ev) => getEvDayKey(ev) === lastDayKey && isFinite(getEvStartTs(ev)))
+                    .sort((a, b) => getEvStartTs(a) - getEvStartTs(b))[0] || null
+                : null;
+    
+            if (!hasAccom || !lastDayKey || !firstAnchorInLastDay) return transfersList;
+    
+            const firstAnchorTs = getEvStartTs(firstAnchorInLastDay);
+    
+            return transfersList.filter((ev) => {
+                if (getEvDayKey(ev) !== lastDayKey) return true;
+                if (!(getEvStartTs(ev) < firstAnchorTs)) return true;
+                const fromPlace = ev.legs?.[0]?.fromName || ev.fromName || '';
+                return normPlace(fromPlace) === normAccom;
+            });
+        };
+    
+        // ============================================================
+        // Zostavenie jedného presunu (parent) z trasy – ako timelineEvents v transport.js
+        // ============================================================
+        const buildTransferEvent = (parent) => {
+            const stopsIds = Array.isArray(parent.intermediateStopIds) ? parent.intermediateStopIds.filter(Boolean) : [];
+            const parentSegments = Array.isArray(parent.segments) ? parent.segments : [];
+            const parentWhenRange = parseWhenRangeToTs(parent.when);
+    
+            const routeIdsRaw = [parent.fromId, ...stopsIds, parent.toId].filter(Boolean);
+            const routeIds = [];
+            routeIdsRaw.forEach((id) => {
+                if (routeIds.length === 0 || routeIds[routeIds.length - 1] !== id) routeIds.push(id);
+            });
+            if (routeIds.length < 2) return null;
+    
+            const legs = [];
+            let startTs = null, endTs = null;
+            let hasRealTimes = false;
+            let busName = null;
+    
+            for (let i = 0; i < routeIds.length - 1; i++) {
+                const fromId = routeIds[i];
+                const toId = routeIds[i + 1];
+                if (fromId === toId) continue;
+    
+                const seg = parentSegments.find((s) => s && s.fromId === fromId && s.toId === toId) || null;
+                const legWalking = !!(seg && seg.isWalking === true);
+                const legHasTimes = !!(seg && seg.startTs != null && seg.endTs != null && seg.endTs > seg.startTs);
+    
+                let legStartTs = null, legEndTs = null;
+                if (legWalking) {
+                    const walkingRange = getWalkingSegmentDisplayRange(parent, i);
+                    if (walkingRange) {
+                        legStartTs = walkingRange.startTs;
+                        legEndTs = walkingRange.endTs;
+                    } else if (seg?.startTs != null) {
+                        legStartTs = seg.startTs;
+                        legEndTs = seg.endTs != null ? seg.endTs : seg.startTs + 60 * 1000;
+                    }
+                } else if (legHasTimes) {
+                    legStartTs = seg.startTs;
+                    legEndTs = seg.endTs;
+                } else {
+                    const unassignedRange = getUnassignedSegmentDisplayRange(parent, i, routeIds, parentSegments);
+                    if (unassignedRange) {
+                        legStartTs = unassignedRange.startTs;
+                        legEndTs = unassignedRange.endTs;
+                    }
+                }
+    
+                const legBusId = seg?.busId ? String(seg.busId) : null;
+                const legBusName = legBusId ? (busesMap[legBusId] || `Bus ${legBusId}`) : null;
+    
+                if (legStartTs != null && (startTs == null || legStartTs < startTs)) startTs = legStartTs;
+                if (legEndTs != null && (endTs == null || legEndTs > endTs)) endTs = legEndTs;
+                if (legHasTimes) hasRealTimes = true;
+                if (!busName && legBusId) busName = legBusName;
+    
+                legs.push({
+                    fromName: resolvePlaceNameById(fromId),
+                    toName: resolvePlaceNameById(toId),
+                    isWalking: legWalking,
+                    busName: legBusName,
+                    startTime: legStartTs != null ? formatTimeOnly(legStartTs) : '',
+                    endTime: legEndTs != null ? formatTimeOnly(legEndTs) : '',
+                    startTs: legStartTs,
+                    endTs: legEndTs,
+                    hasTimes: legHasTimes,
+                });
+            }
+    
+            if (legs.length === 0) return null;
+    
+            const overallIsWalking = legs.every((l) => l.isWalking);
+            if (overallIsWalking && startTs != null && endTs == null) endTs = startTs + 60 * 1000;
+    
+            let dayKey = parent.dayKey || null;
+            if (!dayKey && startTs != null) dayKey = getDayKeyFromTs(startTs);
+            if (!dayKey && parentWhenRange) dayKey = getDayKeyFromTs(parentWhenRange.startTs);
+    
+            const fromName = resolvePlaceNameById(routeIds[0]);
+            const toName = resolvePlaceNameById(routeIds[routeIds.length - 1]);
+            const sortTs = startTs != null ? startTs : (parentWhenRange?.startTs ?? Number.POSITIVE_INFINITY);
+    
+            return {
+                kind: 'transfer',
+                key: parent.key,
+                dayKey,
+                sortTs,
+                ts: sortTs,
+                startTs,
+                endTs,
+                category: cleanCat,
+                teamName: cleanTeam,
+                fromName,
+                toName,
+                busName,
+                isWalking: overallIsWalking,
+                hasRealTimes,
+                title: `${fromName} → ${toName}`,
+                label: `🚌 PRESUN ${formatDateDDMMYYYY(sortTs) || ''} ${formatTimeOnly(sortTs)} | ${fromName} → ${toName} | ${cleanCat}`,
+                legs,
+            };
+        };
+    
+        // 🔥 Z dokumentu transportTravelTimes zostaví parent presuny (rovnaký tvar ako savedTransfers v transport.js)
+        const buildParentTransfers = (transfersObj) => {
+            return Object.entries(transfersObj || {}).map(([key, v]) => {
+                if (!v) return null;
+                return {
+                    key,
+                    _parentKey: v._parentKey,
+                    category: v.category || '',
+                    categoryId: v.categoryId || null,
+                    teamName: v.teamName || null,
+                    when: v.when || '',
+                    fromId: v.fromId || resolvePlaceIdByName(v.fromLocation),
+                    toId: v.toId || resolvePlaceIdByName(v.toLocation),
+                    dayKey: v.dayKey || null,
+                    isWalking: v.isWalking === true,
+                    intermediateStopIds: Array.isArray(v.intermediateStopIds)
+                        ? v.intermediateStopIds
+                        : (Array.isArray(v.intermediateStops)
+                            ? v.intermediateStops.map(resolvePlaceIdByName).filter(Boolean)
+                            : []),
+                    segments: (v.segments || []).map((s) => ({
+                        ...s,
+                        fromId: s.fromId || resolvePlaceIdByName(s.from),
+                        toId: s.toId || resolvePlaceIdByName(s.to),
+                    })),
+                };
+            }).filter(Boolean);
+        };
+    
+        // --- Spracovanie transferov ---
+        const processTransfers = async (transfersObj) => {
+            if (cancelled) return;
+            const myRun = ++runId;
+    
+            if (dataReady) await dataReady;
+            if (cancelled || myRun !== runId) return;
+    
+            teamAccommodation = await loadTeamAccommodation(categoryName, teamName);
+            if (cancelled || myRun !== runId) return;
+    
+            const hasAccom = teamAccommodation && teamAccommodation !== 'bez ubytovania';
+    
+            // --- Zápasy a stravovanie tohto tímu (kotvy) ---
+            const allMatches = (matches || []).map((m) => {
+                let dateObj = null;
+                try { if (m.scheduledTime) dateObj = m.scheduledTime.toDate(); } catch (e) {}
+                if (!dateObj) return null;
+                const place = hallNames[m.hallId] || m.hallName || '-';
+                const startTs = dateObj.getTime();
+                let durationMs = null;
+                if (m.categoryId && categoryMatchDurationsById[m.categoryId] != null) {
+                    durationMs = categoryMatchDurationsById[m.categoryId];
+                } else {
+                    const catName = String(m.categoryName || m.category || '').trim();
+                    if (catName && categoryMatchDurationsByName[catName] != null) {
+                        durationMs = categoryMatchDurationsByName[catName];
+                    }
+                }
+                const endTs = durationMs != null ? startTs + durationMs : startTs + 60 * 60 * 1000;
+                return {
+                    kind: 'match',
+                    teamName: cleanTeam,
+                    category: cleanCat,
+                    ts: startTs,
+                    endTs,
+                    dayKey: getDayKeyFromTs(startTs),
+                    label: `🏐 ZÁPAS ${formatDateDDMMYYYY(dateObj)} ${formatTimeOnly(startTs)} | ${place} | ${cleanCat}`,
+                    match: m,
+                    place,
+                };
+            }).filter(Boolean);
+    
+            const allCatering = (cateringRows || []).map((row) => {
+                if (!row.dateObj || !row.placeName) return null;
+                const [hh, mm] = String(row.slotFrom || '0:0').split(':').map((x) => parseInt(x, 10));
+                const [eh, em] = String(row.slotTo || '0:0').split(':').map((x) => parseInt(x, 10));
+                const base = new Date(row.dateObj);
+                const start = new Date(base.getFullYear(), base.getMonth(), base.getDate(), hh || 0, mm || 0).getTime();
+                const end = new Date(base.getFullYear(), base.getMonth(), base.getDate(), eh || 0, em || 0).getTime();
+                return {
+                    kind: 'catering',
+                    teamName: cleanTeam,
+                    category: cleanCat,
+                    ts: start,
+                    endTs: end > start ? end : start,
+                    dayKey: getDayKeyFromTs(start),
+                    label: `🍽️ STRAVOVANIE ${formatDateDDMMYYYY(start)} ${formatTimeOnly(start)} – ${formatTimeOnly(end)} | ${row.mealTypeLabel} | ${row.placeName} | ${cleanCat}`,
+                    row,
+                    place: row.placeName,
+                };
+            }).filter(Boolean);
+    
+            const anchors = [...allMatches, ...allCatering];
+    
+            // --- Presuny tohto tímu ---
+            const rawTransferEvents = [];
+            for (const parent of buildParentTransfers(transfersObj)) {
+                if (parent._parentKey && parent._parentKey !== parent.key) continue;
+                if (cleanCategory(parent.category) !== cleanCat) continue;
+    
+                const rawTeamName = String(parent.teamName || '').trim();
+                if (!rawTeamName) continue;
+    
+                const direct = rawTeamName === cleanTeam || rawTeamName === removeSuffix(cleanTeam);
+                if (!direct) {
+                    const mapped = await resolveTeamNameForDisplay(rawTeamName);
+                    if (cancelled || myRun !== runId) return;
+                    if (String(mapped || '').trim() !== cleanTeam) continue;
+                }
+    
+                const ev = buildTransferEvent(parent);
+                if (ev) rawTransferEvents.push(ev);
+            }
+    
+            // 🔥 Pred prvou udalosťou dňa ostane len PRVÝ relevantný presun (celý),
+            //    ostatné presuny pred ňou sa zahodia (ako v transport.js)
+            const getPlaceFromAnchor = (ev) => {
+                const parts = String(ev?.label || '').split('|').map((s) => s.trim());
+                if (ev.kind === 'match') return parts[1] || null;
+                if (ev.kind === 'catering') return parts[2] || null;
+                return null;
+            };
+    
+            const isTransferRelevantForFirstEvent = (legs, accommodationName, firstEventPlaceName) => {
+                if (!Array.isArray(legs) || legs.length === 0) return false;
+                const firstFrom = legs[0]?.fromName;
+                const lastTo = legs[legs.length - 1]?.toName;
+                if (!firstFrom || !lastTo) return false;
+                const startOk = accommodationName
+                    ? normPlace(firstFrom) === normPlace(accommodationName)
+                    : true;
+                const endOk = firstEventPlaceName
+                    ? normPlace(lastTo) === normPlace(firstEventPlaceName)
+                    : true;
+                return startOk && endOk;
+            };
+    
+            const byDay = new Map();
+            for (const ev of rawTransferEvents) {
+                const dk = ev.dayKey || '';
+                if (!byDay.has(dk)) byDay.set(dk, []);
+                byDay.get(dk).push(ev);
+            }
+    
+            const filteredTransfers = [];
+            for (const [dk, events] of byDay.entries()) {
+                const firstEvent = anchors
+                    .filter((a) => a.ts != null && isFinite(a.ts) && getDayKeyFromTs(a.ts) === dk)
+                    .sort((a, b) => a.ts - b.ts)[0] || null;
+                const firstEventPlace = firstEvent ? getPlaceFromAnchor(firstEvent) : null;
+    
+                if (!firstEvent && !hasAccom) {
+                    filteredTransfers.push(...events);
+                    continue;
+                }
+    
+                const firstEventTs = firstEvent?.ts ?? Number.POSITIVE_INFINITY;
+                const beforeFirst = [];
+                const afterFirst = [];
+                for (const ev of events) {
+                    if (ev.sortTs < firstEventTs) beforeFirst.push(ev);
+                    else afterFirst.push(ev);
+                }
+    
+                if (beforeFirst.length <= 1) {
+                    filteredTransfers.push(...events);
+                    continue;
+                }
+    
+                const matching = beforeFirst.filter((ev) =>
+                    isTransferRelevantForFirstEvent(ev.legs, hasAccom ? teamAccommodation : null, firstEventPlace)
+                );
+    
+                if (matching.length > 0) {
+                    matching.sort((a, b) => a.sortTs - b.sortTs);
+                    filteredTransfers.push(matching[0], ...afterFirst);
+                } else {
+                    filteredTransfers.push(...events);
+                }
+            }
+    
+            // 🔥 Doplnenie časov peších presunov (príchod, medzery medzi udalosťami)
+            const resolved = applyImpliedWalkingTimesFromEvents([...anchors, ...filteredTransfers]);
+            const updatedTransfers = resolved
+                .filter((ev) => ev.kind === 'transfer')
+                .map((ev) => ({
+                    ...ev,
+                    ts: ev.sortTs != null && isFinite(ev.sortTs) ? ev.sortTs : (ev.ts ?? Number.POSITIVE_INFINITY),
+                }));
+    
+            // 🔥 Posledný deň: presuny pred prvou udalosťou musia začínať na ubytovaní
+            const finalTransfers = filterLastDayTransfersBeforeFirstAnchor(anchors, updatedTransfers);
+
+            // 🔥 Presun sa zobrazí LEN ak začína na mieste, kde skončila predchádzajúca udalosť
+            //    (zápas/stravovanie) v ten istý deň, alebo na mieste, kde skončil iný už povolený presun
+            //    (reťazenie presunov). Presuny pred prvou udalosťou dňa sa ponechávajú
+            //    (tie rieši filter vyššie).
+            const anchorsSorted = anchors
+                .filter((a) => a.ts != null && isFinite(a.ts))
+                .slice()
+                .sort((a, b) => a.ts - b.ts);
+            
+            const getAnchorPlace = (a) => {
+                const parts = String(a?.label || '').split('|').map((s) => s.trim());
+                if (a.kind === 'match') return parts[1] || null;
+                if (a.kind === 'catering') return parts[2] || null;
+                return null;
+            };
+            
+            const getEvStart = (ev) =>
+                ev.startTs != null && isFinite(ev.startTs) ? ev.startTs : ev.sortTs;
+            const getEvEnd = (ev) => {
+                const s = getEvStart(ev);
+                return ev.endTs != null && isFinite(ev.endTs) ? ev.endTs : s;
+            };
+            
+            const transfersBetweenAnchorsOk = [];
+            const sortedFinalTransfers = finalTransfers.slice().sort((a, b) => {
+                const as = getEvStart(a), bs = getEvStart(b);
+                return (as ?? Infinity) - (bs ?? Infinity);
+            });
+            
+            for (const ev of sortedFinalTransfers) {
+                const evStart = getEvStart(ev);
+                if (evStart == null || !isFinite(evStart)) {
+                    transfersBetweenAnchorsOk.push(ev);
+                    continue;
+                }
+                const evDay = ev.dayKey || getDayKeyFromTs(evStart);
+            
+                // Najneskôr skončená udalosť pred začiatkom presunu (rovnaký deň);
+                // ak viac udalostí končí v rovnakom čase, berú sa miesta všetkých
+                let prevEnd = -Infinity;
+                let prevPlaces = [];
+                for (const a of anchorsSorted) {
+                    if (getDayKeyFromTs(a.ts) !== evDay) continue;
+                    const aEnd = a.endTs != null && isFinite(a.endTs) ? a.endTs : a.ts;
+                    if (aEnd > evStart + 60 * 1000) continue;
+                    if (aEnd > prevEnd) {
+                        prevEnd = aEnd;
+                        prevPlaces = [normPlace(getAnchorPlace(a))];
+                    } else if (aEnd === prevEnd) {
+                        prevPlaces.push(normPlace(getAnchorPlace(a)));
+                    }
+                }
+            
+                // Pred prvou udalosťou dňa nie je čo kontrolovať
+                if (prevEnd === -Infinity) {
+                    transfersBetweenAnchorsOk.push(ev);
+                    continue;
+                }
+
+                const evEndTs = getEvEnd(ev);
+                const hasNextAnchor = anchorsSorted.some(
+                    (a) => getDayKeyFromTs(a.ts) === evDay && a.ts >= evEndTs - 60 * 1000
+                );
+                if (!hasNextAnchor) {
+                    transfersBetweenAnchorsOk.push(ev);
+                    continue;
+                }
+            
+                const allowedFrom = new Set(prevPlaces.filter(Boolean));
+            
+                // Reťazenie: presun môže nadväzovať na už povolený presun po tej udalosti
+                for (const k of transfersBetweenAnchorsOk) {
+                    const kDay = k.dayKey || getDayKeyFromTs(getEvStart(k));
+                    if (kDay !== evDay) continue;
+                    const kStart = getEvStart(k);
+                    const kEnd = getEvEnd(k);
+                    if (kStart == null || kEnd == null) continue;
+                    if (kStart >= prevEnd - 60 * 1000 && kEnd <= evStart + 60 * 1000) {
+                        const kLegs = k.legs || [];
+                        const kTo = normPlace(kLegs[kLegs.length - 1]?.toName || k.toName);
+                        if (kTo) allowedFrom.add(kTo);
+                    }
+                }
+            
+                // Ak nepoznáme žiadne miesto, nemáme čo porovnať – ponechaj
+                if (allowedFrom.size === 0) {
+                    transfersBetweenAnchorsOk.push(ev);
+                    continue;
+                }
+            
+                const legs = ev.legs || [];
+                const from = normPlace(legs[0]?.fromName || ev.fromName);
+            
+                if (allowedFrom.has(from)) {
+                    transfersBetweenAnchorsOk.push(ev);
+                }
+                // inak: presun nezačína tam, kde skončila predchádzajúca udalosť → celý sa zahodí
+            }
+    
+            transfersBetweenAnchorsOk.sort((a, b) => {
+                if (a.sortTs !== b.sortTs) return a.sortTs - b.sortTs;
+                return String(a.title).localeCompare(String(b.title), 'sk');
+            });
+
+            // 🔥 Peší presun, ktorý končí 23:59 (implikovaný koniec dňa) a prekrýva sa s nasledujúcim
+            //    busovým presunom, sa skráti – jeho koniec sa nastaví na začiatok busu.
+            const getTransferStartTs = (ev) =>
+                ev.startTs != null && isFinite(ev.startTs) ? ev.startTs : ev.sortTs;
+            
+            const getTransferEndTs = (ev) =>
+                ev.endTs != null && isFinite(ev.endTs) ? ev.endTs : getTransferStartTs(ev);
+            
+            const isEndOfDayTs = (ts) => {
+                if (ts == null || !isFinite(ts)) return false;
+                const d = new Date(ts);
+                return d.getHours() === 23 && d.getMinutes() === 59;
+            };
+            
+            const hasBusLeg = (ev) => (ev.legs || []).some((l) => l && l.isWalking !== true);
+            
+            const getFirstBusLegStartTs = (ev) => {
+                let min = null;
+                for (const l of (ev.legs || [])) {
+                    if (!l || l.isWalking === true) continue;
+                    if (l.startTs != null && isFinite(l.startTs)) {
+                        min = min == null ? l.startTs : Math.min(min, l.startTs);
+                    }
+                }
+                return min;
+            };
+            
+            for (let i = 0; i < transfersBetweenAnchorsOk.length; i++) {
+                const walk = transfersBetweenAnchorsOk[i];
+                if (!walk || walk.isWalking !== true) continue;
+            
+                const walkStart = getTransferStartTs(walk);
+                const walkEnd = getTransferEndTs(walk);
+                if (walkStart == null || !isFinite(walkStart)) continue;
+                if (!isEndOfDayTs(walkEnd)) continue;
+            
+                const walkDay = walk.dayKey || getDayKeyFromTs(walkStart);
+            
+                // najbližší bus, ktorý začína pred koncom pešieho presunu (a nie pred jeho začiatkom)
+                let newEndTs = null;
+                for (let j = 0; j < transfersBetweenAnchorsOk.length; j++) {
+                    if (j === i) continue;
+                    const other = transfersBetweenAnchorsOk[j];
+                    if (!other || other.isWalking === true || !hasBusLeg(other)) continue;
+            
+                    const otherDay = other.dayKey || getDayKeyFromTs(getTransferStartTs(other));
+                    if (otherDay !== walkDay) continue;
+            
+                    const busStart = getFirstBusLegStartTs(other) ?? getTransferStartTs(other);
+                    if (busStart == null || !isFinite(busStart)) continue;
+            
+                    if (busStart > walkStart && busStart < walkEnd) {
+                        if (newEndTs == null || busStart < newEndTs) newEndTs = busStart;
+                    }
+                }
+            
+                if (newEndTs == null) continue;
+            
+                const newEndTime = formatTimeOnly(newEndTs);
+                const newStartTime = formatTimeOnly(walkStart);
+                const newRange = `${newStartTime} – ${newEndTime}`;
+            
+                transfersBetweenAnchorsOk[i] = {
+                    ...walk,
+                    endTs: newEndTs,
+                    timeLabel: newRange,
+                    legs: (walk.legs || []).map((l) => ({
+                        ...l,
+                        endTs: newEndTs,
+                        endTime: newEndTime,
+                        timeLabel: newRange,
+                    })),
+                };
+            }
+    
+            // --- Items: jeden riadok na leg, ale presun ostáva celý ---
+            const items = [];
+            for (const ev of transfersBetweenAnchorsOk) {
+                const legs = ev.legs || [];
+    
+                let fallbackTs = ev.sortTs != null && isFinite(ev.sortTs) ? ev.sortTs : null;
+                if (fallbackTs == null && ev.dayKey) {
+                    const [y, mo, d] = String(ev.dayKey).split('-').map(Number);
+                    if (y && mo && d) fallbackTs = new Date(y, mo - 1, d, 0, 0, 0, 0).getTime();
+                }
+    
+                legs.forEach((leg, legIdx) => {
+                    const baseTs = leg.startTs != null && isFinite(leg.startTs) ? leg.startTs : fallbackTs;
+                    if (baseTs == null) return;
+    
+                    const dateObj = new Date(baseTs);
+                    const timeLabel = leg.startTs != null && isFinite(leg.startTs) ? formatTimeOnly(leg.startTs) : '';
+                    const timeRange = (leg.startTs != null && leg.endTs != null)
+                        ? `${formatTimeOnly(leg.startTs)}–${formatTimeOnly(leg.endTs)}`
+                        : timeLabel;
+    
+                    items.push({
+                        id: `${ev.key}-leg${legIdx}`,
+                        key: `${ev.key}-leg${legIdx}`,
+                        parentKey: ev.key,
+                        category: ev.category,
+                        teamName: ev.teamName,
+                        dayKey: ev.dayKey,
+                        _dateObj: dateObj,
+                        _timeLabel: timeLabel,
+                        _startTs: leg.startTs,
+                        _endTs: leg.endTs,
+                        _legIdx: legIdx,
+                        _timeRangeLabel: timeRange,
+                        fromPlace: leg.fromName,
+                        toPlace: leg.toName,
+                        type: leg.isWalking ? 'walk' : 'bus',
+                        vehicleNumber: leg.busName || '',
+                        _leg: leg,
+                        _typeLabel: leg.isWalking ? 'Peši' : (leg.busName || 'Bus'),
+                    });
+                });
+            }
+    
+            if (cancelled || myRun !== runId) return;
+    
+            setTransports(items);
+            setTransportsLoading(false);
+        };
+    
+        dataReady = Promise.all([loadPlacesAndBuses(), loadMatchDurations(), loadRegistration()]);
+    
+        try {
+            const ttRef = doc(window.db, 'settings', 'transportTravelTimes');
+            unsubscribe = onSnapshot(ttRef, (snap) => {
+                if (!snap.exists()) {
+                    setTransports([]);
+                    setTransportsLoading(false);
+                    return;
+                }
+                const data = snap.data() || {};
+                processTransfers(data.transfers || {});
+            }, (err) => {
+                console.warn('[transports] onSnapshot error:', err);
+                setTransportsLoading(false);
+            });
+        } catch (e) {
+            console.warn('[transports] init error:', e);
+            setTransportsLoading(false);
+        }
+    
+        timeoutId = setTimeout(() => {
+            if (!cancelled) setTransportsLoading(false);
+        }, 5000);
+    
+        return () => {
+            cancelled = true;
+            if (unsubscribe) {
+                try { unsubscribe(); } catch (e) {}
+            }
+            if (timeoutId) clearTimeout(timeoutId);
+        };
+    }, [teamName, categoryName, matches, cateringRows, hallNames]);
+
     // ================= ZLÚČENIE =================
 
     const mergedRows = React.useMemo(() => {
         const rows = [];
     
+        // 🔥 Pridaj zápasy len ak sú viditeľné a filter to dovoľuje
         const shouldShowMatches = isMatchesVisible && (filter === null || filter === 'matches');
         if (shouldShowMatches) {
             matches.forEach((match) => {
@@ -1803,6 +3153,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             });
         }
 
+        // 🔥 Pridaj stravovanie len ak je viditeľné a filter to dovoľuje
         const shouldShowCatering = isCateringVisible && (filter === null || filter === 'catering');
         if (shouldShowCatering) {
             cateringRows.forEach((row) => {
@@ -1820,6 +3171,27 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             });
         }
 
+        // 🔥 Pridaj transporty – LEN ak je v DB nastavené showTransportPage  === true
+        const shouldshowTransportPage =
+            showTransportPage  === true &&
+            (filter === null || filter === 'transports') &&
+            transports.length > 0;
+        if (shouldshowTransportPage) {
+            // 🔥 Presuny sa zobrazujú celé, tak ako ich vrátil výpočet (bez skrývania jednotlivých legov a bez dedupu)
+            transports.forEach((t) => {
+                if (!t._dateObj) return;
+                rows.push({
+                    kind: 'transport',
+                    key: `transport-${t.id}`,
+                    dateObj: t._dateObj,
+                    timeMinutes: t._dateObj.getHours() * 60 + t._dateObj.getMinutes(),
+                    timeLabel: t._timeLabel,
+                    transport: t,
+                });
+            });
+        }
+
+        // Zoraď chronologicky
         rows.sort((a, b) => {
             const da = a.dateObj ? new Date(a.dateObj.getFullYear(), a.dateObj.getMonth(), a.dateObj.getDate()).getTime() : 0;
             const db = b.dateObj ? new Date(b.dateObj.getFullYear(), b.dateObj.getMonth(), b.dateObj.getDate()).getTime() : 0;
@@ -1828,7 +3200,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         });
     
         return rows;
-    }, [matches, cateringRows, filter, isMatchesVisible, isCateringVisible]);
+    }, [matches, cateringRows, transports, filter, isMatchesVisible, isCateringVisible, showTransportPage ]);
 
     // Zoskupenie podľa dňa
     const displayDays = React.useMemo(() => {
@@ -1846,15 +3218,24 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
     const loading = matchesLoading;
 
+    // 🔥 Vypočítame, či sú všetky loadingy false
     const allLoaded =
         !matchesLoading &&
         !cateringSettingsLoading &&
         !tournamentDaysLoading &&
         !packagesLoading &&
         !cateringAssignmentsLoading &&
-        !userTeamsLoading;
+        !userTeamsLoading &&
+        !transportsLoading;
+
+    // 🔥 Zobrazíme loading, ak je isLoadingEvents true ALEBO nie sú načítané všetky dáta
+    const cacheKey = `${teamName}|${categoryName}|${filter || ''}`;
 
     if (isLoadingEvents || !allLoaded) {
+        // Ak už máme predtým zobrazený obsah (tiché obnovenie), ukáž ho namiesto loadingu
+        if (lastRenderedEventsCache[cacheKey]) {
+            return lastRenderedEventsCache[cacheKey];
+        }
         return React.createElement(
             'div',
             { className: 'mt-4 bg-white rounded-xl shadow-xl p-6' },
@@ -1880,7 +3261,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
     const createMatchHash = (homeTeamId, awayTeamId) => {
         const encodedHome = encodeURIComponent(homeTeamId.replace(/ /g, '-'));
         const encodedAway = encodeURIComponent(awayTeamId.replace(/ /g, '-'));
-        return `matches.html#match/${encodedHome}/${encodedAway}`;
+        return `matches#match/${encodedHome}/${encodedAway}`;
     };
 
     const renderMatchRow = (entry, dayIndex, rowIndex) => {
@@ -1980,6 +3361,9 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 { className: 'px-4 py-3 whitespace-nowrap text-left' },
                 React.createElement('span', { className: 'font-medium text-gray-800 text-sm' }, awayTeamDisplay)
             ),
+            hasTransportRows
+                ? React.createElement('td', { className: 'px-2 py-3' }, null)
+                : null,
             React.createElement(
                 'td',
                 { className: 'px-4 py-3 whitespace-nowrap text-left' },
@@ -2070,6 +3454,10 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             );
         }
 
+        if (hasTransportRows) {
+              cells.push(React.createElement('td', { key: 'direction', className: 'px-2 py-3' }, null));
+        }
+
         cells.push(
             React.createElement(
                 'td',
@@ -2095,10 +3483,183 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         );
     };
 
-    const isCateringOnly = (filter === 'catering');
-    const dayHeaderColSpan = isCateringOnly ? 5 : 7;
+    const renderTransportRow = (entry, dayIndex, rowIndex) => {
+        const t = entry.transport;
+        const leg = t._leg || {};
+        const isCateringOnly = (filter === 'catering');
 
-    return React.createElement(
+        // Typ: Peši / Bus / názov busu
+        const typeLabel = t._typeLabel
+            || (leg.isWalking
+                ? 'Peši'
+                : (leg.busName || 'Bus'));
+        const typeColors = getTransportTypeColor(leg.isWalking ? 'walk' : 'bus');
+
+        const fromPlace = leg.fromName || t.fromPlace || '–';
+        const toPlace = leg.toName || t.toPlace || '–';
+
+        // Čas začiatku a konca
+        const startTime = leg.startTs != null && isFinite(leg.startTs)
+            ? formatTimeOnly(leg.startTs)
+            : (t._timeLabel || '--:--');
+        const endTime = leg.endTs != null && isFinite(leg.endTs)
+            ? formatTimeOnly(leg.endTs)
+            : '--:--';
+
+        // Spoločný render pre oba riadky
+        const renderLegRow = (rowKind, timeStr, placeStr) => {
+            const cells = [];
+
+            // Čas
+            cells.push(
+                React.createElement(
+                    'td',
+                    { key: 'time', className: 'px-4 py-2 whitespace-nowrap' },
+                    React.createElement(
+                        'span',
+                        { className: 'font-mono font-medium text-gray-700 text-sm' },
+                        timeStr
+                    )
+                )
+            );
+
+            // Typ (Peši / Bus / názov busu) – colSpan 3
+            cells.push(
+                React.createElement(
+                    'td',
+                    { key: 'type', className: 'px-4 py-2 whitespace-nowrap text-center', colSpan: 3 },
+                    rowKind === 'from'
+                        ? React.createElement(
+                              'span',
+                              {
+                                  className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                                  style: {
+                                      backgroundColor: typeColors.backgroundColor,
+                                      color: typeColors.textColor,
+                                      fontWeight: '500',
+                                  },
+                              },
+                              typeLabel
+                          )
+                        : null
+                )
+            );
+
+            // Smer – "Odkiaľ:" v prvom riadku, "Kam:" v druhom
+            cells.push(
+                React.createElement(
+                    'td',
+                    { key: 'direction', className: 'px-2 py-2 whitespace-nowrap text-right' },
+                    React.createElement(
+                        'span',
+                        { className: 'text-gray-500 text-sm font-medium' },
+                        rowKind === 'from' ? 'Odkiaľ:' : 'Kam:'
+                    )
+                )
+            );
+
+            // Miesto – ikona miesta vždy (nie chodec)
+            cells.push(
+                React.createElement(
+                    'td',
+                    { key: 'place', className: 'px-4 py-2 whitespace-nowrap text-left' },
+                    React.createElement(
+                        'div',
+                        { className: 'flex items-center gap-1' },
+                        React.createElement('i', {
+                            className: 'fa-solid fa-location-dot text-blue-400 text-xs',
+                        }),
+                        React.createElement(
+                            'span',
+                            { className: 'text-gray-600 text-sm max-w-48' },
+                            placeStr
+                        )
+                    )
+                )
+            );
+
+            if (!isCateringOnly) {
+                const isWalkingRow = leg.isWalking === true || t.type === 'walk';
+
+                // Info – pri pešom presune jedna spoločná bunka cez oba riadky (od / do)
+                if (isWalkingRow) {
+                    if (rowKind === 'from') {
+                        cells.push(
+                            React.createElement(
+                                'td',
+                                { key: 'info', className: 'px-4 py-2 align-middle', rowSpan: 2 },
+                                React.createElement(
+                                    'span',
+                                    { className: 'text-gray-600 text-sm' },
+                                    'Disponibilný čas na presun peši'
+                                )
+                            )
+                        );
+                    }
+                    // v riadku 'to' sa bunka Info nepridáva, zaberá ju rowSpan z riadku 'from'
+                } else {
+                    cells.push(
+                        React.createElement(
+                            'td',
+                            { key: 'info', className: 'px-4 py-2' },
+                            null
+                        )
+                    );
+                }
+
+                cells.push(
+                    React.createElement(
+                        'td',
+                        { key: 'detail', className: 'px-4 py-2 whitespace-nowrap text-center' },
+                        null
+                    )
+                );
+            }
+
+            // 🔥 Ak ide o druhý riadok (čas konca + kam), potlač border medzi riadkami
+            const isSecondRow = rowKind === 'to';
+            const rowClass = isSecondRow
+                ? 'transition-colors !border-t-0'
+                : 'transition-colors';
+
+            // 🔥 Spoločné zvýraznenie oboch riadkov presunu pri prechode myšou
+            const setPairHover = (event, isHovered) => {
+                const currentRow = event.currentTarget;
+                const pairRow = isSecondRow
+                    ? currentRow.previousElementSibling
+                    : currentRow.nextElementSibling;
+
+                currentRow.classList.toggle('bg-gray-50', isHovered);
+                if (pairRow) pairRow.classList.toggle('bg-gray-50', isHovered);
+            };
+
+            return React.createElement(
+                'tr',
+                {
+                    key: `${entry.key}-${rowKind}`,
+                    className: rowClass,
+                    onMouseEnter: (e) => setPairHover(e, true),
+                    onMouseLeave: (e) => setPairHover(e, false),
+                },
+                cells
+            );
+        };
+
+        // 🔥 Vráť DVA riadky – prvý čas začiatku + odkiaľ, druhý čas konca + kam
+        return React.createElement(
+            React.Fragment,
+            { key: entry.key },
+            renderLegRow('from', startTime, fromPlace),
+            renderLegRow('to', endTime, toPlace)
+        );
+    };
+
+    const isCateringOnly = (filter === 'catering');
+    const isTransportOnly = mergedRows.length > 0 && mergedRows.every((r) => r.kind === 'transport');
+    const hasTransportRows = mergedRows.some((r) => r.kind === 'transport');
+    const dayHeaderColSpan = (isCateringOnly ? 5 : 7) + (hasTransportRows ? 1 : 0);
+
+    const finalContent = React.createElement(
         'div',
         { className: 'mt-4 bg-white rounded-xl shadow-xl p-6 overflow-hidden' },
         React.createElement(
@@ -2121,6 +3682,8 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                         React.createElement('th', { className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-24' }, 'Čas'),
                         isCateringOnly ? (
                             React.createElement('th', { className: 'px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider', colSpan: 3 }, 'Typ stravovania')
+                        ) : isTransportOnly ? (
+                            React.createElement('th', { className: 'px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider', colSpan: 3 }, 'Typ presunu')
                         ) : (
                             React.createElement(React.Fragment, null,
                                 React.createElement('th', { className: 'px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider' }, 'Domáci'),
@@ -2128,6 +3691,9 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                                 React.createElement('th', { className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider' }, 'Hostia')
                             )
                         ),
+                        hasTransportRows
+                            ? React.createElement('th', { className: 'px-2 py-3 w-20' }, '')
+                            : null,
                         React.createElement('th', { className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-32' }, 'Miesto'),
                         isCateringOnly ? null : React.createElement('th', { className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-48' }, 'Info'),
                         isCateringOnly ? null : React.createElement('th', { className: 'px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider w-20' }, '')
@@ -2158,6 +3724,8 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                         dayGroup.rows.forEach((entry, rowIndex) => {
                             if (entry.kind === 'match') {
                                 rows.push(renderMatchRow(entry, dayIndex, rowIndex));
+                            } else if (entry.kind === 'transport') {
+                                rows.push(renderTransportRow(entry, dayIndex, rowIndex));
                             } else {
                                 rows.push(renderCateringRow(entry, dayIndex, rowIndex));
                             }
@@ -2174,209 +3742,387 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             `Počet udalostí: ${mergedRows.length}`
         )
     );
+    lastRenderedEventsCache[cacheKey] = finalContent;
+    return finalContent;
+};
+
+const renderTeamDetails = () => {
+    if (!selectedTeamDetails) return null;
+
+    const categoryFromUrl = getCategoryFromUrl();
+    const hasCategoryInUrl = !!categoryFromUrl;
+
+    const sortedOccurrences = [...selectedTeamDetails.occurrences].sort((a, b) => {
+        const categoryCompare = slovakCollator.compare(a.category, b.category);
+        if (categoryCompare !== 0) return categoryCompare;
+        return slovakCollator.compare(a.teamName, b.teamName);
+    });
+
+    let categoryId = null;
+    const currentCategoryName = selectedTeamDetails.category || categoryFromUrl;
+    if (currentCategoryName) {
+        const foundId = Object.keys(categoryIdToNameMap).find(id => categoryIdToNameMap[id] === currentCategoryName);
+        if (foundId) categoryId = foundId;
+    }
+
+    // Zistíme, či je nejaké tlačidlo modré (vybrané)
+    // T.j. či máme vybranú kategóriu a tím
+    const isAnyButtonSelected = hasCategoryInUrl && 
+                                selectedTeamDetails.category !== null &&
+                                selectedTeamDetails.category !== undefined;
+
+    return React.createElement(
+        'div',
+        { className: 'w-full' },
+        React.createElement(
+            'div',
+            { className: 'mb-6' },
+            React.createElement(
+                'div',
+                { className: 'flex justify-between items-center' },
+                React.createElement(
+                    'div',
+                    null,
+                    React.createElement(
+                        'button',
+                        {
+                            onClick: closeTeamDetails,
+                            className: 'px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors flex items-center gap-2'
+                        },
+                        '← Späť na prehľad'
+                    ),
+                    React.createElement(
+                        'h2',
+                        { className: 'text-2xl font-bold text-gray-800 mt-4' },
+                        `Tím: ${selectedTeamDetails.teamName}`
+                    )
+                )
+            )
+        ),
+        React.createElement(
+            'div',
+            { className: 'bg-white rounded-xl shadow-xl p-6' },
+            React.createElement(
+                'h3',
+                { className: 'text-lg font-semibold text-gray-700 mb-4' },
+                'Tím v kategóriách:'
+            ),
+            React.createElement(
+                'div',
+                { className: 'flex flex-wrap gap-3 mt-2' },
+                sortedOccurrences.map((occ, index) => {
+                    let isSelected = false;
+                    if (hasCategoryInUrl) {
+                        if (selectedTeamDetails.category === null) {
+                            isSelected = occ.teamName === selectedTeamDetails.teamName;
+                        } else {
+                            isSelected = occ.category === selectedTeamDetails.category && 
+                                       occ.teamName === selectedTeamDetails.teamName;
+                        }
+                    }
+                    const buttonLabel = `${occ.category} | ${occ.teamName}`;
+                    return React.createElement(
+                        'button',
+                        {
+                            key: index,
+                            className: `px-4 py-2 rounded-lg transition-colors text-sm font-medium ${
+                                hasCategoryInUrl && isSelected 
+                                    ? 'bg-blue-500 text-white hover:bg-blue-600' 
+                                    : 'bg-gray-300 text-gray-700 hover:bg-gray-400'
+                            }`,
+                            onClick: () => handleTeamOccurrenceClick(occ)
+                        },
+                        buttonLabel
+                    );
+                })
+            ),
+            React.createElement(
+                'div',
+                { className: 'mt-6 pt-4 border-t border-gray-200 text-sm text-gray-500' },
+                `Celkový počet tímov: ${selectedTeamDetails.occurrences.length}`
+            )
+        ),
+        // --- UDALOSTI TÍMU (zlúčené zápasy + stravovanie) ---
+        (isAnyButtonSelected && (isCateringVisible || isMatchesVisible)) ? React.createElement(TeamEventsList, {
+            teamName: selectedTeamDetails.teamName,
+            categoryName: selectedTeamDetails.category || categoryFromUrl || '',
+            categoryId: categoryId,
+            filter: teamEventsFilter,
+            refreshKey: matchesRefreshKey,
+            isMatchesVisible: isMatchesVisible,
+            isCateringVisible: isCateringVisible,
+            isLoadingEvents: isLoadingEvents,
+            setIsLoadingEvents: setIsLoadingEvents
+        }) : null,
+        renderTeamRoster()
+    );
 };
 
 const TeamsOverviewApp = (props) => {
-    const [uiNotification, setUiNotification] = useState(null);
-    
+    const [categoryIdToNameMap, setCategoryIdToNameMap] = useState({});
     const [selectedTeamDetails, setSelectedTeamDetails] = useState(null);
-    const [isInitialLoad, setIsInitialLoad] = useState(true);
     const [teamRoster, setTeamRoster] = useState([]);
     const [isLoadingRoster, setIsLoadingRoster] = useState(false);
     const [rosterTeamName, setRosterTeamName] = useState('');
     const [rosterCategoryName, setRosterCategoryName] = useState('');
-    const [rosterUnsubscribe, setRosterUnsubscribe] = useState(null);
     const [membersStats, setMembersStats] = useState({});
-    const [updateTrigger, setUpdateTrigger] = useState(0);
-    const [categoryIdToNameMap, setCategoryIdToNameMap] = useState({});
-
     const [matchesRefreshKey, setMatchesRefreshKey] = useState(0);
-
-    const [isMatchesVisible, setIsMatchesVisible] = useState(
-        window.pagesVisibility && 
-        window.pagesVisibility['matches'] && 
-        window.pagesVisibility['matches'].visible === true
-    );
-    
-    const [isCateringVisible, setIsCateringVisible] = useState(
-        window.pagesVisibility && 
-        window.pagesVisibility['catering'] && 
-        window.pagesVisibility['catering'].visible === true
-    );
-
     const [teamEventsFilter, setTeamEventsFilter] = useState(null);
     const [isLoadingEvents, setIsLoadingEvents] = useState(false);
+    const [showTransportPage, setShowTransportPage] = useState(
+        !!(window.pagesVisibility && window.pagesVisibility['transport'] && window.pagesVisibility['transport'].visible === true)
+    );
+    const [dbReady, setDbReady] = useState(!!window.db);
 
-    // Získa tímy prihláseného používateľa z props alebo z window.globalUserProfileData
-    const getUserTeamsFromProfile = () => {
-        const profile = props.userProfileData || window.globalUserProfileData;
-        if (!profile || !profile.teams) return [];
+    const [isRostersVisible, setIsRostersVisible] = useState(
+        !!(window.pagesVisibility && window.pagesVisibility['rosters'] && window.pagesVisibility['rosters'].visible === true)
+    );
+    const [isCateringVisible, setIsCateringVisible] = useState(
+        !!(window.pagesVisibility && window.pagesVisibility['catering'] && window.pagesVisibility['catering'].visible === true)
+    );
+    const [isMatchesVisible, setIsMatchesVisible] = useState(
+        !!(window.pagesVisibility && window.pagesVisibility['matches'] && window.pagesVisibility['matches'].visible === true)
+    );
 
+    const rosterUnsubscribeRef = useRef(null);
+    const completedStatusRef = useRef(null);
+
+    // ------------------------------------------------------------
+    // Profil prihláseného používateľa (nastavuje authentication.js)
+    // ------------------------------------------------------------
+    const userProfileData = props.userProfileData || window.globalUserProfileData || null;
+    const isLoggedIn =
+        !!userProfileData &&
+        userProfileData.role !== 'anonymous' &&
+        window.isAnonymousUser !== true;
+    // Používateľ je prihlásený vo Firebase, ale profil sa ešte načítava
+    const isProfileLoading =
+        !userProfileData &&
+        (!window.isGlobalAuthReady || !!(window.auth && window.auth.currentUser));
+
+    // Tímy patriace prihlásenému používateľovi: userProfileData.teams = { [kategória]: [ {teamName, id, ...} ] }
+    const myTeams = React.useMemo(() => {
         const result = [];
-        Object.entries(profile.teams).forEach(([categoryName, teamsArray]) => {
-            if (Array.isArray(teamsArray)) {
-                teamsArray.forEach(team => {
-                    if (team && team.teamName) {
-                        result.push({
-                            teamName: team.teamName,
-                            category: categoryName,
-                            groupName: team.groupName || null,
-                            order: team.order ?? null,
-                            id: team.id
-                        });
-                    }
+        const teamsObj = userProfileData && userProfileData.teams;
+        if (!teamsObj || typeof teamsObj !== 'object') return result;
+        Object.entries(teamsObj).forEach(([categoryName, teamArray]) => {
+            if (!Array.isArray(teamArray)) return;
+            teamArray.forEach((team) => {
+                if (!team || !team.teamName) return;
+                result.push({
+                    category: categoryName,
+                    teamName: team.teamName,
+                    uid: userProfileData.id || null,
+                    id: team.id,
+                    groupName: team.groupName || null,
+                    order: team.order ?? null
                 });
-            }
+            });
+        });
+        result.sort((a, b) => {
+            const c = slovakCollator.compare(a.category, b.category);
+            return c !== 0 ? c : slovakCollator.compare(a.teamName, b.teamName);
         });
         return result;
-    };
+    }, [userProfileData]);
 
+    const myTeamsKey = myTeams.map((t) => `${t.category}||${t.teamName}`).join('##');
+
+    // ------------------------------------------------------------
+    // Efekty
+    // ------------------------------------------------------------
     useEffect(() => {
-        if (!window.db) return;
-    
-        const pagesRef = collection(window.db, 'pages');
-        const unsubscribe = onSnapshot(pagesRef, (snapshot) => {
-            let matchesVisible = false;
-            let cateringVisible = false;
-            
-            snapshot.forEach((doc) => {
-                if (doc.id === 'matches') {
-                    const data = doc.data();
-                    matchesVisible = data.visible === true;
-                }
-                if (doc.id === 'catering') {
-                    const data = doc.data();
-                    cateringVisible = data.visible === true;
-                }
-            });
-        
-            if (!window.pagesVisibility) window.pagesVisibility = {};
-            window.pagesVisibility['matches'] = { visible: matchesVisible };
-            window.pagesVisibility['catering'] = { visible: cateringVisible };
-            
-            setIsMatchesVisible(matchesVisible);
-            setIsCateringVisible(cateringVisible);
-        }, (error) => {
-        });
-    
-        return () => {
-            if (unsubscribe) unsubscribe();
-        };
+        if (window.db) { setDbReady(true); return; }
+        const onReady = () => setDbReady(true);
+        window.addEventListener('dbInitialized', onReady);
+        return () => window.removeEventListener('dbInitialized', onReady);
     }, []);
 
+    // Automatický výber tímu: zachová aktuálny výber, inak vyberie prvý tím používateľa
     useEffect(() => {
-        if (!window.db) return;
-        
-        const matchesRef = collection(window.db, 'matches');
-        const unsubscribe = onSnapshot(matchesRef, (snapshot) => {
-            let shouldRefresh = false;
-            
-            snapshot.docChanges().forEach((change) => {
-                if (change.type === 'modified') {
-                    const data = change.doc.data();
-                    if (data.status === 'completed') {
-                        shouldRefresh = true;
-                    }
-                }
-            });
-            
-            if (shouldRefresh) {
-                setMatchesRefreshKey(prev => prev + 1);
+        if (myTeams.length === 0) {
+            setSelectedTeamDetails(null);
+            return;
+        }
+        setSelectedTeamDetails((prev) => {
+            const current = prev
+                ? myTeams.find((t) => t.category === prev.category && t.teamName === prev.teamName)
+                : null;
+            const chosen = current || myTeams[0];
+            if (
+                prev &&
+                prev.category === chosen.category &&
+                prev.teamName === chosen.teamName &&
+                prev.occurrences.length === myTeams.length
+            ) {
+                return prev;
             }
-        }, () => {});
-        
-        return () => unsubscribe();
-    }, []);
+            return { teamName: chosen.teamName, category: chosen.category, occurrences: myTeams };
+        });
+    }, [myTeamsKey]);
 
-    // Načítanie mapovania categoryId -> categoryName
+    // Viditeľnosť stránok (matches / rosters / catering / transport)
     useEffect(() => {
-        if (!window.db) return;
-        const unsubscribeCategories = onSnapshot(doc(window.db, 'settings', 'categories'), (docSnap) => {
-            const categoryIdToName = {};
+        if (!dbReady || !window.db) return;
+        const unsubscribe = onSnapshot(collection(window.db, 'pages'), (snapshot) => {
+            const vis = { rosters: false, matches: false, catering: false, transport: false };
+            snapshot.forEach((d) => {
+                if (d.id in vis) vis[d.id] = d.data().visible === true;
+            });
+            if (!window.pagesVisibility) window.pagesVisibility = {};
+            Object.keys(vis).forEach((k) => { window.pagesVisibility[k] = { visible: vis[k] }; });
+            setIsRostersVisible(vis.rosters);
+            setIsMatchesVisible(vis.matches);
+            setIsCateringVisible(vis.catering);
+            setShowTransportPage(vis.transport);
+        }, () => {});
+        return () => unsubscribe();
+    }, [dbReady]);
+
+    // Obnovenie udalostí po zmene stavu "completed" niektorého zápasu
+    useEffect(() => {
+        if (!dbReady || !window.db) return;
+        let debounceTimer = null;
+        const unsubscribe = onSnapshot(collection(window.db, 'matches'), (snapshot) => {
+            const current = {};
+            snapshot.forEach((d) => { current[d.id] = d.data().status === 'completed'; });
+            const prev = completedStatusRef.current;
+            completedStatusRef.current = current;
+            if (prev === null) return;
+            const changed = Object.keys(current).some((id) => (prev[id] || false) !== current[id]);
+            if (!changed) return;
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => setMatchesRefreshKey((k) => k + 1), 300);
+        }, () => {});
+        return () => {
+            clearTimeout(debounceTimer);
+            unsubscribe();
+        };
+    }, [dbReady]);
+
+    // Kategórie (id -> názov)
+    useEffect(() => {
+        if (!dbReady || !window.db) return;
+        const unsubscribe = onSnapshot(doc(window.db, 'settings', 'categories'), (docSnap) => {
+            const map = {};
             if (docSnap.exists()) {
-                const categoryData = docSnap.data();
-                Object.entries(categoryData).forEach(([categoryId, categoryObject]) => {
-                    if (categoryObject && categoryObject.name) {
-                        categoryIdToName[categoryId] = categoryObject.name;
-                    }
+                Object.entries(docSnap.data()).forEach(([categoryId, categoryObject]) => {
+                    if (categoryObject && categoryObject.name) map[categoryId] = categoryObject.name;
                 });
             }
-            setCategoryIdToNameMap(categoryIdToName);
-        });
+            setCategoryIdToNameMap(map);
+        }, () => {});
+        return () => unsubscribe();
+    }, [dbReady]);
 
-        return () => unsubscribeCategories();
-    }, []);
-
-    useEffect(() => {
-        if (selectedTeamDetails) {
-            document.body.style.overflow = '';
-            document.documentElement.style.overflow = '';
-        } else {
-            document.body.style.overflow = 'hidden';
-            document.documentElement.style.overflow = 'hidden';
+    // ------------------------------------------------------------
+    // Súpiska
+    // ------------------------------------------------------------
+    const stopRosterListener = () => {
+        if (rosterUnsubscribeRef.current) {
+            try { rosterUnsubscribeRef.current(); } catch (e) {}
+            rosterUnsubscribeRef.current = null;
         }
-    
-        return () => {
-            document.body.style.overflow = '';
-            document.documentElement.style.overflow = '';
-        };
-    }, [selectedTeamDetails]);
+        if (window.__rosterTimeoutId) {
+            clearTimeout(window.__rosterTimeoutId);
+            window.__rosterTimeoutId = null;
+        }
+    };
 
-    useEffect(() => {
-        if (!window.db) return;
-        
-        const eventsRef = collection(window.db, 'matchEvents');
-        const eventsQuery = query(eventsRef);
-        
-        const unsubscribe = onSnapshot(eventsQuery, (snapshot) => {
-            if (selectedTeamDetails && teamRoster.length > 0) {
-                setUpdateTrigger(prev => prev + 1);
-            }
-        }, (error) => {
-        });
+    const loadTeamRoster = (teamName, categoryName) => {
+        stopRosterListener();
 
-        return () => {
-            if (unsubscribe) unsubscribe();
-        };
-    }, [selectedTeamDetails, teamRoster]);
-    
-    useEffect(() => {    
-        if (!teamRoster || teamRoster.length === 0 || !window.db) {
+        if (!teamName || !categoryName) {
+            setTeamRoster([]);
+            setIsLoadingRoster(false);
+            setRosterTeamName('');
+            setRosterCategoryName('');
             setMembersStats({});
             return;
         }
-    
+
+        setIsLoadingRoster(true);
+        setRosterTeamName(teamName);
+        setRosterCategoryName(categoryName);
+
+        try {
+            rosterUnsubscribeRef.current = loadTeamMembers(teamName, categoryName, (members) => {
+                setTeamRoster(members);
+                setIsLoadingRoster(false);
+            });
+        } catch (error) {
+            setIsLoadingRoster(false);
+            setTeamRoster([]);
+            setMembersStats({});
+        }
+
+        window.__rosterTimeoutId = setTimeout(() => setIsLoadingRoster(false), 5000);
+    };
+
+    useEffect(() => {
+        return () => {
+            stopRosterListener();
+            if (window.__eventsLoadingTimeout) {
+                clearTimeout(window.__eventsLoadingTimeout);
+                window.__eventsLoadingTimeout = null;
+            }
+        };
+    }, []);
+
+    // Pri zmene vybraného tímu: načítaj súpisku a udalosti
+    const selectedTeamNameValue = selectedTeamDetails ? selectedTeamDetails.teamName : null;
+    const selectedCategoryValue = selectedTeamDetails ? selectedTeamDetails.category : null;
+    const resolvedCategoryName = selectedCategoryValue
+        ? (categoryIdToNameMap[selectedCategoryValue] || selectedCategoryValue)
+        : null;
+
+    useEffect(() => {
+        if (!selectedTeamNameValue || !resolvedCategoryName) {
+            stopRosterListener();
+            setTeamRoster([]);
+            setIsLoadingRoster(false);
+            setRosterTeamName('');
+            setRosterCategoryName('');
+            setMembersStats({});
+            setIsLoadingEvents(false);
+            return;
+        }
+
+        setIsLoadingEvents(true);
+        if (window.__eventsLoadingTimeout) clearTimeout(window.__eventsLoadingTimeout);
+        window.__eventsLoadingTimeout = setTimeout(() => {
+            setIsLoadingEvents(false);
+            window.__eventsLoadingTimeout = null;
+        }, 5000);
+
+        loadTeamRoster(selectedTeamNameValue, resolvedCategoryName);
+    }, [selectedTeamNameValue, resolvedCategoryName]);
+
+    // ------------------------------------------------------------
+    // Štatistiky členov súpisky (gólové / disciplinárne udalosti)
+    // ------------------------------------------------------------
+    useEffect(() => {
+        if (!dbReady || !window.db || !teamRoster || teamRoster.length === 0) {
+            setMembersStats({});
+            return;
+        }
+
         const currentTeamName = rosterTeamName || selectedTeamDetails?.teamName || '';
         const currentCategoryName = rosterCategoryName || selectedTeamDetails?.category || '';
-        
         if (!currentTeamName || !currentCategoryName) {
             setMembersStats({});
             return;
         }
-    
-        const matchesRef = collection(window.db, 'matches');
-        const matchesQuery = query(matchesRef);
-    
-        let matchIds = new Set();
-        let isFirstLoad = true;
-    
-        const getBaseTeamName = (teamName) => {
-            if (!teamName) return teamName;
-            const parts = teamName.trim().split(' ');
-            if (parts.length >= 2) {
-                const lastPart = parts[parts.length - 1];
-                if (lastPart.length === 1 && /[A-ZÁÄČĎÉÍĽĹŇÓÔŘŠŤÚÝŽa-záäčďéíĺľňóôřšťúýž]/.test(lastPart)) {
-                    return parts.slice(0, -1).join(' ');
-                }
-            }
-            return teamName;
-        };
-    
-        const calculateStatsFromEvents = (eventsSnapshot, chunkIndex) => {    
+
+        let cancelled = false;
+        let matchTeamMap = {};
+        let currentMatchIdsKey = null;
+        let eventsUnsubscribers = [];
+
+        const buildEmptyStats = () => {
             const stats = {};
-            teamRoster.forEach((member, idx) => {
-                const memberKey = `${member.type}_${member.originalIndex}`;
-                stats[memberKey] = {
+            teamRoster.forEach((member) => {
+                stats[`${member.type}_${member.originalIndex}`] = {
                     goals: 0,
                     convertedPenalties: 0,
                     missedPenalties: 0,
@@ -2393,39 +4139,24 @@ const TeamsOverviewApp = (props) => {
                     categoryName: member.categoryName
                 };
             });
-        
-            eventsSnapshot.forEach((doc) => {
-                const eventData = doc.data();
-                const matchId = eventData.matchId;
-                
-                if (eventData.categoryName && eventData.categoryName !== currentCategoryName) {
-                    return;
-                }
-                
-                const matchInfo = matchTeamMap[matchId];
-                if (!matchInfo) {
-                    return;
-                }
-                
-                let isOurTeam = false;
-                if (eventData.team === 'home' && matchInfo.homeTeam === currentTeamName) {
-                    isOurTeam = true;
-                } else if (eventData.team === 'away' && matchInfo.awayTeam === currentTeamName) {
-                    isOurTeam = true;
-                } else {
-                    return;
-                }
-        
-                const matchTeamName = eventData.team === 'home' ? matchInfo.homeTeam : matchInfo.awayTeam;
-                if (eventData.categoryName && matchTeamName && matchTeamName.includes(eventData.categoryName)) {
-                    if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
-                        try {
-                            window.matchTracker.getTeamNameByDisplayId(matchTeamName);
-                        } catch (err) {
-                        }
-                    }
-                }
-                
+            return stats;
+        };
+
+        const calculateStatsFromEvents = (eventsSnapshot) => {
+            const stats = buildEmptyStats();
+
+            eventsSnapshot.forEach((d) => {
+                const eventData = d.data();
+                if (eventData.categoryName && eventData.categoryName !== currentCategoryName) return;
+
+                const matchInfo = matchTeamMap[eventData.matchId];
+                if (!matchInfo) return;
+
+                const isOurTeam =
+                    (eventData.team === 'home' && matchInfo.homeTeam === currentTeamName) ||
+                    (eventData.team === 'away' && matchInfo.awayTeam === currentTeamName);
+                if (!isOurTeam) return;
+
                 let foundMemberKey = null;
                 for (const [memberKey, stat] of Object.entries(stats)) {
                     if (stat.dbArrayName === eventData.memberTypeKey && stat.dbIndex === eventData.memberIndex) {
@@ -2433,598 +4164,180 @@ const TeamsOverviewApp = (props) => {
                         break;
                     }
                 }
-                
-                if (!foundMemberKey) {
-                    return;
-                }
-                
+                if (!foundMemberKey) return;
+
                 const stat = stats[foundMemberKey];
-                
                 switch (eventData.eventType) {
                     case 'goal':
                         stat.goals++;
-                        if (eventData.eventSubtype === 'converted_penalty') {
-                            stat.convertedPenalties++;
-                        }
+                        if (eventData.eventSubtype === 'converted_penalty') stat.convertedPenalties++;
                         break;
                     case 'penalty':
                         stat.missedPenalties++;
                         break;
                     case 'card':
-                        if (eventData.eventSubtype === 'yellow') {
-                            stat.yellowCards++;
-                        } else if (eventData.eventSubtype === 'red') {
-                            stat.redCards++;
-                        } else if (eventData.eventSubtype === 'blue') {
-                            stat.blueCards++;
-                        }
+                        if (eventData.eventSubtype === 'yellow') stat.yellowCards++;
+                        else if (eventData.eventSubtype === 'red') stat.redCards++;
+                        else if (eventData.eventSubtype === 'blue') stat.blueCards++;
                         break;
                     case 'exclusion':
                         stat.exclusions++;
                         break;
                 }
             });
-                
+
             return stats;
         };
-    
-        let eventsUnsubscribe = null;
-    
+
+        const stopEventsListeners = () => {
+            eventsUnsubscribers.forEach((u) => { try { u(); } catch (e) {} });
+            eventsUnsubscribers = [];
+        };
+
         const setupEventsListener = (matchIdsArray) => {
-            
-            if (eventsUnsubscribe) {
-                try {
-                    eventsUnsubscribe();
-                } catch (e) {}
-                eventsUnsubscribe = null;
-            }
-    
+            stopEventsListeners();
+
             if (matchIdsArray.length === 0) {
-                const emptyStats = {};
-                teamRoster.forEach((member, idx) => {
-                    const memberKey = `${member.type}_${member.originalIndex}`;
-                    emptyStats[memberKey] = {
-                        goals: 0,
-                        convertedPenalties: 0,
-                        missedPenalties: 0,
-                        yellowCards: 0,
-                        redCards: 0,
-                        blueCards: 0,
-                        exclusions: 0,
-                        dbArrayName: member.dbArrayName,
-                        dbIndex: member.originalIndex,
-                        name: `${member.firstName} ${member.lastName}`.trim(),
-                        jerseyNumber: member.jerseyNumber || '',
-                        memberType: member.type
-                    };
-                });
-                setMembersStats(emptyStats);
+                setMembersStats(buildEmptyStats());
                 return;
             }
-    
+
+            // Firestore 'in' dotaz podporuje max. 10 hodnôt
             const chunkSize = 10;
             const chunks = [];
             for (let i = 0; i < matchIdsArray.length; i += chunkSize) {
                 chunks.push(matchIdsArray.slice(i, i + chunkSize));
             }
-    
-            const listeners = [];
-            let processedChunks = 0;
-            const combinedStats = {};
-    
-            chunks.forEach((chunk, index) => {
-                
-                const eventsRef = collection(window.db, 'matchEvents');
-                const eventsQuery = query(
-                    eventsRef,
-                    where('matchId', 'in', chunk)
-                );
-    
-                const listener = onSnapshot(eventsQuery, (eventsSnapshot) => {
-                    
-                    const chunkStats = calculateStatsFromEvents(eventsSnapshot, index + 1);
-                    
-                    Object.entries(chunkStats).forEach(([memberKey, stat]) => {
-                        if (!combinedStats[memberKey]) {
-                            combinedStats[memberKey] = {
-                                goals: 0,
-                                convertedPenalties: 0,
-                                missedPenalties: 0,
-                                yellowCards: 0,
-                                redCards: 0,
-                                blueCards: 0,
-                                exclusions: 0,
-                                dbArrayName: stat.dbArrayName,
-                                dbIndex: stat.dbIndex,
-                                name: stat.name,
-                                jerseyNumber: stat.jerseyNumber,
-                                memberType: stat.memberType
-                            };
-                        }
-                        combinedStats[memberKey].goals += stat.goals;
-                        combinedStats[memberKey].convertedPenalties += stat.convertedPenalties;
-                        combinedStats[memberKey].missedPenalties += stat.missedPenalties;
-                        combinedStats[memberKey].yellowCards += stat.yellowCards;
-                        combinedStats[memberKey].redCards += stat.redCards;
-                        combinedStats[memberKey].blueCards += stat.blueCards;
-                        combinedStats[memberKey].exclusions += stat.exclusions;
+
+            const chunkResults = new Array(chunks.length).fill(null);
+
+            const publish = () => {
+                if (cancelled) return;
+                const combined = buildEmptyStats();
+                chunkResults.forEach((cs) => {
+                    if (!cs) return;
+                    Object.entries(cs).forEach(([key, st]) => {
+                        const target = combined[key];
+                        if (!target) return;
+                        target.goals += st.goals;
+                        target.convertedPenalties += st.convertedPenalties;
+                        target.missedPenalties += st.missedPenalties;
+                        target.yellowCards += st.yellowCards;
+                        target.redCards += st.redCards;
+                        target.blueCards += st.blueCards;
+                        target.exclusions += st.exclusions;
                     });
-    
-                    processedChunks++;
-    
-                    if (processedChunks === chunks.length) {
-                        
-                        const finalStats = {};
-                        Object.entries(combinedStats).forEach(([memberKey, stat]) => {
-                            finalStats[memberKey] = {
-                                goals: stat.goals || 0,
-                                convertedPenalties: stat.convertedPenalties || 0,
-                                missedPenalties: stat.missedPenalties || 0,
-                                yellowCards: stat.yellowCards || 0,
-                                redCards: stat.redCards || 0,
-                                blueCards: stat.blueCards || 0,
-                                exclusions: stat.exclusions || 0,
-                                dbArrayName: stat.dbArrayName,
-                                dbIndex: stat.dbIndex,
-                                name: stat.name,
-                                jerseyNumber: stat.jerseyNumber,
-                                memberType: stat.memberType
-                            };
-                        });
-                        setMembersStats(finalStats);
-                        processedChunks = 0;
-                        
-                        Object.keys(combinedStats).forEach(key => {
-                            combinedStats[key] = {
-                                goals: 0,
-                                convertedPenalties: 0,
-                                missedPenalties: 0,
-                                yellowCards: 0,
-                                redCards: 0,
-                                blueCards: 0,
-                                exclusions: 0,
-                                dbArrayName: combinedStats[key].dbArrayName,
-                                dbIndex: combinedStats[key].dbIndex,
-                                name: combinedStats[key].name,
-                                jerseyNumber: combinedStats[key].jerseyNumber,
-                                memberType: combinedStats[key].memberType
-                            };
-                        });
-                    }
-                }, (error) => {
-                    processedChunks++;
-                    if (processedChunks === chunks.length) {
-                        processedChunks = 0;
-                    }
                 });
-    
-                listeners.push(listener);
-            });
-    
-            eventsUnsubscribe = () => {
-                listeners.forEach(listener => {
-                    try {
-                        listener();
-                    } catch (e) {}
-                });
+                setMembersStats(combined);
             };
+
+            chunks.forEach((chunk, index) => {
+                const eventsQuery = query(collection(window.db, 'matchEvents'), where('matchId', 'in', chunk));
+                const unsub = onSnapshot(eventsQuery, (eventsSnapshot) => {
+                    chunkResults[index] = calculateStatsFromEvents(eventsSnapshot);
+                    publish();
+                }, () => {
+                    chunkResults[index] = buildEmptyStats();
+                    publish();
+                });
+                eventsUnsubscribers.push(unsub);
+            });
         };
-    
-        let unsubscribeMatches = null;
-        let matchTeamMap = {};
-    
-        const teamNameContainsCategory = (teamName, categoryName) => {
-            if (!teamName || !categoryName) return false;
-            return teamName.includes(categoryName);
-        };
-        
+
         const mapMatchTeamName = async (matchTeamName, categoryName) => {
             if (!matchTeamName) return matchTeamName;
-            if (teamNameContainsCategory(matchTeamName, categoryName)) {
+            if (categoryName && matchTeamName.includes(categoryName)) {
                 if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
                     try {
                         const mapped = await window.matchTracker.getTeamNameByDisplayId(matchTeamName);
                         if (mapped) return mapped;
-                    } catch (err) {
-                    }
+                    } catch (err) {}
                 }
             }
             return matchTeamName;
         };
-        
+
         const processMatches = async (matchesSnapshot) => {
             const newMatchIds = new Set();
-            const newMatchTeamMap = {};            
-            
-            const fullTeamName = currentTeamName;
-            const categoryForMapping = currentCategoryName;
-            
+            const newMatchTeamMap = {};
             const rawMatches = [];
-            matchesSnapshot.forEach(doc => {
-                rawMatches.push({ id: doc.id, data: doc.data() });
-            });
-            
+            matchesSnapshot.forEach((d) => rawMatches.push({ id: d.id, data: d.data() }));
+
             for (const { id: matchId, data: matchData } of rawMatches) {
                 let convertedHome = convertIdentifierToDisplayName(matchData.homeTeamIdentifier);
                 let convertedAway = convertIdentifierToDisplayName(matchData.awayTeamIdentifier);
-                
-                convertedHome = await mapMatchTeamName(convertedHome, categoryForMapping);
-                convertedAway = await mapMatchTeamName(convertedAway, categoryForMapping);
-                
-                newMatchTeamMap[matchId] = {
-                    homeTeam: convertedHome,
-                    awayTeam: convertedAway
-                };
-                
-                if (convertedHome === fullTeamName || convertedAway === fullTeamName) {
+                convertedHome = await mapMatchTeamName(convertedHome, currentCategoryName);
+                convertedAway = await mapMatchTeamName(convertedAway, currentCategoryName);
+
+                newMatchTeamMap[matchId] = { homeTeam: convertedHome, awayTeam: convertedAway };
+                if (convertedHome === currentTeamName || convertedAway === currentTeamName) {
                     newMatchIds.add(matchId);
                 }
             }
-        
+
+            if (cancelled) return;
             matchTeamMap = newMatchTeamMap;
-        
-            const newMatchIdsArray = Array.from(newMatchIds);
-            const oldMatchIdsArray = Array.from(matchIds);
-            const matchIdsChanged = newMatchIdsArray.length !== oldMatchIdsArray.length || 
-                                   newMatchIdsArray.some(id => !oldMatchIdsArray.includes(id));        
-        
-            if (matchIdsChanged || isFirstLoad) {
-                matchIds = newMatchIds;
-                isFirstLoad = false;
-                setupEventsListener(newMatchIdsArray);
-            }        
+
+            const idsArray = Array.from(newMatchIds).sort();
+            const idsKey = idsArray.join('|');
+            if (idsKey !== currentMatchIdsKey) {
+                currentMatchIdsKey = idsKey;
+                setupEventsListener(idsArray);
+            }
         };
-        
-        unsubscribeMatches = onSnapshot(matchesQuery, (matchesSnapshot) => {
+
+        const unsubscribeMatches = onSnapshot(collection(window.db, 'matches'), (matchesSnapshot) => {
             processMatches(matchesSnapshot).catch(() => {});
-        }, (error) => {});
-    
-        unsubscribeMatches = onSnapshot(matchesQuery, (matchesSnapshot) => {
-            processMatches(matchesSnapshot);
-        }, (error) => {});
-    
+        }, () => {});
+
         return () => {
-            if (unsubscribeMatches) {
-                try {
-                    unsubscribeMatches();
-                } catch (e) {}
-                unsubscribeMatches = null;
-            }
-            if (eventsUnsubscribe) {
-                try {
-                    eventsUnsubscribe();
-                } catch (e) {}
-                eventsUnsubscribe = null;
-            }
+            cancelled = true;
+            try { unsubscribeMatches(); } catch (e) {}
+            stopEventsListeners();
         };
-    }, [teamRoster, rosterTeamName, rosterCategoryName, selectedTeamDetails, updateTrigger]);
-    
-    const loadTeamRoster = (teamName, categoryName) => {        
-        if (rosterUnsubscribe) {
-            try {
-                rosterUnsubscribe();
-            } catch (e) {
-            }
-            setRosterUnsubscribe(null);
-        }
-        
-        if (!teamName || !categoryName) {
-            setTeamRoster([]);
-            setIsLoadingRoster(false);
-            setRosterTeamName('');
-            setRosterCategoryName('');
-            setMembersStats({});
-            return;
-        }        
-        
-        setIsLoadingRoster(true);        
-        setRosterTeamName(teamName);
-        setRosterCategoryName(categoryName);
-        
-        const handleMembersUpdate = (members) => {
-            setTeamRoster(members);
-            setIsLoadingRoster(false);
-        };
-        
-        try {
-            const unsubscribe = loadTeamMembers(teamName, categoryName, handleMembersUpdate);
-            setRosterUnsubscribe(() => unsubscribe);
-        } catch (error) {
-            setIsLoadingRoster(false);
-            setTeamRoster([]);
-            setMembersStats({});
-        }
-        
-        const timeoutId = setTimeout(() => {
-            setIsLoadingRoster(false);
-        }, 10000);
-        
-        window.__rosterTimeoutId = timeoutId;
-    };
+    }, [dbReady, teamRoster, rosterTeamName, rosterCategoryName, selectedTeamDetails]);
 
-    useEffect(() => {
-        return () => {
-            if (rosterUnsubscribe) {
-                try {
-                    rosterUnsubscribe();
-                } catch (e) {}
-                setRosterUnsubscribe(null);
-            }
-            if (window.__rosterTimeoutId) {
-                clearTimeout(window.__rosterTimeoutId);
-                window.__rosterTimeoutId = null;
-            }
-        };
-    }, []);
-
-    // Inicializácia z URL pri prvom načítaní - pracuje len s tímami používateľa
-    useEffect(() => {
-        if (!isInitialLoad) return;
-        if (Object.keys(categoryIdToNameMap).length === 0) return;
-
-        const userTeams = getUserTeamsFromProfile();
-        if (userTeams.length === 0) {
-            setIsInitialLoad(false);
-            return;
-        }
-
-        const { teamName: teamNameFromUrl, categoryName: categoryNameFromUrl } = parseUrlHash();
-
-        if (teamNameFromUrl) {
-            const baseTeamNameFromUrl = removeSuffix(teamNameFromUrl);
-            let occurrences = userTeams
-                .filter(t => removeSuffix(t.teamName) === baseTeamNameFromUrl)
-                .map(t => ({
-                    category: t.category,
-                    teamName: t.teamName,
-                    groupName: t.groupName,
-                    order: t.order
-                }));
-
-            if (occurrences.length > 0) {
-                let selectedTeamName = teamNameFromUrl;
-                if (categoryNameFromUrl) {
-                    const exactMatch = occurrences.find(occ => occ.category === categoryNameFromUrl);
-                    if (exactMatch) {
-                        selectedTeamName = exactMatch.teamName;
-                    }
-                }
-
-                setTeamEventsFilter(null);
-                setSelectedTeamDetails({
-                    teamName: selectedTeamName,
-                    category: categoryNameFromUrl || null,
-                    occurrences
-                });
-
-                const categoryName = categoryNameFromUrl || occurrences[0].category;
-                loadTeamRoster(selectedTeamName, categoryName);
-            }
-        }
-
-        setIsInitialLoad(false);
-    }, [categoryIdToNameMap, isInitialLoad]);
-
-    // Sledovanie hashchange - pracuje len s tímami používateľa
-    useEffect(() => {
-        const handleHashChange = () => {
-            if (isInitialLoad) return;
-
-            const userTeams = getUserTeamsFromProfile();
-            const { teamName: teamNameFromUrl, categoryName: categoryNameFromUrl } = parseUrlHash();
-
-            if (teamNameFromUrl) {
-                const baseTeamNameFromUrl = removeSuffix(teamNameFromUrl);
-                let occurrences = userTeams
-                    .filter(t => removeSuffix(t.teamName) === baseTeamNameFromUrl)
-                    .map(t => ({
-                        category: t.category,
-                        teamName: t.teamName,
-                        groupName: t.groupName,
-                        order: t.order
-                    }));
-
-                if (occurrences.length > 0) {
-                    let selectedTeamName = teamNameFromUrl;
-                    if (categoryNameFromUrl) {
-                        const exactMatch = occurrences.find(occ => occ.category === categoryNameFromUrl);
-                        if (exactMatch) {
-                            selectedTeamName = exactMatch.teamName;
-                        }
-                    }
-
-                    setSelectedTeamDetails({
-                        teamName: selectedTeamName,
-                        category: categoryNameFromUrl || null,
-                        occurrences
-                    });
-
-                    const categoryName = categoryNameFromUrl || occurrences[0].category;
-                    loadTeamRoster(selectedTeamName, categoryName);
-                } else {
-                    setSelectedTeamDetails(null);
-                }
-            } else {
-                setSelectedTeamDetails(null);
-            }
-        };
-
-        window.addEventListener('hashchange', handleHashChange);
-        return () => window.removeEventListener('hashchange', handleHashChange);
-    }, [categoryIdToNameMap, isInitialLoad]);
-
-    const updateUrlHash = (teamName, categoryName = null) => {
-        let hashParts = [];
-        if (categoryName) {
-            const normalizedCategory = categoryName.replace(/\s+/g, ' ').trim();
-            let encodedCategory = normalizedCategory.replace(/ - /g, '___TRIPLE_DASH___');
-            encodedCategory = encodedCategory.replace(/ /g, '-');
-            encodedCategory = encodedCategory.replace(/___TRIPLE_DASH___/g, '---');
-            hashParts.push(`category=${encodeURIComponent(encodedCategory)}`);
-        }
-        if (teamName) {
-            const normalizedTeam = teamName.replace(/\s+/g, ' ').trim();
-            let encodedTeam = normalizedTeam.replace(/ - /g, '___TRIPLE_DASH___');
-            encodedTeam = encodedTeam.replace(/ /g, '-');
-            encodedTeam = encodedTeam.replace(/___TRIPLE_DASH___/g, '---');
-            hashParts.push(`team=${encodeURIComponent(encodedTeam)}`);
-        }
-        
-        if (hashParts.length > 0) {
-            window.location.hash = hashParts.join('&');
-        } else {
-            window.location.hash = '';
-        }
-    };
-
-    const parseUrlHash = () => {
-        const hash = window.location.hash;
-        if (hash && hash.startsWith('#')) {
-            const params = hash.substring(1).split('&');
-            const result = { teamName: null, categoryName: null };
-            
-            params.forEach(param => {
-                const [key, value] = param.split('=');
-                if (key === 'team') {
-                    let decoded = decodeURIComponent(value);
-                    decoded = decoded.replace(/---/g, '___TRIPLE_DASH___');
-                    decoded = decoded.replace(/-/g, ' ');
-                    decoded = decoded.replace(/___TRIPLE_DASH___/g, ' - ');
-                    result.teamName = decoded.replace(/\s+/g, ' ').trim();
-                } else if (key === 'category') {
-                    let decoded = decodeURIComponent(value);
-                    decoded = decoded.replace(/---/g, '___TRIPLE_DASH___');
-                    decoded = decoded.replace(/-/g, ' ');
-                    decoded = decoded.replace(/___TRIPLE_DASH___/g, ' - ');
-                    result.categoryName = decoded.replace(/\s+/g, ' ').trim();
-                }
-            });
-            
-            return result;
-        }
-        return { teamName: null, categoryName: null };
-    };
-
-    const getCategoryFromUrl = () => {
-        const { categoryName } = parseUrlHash();
-        return categoryName;
-    };
-
-    const convertIdentifierToDisplayName = (identifier) => {
+    function convertIdentifierToDisplayName(identifier) {
         if (!identifier) return identifier;
-        
         if (window.teamManager && typeof window.teamManager.getTeamNameByDisplayIdSync === 'function') {
             try {
                 const convertedName = window.teamManager.getTeamNameByDisplayIdSync(identifier);
-                if (convertedName && convertedName !== identifier) {
-                    return convertedName;
-                }
+                if (convertedName && convertedName !== identifier) return convertedName;
             } catch (err) {}
         }
         return identifier;
-    };
+    }
 
-    useEffect(() => {
-        let timer;
-        const unsubscribe = subscribe((notification) => {
-            setUiNotification(notification);
-            clearTimeout(timer);
-            timer = setTimeout(() => {
-                setUiNotification(null);
-            }, 5000);
-        });
-        return () => {
-            unsubscribe();
-            clearTimeout(timer);
-        };
-    }, []);
-
-    const handleTeamNameClick = (teamName, categoryName) => {
-        const normalizedTeamName = teamName.replace(/\s+/g, ' ').trim();
-        const baseTeamName = removeSuffix(normalizedTeamName);
-
-        const userTeams = getUserTeamsFromProfile();
-        const occurrences = userTeams
-            .filter(t => removeSuffix(t.teamName) === baseTeamName)
-            .map(t => ({
-                category: t.category,
-                teamName: t.teamName,
-                groupName: t.groupName,
-                order: t.order
-            }));
-
-        if (occurrences.length === 0) return;    
-
-        setSelectedTeamDetails({
-            teamName: normalizedTeamName,
-            category: categoryName || null,
-            occurrences
-        });
-
-        updateUrlHash(normalizedTeamName, categoryName || null);
-    
-        const catName = categoryName || occurrences[0].category;
-        loadTeamRoster(normalizedTeamName, catName);
-    };
-
+    // ------------------------------------------------------------
+    // Obsluha prepínania medzi vlastnými tímami používateľa
+    // ------------------------------------------------------------
     const handleTeamOccurrenceClick = (occ) => {
-        const normalizedTeamName = occ.teamName.replace(/\s+/g, ' ').trim();
-        const normalizedCategory = occ.category.replace(/\s+/g, ' ').trim();        
-
-        const hashParts = [];
-        if (normalizedCategory) {
-            let encodedCategory = normalizedCategory.replace(/ - /g, '___TRIPLE_DASH___');
-            encodedCategory = encodedCategory.replace(/ /g, '-');
-            encodedCategory = encodedCategory.replace(/___TRIPLE_DASH___/g, '---');
-            hashParts.push(`category=${encodeURIComponent(encodedCategory)}`);
+        if (
+            selectedTeamDetails &&
+            selectedTeamDetails.category === occ.category &&
+            selectedTeamDetails.teamName === occ.teamName
+        ) {
+            return;
         }
-        if (normalizedTeamName) {
-            let encodedTeam = normalizedTeamName.replace(/ - /g, '___TRIPLE_DASH___');
-            encodedTeam = encodedTeam.replace(/ /g, '-');
-            encodedTeam = encodedTeam.replace(/___TRIPLE_DASH___/g, '---');
-            hashParts.push(`team=${encodeURIComponent(encodedTeam)}`);
-        }
-
-        const newHash = hashParts.length > 0 ? `#${hashParts.join('&')}` : '';
-        if (window.location.hash !== newHash) {
-            window.history.replaceState(null, '', newHash);
-        }
-
-        const baseTeamName = removeSuffix(normalizedTeamName);
-        const userTeams = getUserTeamsFromProfile();
-        const allOccurrences = userTeams
-            .filter(t => removeSuffix(t.teamName) === baseTeamName)
-            .map(t => ({
-                category: t.category,
-                teamName: t.teamName,
-                groupName: t.groupName,
-                order: t.order
-            }));
-    
-        setSelectedTeamDetails({
-            teamName: normalizedTeamName,
-            category: normalizedCategory,
-            occurrences: allOccurrences
-        });
-    
-        let categoryName = occ.category;
-        if (categoryIdToNameMap[categoryName]) {
-            categoryName = categoryIdToNameMap[categoryName];
-        }
-        loadTeamRoster(occ.teamName, categoryName);
+        setTeamEventsFilter(null);
+        setTeamRoster([]);
+        setMembersStats({});
+        setIsLoadingRoster(true);
+        setIsLoadingEvents(true);
+        setSelectedTeamDetails((prev) => ({
+            teamName: occ.teamName,
+            category: occ.category,
+            occurrences: prev ? prev.occurrences : myTeams
+        }));
     };
-    
+
+    // ------------------------------------------------------------
+    // Render: súpiska
+    // ------------------------------------------------------------
     const renderTeamRoster = () => {
-        const categoryFromUrl = getCategoryFromUrl();
-        const effectiveCategory = selectedTeamDetails?.category || categoryFromUrl;
-        const hasCategory = !!effectiveCategory;
-    
-        if (!hasCategory) {
-            return null;
-        }
-        
+        if (!isRostersVisible) return null;
         if (!selectedTeamDetails) return null;
-        
+
         if (isLoadingRoster) {
             return React.createElement(
                 'div',
@@ -3037,68 +4350,55 @@ const TeamsOverviewApp = (props) => {
                 )
             );
         }
-        
+
         const displayTeamName = rosterTeamName || selectedTeamDetails?.teamName || '';
         const displayCategoryName = rosterCategoryName || selectedTeamDetails?.category || '';
-        
+
         if (!teamRoster || teamRoster.length === 0) {
             return React.createElement(
                 'div',
                 { className: 'mt-4 bg-white rounded-xl shadow-xl p-6' },
-                React.createElement(
-                    'h3',
-                    { className: 'text-lg font-semibold text-gray-700 mb-2' },
-                    `Súpiska tímu: ${displayTeamName}`
-                ),
-                React.createElement(
-                    'p',
-                    { className: 'text-gray-500' },
-                    'Tento tím momentálne nemá žiadnych hráčov v súpiske.'
-                )
+                React.createElement('h3', { className: 'text-lg font-semibold text-gray-700 mb-2' }, `Súpiska tímu: ${displayTeamName}`),
+                React.createElement('p', { className: 'text-gray-500' }, 'Tento tím momentálne nemá žiadnych hráčov v súpiske.')
             );
         }
-        
-        const players = teamRoster.filter(m => m.type === 'Hráč').sort((a, b) => {
+
+        const players = teamRoster.filter((m) => m.type === 'Hráč').sort((a, b) => {
             const aNum = parseInt(a.jerseyNumber) || 999;
             const bNum = parseInt(b.jerseyNumber) || 999;
             return aNum - bNum;
         });
-        const rtMembers = teamRoster.filter(m => m.type !== 'Hráč');
+        const rtMembers = teamRoster.filter((m) => m.type !== 'Hráč');
         const sortedRoster = [...players, ...rtMembers];
-        
+
         const getMemberStats = (member) => {
-            const memberKey = `${member.type}_${member.originalIndex}`;
-            const stats = membersStats[memberKey];
+            const stats = membersStats[`${member.type}_${member.originalIndex}`];
             if (!stats) {
-                return {
-                    goals: 0,
-                    convertedPenalties: 0,
-                    missedPenalties: 0,
-                    yellowCards: 0,
-                    redCards: 0,
-                    blueCards: 0,
-                    exclusions: 0
-                };
+                return { goals: 0, convertedPenalties: 0, missedPenalties: 0, yellowCards: 0, redCards: 0, blueCards: 0, exclusions: 0 };
             }
             return stats;
-        };        
-        
+        };
+
+        const headerCell = (iconClass, label, width) =>
+            React.createElement(
+                'th',
+                { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width } },
+                React.createElement(
+                    'div',
+                    { className: 'flex flex-col items-center' },
+                    React.createElement('i', { className: iconClass }),
+                    React.createElement('span', { className: 'text-xs mt-0.5' }, label)
+                )
+            );
+
         return React.createElement(
             'div',
             { className: 'mt-4 bg-white rounded-xl shadow-xl p-6 overflow-hidden' },
             React.createElement(
                 'div',
                 { className: 'flex justify-between items-center mb-4' },
-                React.createElement(
-                    'h3',
-                    { className: 'text-lg font-semibold text-gray-700' },
-                    `Súpiska tímu: ${displayTeamName}`
-                ),
-                React.createElement(
-                    'span',
-                    { className: 'text-sm text-gray-500' },
-                    `Kategória: ${displayCategoryName}`
-                )
+                React.createElement('h3', { className: 'text-lg font-semibold text-gray-700' }, `Súpiska tímu: ${displayTeamName}`),
+                React.createElement('span', { className: 'text-sm text-gray-500' }, `Kategória: ${displayCategoryName}`)
             ),
             React.createElement(
                 'div',
@@ -3115,42 +4415,12 @@ const TeamsOverviewApp = (props) => {
                             React.createElement('th', { className: 'px-2 py-2 text-left text-xs font-medium text-gray-500', style: { width: '30px' } }, ''),
                             React.createElement('th', { className: 'px-2 py-2 text-left text-xs font-medium text-gray-500', style: { width: '40px' } }, 'Č.'),
                             React.createElement('th', { className: 'px-2 py-2 text-left text-xs font-medium text-gray-500' }, 'Meno a priezvisko'),
-                            React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '45px' } }, 
-                                React.createElement('div', { className: 'flex flex-col items-center' },
-                                    React.createElement('i', { className: 'fa-solid fa-futbol text-green-600 text-sm' }),
-                                    React.createElement('span', { className: 'text-xs mt-0.5' }, 'Gól')
-                                )
-                            ),
-                            React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '55px' } }, 
-                                React.createElement('div', { className: 'flex flex-col items-center' },
-                                    React.createElement('i', { className: 'fa-solid fa-futbol text-teal-500 text-sm' }),
-                                    React.createElement('span', { className: 'text-xs mt-0.5' }, '7m')
-                                )
-                            ),
-                            React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '45px' } }, 
-                                React.createElement('div', { className: 'flex flex-col items-center' },
-                                    React.createElement('i', { className: 'fa-solid fa-square text-yellow-500 text-sm' }),
-                                    React.createElement('span', { className: 'text-xs mt-0.5' }, 'ŽK')
-                                )
-                            ),
-                            React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '45px' } }, 
-                                React.createElement('div', { className: 'flex flex-col items-center' },
-                                    React.createElement('i', { className: 'fa-solid fa-square text-red-600 text-sm' }),
-                                    React.createElement('span', { className: 'text-xs mt-0.5' }, 'ČK')
-                                )
-                            ),
-                            React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '45px' } }, 
-                                React.createElement('div', { className: 'flex flex-col items-center' },
-                                    React.createElement('i', { className: 'fa-solid fa-square text-blue-500 text-sm' }),
-                                    React.createElement('span', { className: 'text-xs mt-0.5' }, 'MK')
-                                )
-                            ),
-                            React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '55px' } }, 
-                                React.createElement('div', { className: 'flex flex-col items-center' },
-                                    React.createElement('i', { className: 'fa-solid fa-clock text-orange-500 text-sm' }),
-                                    React.createElement('span', { className: 'text-xs mt-0.5' }, 'Vylúč.')
-                                )
-                            )
+                            headerCell('fa-solid fa-futbol text-green-600 text-sm', 'Gól', '45px'),
+                            headerCell('fa-solid fa-futbol text-teal-500 text-sm', '7m', '55px'),
+                            headerCell('fa-solid fa-square text-yellow-500 text-sm', 'ŽK', '45px'),
+                            headerCell('fa-solid fa-square text-red-600 text-sm', 'ČK', '45px'),
+                            headerCell('fa-solid fa-square text-blue-500 text-sm', 'MK', '45px'),
+                            headerCell('fa-solid fa-clock text-orange-500 text-sm', 'Vylúč.', '55px')
                         )
                     ),
                     React.createElement(
@@ -3160,24 +4430,21 @@ const TeamsOverviewApp = (props) => {
                             const fullName = `${member.firstName || ''} ${member.lastName || ''}`.trim() || 'Neznámy';
                             const stats = getMemberStats(member);
                             const totalPenalties = stats.convertedPenalties + stats.missedPenalties;
-                            const penaltiesDisplay = totalPenalties > 0 ? `${stats.convertedPenalties}/${totalPenalties}` : '';                            
-                            
-                            const memberIcon = member.type === 'Hráč' 
+                            const penaltiesDisplay = totalPenalties > 0 ? `${stats.convertedPenalties}/${totalPenalties}` : '';
+
+                            const memberIcon = member.type === 'Hráč'
                                 ? React.createElement('i', { className: 'fa-solid fa-user text-gray-500 text-sm' })
-                                : (member.type === 'Člen RT (muž)' 
+                                : (member.type === 'Člen RT (muž)'
                                     ? React.createElement('i', { className: 'fa-solid fa-user-tie text-blue-500 text-sm' })
                                     : (member.type === 'Člen RT (žena)'
                                         ? React.createElement('i', { className: 'fa-solid fa-user-tie text-red-500 text-sm' })
                                         : React.createElement('i', { className: 'fa-solid fa-user text-gray-400 text-sm' })));
-                            
+
                             const rowClass = index % 2 === 0 ? 'bg-white hover:bg-gray-50' : 'bg-gray-50 hover:bg-gray-100';
-                            
+
                             return React.createElement(
                                 'tr',
-                                { 
-                                    key: `${member.type}_${member.originalIndex || index}`,
-                                    className: `${rowClass} transition-colors cursor-default`
-                                },
+                                { key: `${member.type}_${member.originalIndex ?? index}`, className: `${rowClass} transition-colors cursor-default` },
                                 React.createElement('td', { className: 'px-2 py-2 text-center' }, memberIcon),
                                 React.createElement('td', { className: 'px-2 py-2 font-mono font-medium text-gray-700 text-center' }, member.jerseyNumber || ''),
                                 React.createElement('td', { className: 'px-2 py-2 text-gray-800' }, fullName),
@@ -3200,112 +4467,76 @@ const TeamsOverviewApp = (props) => {
         );
     };
 
+    // ------------------------------------------------------------
+    // Render: detail tímu
+    // ------------------------------------------------------------
     const renderTeamDetails = () => {
         if (!selectedTeamDetails) return null;
-    
-        const categoryFromUrl = getCategoryFromUrl();
-        const effectiveCategory = selectedTeamDetails.category || categoryFromUrl;
-        const hasCategory = !!effectiveCategory;
-    
+
         const sortedOccurrences = [...selectedTeamDetails.occurrences].sort((a, b) => {
             const categoryCompare = slovakCollator.compare(a.category, b.category);
             if (categoryCompare !== 0) return categoryCompare;
             return slovakCollator.compare(a.teamName, b.teamName);
         });
-    
-        let categoryId = null;
-        const currentCategoryName = selectedTeamDetails.category || categoryFromUrl;
-        if (currentCategoryName) {
-            const foundId = Object.keys(categoryIdToNameMap).find(id => categoryIdToNameMap[id] === currentCategoryName);
-            if (foundId) categoryId = foundId;
-        }
-    
-        const isAnyButtonSelected = hasCategory && 
-                                selectedTeamDetails.category !== null &&
-                                selectedTeamDetails.category !== undefined;
-    
+
+        const currentCategoryName = selectedTeamDetails.category;
+        const categoryId = Object.keys(categoryIdToNameMap).find((id) => categoryIdToNameMap[id] === currentCategoryName) || null;
+
+        const filterButton = (filterKey, label) =>
+            React.createElement(
+                'button',
+                {
+                    onClick: () => setTeamEventsFilter((prev) => (prev === filterKey ? null : filterKey)),
+                    className: `px-5 py-2 rounded-lg transition-colors text-sm font-medium ${
+                        teamEventsFilter === filterKey
+                            ? 'bg-blue-500 text-white hover:bg-blue-600'
+                            : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                    }`
+                },
+                label
+            );
+
         return React.createElement(
             'div',
             { className: 'w-full' },
-            React.createElement(
+            // --- Výber medzi vlastnými tímami (len ak ich má používateľ viac) ---
+            sortedOccurrences.length > 1 ? React.createElement(
                 'div',
                 { className: 'bg-white rounded-xl shadow-xl p-6' },
-                React.createElement(
-                    'h3',
-                    { className: 'text-lg font-semibold text-gray-700 mb-4' },
-                    'Tím v kategóriách:'
-                ),
+                React.createElement('h3', { className: 'text-lg font-semibold text-gray-700 mb-4' }, 'Vaše tímy:'),
                 React.createElement(
                     'div',
                     { className: 'flex flex-wrap gap-3 mt-2' },
-                    sortedOccurrences.map((occ, index) => {
-                        let isSelected = false;
-                        if (hasCategory) {
-                            if (selectedTeamDetails.category === null) {
-                                isSelected = occ.teamName === selectedTeamDetails.teamName;
-                            } else {
-                                isSelected = occ.category === selectedTeamDetails.category && 
-                                           occ.teamName === selectedTeamDetails.teamName;
-                            }
-                        }
-                        const buttonLabel = `${occ.category} | ${occ.teamName}`;
+                    sortedOccurrences.map((occ) => {
+                        const isSelected =
+                            occ.category === selectedTeamDetails.category &&
+                            occ.teamName === selectedTeamDetails.teamName;
                         return React.createElement(
                             'button',
                             {
-                                key: index,
+                                key: `${occ.category}||${occ.teamName}`,
                                 className: `px-4 py-2 rounded-lg transition-colors text-sm font-medium ${
-                                    hasCategory && isSelected 
-                                        ? 'bg-blue-500 text-white hover:bg-blue-600' 
+                                    isSelected
+                                        ? 'bg-blue-500 text-white hover:bg-blue-600'
                                         : 'bg-gray-300 text-gray-700 hover:bg-gray-400'
                                 }`,
                                 onClick: () => handleTeamOccurrenceClick(occ)
                             },
-                            buttonLabel
+                            `${occ.category} | ${occ.teamName}`
                         );
                     })
-                ),
-                React.createElement(
-                    'div',
-                    { className: 'mt-6 pt-4 border-t border-gray-200 text-sm text-gray-500' },
-                    `Celkový počet tímov: ${selectedTeamDetails.occurrences.length}`
                 )
-            ),
-    
-            // --- BOX S PREPÍNAČOM ZÁPASY / STRAVOVANIE ---
-            (isCateringVisible || isMatchesVisible) ? React.createElement(
+            ) : null,
+            // --- Prepínač Zápasy / Stravovanie / Doprava ---
+            (isCateringVisible || isMatchesVisible || showTransportPage) ? React.createElement(
                 'div',
                 { className: 'bg-white rounded-xl shadow-xl p-4 mt-4' },
                 React.createElement(
                     'div',
                     { className: 'flex flex-wrap gap-3' },
-                    isMatchesVisible ? React.createElement(
-                        'button',
-                        {
-                            onClick: () => {
-                                setTeamEventsFilter((prev) => prev === 'matches' ? null : 'matches');
-                            },
-                            className: `px-5 py-2 rounded-lg transition-colors text-sm font-medium ${
-                                teamEventsFilter === 'matches'
-                                    ? 'bg-blue-500 text-white hover:bg-blue-600'
-                                    : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-                            }`
-                        },
-                        'Zápasy'
-                    ) : null,
-                    isCateringVisible ? React.createElement(
-                        'button',
-                        {
-                            onClick: () => {
-                                setTeamEventsFilter((prev) => prev === 'catering' ? null : 'catering');
-                            },
-                            className: `px-5 py-2 rounded-lg transition-colors text-sm font-medium ${
-                                teamEventsFilter === 'catering'
-                                    ? 'bg-blue-500 text-white hover:bg-blue-600'
-                                    : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-                            }`
-                        },
-                        'Stravovanie'
-                    ) : null
+                    isMatchesVisible ? filterButton('matches', 'Zápasy') : null,
+                    isCateringVisible ? filterButton('catering', 'Stravovanie') : null,
+                    showTransportPage ? filterButton('transports', 'Doprava') : null
                 ),
                 React.createElement(
                     'div',
@@ -3314,15 +4545,16 @@ const TeamsOverviewApp = (props) => {
                         ? 'Zobrazené: iba zápasy'
                         : teamEventsFilter === 'catering'
                             ? 'Zobrazené: iba stravovanie'
-                            : 'Zobrazené: všetky udalosti (chronologicky)'
+                            : teamEventsFilter === 'transports'
+                                ? 'Zobrazené: iba doprava'
+                                : 'Zobrazené: všetky udalosti (chronologicky)'
                 )
             ) : null,
-    
-            // --- UDALOSTI TÍMU (zlúčené zápasy + stravovanie) ---
-            (isAnyButtonSelected && (isCateringVisible || isMatchesVisible)) ? React.createElement(TeamEventsList, {
-                key: `${selectedTeamDetails.teamName}|${selectedTeamDetails.category || categoryFromUrl || ''}`,
+            // --- Udalosti tímu ---
+            (isCateringVisible || isMatchesVisible) ? React.createElement(TeamEventsList, {
+                key: `${selectedTeamDetails.teamName}|${selectedTeamDetails.category || ''}|${matchesRefreshKey}`,
                 teamName: selectedTeamDetails.teamName,
-                categoryName: effectiveCategory || '',
+                categoryName: selectedTeamDetails.category || '',
                 categoryId: categoryId,
                 filter: teamEventsFilter,
                 refreshKey: matchesRefreshKey,
@@ -3331,79 +4563,53 @@ const TeamsOverviewApp = (props) => {
                 isLoadingEvents: isLoadingEvents,
                 setIsLoadingEvents: setIsLoadingEvents
             }) : null,
+            // --- Súpiska ---
             renderTeamRoster()
         );
     };
 
-    // Zobrazí tímy prihláseného používateľa ako tlačidlá
-    const renderUserTeamsInCategories = () => {
-        const userTeams = getUserTeamsFromProfile();
-
-        if (userTeams.length === 0) {
-            return React.createElement(
-                'div',
-                { className: 'bg-white rounded-xl shadow-xl p-6' },
-                React.createElement(
-                    'h3',
-                    { className: 'text-lg font-semibold text-gray-700 mb-4' },
-                    'Tímy v kategóriách'
-                ),
-                React.createElement(
-                    'p',
-                    { className: 'text-gray-500' },
-                    'Pre váš účet neboli nájdené žiadne tímy.'
-                )
-            );
-        }
-
-        const sorted = [...userTeams].sort((a, b) => {
-            const catCompare = slovakCollator.compare(a.category, b.category);
-            if (catCompare !== 0) return catCompare;
-            return slovakCollator.compare(a.teamName, b.teamName);
-        });
-
-        return React.createElement(
+    // ------------------------------------------------------------
+    // Pomocné obrazovky
+    // ------------------------------------------------------------
+    const renderLoading = () =>
+        React.createElement(
             'div',
-            { className: 'w-full' },
+            { className: 'flex items-center justify-center min-h-screen' },
             React.createElement(
                 'div',
-                { className: 'bg-white rounded-xl shadow-xl p-6' },
-                React.createElement(
-                    'h3',
-                    { className: 'text-lg font-semibold text-gray-700 mb-4' },
-                    'Tímy v kategóriách'
-                ),
-                React.createElement(
-                    'div',
-                    { className: 'flex flex-wrap gap-3 mt-2' },
-                    sorted.map((t, i) =>
-                        React.createElement(
-                            'button',
-                            {
-                                key: i,
-                                onClick: () => handleTeamNameClick(t.teamName, t.category),
-                                className: 'px-4 py-2 rounded-lg transition-colors text-sm font-medium bg-gray-300 text-gray-700 hover:bg-gray-400'
-                            },
-                            `${t.category} | ${t.teamName}`
-                        )
-                    )
-                ),
-                React.createElement(
-                    'div',
-                    { className: 'mt-6 pt-4 border-t border-gray-200 text-sm text-gray-500' },
-                    `Celkový počet tímov: ${userTeams.length}`
-                )
+                { className: 'text-center text-gray-500' },
+                React.createElement('div', { className: 'animate-spin rounded-full h-10 w-10 border-b-2 border-blue-500 mx-auto' }),
+                React.createElement('p', { className: 'text-sm mt-3' }, 'Načítavam...')
             )
         );
-    };
 
-    const renderMainContent = () => {
-        if (selectedTeamDetails) {
-            return renderTeamDetails();
-        }
+    const renderMessage = (title, text) =>
+        React.createElement(
+            'div',
+            { className: 'flex flex-col w-full p-4 relative text-[87.5%]' },
+            React.createElement(NotificationPortal, null),
+            React.createElement(
+                'div',
+                { className: 'bg-white rounded-xl shadow-xl p-8 text-center max-w-xl mx-auto mt-8' },
+                React.createElement('h2', { className: 'text-xl font-semibold text-gray-800 mb-2' }, title),
+                React.createElement('p', { className: 'text-gray-500 text-sm' }, text)
+            )
+        );
 
-        return renderUserTeamsInCategories();
-    };
+    // ------------------------------------------------------------
+    // Hlavný render (všetky hooky sú vyššie)
+    // ------------------------------------------------------------
+    if (isProfileLoading) return renderLoading();
+
+    if (!isLoggedIn) {
+        return renderMessage('Nie ste prihlásený', 'Pre zobrazenie detailu vášho tímu sa musíte prihlásiť.');
+    }
+
+    if (myTeams.length === 0) {
+        return renderMessage('Žiadny tím', 'K vášmu účtu nie je priradený žiadny tím.');
+    }
+
+    if (!selectedTeamDetails) return renderLoading();
 
     return React.createElement(
         'div',
@@ -3415,63 +4621,34 @@ const TeamsOverviewApp = (props) => {
             React.createElement(
                 'h1',
                 { className: 'text-3xl font-bold text-gray-800 text-center' },
-                selectedTeamDetails ? `Detail tímu: ${selectedTeamDetails.teamName}` : 'Tímy v kategóriách'
+                `Detail tímu: ${selectedTeamDetails.teamName}`
             ),
             React.createElement(
                 'p',
                 { className: 'text-center text-gray-500 mt-1' },
-                selectedTeamDetails ? 'Kliknutím na tlačidlo vyberiete konkrétny tím' : 'Kliknite na tlačidlo pre zobrazenie detailov tímu'
+                `Kategória: ${selectedTeamDetails.category}`
             )
         ),
-        renderMainContent()
+        renderTeamDetails()
     );
 };
 
+// ============================================================
+// Vykresľovanie aplikácie (jeden root, opakované renderovanie s novými props)
+// ============================================================
 let isEmailSyncListenerSetup = false;
+let appRoot = null;
 
-const handleDataUpdateAndRender = (event) => {
-    const userProfileData = event?.detail || null;
+const renderApp = (userProfileData) => {
     const rootElement = document.getElementById('root');
-    
     if (!rootElement || typeof ReactDOM === 'undefined' || typeof React === 'undefined') {
         return;
     }
-
     try {
-        const root = ReactDOM.createRoot(rootElement);
-        root.render(React.createElement(TeamsOverviewApp, { 
-            userProfileData: userProfileData || null 
+        if (!appRoot) appRoot = ReactDOM.createRoot(rootElement);
+        appRoot.render(React.createElement(TeamsOverviewApp, {
+            userProfileData: userProfileData || null
         }));
-        
-        if (window.auth && window.db && !isEmailSyncListenerSetup && userProfileData) {
-            onAuthStateChanged(window.auth, async (user) => {
-                if (user) {
-                    try {
-                        // E-MAIL SYNCHRONIZUJEME DO usersprivate, NIE DO users
-                        const userPrivateRef = doc(window.db, 'usersprivate', user.uid);
-                        const privateSnap = await getDoc(userPrivateRef);
-                        if (privateSnap.exists()) {
-                            const privateFirestoreEmail = privateSnap.data().email;
-                            if (user.email !== privateFirestoreEmail) {
-                                await updateDoc(userPrivateRef, { email: user.email });
-                                const notificationsCollectionRef = collection(window.db, 'notifications');
-                                await addDoc(notificationsCollectionRef, {
-                                    userEmail: user.email,
-                                    changes: `Zmena e-mailovej adresy z '${privateFirestoreEmail || '-'}' na '${user.email}'.`,
-                                    timestamp: new Date(),
-                                });
-                                window.showGlobalNotification('E-mailová adresa bola automaticky aktualizovaná v usersprivate.', 'success');
-                            }
-                        } else {
-                            // Ak usersprivate dokument neexistuje, vytvoríme ho s e-mailom
-                            await setDoc(userPrivateRef, { email: user.email }, { merge: true });
-                        }
-                    } catch (error) {
-                    }
-                }
-            });
-            isEmailSyncListenerSetup = true;
-        }
     } catch (error) {
         rootElement.innerHTML = `
             <div class="text-center py-16">
@@ -3482,12 +4659,39 @@ const handleDataUpdateAndRender = (event) => {
     }
 };
 
+const handleDataUpdateAndRender = (event) => {
+    const userProfileData = event?.detail || null;
+    renderApp(userProfileData);
+
+    try {
+        if (window.auth && window.db && !isEmailSyncListenerSetup && userProfileData) {
+            onAuthStateChanged(window.auth, async (user) => {
+                if (user) {
+                    try {
+                        const userProfileRef = doc(window.db, 'users', user.uid);
+                        const docSnap = await getDoc(userProfileRef);
+                        if (docSnap.exists()) {
+                            const firestoreEmail = docSnap.data().email;
+                            if (user.email !== firestoreEmail) {
+                                await updateDoc(userProfileRef, { email: user.email });
+                                const notificationsCollectionRef = collection(window.db, 'notifications');
+                                await addDoc(notificationsCollectionRef, {
+                                    userEmail: user.email,
+                                    changes: `zmena: e-mailovej adresy z '${firestoreEmail}' na '${user.email}'.`,
+                                    timestamp: new Date(),
+                                });
+                            }
+                        }
+                    } catch (error) {
+                    }
+                }
+            });
+            isEmailSyncListenerSetup = true;
+        }
+    } catch (error) {
+    }
+};
+
 window.addEventListener('globalDataUpdated', handleDataUpdateAndRender);
 
-const rootElement = document.getElementById('root');
-if (rootElement && typeof ReactDOM !== 'undefined' && typeof React !== 'undefined') {
-    const root = ReactDOM.createRoot(rootElement);
-    root.render(React.createElement(TeamsOverviewApp, { 
-        userProfileData: window.globalUserProfileData || null 
-    }));
-}
+renderApp(window.globalUserProfileData || null);
