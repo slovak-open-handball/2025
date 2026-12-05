@@ -3530,11 +3530,11 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                     .replace(/^miesta\s+zrazu\s+/i, '')
             );
         
-            // 🔥 Filter busových legov: ak ten istý bus začína v čase, kedy predchádzajúci
-            // leg tohto busu skončil, ale nezačína na mieste, kde predchádzajúci leg skončil,
-            // takýto riadok sa nezobrazí.
-            const SAME_TIME_TOLERANCE_MS = 60 * 1000;
-        
+            // 🔥 Filter busových legov podľa ČASU KONCA:
+            // Ak viac legov toho istého busu končí v rovnakom čase na rovnakom mieste,
+            // zobrazí sa len ten, ktorý začína tam, kde skončil predchádzajúci leg tohto busu.
+            const TOL_MS = 60 * 1000;
+
             const busLegsByName = new Map();
             transports.forEach((t) => {
                 if (t.type !== 'bus') return;
@@ -3547,28 +3547,44 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             const hiddenTransportIds = new Set();
         
             busLegsByName.forEach((legs) => {
-                const sortedLegs = legs.slice().sort((a, b) => {
-                    const aTs = a._startTs ?? Number.POSITIVE_INFINITY;
-                    const bTs = b._startTs ?? Number.POSITIVE_INFINITY;
-                    if (aTs !== bTs) return aTs - bTs;
-                    return (a._legIdx ?? 0) - (b._legIdx ?? 0);
+                // Zoskupenie legov s rovnakým časom konca a rovnakým miestom konca
+                const endGroups = new Map();
+                legs.forEach((leg) => {
+                    if (leg._endTs == null) return;
+                    const gKey = `${Math.round(leg._endTs / TOL_MS)}|${normPlaceLocal(leg.toPlace)}`;
+                    if (!endGroups.has(gKey)) endGroups.set(gKey, []);
+                    endGroups.get(gKey).push(leg);
                 });
         
-                let prevKept = null;
-                for (const leg of sortedLegs) {
-                    if (
-                        prevKept &&
-                        prevKept._endTs != null && leg._startTs != null &&
-                        Math.abs(leg._startTs - prevKept._endTs) <= SAME_TIME_TOLERANCE_MS &&
-                        Math.abs(leg._startTs - prevKept._endTs) <= SAME_TIME_TOLERANCE_MS &&
-                        normPlaceLocal(leg.fromPlace) !== normPlaceLocal(prevKept.toPlace)
-                    ) {
-                        // začína v čase konca predchádzajúceho legu, ale na inom mieste -> skry
-                        hiddenTransportIds.add(leg.id);
-                        continue;
-                    }
-                    prevKept = leg;
-                }
+                endGroups.forEach((group) => {
+                    if (group.length < 2) return;
+        
+                    const groupEndTs = Math.min(...group.map((g) => g._endTs));
+                    const groupIds = new Set(group.map((g) => g.id));
+        
+                    const keep = [];
+                    const drop = [];
+        
+                    group.forEach((leg) => {
+                        // Predchádzajúci leg toho istého busu: najneskôr skončil pred začiatkom tohto legu
+                        let prev = null;
+                        legs.forEach((cand) => {
+                            if (groupIds.has(cand.id)) return;
+                            if (cand._endTs == null || cand._endTs >= groupEndTs - TOL_MS) return;
+                            if (leg._startTs != null && cand._endTs > leg._startTs + TOL_MS) return;
+                            if (!prev || cand._endTs > prev._endTs) prev = cand;
+                        });
+        
+                        if (!prev) { keep.push(leg); return; }
+        
+                        if (normPlaceLocal(leg.fromPlace) === normPlaceLocal(prev.toPlace)) keep.push(leg);
+                        else drop.push(leg);
+                    });
+        
+                    // Poistka: ak by sa skryli všetky, ponechaj skupinu nezmenenú
+                    if (keep.length === 0) return;
+                    drop.forEach((leg) => hiddenTransportIds.add(leg.id));
+                });
             });
         
             const visibleTransports = transports.filter((t) => !hiddenTransportIds.has(t.id));
