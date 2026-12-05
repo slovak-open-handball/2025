@@ -3425,11 +3425,11 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         }
 
         // 🔥 Pridaj transporty – LEN ak je v DB nastavené showTransportPage  === true
-        const shouldshowTransportPage s =
+        const shouldshowTransportPage =
             showTransportPage  === true &&
             (filter === null || filter === 'transports') &&
             transports.length > 0;
-        if (shouldshowTransportPage s) {
+        if (shouldshowTransportPage) {
             transports.forEach((t) => {
                 if (!t._dateObj) return;
                 rows.push({
