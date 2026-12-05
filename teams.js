@@ -3057,6 +3057,18 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 if (!lastTournamentDayKey || dk > lastTournamentDayKey) lastTournamentDayKey = dk;
             }
 
+            // 🔥 Zisti prvý transfer každého dňa (podľa najmenšieho ts)
+            const firstTransferByDay = new Map();
+            for (const ev of filteredEvents) {
+                if (ev.kind !== 'transfer') continue;
+                const dk = ev.dayKey || getDayKeyFromTs(ev.ts);
+                if (!dk) continue;
+                const current = firstTransferByDay.get(dk);
+                if (!current || (ev.ts != null && isFinite(ev.ts) && (current.ts == null || ev.ts < current.ts))) {
+                    firstTransferByDay.set(dk, ev);
+                }
+            }
+
             const finalFiltered = filteredEvents.filter((ev) => {
                 if (ev.kind !== 'transfer') return true;
                 const hasRealTimes =
@@ -3076,6 +3088,27 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 const nFrom = normPlace(transferFrom);
                 const nTo = normPlace(transferTo);
 
+                // 🔥 NOVÉ: Posledný deň turnaja – prvý ranný presun o 00:00,
+                //    ktorý nezačína na ubytovaní, skry
+                const firstTransferForDay = firstTransferByDay.get(evDayKey);
+                const isFirstTransferOfDay = firstTransferForDay && firstTransferForDay.key === ev.key;
+                if (isFirstTransferOfDay) {
+                    // Zisti, či transfer začína o 00:00
+                    const transferStartTs = ev.ts != null && isFinite(ev.ts)
+                        ? ev.ts
+                        : (legs[0]?.startTs != null && isFinite(legs[0].startTs) ? legs[0].startTs : null);
+                    if (transferStartTs != null) {
+                        const d = new Date(transferStartTs);
+                        const isMidnight = d.getHours() === 0 && d.getMinutes() === 0;
+                        if (isMidnight) {
+                            // Ak má tím ubytovanie a transfer nezačína na ubytovaní → skry
+                            if (hasAccom && nFrom !== nAccom) {
+                                return false;
+                            }
+                        }
+                    }
+                }
+
                 if (hasAccom) {
                     if (nFrom === nAccom) return true;
                     if (teamPlaces.has(nFrom)) return true;
@@ -3085,7 +3118,6 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                     return false;
                 }
             });
-
             // 6) Vytvor items (jeden riadok na každý leg)
             const items = [];
 
