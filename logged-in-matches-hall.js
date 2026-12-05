@@ -3115,7 +3115,7 @@ const StickyMatchHeader = ({
         };
     
         updateRect();
-
+    
         // 🔥 ResizeObserver – reaguje na zmenu veľkosti elementu (zoom, resize, layout)
         let resizeObserver = null;
         if (typeof ResizeObserver !== 'undefined') {
@@ -3124,29 +3124,59 @@ const StickyMatchHeader = ({
             });
             resizeObserver.observe(targetEl);
         }
-
-        // 🔥 MutationObserver na ľavé menu – reaguje na rozbalenie/zbalenie menu
+    
+        // 🔥 MutationObserver na menu – pri zmene triedy POČKAJ NA transitionend
         let menuObserver = null;
+        let pendingUpdate = null;
+    
+        const scheduleUpdate = () => {
+            // Zruš predchádzajúci pending update
+            if (pendingUpdate) {
+                clearTimeout(pendingUpdate);
+                pendingUpdate = null;
+            }
+            // Počkaj dostatočne dlho, kým sa animácia menu dokončí (300ms + rezerva)
+            pendingUpdate = setTimeout(() => {
+                updateRect();
+                pendingUpdate = null;
+            }, 350);
+        };
+    
         if (leftMenu) {
             menuObserver = new MutationObserver(() => {
-                // Počkaj jeden frame, kým sa layout prepočíta
-                requestAnimationFrame(() => updateRect());
+                scheduleUpdate();
             });
             menuObserver.observe(leftMenu, { attributes: true, attributeFilter: ['class', 'style'] });
         }
-
-        // 🔥 MutationObserver na placeholder – tiež sa mení pri rozbalení/zbalení menu
+    
+        // 🔥 transitionend na menu – po skončení animácie nastav presnú pozíciu
+        const handleMenuTransitionEnd = () => {
+            updateRect();
+        };
+        if (leftMenu) {
+            leftMenu.addEventListener('transitionend', handleMenuTransitionEnd);
+        }
+    
+        // 🔥 MutationObserver na placeholder (tiež sa mení pri rozbalení/zbalení menu)
         let placeholderObserver = null;
         if (placeholder) {
             placeholderObserver = new MutationObserver(() => {
-                requestAnimationFrame(() => updateRect());
+                scheduleUpdate();
             });
             placeholderObserver.observe(placeholder, { attributes: true, attributeFilter: ['class', 'style'] });
         }
-
+    
+        // 🔥 transitionend na placeholder
+        const handlePlaceholderTransitionEnd = () => {
+            updateRect();
+        };
+        if (placeholder) {
+            placeholder.addEventListener('transitionend', handlePlaceholderTransitionEnd);
+        }
+    
         // Fallback: resize okna
         window.addEventListener('resize', updateRect);
-
+    
         // 🔥 Fallback: zoom stránky (Ctrl +/-) – sleduje zmenu devicePixelRatio
         let lastDpr = window.devicePixelRatio;
         const checkZoom = () => {
@@ -3156,11 +3186,14 @@ const StickyMatchHeader = ({
             }
         };
         const zoomInterval = setInterval(checkZoom, 300);
-
+    
         return () => {
             if (resizeObserver) resizeObserver.disconnect();
             if (menuObserver) menuObserver.disconnect();
             if (placeholderObserver) placeholderObserver.disconnect();
+            if (leftMenu) leftMenu.removeEventListener('transitionend', handleMenuTransitionEnd);
+            if (placeholder) placeholder.removeEventListener('transitionend', handlePlaceholderTransitionEnd);
+            if (pendingUpdate) clearTimeout(pendingUpdate);
             window.removeEventListener('resize', updateRect);
             clearInterval(zoomInterval);
         };
