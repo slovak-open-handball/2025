@@ -3185,12 +3185,23 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             console.log('allMatches:', allMatches.length, 'allCatering:', allCatering.length, 'rawTransfers:', rawTransfers.length);
             console.log('enriched:', enriched.length, 'withWalkingTimes:', withWalkingTimes.length, 'filteredEvents:', filteredEvents.length, 'finalFiltered:', finalFiltered.length);
             items.forEach((t, idx) => {
+                // Presne tie isté polia, ktoré sa používajú pri renderovaní v UI
                 console.log(`#${idx + 1}`, {
+                    date: t._dateObj
+                        ? `${String(t._dateObj.getDate()).padStart(2, '0')}. ${String(t._dateObj.getMonth() + 1).padStart(2, '0')}. ${t._dateObj.getFullYear()}`
+                        : '',
                     timeRange: t._timeRangeLabel,
+                    timeLabel: t._timeLabel,
                     type: t._typeLabel,
+                    typeKey: t.type,
+                    vehicleNumber: t.vehicleNumber,
                     fromPlace: t.fromPlace,
                     toPlace: t.toPlace,
-                    busName: t.vehicleNumber,
+                    dayKey: t.dayKey,
+                    legIdx: t._legIdx,
+                    parentKey: t.parentKey,
+                    category: t.category,
+                    teamName: t.teamName,
                 });
             });
             console.groupEnd();
