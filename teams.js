@@ -575,11 +575,7 @@ const getTransportTypeLabel = (type) => {
         'outbound': 'Odchod',
         'transfer': 'Presun',
         'bus': 'Autobus',
-        'train': 'Vlak',
-        'car': 'Auto',
-        'plane': 'Lietadlo',
-        'walk': 'Pešo',
-        'other': 'Iné',
+        'walk': 'Peši',
     };
     return map[type] || type;
 };
@@ -591,11 +587,7 @@ const getTransportTypeColor = (type) => {
         'outbound': { backgroundColor: '#FEE2E2', textColor: '#991B1B' },
         'transfer': { backgroundColor: '#FEF3C7', textColor: '#92400E' },
         'bus': { backgroundColor: '#E0E7FF', textColor: '#3730A3' },
-        'train': { backgroundColor: '#DCFCE7', textColor: '#166534' },
-        'car': { backgroundColor: '#F3E8FF', textColor: '#6B21A5' },
-        'plane': { backgroundColor: '#E0F2FE', textColor: '#075985' },
         'walk': { backgroundColor: '#F3F4F6', textColor: '#374151' },
-        'other': { backgroundColor: '#E5E7EB', textColor: '#374151' },
     };
     return map[type] || { backgroundColor: '#E5E7EB', textColor: '#374151' };
 };
@@ -3135,7 +3127,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                         : timeLabel;
 
                     const typeLabel = leg.isWalking
-                        ? 'Pešo'
+                        ? 'Peši'
                         : (leg.busName || 'Presun');
 
                     items.push({
@@ -3570,10 +3562,10 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         const leg = t._leg || {};
         const isCateringOnly = (filter === 'catering');
 
-        // Typ: Pešo / Autobus / názov busu
+        // Typ: Peši / Autobus / názov busu
         const typeLabel = t._typeLabel
             || (leg.isWalking
-                ? 'Pešo'
+                ? 'Peši'
                 : (leg.busName || 'Autobus'));
         const typeColors = getTransportTypeColor(leg.isWalking ? 'walk' : 'bus');
 
@@ -3605,7 +3597,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 )
             );
 
-            // Typ (Pešo / Autobus / názov busu) – colSpan 3
+            // Typ (Peši / Autobus / názov busu) – colSpan 3
             cells.push(
                 React.createElement(
                     'td',
