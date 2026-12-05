@@ -4093,7 +4093,7 @@ const TeamsOverviewApp = (props) => {
     useEffect(() => {
         if (!window.db) return;
         const unsub = onSnapshot(doc(window.db, 'pages', 'transport'), (snap) => {
-            setshowTransportPage Page(snap.exists() && snap.data().visible === true);
+            setshowTransportPage(snap.exists() && snap.data().visible === true);
         });
         return () => unsub();
     }, []);
