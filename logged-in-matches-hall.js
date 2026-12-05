@@ -3106,12 +3106,51 @@ const StickyMatchHeader = ({
         const leftMenu = document.getElementById('left-menu');
         const placeholder = document.querySelector('#main-content-area > .flex-shrink-0');
     
+        // 🔥 Zistí, či je menu zbalené alebo rozbalené
+        const isMenuCollapsed = () => {
+            if (!leftMenu) return false;
+            // Uprav podľa reálneho stavu – napr. trieda 'collapsed', 'w-16', alebo šírka placeholderu
+            if (leftMenu.classList.contains('collapsed')) return true;
+            if (leftMenu.classList.contains('w-16')) return true;
+            // Fallback: ak má placeholder malú šírku, menu je zbalené
+            if (placeholder) {
+                const w = placeholder.getBoundingClientRect().width;
+                if (w < 80) return true; // hranica – uprav podľa potreby
+            }
+            return false;
+        };
+    
         const updateRect = () => {
             const rect = targetEl.getBoundingClientRect();
-            setTargetRect({
-                left: rect.left,
-                width: rect.width
-            });
+            const collapsed = isMenuCollapsed();
+    
+            // 🔥 OPACITNÉ SPRÁVANIE:
+            // - Ak je menu ZBALENÉ, nastav pozíciu, ktorá sa predtým nastavovala pri ROZBALENOM
+            // - Ak je menu ROZBALENÉ, nastav pozíciu, ktorá sa predtým nastavovala pri ZBALENOM
+            // To znamená, že použijeme opačnú logiku – posunieme panel o šírku menu doprava/doľava.
+            // Prakticky: ak chceš vymeniť pozície, stačí pripočítať/odpočítať šírku menu.
+            // Keďže nevieme presnú šírku menu, použijeme šírku placeholderu (rozdiel).
+            let left = rect.left;
+            let width = rect.width;
+    
+            if (placeholder) {
+                const phRect = placeholder.getBoundingClientRect();
+                const menuWidth = phRect.width;
+    
+                if (collapsed) {
+                    // Menu zbalené → chceme pozíciu ako pri ROZBALENOM
+                    // Pri rozbalenom bol left väčší (menu zaberalo viac) → posunieme doprava
+                    left = rect.left + menuWidth;
+                    width = rect.width - menuWidth;
+                } else {
+                    // Menu rozbalené → chceme pozíciu ako pri ZBALENOM
+                    // Pri zbalenom bol left menší → posunieme doľava
+                    left = rect.left - menuWidth;
+                    width = rect.width + menuWidth;
+                }
+            }
+    
+            setTargetRect({ left, width });
         };
     
         updateRect();
@@ -3168,7 +3207,7 @@ const StickyMatchHeader = ({
             clearInterval(zoomInterval);
         };
     }, []);
-
+    
     // Animácia viditeľnosti
     React.useEffect(() => {
         if (!headerRef.current) return;
