@@ -496,6 +496,15 @@ const toggleRegistrationButton = (isVisible, reason = '') => {
 const applyLoginButtonVisibility = () => {
     const loginLink = document.getElementById('login-button-wrapper');
     if (!loginLink) return;
+    const isLoggedIn = isReallyLoggedIn();
+    if (isLoggedIn) {
+        if (typeof updateLoginButton === 'function') {
+            updateLoginButton(true);
+        } else {
+            loginLink.style.display = 'inline-block';
+        }
+        return;
+    }
     const container = document.getElementById('public-pages-buttons');
     const hasVisibleButtons = container && container.style.display !== 'none' &&
         container.querySelectorAll('a').length > 0;
@@ -503,7 +512,7 @@ const applyLoginButtonVisibility = () => {
         loginLink.style.display = 'none';
     } else {
         if (typeof updateLoginButton === 'function') {
-            updateLoginButton(isReallyLoggedIn());
+            updateLoginButton(false);
         } else {
             loginLink.style.display = 'inline-block';
         }
@@ -512,31 +521,27 @@ const applyLoginButtonVisibility = () => {
 const updateLoginButton = (isLoggedIn) => {
     const loginLink = document.getElementById('login-button-wrapper');
     const loginButton = document.getElementById('login-button');
-    if (loginLink && loginButton) {
-        loginLink.style.display = 'none';
-        if (isLoggedIn) {
-            loginLink.href = 'logged-in-my-data';
-            loginButton.textContent = 'Moja zóna';
-            const userRole = window.globalUserProfileData ? window.globalUserProfileData.role : null;
-            const roleColor = getRoleColor(userRole);
-            loginButton.classList.remove('bg-blue-500', 'hover:bg-blue-600');
-            loginButton.style.backgroundColor = roleColor;
-            loginButton.style.borderColor = roleColor;
-        } else {
-            loginLink.href = 'login';
-            loginButton.textContent = 'Prihlásenie';
-            loginButton.classList.add('bg-blue-500', 'hover:bg-blue-600');
-            loginButton.style.backgroundColor = '';
-        }
+    if (!loginLink || !loginButton) return;
+    if (isLoggedIn) {
+        loginLink.href = 'logged-in-my-data';
+        loginButton.textContent = 'Moja zóna';
+        const userRole = window.globalUserProfileData ? window.globalUserProfileData.role : null;
+        const roleColor = getRoleColor(userRole);
+        loginButton.classList.remove('bg-blue-500', 'hover:bg-blue-600');
+        loginButton.style.backgroundColor = roleColor;
+        loginButton.style.borderColor = roleColor;
+        loginLink.style.display = 'inline-block';
+    } else {
+        loginLink.href = 'login';
+        loginButton.textContent = 'Prihlásenie';
+        loginButton.classList.add('bg-blue-500', 'hover:bg-blue-600');
+        loginButton.style.backgroundColor = '';
+        loginButton.style.borderColor = '';
         const pagesContainer = document.getElementById('public-pages-buttons');
         const hasVisiblePages = pagesContainer &&
             pagesContainer.style.display !== 'none' &&
             pagesContainer.querySelectorAll('a').length > 0;
-        if (hasVisiblePages) {
-            loginLink.style.display = 'none';
-        } else {
-            loginLink.style.display = 'inline-block';
-        }
+        loginLink.style.display = hasVisiblePages ? 'none' : 'inline-block';
     }
 };
 const getRoleColor = (role) => {
