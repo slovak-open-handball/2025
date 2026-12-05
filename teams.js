@@ -1383,29 +1383,14 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
             const items = [];
 
-            // 🔍 DEBUG: koľko je celkovo transfers v settings/transportTravelTimes
-            console.log(
-                `[transports] ${teamName} | ${categoryName} → celkovo transfers v DB:`,
-                Object.keys(transfersObj || {}).length
-            );
-
             Object.entries(transfersObj || {}).forEach(([key, v]) => {
                 if (!v) return;
 
                 const tCat = cleanCategory(v.category || '');
-                if (tCat !== cleanCat) {
-                    console.log(
-                        `[transports] SKIP (iná kategória):`,
-                        { key, transferCat: tCat, expectedCat: cleanCat, teamName: v.teamName }
-                    );
-                    return;
-                }
+                if (tCat !== cleanCat) return;
 
                 const rawTeamName = String(v.teamName || '').trim();
-                if (!rawTeamName) {
-                    console.log(`[transports] SKIP (prázdny teamName):`, { key, v });
-                    return;
-                }
+                if (!rawTeamName) return;
 
                 // Priama alebo namapovaná zhoda
                 const directMatch = teamNameVariants.has(rawTeamName);
@@ -1417,100 +1402,184 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                         mappedMatch = true;
                     }
                 }
-                if (!directMatch && !mappedMatch) {
-                    console.log(
-                        `[transports] SKIP (nesedí tím):`,
-                        {
-                            key,
-                            transferTeamName: rawTeamName,
-                            expectedVariants: Array.from(teamNameVariants),
-                            category: tCat,
-                        }
-                    );
-                    return;
-                }
+                if (!directMatch && !mappedMatch) return;
+
+                // 🔥 ZOSTAV LEGY – rovnako ako transport.js
+                // Poradie zastávok: fromId → intermediateStopIds[] → toId
+                const fromId = v.fromId || null;
+                const toId = v.toId || null;
+                const intermediateIds = Array.isArray(v.intermediateStopIds)
+                    ? v.intermediateStopIds
+                    : (Array.isArray(v.intermediateStops)
+                        ? v.intermediateStops.map((n) => {
+                            // fallback: skús nájsť ID podľa názvu
+                            const found = Object.entries(placesMap).find(
+                                ([, name]) => name === n
+                            );
+                            return found ? found[0] : null;
+                        }).filter(Boolean)
+                        : []);
+
+                const stopIds = [fromId, ...intermediateIds, toId].filter(Boolean);
+
+                // Mapa id → name pre rýchlejší lookup
+                const stopNames = stopIds.map((id) => ({
+                    id,
+                    name: placesMap[id] || '',
+                })).filter((s) => s.name);
+
+                // Ak nemáme segments alebo je ich málo, vytvor jeden leg z fromId→toId
+                const segments = Array.isArray(v.segments) ? v.segments : [];
 
                 // Zisti čas – najprv segments, potom when
                 const whenRange = parseWhenRangeToTs(v.when);
-                let startTs = null;
-                let endTs = null;
 
-                const segments = Array.isArray(v.segments) ? v.segments : [];
-                for (const seg of segments) {
-                    if (seg.startTs != null && isFinite(seg.startTs)) {
-                        startTs = startTs == null ? seg.startTs : Math.min(startTs, seg.startTs);
+                const legs = [];
+
+                if (stopNames.length >= 2) {
+                    for (let i = 0; i < stopNames.length - 1; i++) {
+                        const fromStop = stopNames[i];
+                        const toStop = stopNames[i + 1];
+                        const seg = segments.find(
+                            (s) => s && s.fromId === fromStop.id && s.toId === toStop.id
+                        ) || null;
+
+                        const isWalking = v.isWalking === true || !!(seg && seg.isWalking === true);
+
+                        let startTs = seg?.startTs != null && isFinite(seg.startTs) ? seg.startTs : null;
+                        let endTs = seg?.endTs != null && isFinite(seg.endTs) ? seg.endTs : null;
+
+                        // Fallback: parsuj čas z textu segmentu
+                        if ((startTs == null || endTs == null) && seg) {
+                            const segText = String(seg.text || seg.label || '').match(
+                                /(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})/
+                            );
+                            if (segText && whenRange?.startTs != null) {
+                                const base = new Date(whenRange.startTs);
+                                if (startTs == null) {
+                                    startTs = new Date(
+                                        base.getFullYear(), base.getMonth(), base.getDate(),
+                                        Number(segText[1]), Number(segText[2]), 0, 0
+                                    ).getTime();
+                                }
+                                if (endTs == null) {
+                                    endTs = new Date(
+                                        base.getFullYear(), base.getMonth(), base.getDate(),
+                                        Number(segText[3]), Number(segText[4]), 0, 0
+                                    ).getTime();
+                                }
+                            }
+                        }
+
+                        // Fallback: použi whenRange pre prvý/posledný leg
+                        if (whenRange) {
+                            if (startTs == null && i === 0) startTs = whenRange.startTs;
+                            if (endTs == null && i === stopNames.length - 2) endTs = whenRange.endTs;
+                        }
+
+                        // Ak stále chýba, rozdeľ whenRange rovnomerne
+                        if ((startTs == null || endTs == null) && whenRange &&
+                            whenRange.startTs != null && whenRange.endTs != null) {
+                            const legCount = stopNames.length - 1;
+                            const total = whenRange.endTs - whenRange.startTs;
+                            const step = total / legCount;
+                            if (startTs == null) startTs = whenRange.startTs + i * step;
+                            if (endTs == null) endTs = whenRange.startTs + (i + 1) * step;
+                        }
+
+                        const busName =
+                            (seg && (seg.busName || seg.text || seg.label)) ||
+                            v.text ||
+                            v.busName ||
+                            '';
+
+                        legs.push({
+                            fromName: fromStop.name,
+                            toName: toStop.name,
+                            isWalking,
+                            busName: String(busName || '').trim(),
+                            startTs,
+                            endTs,
+                        });
                     }
-                    if (seg.endTs != null && isFinite(seg.endTs)) {
-                        endTs = endTs == null ? seg.endTs : Math.max(endTs, seg.endTs);
-                    }
+                } else {
+                    // Fallback – jeden leg z fromLocation/toLocation
+                    const fromName = resolvePlaceName(fromId, v.fromLocation || '');
+                    const toName = resolvePlaceName(toId, v.toLocation || '');
+                    if (!fromName || !toName) return;
+
+                    let startTs = whenRange?.startTs ?? null;
+                    let endTs = whenRange?.endTs ?? null;
+                    if (endTs == null) endTs = startTs;
+
+                    legs.push({
+                        fromName,
+                        toName,
+                        isWalking: v.isWalking === true,
+                        busName: String(v.text || v.busName || '').trim(),
+                        startTs,
+                        endTs,
+                    });
                 }
-                if (startTs == null && whenRange) startTs = whenRange.startTs;
-                if (endTs == null && whenRange) endTs = whenRange.endTs;
-                if (endTs == null) endTs = startTs;
 
-                if (startTs == null || !isFinite(startTs)) return;
+                if (legs.length === 0) return;
 
-                const dateObj = new Date(startTs);
-                const timeLabel = formatTimeOnly(startTs);
+                // 🔥 Pre každý leg vytvor jeden riadok – ako v transport.js
+                legs.forEach((leg, legIdx) => {
+                    if (leg.startTs == null || !isFinite(leg.startTs)) return;
 
-                // 🔥 Resolvovanie miest: primárne fromId/toId → placesMap, fallback z DB polí
-                const fromPlace = resolvePlaceName(
-                    v.fromId,
-                    v.fromLocation || v.fromName || v.from || ''
-                );
-                const toPlace = resolvePlaceName(
-                    v.toId,
-                    v.toLocation || v.toName || v.to || ''
-                );
+                    const dateObj = new Date(leg.startTs);
+                    const timeLabel = formatTimeOnly(leg.startTs);
 
-                // 🔥 Názov vozidla: v.text je v transport.js názov busu; fallback busName
-                const vehicleNumber = String(v.text || v.busName || v.vehicleName || '').trim();
+                    // Label: "HH:MM–HH:MM (busName/PEŠI)"
+                    const timeRange = (leg.startTs != null && leg.endTs != null)
+                        ? `${formatTimeOnly(leg.startTs)}–${formatTimeOnly(leg.endTs)}`
+                        : timeLabel;
 
-                items.push({
-                    id: key,
-                    key,
-                    ...v,
-                    _dateObj: dateObj,
-                    _timeLabel: timeLabel,
-                    _startTs: startTs,
-                    _endTs: endTs,
-                    fromPlace,
-                    toPlace,
-                    type: v.isWalking ? 'walk' : 'bus',
-                    vehicleNumber,
+                    const typeLabel = leg.isWalking
+                        ? 'Pešo'
+                        : (leg.busName || 'Autobus');
+
+                    items.push({
+                        id: `${key}-leg${legIdx}`,
+                        key: `${key}-leg${legIdx}`,
+                        parentKey: key,
+                        ...v,
+                        _dateObj: dateObj,
+                        _timeLabel: timeLabel,
+                        _startTs: leg.startTs,
+                        _endTs: leg.endTs,
+                        _legIdx: legIdx,
+                        _timeRangeLabel: timeRange,
+                        fromPlace: leg.fromName,
+                        toPlace: leg.toName,
+                        type: leg.isWalking ? 'walk' : 'bus',
+                        vehicleNumber: leg.busName || '',
+                        // pre render – surové leg dáta
+                        _leg: leg,
+                        _typeLabel: typeLabel,
+                    });
                 });
             });
 
             items.sort((a, b) => a._startTs - b._startTs);
 
-            // 🔍 DEBUG: vypíš každý presun, ktorý prešiel filtrom (tím + kategória)
+            // 🔍 DEBUG
             console.groupCollapsed(
-                `[transports] ${teamName} | ${categoryName} → ${items.length} presunov`
+                `[transports] ${teamName} | ${categoryName} → ${items.length} legov (riadkov)`
             );
             items.forEach((t, idx) => {
                 console.log(
                     `#${idx + 1}`,
                     {
-                        key: t.key,
-                        category: t.category,
-                        teamName: t.teamName,
-                        teamUid: t.teamUid,
-                        teamIndex: t.teamIndex,
-                        when: t.when,
-                        dayKey: t.dayKey,
-                        type: t.type,
-                        isWalking: t.isWalking,
+                        timeRange: t._timeRangeLabel,
+                        type: t._typeLabel,
                         fromPlace: t.fromPlace,
                         toPlace: t.toPlace,
                         vehicleNumber: t.vehicleNumber,
                         _startTs: t._startTs,
                         _endTs: t._endTs,
-                        _timeLabel: t._timeLabel,
-                        _dateObj: t._dateObj ? t._dateObj.toISOString() : null,
-                        rawText: t.text,
-                    },
-                    '\nRAW transfer objekt:',
-                    t
+                    }
                 );
             });
             console.groupEnd();
@@ -2467,56 +2536,58 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
     const renderTransportRow = (entry, dayIndex, rowIndex) => {
         const t = entry.transport;
-        const typeLabel = getTransportTypeLabel(t.type || t.transportType);
-        const typeColors = getTransportTypeColor(t.type || t.transportType);
-        const fromPlace = t.fromPlace || t.from || t.fromLocation || '–';
-        const toPlace = t.toPlace || t.to || t.toLocation || '–';
+        const leg = t._leg || {};
         const isCateringOnly = (filter === 'catering');
+
+        // Typ: Pešo / Autobus / názov busu
+        const typeLabel = t._typeLabel
+            || (leg.isWalking
+                ? 'Pešo'
+                : (leg.busName || 'Autobus'));
+        const typeColors = getTransportTypeColor(leg.isWalking ? 'walk' : 'bus');
+
+        const fromPlace = leg.fromName || t.fromPlace || '–';
+        const toPlace = leg.toName || t.toPlace || '–';
+
+        // Časový interval: "08:00–08:15"
+        const timeRange = t._timeRangeLabel || t._timeLabel || '--:--';
 
         const cells = [];
 
+        // Čas – zobraz rozsah, nie len začiatok
         cells.push(
             React.createElement(
                 'td',
                 { key: 'time', className: 'px-4 py-3 whitespace-nowrap' },
-                React.createElement('span', { className: 'font-mono font-medium text-gray-700 text-sm' }, entry.timeLabel || '--:--')
+                React.createElement(
+                    'span',
+                    { className: 'font-mono font-medium text-gray-700 text-sm' },
+                    timeRange
+                )
             )
         );
 
-        if (isCateringOnly) {
-            // Ak je filter 'catering', transporty sa nezobrazujú (shouldShowTransports to už vyriešil),
-            // ale pre istotu zachováme rovnaký počet stĺpcov
-            cells.push(
+        // Typ (Pešo / Autobus / názov busu) – colSpan 3
+        cells.push(
+            React.createElement(
+                'td',
+                { key: 'type', className: 'px-4 py-3 whitespace-nowrap text-center', colSpan: 3 },
                 React.createElement(
-                    'td',
-                    { key: 'type', className: 'px-4 py-3 whitespace-nowrap text-center', colSpan: 3 },
-                    React.createElement(
-                        'span',
-                        {
-                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
-                            style: { backgroundColor: typeColors.backgroundColor, color: typeColors.textColor, fontWeight: '500' }
+                    'span',
+                    {
+                        className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                        style: {
+                            backgroundColor: typeColors.backgroundColor,
+                            color: typeColors.textColor,
+                            fontWeight: '500',
                         },
-                        typeLabel
-                    )
+                    },
+                    typeLabel
                 )
-            );
-        } else {
-            cells.push(
-                React.createElement(
-                    'td',
-                    { key: 'type', className: 'px-4 py-3 whitespace-nowrap text-center', colSpan: 3 },
-                    React.createElement(
-                        'span',
-                        {
-                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
-                            style: { backgroundColor: typeColors.backgroundColor, color: typeColors.textColor, fontWeight: '500' }
-                        },
-                        typeLabel
-                    )
-                )
-            );
-        }
+            )
+        );
 
+        // Miesto – from → to
         cells.push(
             React.createElement(
                 'td',
@@ -2524,13 +2595,22 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 React.createElement(
                     'div',
                     { className: 'flex items-center gap-1' },
-                    React.createElement('i', { className: 'fa-solid fa-location-dot text-blue-400 text-xs' }),
-                    React.createElement('span', { className: 'text-gray-600 text-sm max-w-48' }, `${fromPlace} → ${toPlace}`)
+                    React.createElement('i', {
+                        className: leg.isWalking
+                            ? 'fa-solid fa-person-walking text-amber-500 text-xs'
+                            : 'fa-solid fa-location-dot text-blue-400 text-xs',
+                    }),
+                    React.createElement(
+                        'span',
+                        { className: 'text-gray-600 text-sm max-w-48' },
+                        `${fromPlace} → ${toPlace}`
+                    )
                 )
             )
         );
 
         if (!isCateringOnly) {
+            // Info – ak je busName a je to bus, zobraz "Vozidlo: X"
             cells.push(
                 React.createElement(
                     'td',
@@ -2538,18 +2618,36 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                     React.createElement(
                         'div',
                         { className: 'flex flex-wrap gap-1' },
-                        t.vehicleNumber ? React.createElement('span', {
-                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
-                            style: { backgroundColor: '#E5E7EB', color: '#374151', fontWeight: '500' }
-                        }, `Vozidlo: ${t.vehicleNumber}`) : null,
-                        t.note ? React.createElement('span', {
-                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
-                            style: { backgroundColor: '#FEF3C7', color: '#92400E', fontWeight: '500' }
-                        }, t.note) : null
+                        (!leg.isWalking && leg.busName)
+                            ? React.createElement('span', {
+                                  className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                                  style: {
+                                      backgroundColor: '#E5E7EB',
+                                      color: '#374151',
+                                      fontWeight: '500',
+                                  },
+                              }, `Vozidlo: ${leg.busName}`)
+                            : null,
+                        leg.isWalking
+                            ? React.createElement('span', {
+                                  className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                                  style: {
+                                      backgroundColor: '#FEF3C7',
+                                      color: '#92400E',
+                                      fontWeight: '500',
+                                  },
+                              }, 'Peší presun')
+                            : null
                     )
                 )
             );
-            cells.push(React.createElement('td', { key: 'detail', className: 'px-4 py-3 whitespace-nowrap text-center' }, null));
+            cells.push(
+                React.createElement(
+                    'td',
+                    { key: 'detail', className: 'px-4 py-3 whitespace-nowrap text-center' },
+                    null
+                )
+            );
         }
 
         return React.createElement(
