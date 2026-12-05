@@ -4224,7 +4224,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
     const hasTransportRows = mergedRows.some((r) => r.kind === 'transport');
     const dayHeaderColSpan = (isCateringOnly ? 5 : 7) + (hasTransportRows ? 1 : 0);
 
-    return React.createElement(
+    const finalContent = React.createElement(
         'div',
         { className: 'mt-4 bg-white rounded-xl shadow-xl p-6 overflow-hidden' },
         React.createElement(
@@ -4307,6 +4307,8 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             `Počet udalostí: ${mergedRows.length}`
         )
     );
+    lastRenderedEventsCache[cacheKey] = finalContent;
+    return finalContent;
 };
 
 const renderTeamDetails = () => {
