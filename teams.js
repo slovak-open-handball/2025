@@ -2126,8 +2126,12 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                             vText: v.text,
                             vBusName: v.busName,
                             segBusName: seg && seg.busName,
+                            segBusId: seg && seg.busId,
                             segText: seg && seg.text,
+                            busesMapSize: Object.keys(busesMap).length,
+                            busNameFromId: seg && seg.busId ? busesMap[seg.busId] : null,
                             chosen: busName,
+                            rawTransferText: v.text,
                         });
 
                         legs.push({
