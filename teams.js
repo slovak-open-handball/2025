@@ -574,7 +574,7 @@ const getTransportTypeLabel = (type) => {
         'inbound': 'Príchod',
         'outbound': 'Odchod',
         'transfer': 'Presun',
-        'bus': 'Autobus',
+        'bus': 'Bus',
         'walk': 'Peši',
     };
     return map[type] || type;
@@ -4022,11 +4022,11 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         const leg = t._leg || {};
         const isCateringOnly = (filter === 'catering');
 
-        // Typ: Peši / Autobus / názov busu
+        // Typ: Peši / Bus / názov busu
         const typeLabel = t._typeLabel
             || (leg.isWalking
                 ? 'Peši'
-                : (leg.busName || 'Autobus'));
+                : (leg.busName || 'Bus'));
         const typeColors = getTransportTypeColor(leg.isWalking ? 'walk' : 'bus');
 
         const fromPlace = leg.fromName || t.fromPlace || '–';
@@ -4057,7 +4057,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 )
             );
 
-            // Typ (Peši / Autobus / názov busu) – colSpan 3
+            // Typ (Peši / Bus / názov busu) – colSpan 3
             cells.push(
                 React.createElement(
                     'td',
