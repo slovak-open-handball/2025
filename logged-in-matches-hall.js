@@ -3235,12 +3235,15 @@ const StickyMatchHeader = ({
             className: 'fixed z-40 bg-white shadow-md border border-gray-200 rounded-xl transition-transform duration-200',
             style: {
                 top: '60px',
-                left: '50%',
+                // 🔥 Posun o polovicu šírky ľavého menu (64px / 2 = 32px) doprava,
+                // aby bol panel centrovaný v obsahovej časti, nie v celom okne
+                left: 'calc(50% + 32px)',
                 transform: isVisible ? 'translateX(-50%) translateY(0)' : 'translateX(-50%) translateY(-100%)',
                 transition: 'transform 0.2s ease, opacity 0.2s ease',
                 opacity: isVisible ? 1 : 0,
-                width: '50%',
-                maxWidth: '50%'
+                // 🔥 Šírka je 50% mínus šírka ľavého menu, aby panel nezasahoval do menu
+                width: 'calc(50% - 32px)',
+                maxWidth: 'calc(50% - 32px)'
             }
         },
         React.createElement(
