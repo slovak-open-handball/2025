@@ -1298,7 +1298,9 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
     // ============================================================
     // NAČÍTANIE TRANSPORTOV PRE KONKRÉTNY TÍM / KATEGÓRIU
-    // Zdroj: settings/transportTravelTimes → data.transfers (rovnako ako transport.js)
+    // Zdroj: settings/transportTravelTimes → data.transfers
+    // Filter: rovnaký ako transport.js – len transfery medzi kotvami,
+    //         začínajúce na ubytovaní tímu alebo na predchádzajúcej kotve
     // ============================================================
     useEffect(() => {
         if (!window.db || !teamName || !categoryName) {
@@ -1310,7 +1312,6 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         const cleanCat = cleanCategory(categoryName);
         const cleanTeam = String(teamName).trim();
 
-        // Varianty názvu tímu, ktoré môžu byť v DB (s kategóriou, bez, po odstránení suffixu)
         const teamNameVariants = new Set();
         teamNameVariants.add(cleanTeam);
         const strippedTeam = cleanTeam.startsWith(cleanCat + ' ')
@@ -1319,6 +1320,21 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         teamNameVariants.add(strippedTeam);
         teamNameVariants.add(removeSuffix(cleanTeam));
         teamNameVariants.add(removeSuffix(strippedTeam));
+
+        // Rovnaká normalizácia miest ako v transport.js
+        const normalizePlaceName = (name) => {
+            if (!name) return '';
+            return String(name).trim()
+                .replace(/^zastávka\s+/i, '')
+                .replace(/^zastavka\s+/i, '')
+                .replace(/^ubytovanie\s+/i, '')
+                .replace(/^ubytovňa\s+/i, '')
+                .replace(/^ubytovna\s+/i, '')
+                .replace(/^miesto\s+zrazu\s+/i, '')
+                .replace(/^miesta\s+zrazu\s+/i, '')
+                .trim();
+        };
+        const normPlace = (s) => normalizePlaceName(String(s || ''));
 
         const parseWhenRangeToTs = (when) => {
             if (!when) return null;
@@ -1351,9 +1367,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         let cancelled = false;
         let timeoutId = null;
 
-        // Mapa places: id → name (aby sme vedeli resolvovať fromId/toId)
         let placesMap = {};
-        let placesLoaded = false;
         let lastTransfersObj = null;
 
         const loadPlaces = async () => {
@@ -1365,10 +1379,8 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                     map[d.id] = data.name || '';
                 });
                 placesMap = map;
-                placesLoaded = true;
             } catch (e) {
                 console.warn('[transports] places load error:', e);
-                placesLoaded = true;
             }
         };
 
@@ -1378,10 +1390,55 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             return id || '';
         };
 
-        const processTransfers = (transfersObj) => {
+        // 🔥 Ubytovanie tímu – rovnaký lookup ako v transport.js
+        // accommodationByKey je mapa `${cat}|${teamName}` → accommodationName
+        const getTeamAccommodation = (cat, teamNameRaw) => {
+            if (!window.__transportPerTeamBuffer || !window.__transportPerTeamBuffer.accommodationByKey) return '';
+            const key = `${cleanCategory(cat)}|${String(teamNameRaw || '').trim()}`;
+            const val = window.__transportPerTeamBuffer.accommodationByKey.get(key);
+            if (!val || val === 'bez ubytovania') return '';
+            return val;
+        };
+
+        // Fallback – ak buffer ešte nie je, skús načítať z users
+        const loadTeamAccommodation = async (cat, teamNameRaw) => {
+            const fromBuffer = getTeamAccommodation(cat, teamNameRaw);
+            if (fromBuffer) return fromBuffer;
+            try {
+                const usersRef = collection(window.db, 'users');
+                const snap = await getDocs(usersRef);
+                for (const userDoc of snap.docs) {
+                    const ud = userDoc.data() || {};
+                    const teamsObj = ud.teams;
+                    if (!teamsObj || typeof teamsObj !== 'object') continue;
+                    for (const [categoryKey, arr] of Object.entries(teamsObj)) {
+                        if (cleanCategory(categoryKey) !== cleanCategory(cat)) continue;
+                        if (!Array.isArray(arr)) continue;
+                        for (const t of arr) {
+                            if (String(t.teamName || '').trim() !== String(teamNameRaw || '').trim()) continue;
+                            const accomType = String(t.accommodation?.type || '').trim();
+                            const accomName = String(t.accommodation?.name || '').trim();
+                            const hasAccom = accomType !== '' && accomType.toLowerCase() !== 'bez ubytovania';
+                            if (hasAccom && accomName) return accomName;
+                            return '';
+                        }
+                    }
+                }
+            } catch (e) {}
+            return '';
+        };
+
+        const processTransfers = async (transfersObj) => {
             if (cancelled) return;
 
-            const items = [];
+            // Zisti ubytovanie tímu
+            const accommodationName = await loadTeamAccommodation(categoryName, teamName);
+            if (cancelled) return;
+            const hasAccommodation = !!accommodationName;
+            const nAccom = hasAccommodation ? normPlace(accommodationName) : '';
+
+            // 1) Vytvor "surové" transfery pre tento tím (rovnako ako transport.js)
+            const rawTransfers = [];
 
             Object.entries(transfersObj || {}).forEach(([key, v]) => {
                 if (!v) return;
@@ -1392,7 +1449,6 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 const rawTeamName = String(v.teamName || '').trim();
                 if (!rawTeamName) return;
 
-                // Priama alebo namapovaná zhoda
                 const directMatch = teamNameVariants.has(rawTeamName);
                 let mappedMatch = false;
                 if (!directMatch) {
@@ -1404,15 +1460,13 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 }
                 if (!directMatch && !mappedMatch) return;
 
-                // 🔥 ZOSTAV LEGY – rovnako ako transport.js
-                // Poradie zastávok: fromId → intermediateStopIds[] → toId
+                // Zostav legs – rovnaké ako transport.js
                 const fromId = v.fromId || null;
                 const toId = v.toId || null;
                 const intermediateIds = Array.isArray(v.intermediateStopIds)
                     ? v.intermediateStopIds
                     : (Array.isArray(v.intermediateStops)
                         ? v.intermediateStops.map((n) => {
-                            // fallback: skús nájsť ID podľa názvu
                             const found = Object.entries(placesMap).find(
                                 ([, name]) => name === n
                             );
@@ -1421,19 +1475,12 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                         : []);
 
                 const stopIds = [fromId, ...intermediateIds, toId].filter(Boolean);
+                const stopNames = stopIds
+                    .map((id) => ({ id, name: placesMap[id] || '' }))
+                    .filter((s) => s.name);
 
-                // Mapa id → name pre rýchlejší lookup
-                const stopNames = stopIds.map((id) => ({
-                    id,
-                    name: placesMap[id] || '',
-                })).filter((s) => s.name);
-
-                // Ak nemáme segments alebo je ich málo, vytvor jeden leg z fromId→toId
                 const segments = Array.isArray(v.segments) ? v.segments : [];
-
-                // Zisti čas – najprv segments, potom when
                 const whenRange = parseWhenRangeToTs(v.when);
-
                 const legs = [];
 
                 if (stopNames.length >= 2) {
@@ -1445,11 +1492,9 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                         ) || null;
 
                         const isWalking = v.isWalking === true || !!(seg && seg.isWalking === true);
-
                         let startTs = seg?.startTs != null && isFinite(seg.startTs) ? seg.startTs : null;
                         let endTs = seg?.endTs != null && isFinite(seg.endTs) ? seg.endTs : null;
 
-                        // Fallback: parsuj čas z textu segmentu
                         if ((startTs == null || endTs == null) && seg) {
                             const segText = String(seg.text || seg.label || '').match(
                                 /(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})/
@@ -1471,13 +1516,11 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                             }
                         }
 
-                        // Fallback: použi whenRange pre prvý/posledný leg
                         if (whenRange) {
                             if (startTs == null && i === 0) startTs = whenRange.startTs;
                             if (endTs == null && i === stopNames.length - 2) endTs = whenRange.endTs;
                         }
 
-                        // Ak stále chýba, rozdeľ whenRange rovnomerne
                         if ((startTs == null || endTs == null) && whenRange &&
                             whenRange.startTs != null && whenRange.endTs != null) {
                             const legCount = stopNames.length - 1;
@@ -1487,11 +1530,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                             if (endTs == null) endTs = whenRange.startTs + (i + 1) * step;
                         }
 
-                        const busName =
-                            (seg && (seg.busName || seg.text || seg.label)) ||
-                            v.text ||
-                            v.busName ||
-                            '';
+                        const busName = (seg && (seg.busName || seg.text)) || v.text || v.busName || '';
 
                         legs.push({
                             fromName: fromStop.name,
@@ -1503,7 +1542,6 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                         });
                     }
                 } else {
-                    // Fallback – jeden leg z fromLocation/toLocation
                     const fromName = resolvePlaceName(fromId, v.fromLocation || '');
                     const toName = resolvePlaceName(toId, v.toLocation || '');
                     if (!fromName || !toName) return;
@@ -1524,27 +1562,186 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
                 if (legs.length === 0) return;
 
-                // 🔥 Pre každý leg vytvor jeden riadok – ako v transport.js
-                legs.forEach((leg, legIdx) => {
+                const legsWithTime = legs.filter((l) => l.startTs != null && isFinite(l.startTs));
+                if (legsWithTime.length === 0) return;
+
+                const startTs = Math.min(...legsWithTime.map((l) => l.startTs));
+                const endTs = Math.max(
+                    ...legsWithTime.map((l) => (l.endTs != null && isFinite(l.endTs) ? l.endTs : l.startTs))
+                );
+
+                const fromName = legs[0]?.fromName || '';
+                const toName = legs[legs.length - 1]?.toName || '';
+                if (!fromName || !toName) return;
+
+                const dayKeyFromTs = (() => {
+                    const d = new Date(startTs);
+                    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                })();
+
+                rawTransfers.push({
+                    key,
+                    category: tCat,
+                    teamName: rawTeamName,
+                    dayKey: v.dayKey || dayKeyFromTs,
+                    ts: startTs,
+                    endTs,
+                    isWalking: v.isWalking === true,
+                    fromName,
+                    toName,
+                    legs,
+                });
+            });
+
+            // 2) Zoberieme kotvy (matches + catering) z už načítaných dát
+            //    Toto sú "anchors" – zápasy a stravovanie tímu
+            const anchors = [];
+
+            // Matches
+            (matches || []).forEach((m) => {
+                let dateObj = null;
+                try {
+                    if (m.scheduledTime) dateObj = m.scheduledTime.toDate();
+                } catch (e) {}
+                if (!dateObj) return;
+                const placeName = hallNames[m.hallId] || m.hallName || '';
+                if (!placeName) return;
+                anchors.push({
+                    kind: 'match',
+                    ts: dateObj.getTime(),
+                    endTs: dateObj.getTime() + 60 * 60 * 1000, // fallback: 1 hodina
+                    place: placeName,
+                });
+            });
+
+            // Catering (z cateringRows – obsahuje dateObj a placeName)
+            (cateringRows || []).forEach((row) => {
+                if (!row.dateObj || !row.placeName) return;
+                const [hh, mm] = String(row.slotFrom || '0:0').split(':').map((x) => parseInt(x, 10));
+                const [eh, em] = String(row.slotTo || '0:0').split(':').map((x) => parseInt(x, 10));
+                const base = new Date(row.dateObj);
+                const start = new Date(base.getFullYear(), base.getMonth(), base.getDate(), hh || 0, mm || 0).getTime();
+                const end = new Date(base.getFullYear(), base.getMonth(), base.getDate(), eh || 0, em || 0).getTime();
+                anchors.push({
+                    kind: 'catering',
+                    ts: start,
+                    endTs: end > start ? end : start,
+                    place: row.placeName,
+                });
+            });
+
+            anchors.sort((a, b) => a.ts - b.ts);
+
+            // 3) Filtrovanie transferov podľa kotiev – rovnaká logika ako transport.js
+            //    Pre každú medzeru medzi kotvami [prev, next]:
+            //      prevPlace = miesto prev kotvy
+            //      nextPlace = miesto next kotvy
+            //      Pre každý transfer medzi nimi:
+            //        - ak prevPlace === nextPlace → preskoč (netreba transfer)
+            //        - inak: nFrom musí byť prevPlace ALEBO ubytovanie
+            //                nTo musí byť nextPlace ALEBO ubytovanie
+            //    Transfery mimo kotiev (pred prvou, po poslednej) – zobraz len ak začínajú na ubytovaní alebo sedia s prvou/poslednou kotvou.
+
+            const result = [];
+
+            if (anchors.length === 0) {
+                // Žiadne kotvy – zobraz všetky transfery (nemáme podľa čoho filtrovať)
+                rawTransfers.forEach((t) => result.push(t));
+            } else {
+                // Transfery PRED prvou kotvou
+                const firstAnchor = anchors[0];
+                const firstPlace = normPlace(firstAnchor.place);
+                rawTransfers.forEach((t) => {
+                    if (t.endTs <= firstAnchor.ts) {
+                        const nFrom = normPlace(t.fromName);
+                        const nTo = normPlace(t.toName);
+                        // musí začínať na ubytovaní alebo končiť na prvom mieste
+                        if (hasAccommodation && nAccom && nFrom === nAccom) {
+                            result.push(t);
+                        } else if (nTo === firstPlace) {
+                            result.push(t);
+                        }
+                    }
+                });
+
+                // Transfery MEDZI kotvami
+                for (let i = 0; i < anchors.length - 1; i++) {
+                    const prev = anchors[i];
+                    const next = anchors[i + 1];
+                    const prevPlace = normPlace(prev.place);
+                    const nextPlace = normPlace(next.place);
+                    if (prevPlace === nextPlace) continue;
+
+                    rawTransfers.forEach((t) => {
+                        if (t.ts >= prev.endTs && t.endTs <= next.ts) {
+                            const nFrom = normPlace(t.fromName);
+                            const nTo = normPlace(t.toName);
+
+                            const startsAtPrev = nFrom === prevPlace;
+                            const startsAtAccom = hasAccommodation && nAccom && nFrom === nAccom;
+                            const endsAtNext = nTo === nextPlace;
+                            const endsAtAccom = hasAccommodation && nAccom && nTo === nAccom;
+
+                            if ((startsAtPrev || startsAtAccom) && (endsAtNext || endsAtAccom)) {
+                                result.push(t);
+                            }
+                        }
+                    });
+                }
+
+                // Transfery PO poslednej kotve
+                const lastAnchor = anchors[anchors.length - 1];
+                const lastPlace = normPlace(lastAnchor.place);
+                rawTransfers.forEach((t) => {
+                    if (t.ts >= lastAnchor.endTs) {
+                        const nFrom = normPlace(t.fromName);
+                        const nTo = normPlace(t.toName);
+                        if (hasAccommodation && nAccom && nTo === nAccom) {
+                            result.push(t);
+                        } else if (nFrom === lastPlace) {
+                            result.push(t);
+                        }
+                    }
+                });
+            }
+
+            // Deduplikácia podľa key
+            const seen = new Set();
+            const uniqueTransfers = [];
+            result.forEach((t) => {
+                if (seen.has(t.key)) return;
+                seen.add(t.key);
+                uniqueTransfers.push(t);
+            });
+
+            // 4) Pre každý transfer vytvor riadky pre každý leg – tak ako transport.js
+            const items = [];
+
+            uniqueTransfers.forEach((t) => {
+                t.legs.forEach((leg, legIdx) => {
                     if (leg.startTs == null || !isFinite(leg.startTs)) return;
 
                     const dateObj = new Date(leg.startTs);
                     const timeLabel = formatTimeOnly(leg.startTs);
 
-                    // Label: "HH:MM–HH:MM (busName/PEŠI)"
                     const timeRange = (leg.startTs != null && leg.endTs != null)
                         ? `${formatTimeOnly(leg.startTs)}–${formatTimeOnly(leg.endTs)}`
                         : timeLabel;
 
+                    // 🔥 Názov busu – rovnaká logika ako transport.js:
+                    //     ak je walking → "PEŠI", inak busName || "PRESUN"
+                    //     Ale v UI zobrazujeme priateľskejšie: "Pešo" / busName / "Presun"
                     const typeLabel = leg.isWalking
                         ? 'Pešo'
-                        : (leg.busName || 'Autobus');
+                        : (leg.busName || 'Presun');
 
                     items.push({
-                        id: `${key}-leg${legIdx}`,
-                        key: `${key}-leg${legIdx}`,
-                        parentKey: key,
-                        ...v,
+                        id: `${t.key}-leg${legIdx}`,
+                        key: `${t.key}-leg${legIdx}`,
+                        parentKey: t.key,
+                        category: t.category,
+                        teamName: t.teamName,
+                        dayKey: t.dayKey,
                         _dateObj: dateObj,
                         _timeLabel: timeLabel,
                         _startTs: leg.startTs,
@@ -1555,7 +1752,6 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                         toPlace: leg.toName,
                         type: leg.isWalking ? 'walk' : 'bus',
                         vehicleNumber: leg.busName || '',
-                        // pre render – surové leg dáta
                         _leg: leg,
                         _typeLabel: typeLabel,
                     });
@@ -1564,23 +1760,21 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
             items.sort((a, b) => a._startTs - b._startTs);
 
-            // 🔍 DEBUG
+            // DEBUG
             console.groupCollapsed(
-                `[transports] ${teamName} | ${categoryName} → ${items.length} legov (riadkov)`
+                `[transports] ${teamName} | ${categoryName} → ${items.length} legov | ubytovanie: ${accommodationName || '(žiadne)'}`
             );
+            console.log('anchors:', anchors.map((a) => ({ kind: a.kind, ts: formatTimeOnly(a.ts), place: a.place })));
+            console.log('rawTransfers (pre tím):', rawTransfers.length);
+            console.log('filtered transfers:', uniqueTransfers.length);
             items.forEach((t, idx) => {
-                console.log(
-                    `#${idx + 1}`,
-                    {
-                        timeRange: t._timeRangeLabel,
-                        type: t._typeLabel,
-                        fromPlace: t.fromPlace,
-                        toPlace: t.toPlace,
-                        vehicleNumber: t.vehicleNumber,
-                        _startTs: t._startTs,
-                        _endTs: t._endTs,
-                    }
-                );
+                console.log(`#${idx + 1}`, {
+                    timeRange: t._timeRangeLabel,
+                    type: t._typeLabel,
+                    fromPlace: t.fromPlace,
+                    toPlace: t.toPlace,
+                    busName: t.vehicleNumber,
+                });
             });
             console.groupEnd();
 
@@ -1588,9 +1782,8 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             setTransportsLoading(false);
         };
 
-        // Najprv načítame places, aby sme vedeli resolvovať názvy
+        // Načítaj places + ubytovanie + spustiť
         loadPlaces().then(() => {
-            // Ak už medzitým prišiel transfers snapshot, spracuj ho
             if (lastTransfersObj) {
                 processTransfers(lastTransfersObj);
             }
@@ -1617,7 +1810,6 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             setTransportsLoading(false);
         }
 
-        // Fallback – ak by nič neprišlo do 5s
         timeoutId = setTimeout(() => {
             if (!cancelled) setTransportsLoading(false);
         }, 5000);
@@ -1629,7 +1821,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             }
             if (timeoutId) clearTimeout(timeoutId);
         };
-    }, [teamName, categoryName, teamNameMap]);
+    }, [teamName, categoryName, teamNameMap, matches, cateringRows, hallNames]);
 
     const triggerTeamNameRemap = async () => {
         const assignments = cateringAssignmentsRef.current || [];
