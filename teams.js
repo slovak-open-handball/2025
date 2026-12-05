@@ -2316,6 +2316,120 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 uniqueTransfers.push(t);
             });
 
+            // 🔥 ROZDEĽOVANIE ČASU MEDZI DVA PEŠIE TRANSFERY ZA SEBOU
+            //    Rovnaká logika ako transport.js: ak sú dva po sebe idúce pešie
+            //    transfery, ich časy sa rozdelia rovnomerne (na polovicu).
+            //
+            //    Postup:
+            //    1) Zoraď transfery chronologicky
+            //    2) Nájdi skupiny po sebe idúcich peších transferov (isWalking === true)
+            //       v rámci rovnakého dňa (dayKey)
+            //    3) Pre každú skupinu s >= 2 pešími transfermi:
+            //       - zisti interval od konca predchádzajúcej kotvy (alebo od začiatku prvého)
+            //         po začiatok nasledujúcej kotvy (alebo po koniec posledného)
+            //       - rozdeľ tento interval rovnomerne medzi pešie transfery
+            //       - uprav leg.startTs a leg.endTs každého pešieho transferu
+
+            const transfersSorted = [...uniqueTransfers].sort((a, b) => a.ts - b.ts);
+
+            // Pomocná funkcia – zisti, či je transfer peší
+            const isWalkingTransfer = (t) => {
+                if (!t || !Array.isArray(t.legs)) return false;
+                return t.legs.every((l) => l.isWalking === true);
+            };
+
+            // Pomocná funkcia – nájdi najbližšiu kotvu pred / po danom čase
+            const findAnchorBefore = (ts, dayKey) => {
+                let best = null;
+                for (const a of anchors) {
+                    if (a.ts <= ts) {
+                        if (!best || a.ts > best.ts) best = a;
+                    }
+                }
+                return best;
+            };
+            const findAnchorAfter = (ts, dayKey) => {
+                let best = null;
+                for (const a of anchors) {
+                    if (a.ts >= ts) {
+                        if (!best || a.ts < best.ts) best = a;
+                    }
+                }
+                return best;
+            };
+
+            // Pre každý deň zvlášť hľadaj skupiny peších transferov
+            const transfersByDay = new Map();
+            transfersSorted.forEach((t) => {
+                const dk = t.dayKey || '';
+                if (!transfersByDay.has(dk)) transfersByDay.set(dk, []);
+                transfersByDay.get(dk).push(t);
+            });
+
+            transfersByDay.forEach((dayTransfers, dk) => {
+                // Nájdi skupiny po sebe idúcich peších transferov
+                let i = 0;
+                while (i < dayTransfers.length) {
+                    if (!isWalkingTransfer(dayTransfers[i])) {
+                        i++;
+                        continue;
+                    }
+
+                    // Začiatok skupiny peších transferov
+                    const groupStart = i;
+                    while (i < dayTransfers.length && isWalkingTransfer(dayTransfers[i])) {
+                        i++;
+                    }
+                    const groupEnd = i; // exclusive
+                    const group = dayTransfers.slice(groupStart, groupEnd);
+
+                    if (group.length < 2) continue; // netreba rozdeľovať
+
+                    // Zisti interval, ktorý treba rozdeliť
+                    const firstTransfer = group[0];
+                    const lastTransfer = group[group.length - 1];
+
+                    // Predchádzajúca kotva (alebo začiatok prvého transferu)
+                    const prevAnchor = findAnchorBefore(firstTransfer.ts, dk);
+                    const intervalStart = prevAnchor
+                        ? prevAnchor.endTs
+                        : firstTransfer.ts;
+
+                    // Nasledujúca kotva (alebo koniec posledného transferu)
+                    const nextAnchor = findAnchorAfter(lastTransfer.endTs, dk);
+                    const intervalEnd = nextAnchor
+                        ? nextAnchor.ts
+                        : lastTransfer.endTs;
+
+                    if (intervalEnd <= intervalStart) continue;
+
+                    // Rozdeľ interval rovnomerne medzi pešie transfery
+                    const partDuration = (intervalEnd - intervalStart) / group.length;
+
+                    group.forEach((t, idx) => {
+                        const newStart = intervalStart + idx * partDuration;
+                        const newEnd = newStart + partDuration;
+
+                        // Uprav všetky legy tohto transferu
+                        t.legs.forEach((leg, legIdx) => {
+                            // Pri viac-legovom transfere rozdeľ čas ešte v rámci legov
+                            if (t.legs.length === 1) {
+                                leg.startTs = newStart;
+                                leg.endTs = newEnd;
+                            } else {
+                                const legDuration = (newEnd - newStart) / t.legs.length;
+                                leg.startTs = newStart + legIdx * legDuration;
+                                leg.endTs = leg.startTs + legDuration;
+                            }
+                        });
+
+                        // Aktualizuj aj t.ts / t.endTs
+                        t.ts = newStart;
+                        t.endTs = newEnd;
+                    });
+                }
+            });
+
             // 4) Pre každý transfer vytvor riadky pre každý leg – tak ako transport.js
             const items = [];
 
