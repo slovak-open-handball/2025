@@ -3696,6 +3696,9 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 { className: 'px-4 py-3 whitespace-nowrap text-left' },
                 React.createElement('span', { className: 'font-medium text-gray-800 text-sm' }, awayTeamDisplay)
             ),
+            hasTransportRows
+                ? React.createElement('td', { className: 'px-2 py-3' }, null)
+                : null,
             React.createElement(
                 'td',
                 { className: 'px-4 py-3 whitespace-nowrap text-left' },
@@ -3873,6 +3876,19 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 )
             );
 
+            // Smer – "Odkiaľ:" v prvom riadku, "Kam:" v druhom
+            cells.push(
+                React.createElement(
+                    'td',
+                    { key: 'direction', className: 'px-2 py-2 whitespace-nowrap text-right' },
+                    React.createElement(
+                        'span',
+                        { className: 'text-gray-500 text-sm font-medium' },
+                        rowKind === 'from' ? 'Odkiaľ:' : 'Kam:'
+                    )
+                )
+            );
+
             // Miesto – ikona miesta vždy (nie chodec)
             cells.push(
                 React.createElement(
@@ -3954,7 +3970,8 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
     };
 
     const isCateringOnly = (filter === 'catering');
-    const dayHeaderColSpan = isCateringOnly ? 5 : 7;
+    const hasTransportRows = mergedRows.some((r) => r.kind === 'transport');
+    const dayHeaderColSpan = (isCateringOnly ? 5 : 7) + (hasTransportRows ? 1 : 0);
 
     return React.createElement(
         'div',
@@ -3986,6 +4003,9 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                                 React.createElement('th', { className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider' }, 'Hostia')
                             )
                         ),
+                        hasTransportRows
+                            ? React.createElement('th', { className: 'px-2 py-3 w-20' }, '')
+                            : null,
                         React.createElement('th', { className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-32' }, 'Miesto'),
                         isCateringOnly ? null : React.createElement('th', { className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-48' }, 'Info'),
                         isCateringOnly ? null : React.createElement('th', { className: 'px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider w-20' }, '')
