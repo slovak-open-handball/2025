@@ -3216,6 +3216,17 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 if (cur == null || ev.ts < cur) firstAnchorTsByDayFinal.set(dk, ev.ts);
             }
 
+            // 🔥 Prvý deň turnaja (najmenší dayKey spomedzi všetkých eventov)
+            let firstTournamentDayKeyFinal = null;
+            for (const e of filteredEvents) {
+                const dk = e.dayKey || getDayKeyFromTs(e.ts);
+                if (!dk) continue;
+                if (!firstTournamentDayKeyFinal || dk < firstTournamentDayKeyFinal) firstTournamentDayKeyFinal = dk;
+            }
+            
+            // 🔥 Miesto zrazu – podľa názvu miesta (normalizePlaceName ho tiež odstraňuje ako prefix)
+            const isMeetingPlaceName = (name) => /^miest[oa]\s+zrazu/i.test(String(name || '').trim());
+
             const finalFiltered = filteredEvents.filter((ev) => {
                 if (ev.kind !== 'transfer') return true;
                 const hasRealTimes =
@@ -3225,13 +3236,32 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
                 const evDayKey = ev.dayKey || getDayKeyFromTs(ev.ts);
 
-                // 🔥 Ranné transfery pred prvou udalosťou dňa vždy ponechaj
+                const evLegs = ev.legs || [];
+                const evStartTs = ev.ts != null && isFinite(ev.ts)
+                    ? ev.ts
+                    : (evLegs[0]?.startTs ?? null);
+
+                // 🔥 Presun začínajúci o 0:00 v inom dni ako prvom dni turnaja:
+                //    – s ubytovaním musí začínať na ubytovaní
+                //    – bez ubytovania musí začínať na mieste zrazu
+                if (evStartTs != null && evDayKey !== firstTournamentDayKeyFinal) {
+                    const sd = new Date(evStartTs);
+                    const isMidnightStart = sd.getHours() === 0 && sd.getMinutes() === 0;
+                    if (isMidnightStart) {
+                        const rawFrom = evLegs[0]?.fromName;
+                        if (hasAccom) {
+                            if (normPlace(rawFrom) !== nAccom) return false;
+                        } else {
+                            if (!isMeetingPlaceName(rawFrom)) return false;
+                        }
+                        return true;
+                    }
+                }
+                
+                // 🔥 Ranné transfery s reálnym časom pred prvou udalosťou dňa ponechaj
                 {
                     const firstAnchorTs = firstAnchorTsByDayFinal.get(evDayKey);
-                    const evStart = ev.ts != null && isFinite(ev.ts)
-                        ? ev.ts
-                        : (ev.legs?.[0]?.startTs ?? null);
-                    if (firstAnchorTs != null && evStart != null && evStart < firstAnchorTs) return true;
+                    if (firstAnchorTs != null && evStartTs != null && evStartTs < firstAnchorTs) return true;
                 }
                 
                 if (!lastTournamentDayKey || evDayKey !== lastTournamentDayKey) return true;
