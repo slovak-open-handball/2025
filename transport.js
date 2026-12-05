@@ -392,6 +392,113 @@ const applyImpliedWalkingTimesFromEvents = (events) => {
   });
 };
 
+// 🔥 Peší presun, ktorý končí 23:59 (implikovaný koniec dňa) a prekrýva sa s nasledujúcim
+//    busovým presunom, sa skráti – jeho koniec sa nastaví na začiatok busu.
+//    Pracuje nad zoznamom udalostí (berie do úvahy len kind === 'transfer') a bus
+//    hľadá len v rámci rovnakého tímu a kategórie.
+const shortenEndOfDayWalkingBeforeBus = (events) => {
+  if (!Array.isArray(events) || events.length === 0) return events;
+
+  const dayKeyFromTs = (ts) => {
+    if (ts == null || !isFinite(ts)) return '';
+    const d = new Date(ts);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  const getStart = (ev) => {
+    const s = ev.startTs != null && isFinite(ev.startTs) ? ev.startTs : ev.sortTs;
+    return s != null && isFinite(s) ? s : (ev.ts != null && isFinite(ev.ts) ? ev.ts : null);
+  };
+  const getEnd = (ev) => {
+    const s = getStart(ev);
+    return ev.endTs != null && isFinite(ev.endTs) ? ev.endTs : s;
+  };
+  const isEndOfDayTs = (ts) => {
+    if (ts == null || !isFinite(ts)) return false;
+    const d = new Date(ts);
+    return d.getHours() === 23 && d.getMinutes() === 59;
+  };
+  const isWalkingTransfer = (ev) =>
+    ev && ev.kind === 'transfer' &&
+    (ev.isWalking === true || ((ev.legs || []).length > 0 && ev.legs.every((l) => l && l.isWalking === true)));
+  const hasBusLeg = (ev) => (ev.legs || []).some((l) => l && l.isWalking !== true);
+  const getFirstBusLegStartTs = (ev) => {
+    let min = null;
+    for (const l of (ev.legs || [])) {
+      if (!l || l.isWalking === true) continue;
+      if (l.startTs != null && isFinite(l.startTs)) min = min == null ? l.startTs : Math.min(min, l.startTs);
+    }
+    return min;
+  };
+  const teamKey = (ev) => `${cleanCategory(ev.category || '')}|${String(ev.teamName || '').trim()}`;
+  const evDay = (ev) => (ev.dayKey ? String(ev.dayKey) : dayKeyFromTs(getStart(ev)));
+
+  const result = events.slice();
+
+  for (let i = 0; i < result.length; i++) {
+    const walk = result[i];
+    if (!walk || !isWalkingTransfer(walk)) continue;
+
+    const walkStart = getStart(walk);
+    const walkEnd = getEnd(walk);
+    if (walkStart == null || walkEnd == null) continue;
+    if (!isEndOfDayTs(walkEnd)) continue;
+
+    const walkTeam = teamKey(walk);
+    const walkDay = evDay(walk);
+
+    let newEndTs = null;
+    for (let j = 0; j < result.length; j++) {
+      if (j === i) continue;
+      const other = result[j];
+      if (!other || other.kind !== 'transfer' || isWalkingTransfer(other) || !hasBusLeg(other)) continue;
+      if (teamKey(other) !== walkTeam) continue;
+      if (evDay(other) !== walkDay) continue;
+
+      const busStart = getFirstBusLegStartTs(other) ?? getStart(other);
+      if (busStart == null || !isFinite(busStart)) continue;
+
+      if (busStart > walkStart && busStart < walkEnd) {
+        if (newEndTs == null || busStart < newEndTs) newEndTs = busStart;
+      }
+    }
+
+    if (newEndTs == null) continue;
+
+    const newStartTime = formatTimeOnly(walkStart);
+    const newEndTime = formatTimeOnly(newEndTs);
+    const newRange = `${newStartTime} – ${newEndTime}`;
+    const dateStr = formatDateDDMMYYYY(walkStart) || '';
+
+    const newLegs = (walk.legs || []).map((l) => ({
+      ...l,
+      endTs: newEndTs,
+      endTime: newEndTime,
+      timeLabel: newRange,
+    }));
+
+    const updated = {
+      ...walk,
+      endTs: newEndTs,
+      timeLabel: newRange,
+      legs: newLegs,
+    };
+
+    if (Array.isArray(walk.legLabels) && walk.legLabels.length > 0) {
+      updated.legLabels = newLegs.map(
+        (l) => `🚌 PEŠI ${dateStr ? `${dateStr} ` : ''}${newRange} | ${l.fromName} → ${l.toName} | ${walk.category || '-'}`
+      );
+    }
+    if (typeof walk.label === 'string' && walk.label.includes('PRESUN PEŠI')) {
+      updated.label = `🚌 PRESUN PEŠI ${dateStr ? `${dateStr} ` : ''}${newRange} | ${walk.fromName} → ${walk.toName} | ${walk.category || '-'}`;
+    }
+
+    result[i] = updated;
+  }
+
+  return result;
+};
+
 const filterTransfersBetweenAnchors = (events, accommodationByKey) => {
   if (!Array.isArray(events) || events.length === 0) return events;
 
@@ -1069,9 +1176,11 @@ const tryPrintPerTeamTimeline = () => {
     });
 
     const enrichedList = applyImpliedWalkingTimesFromEvents(listWithRealTransfers);
-    const filteredList = filterTransfersBetweenAnchors(
-      enrichedList,
-      __transportPerTeamBuffer.accommodationByKey
+    const filteredList = shortenEndOfDayWalkingBeforeBus(
+      filterTransfersBetweenAnchors(
+        enrichedList,
+        __transportPerTeamBuffer.accommodationByKey
+      )
     );
     
     const displayKey = cat ? `${team} (${cat})` : team;
@@ -3718,10 +3827,12 @@ const TransportApp = ({ userProfileData }) => {
       ts: ev.sortTs != null && isFinite(ev.sortTs) ? ev.sortTs : (ev.ts ?? Number.POSITIVE_INFINITY),
     }));
 
-    const finalUiTransfers = filterLastDayTransfersBeforeFirstAnchor([
-      ...uiAnchors,
-      ...uiTransfersAsEvents,
-    ]).filter((ev) => ev.kind === 'transfer');
+    const finalUiTransfers = shortenEndOfDayWalkingBeforeBus(
+      filterLastDayTransfersBeforeFirstAnchor([
+        ...uiAnchors,
+        ...uiTransfersAsEvents,
+      ]).filter((ev) => ev.kind === 'transfer')
+    );
 
     finalUiTransfers.sort((a, b) => {
       if (a.sortTs !== b.sortTs) return a.sortTs - b.sortTs;
@@ -3940,7 +4051,9 @@ const TransportApp = ({ userProfileData }) => {
         if (aP !== bP) return aP - bP;
         return String(a.sortKey || '').localeCompare(String(b.sortKey || ''), 'sk');
       });
-      output[key] = filterLastDayTransfersBeforeFirstAnchor(sortedList);
+      output[key] = shortenEndOfDayWalkingBeforeBus(
+        filterLastDayTransfersBeforeFirstAnchor(sortedList)
+      );
     }
 
     const sig = JSON.stringify(
