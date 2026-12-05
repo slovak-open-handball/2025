@@ -3324,7 +3324,6 @@ const StickyMatchHeader = ({
                 // 🔥 Posun o polovicu šírky menu doprava (centrovanie v obsahovej časti)
                 left: `calc(50% + ${menuHalfWidth}px)`,
                 transform: isVisible ? 'translateX(-50%) translateY(0)' : 'translateX(-50%) translateY(-100%)',
-                // 🔥 Animujeme iba `left` – šírka sa nemení
                 transition: 'transform 0.2s ease, opacity 0.2s ease, left 0.3s ease',
                 opacity: isVisible ? 1 : 0,
                 // 🔥 Šírka zostáva FIXNÁ – 50% (pôvodná šírka)
@@ -3335,22 +3334,8 @@ const StickyMatchHeader = ({
         React.createElement(
             'div',
             { className: 'px-4 py-3 flex items-center justify-between gap-4' },
-            // ĽAVÁ STRANA – kategória
-            React.createElement(
-                'div',
-                { className: 'flex items-center gap-2 min-w-0' },
-                React.createElement(
-                    'span',
-                    {
-                        className: 'text-sm font-medium px-2.5 py-1 rounded-full whitespace-nowrap',
-                        style: {
-                            backgroundColor: lighterCategoryColor,
-                            color: categoryColor
-                        }
-                    },
-                    categoryName || 'Bez kategórie'
-                )
-            ),
+            // 🔥 Kategória ODSTRÁNENÁ – prázdny ľavý blok pre symetriu
+            React.createElement('div', { className: 'w-20' }),
             // STRED – poradie: domáci tím → góly domáci → čas → góly hostia → hostia tím
             React.createElement(
                 'div',
