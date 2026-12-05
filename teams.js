@@ -1383,14 +1383,29 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
             const items = [];
 
+            // 🔍 DEBUG: koľko je celkovo transfers v settings/transportTravelTimes
+            console.log(
+                `[transports] ${teamName} | ${categoryName} → celkovo transfers v DB:`,
+                Object.keys(transfersObj || {}).length
+            );
+
             Object.entries(transfersObj || {}).forEach(([key, v]) => {
                 if (!v) return;
 
                 const tCat = cleanCategory(v.category || '');
-                if (tCat !== cleanCat) return;
+                if (tCat !== cleanCat) {
+                    console.log(
+                        `[transports] SKIP (iná kategória):`,
+                        { key, transferCat: tCat, expectedCat: cleanCat, teamName: v.teamName }
+                    );
+                    return;
+                }
 
                 const rawTeamName = String(v.teamName || '').trim();
-                if (!rawTeamName) return;
+                if (!rawTeamName) {
+                    console.log(`[transports] SKIP (prázdny teamName):`, { key, v });
+                    return;
+                }
 
                 // Priama alebo namapovaná zhoda
                 const directMatch = teamNameVariants.has(rawTeamName);
@@ -1402,7 +1417,18 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                         mappedMatch = true;
                     }
                 }
-                if (!directMatch && !mappedMatch) return;
+                if (!directMatch && !mappedMatch) {
+                    console.log(
+                        `[transports] SKIP (nesedí tím):`,
+                        {
+                            key,
+                            transferTeamName: rawTeamName,
+                            expectedVariants: Array.from(teamNameVariants),
+                            category: tCat,
+                        }
+                    );
+                    return;
+                }
 
                 // Zisti čas – najprv segments, potom when
                 const whenRange = parseWhenRangeToTs(v.when);
