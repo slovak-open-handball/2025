@@ -3580,111 +3580,125 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         const fromPlace = leg.fromName || t.fromPlace || '–';
         const toPlace = leg.toName || t.toPlace || '–';
 
-        // Časový interval: "08:00–08:15"
-        const timeRange = t._timeRangeLabel || t._timeLabel || '--:--';
+        // Čas začiatku a konca
+        const startTime = leg.startTs != null && isFinite(leg.startTs)
+            ? formatTimeOnly(leg.startTs)
+            : (t._timeLabel || '--:--');
+        const endTime = leg.endTs != null && isFinite(leg.endTs)
+            ? formatTimeOnly(leg.endTs)
+            : '--:--';
 
-        const cells = [];
+        // Spoločný render pre oba riadky
+        const renderLegRow = (rowKind, timeStr, placeStr) => {
+            const cells = [];
 
-        // Čas – zobraz rozsah, nie len začiatok
-        cells.push(
-            React.createElement(
-                'td',
-                { key: 'time', className: 'px-4 py-3 whitespace-nowrap' },
+            // Čas
+            cells.push(
                 React.createElement(
-                    'span',
-                    { className: 'font-mono font-medium text-gray-700 text-sm' },
-                    timeRange
-                )
-            )
-        );
-
-        // Typ (Pešo / Autobus / názov busu) – colSpan 3
-        cells.push(
-            React.createElement(
-                'td',
-                { key: 'type', className: 'px-4 py-3 whitespace-nowrap text-center', colSpan: 3 },
-                React.createElement(
-                    'span',
-                    {
-                        className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
-                        style: {
-                            backgroundColor: typeColors.backgroundColor,
-                            color: typeColors.textColor,
-                            fontWeight: '500',
-                        },
-                    },
-                    typeLabel
-                )
-            )
-        );
-
-        // Miesto – from → to
-        cells.push(
-            React.createElement(
-                'td',
-                { key: 'fromTo', className: 'px-4 py-3 whitespace-nowrap text-left' },
-                React.createElement(
-                    'div',
-                    { className: 'flex items-center gap-1' },
-                    React.createElement('i', {
-                        className: leg.isWalking
-                            ? 'fa-solid fa-person-walking text-amber-500 text-xs'
-                            : 'fa-solid fa-location-dot text-blue-400 text-xs',
-                    }),
+                    'td',
+                    { key: 'time', className: 'px-4 py-2 whitespace-nowrap' },
                     React.createElement(
                         'span',
-                        { className: 'text-gray-600 text-sm max-w-48' },
-                        `${fromPlace} → ${toPlace}`
+                        { className: 'font-mono font-medium text-gray-700 text-sm' },
+                        timeStr
                     )
                 )
-            )
-        );
+            );
 
-        if (!isCateringOnly) {
-            // Info – ak je busName a je to bus, zobraz "Vozidlo: X"
+            // Typ (Pešo / Autobus / názov busu) – colSpan 3
             cells.push(
                 React.createElement(
                     'td',
-                    { key: 'info', className: 'px-4 py-3' },
+                    { key: 'type', className: 'px-4 py-2 whitespace-nowrap text-center', colSpan: 3 },
+                    React.createElement(
+                        'span',
+                        {
+                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                            style: {
+                                backgroundColor: typeColors.backgroundColor,
+                                color: typeColors.textColor,
+                                fontWeight: '500',
+                            },
+                        },
+                        typeLabel
+                    )
+                )
+            );
+
+            // Miesto – ikona miesta vždy (nie chodec)
+            cells.push(
+                React.createElement(
+                    'td',
+                    { key: 'place', className: 'px-4 py-2 whitespace-nowrap text-left' },
                     React.createElement(
                         'div',
-                        { className: 'flex flex-wrap gap-1' },
-                        (!leg.isWalking && leg.busName)
-                            ? React.createElement('span', {
-                                  className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
-                                  style: {
-                                      backgroundColor: '#E5E7EB',
-                                      color: '#374151',
-                                      fontWeight: '500',
-                                  },
-                              }, `Vozidlo: ${leg.busName}`)
-                            : null,
-                        leg.isWalking
-                            ? React.createElement('span', {
-                                  className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
-                                  style: {
-                                      backgroundColor: '#FEF3C7',
-                                      color: '#92400E',
-                                      fontWeight: '500',
-                                  },
-                              }, 'Peší presun')
-                            : null
+                        { className: 'flex items-center gap-1' },
+                        React.createElement('i', {
+                            className: 'fa-solid fa-location-dot text-blue-400 text-xs',
+                        }),
+                        React.createElement(
+                            'span',
+                            { className: 'text-gray-600 text-sm max-w-48' },
+                            placeStr
+                        )
                     )
                 )
             );
-            cells.push(
-                React.createElement(
-                    'td',
-                    { key: 'detail', className: 'px-4 py-3 whitespace-nowrap text-center' },
-                    null
-                )
-            );
-        }
 
+            if (!isCateringOnly) {
+                // Info – vozidlo / peší presun
+                cells.push(
+                    React.createElement(
+                        'td',
+                        { key: 'info', className: 'px-4 py-2' },
+                        React.createElement(
+                            'div',
+                            { className: 'flex flex-wrap gap-1' },
+                            (!leg.isWalking && leg.busName)
+                                ? React.createElement('span', {
+                                      className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                                      style: {
+                                          backgroundColor: '#E5E7EB',
+                                          color: '#374151',
+                                          fontWeight: '500',
+                                      },
+                                  }, `Vozidlo: ${leg.busName}`)
+                                : null,
+                            leg.isWalking
+                                ? React.createElement('span', {
+                                      className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                                      style: {
+                                          backgroundColor: '#FEF3C7',
+                                          color: '#92400E',
+                                          fontWeight: '500',
+                                      },
+                                  }, 'Peší presun')
+                                : null
+                        )
+                    )
+                );
+                cells.push(
+                    React.createElement(
+                        'td',
+                        { key: 'detail', className: 'px-4 py-2 whitespace-nowrap text-center' },
+                        null
+                    )
+                );
+            }
+
+            return React.createElement(
+                'tr',
+                { key: `${entry.key}-${rowKind}`, className: 'hover:bg-gray-50 transition-colors' },
+                cells
+            );
+        };
+
+        // 🔥 Vráť DVA riadky – prvý čas začiatku + odkiaľ, druhý čas konca + kam
         return React.createElement(
-            'tr',
-            { key: entry.key, className: 'hover:bg-gray-50 transition-colors' },
-            cells
+            React.Fragment,
+            { key: entry.key },
+            renderLegRow('from', startTime, fromPlace),
+            renderLegRow('to', endTime, toPlace)
         );
     };
 
