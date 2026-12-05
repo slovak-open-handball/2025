@@ -581,13 +581,9 @@ const getTransportTypeLabel = (type) => {
 };
 
 const getTransportTypeColor = (type) => {
-    if (!type) return { backgroundColor: '#E5E7EB', textColor: '#374151' };
     const map = {
-        'inbound': { backgroundColor: '#DBEAFE', textColor: '#1E40AF' },
-        'outbound': { backgroundColor: '#FEE2E2', textColor: '#991B1B' },
-        'transfer': { backgroundColor: '#FEF3C7', textColor: '#92400E' },
-        'bus': { backgroundColor: '#E0E7FF', textColor: '#3730A3' },
-        'walk': { backgroundColor: '#F3F4F6', textColor: '#374151' },
+        'walk': { backgroundColor: '#FEF3C7', textColor: '#D97706' },
+        'bus':  { backgroundColor: '#DBEAFE', textColor: '#2563EB' },
     };
     return map[type] || { backgroundColor: '#E5E7EB', textColor: '#374151' };
 };
