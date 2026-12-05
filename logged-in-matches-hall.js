@@ -3095,7 +3095,7 @@ const StickyMatchHeader = ({
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
-    // 🔥 Sledovanie šírky ľavého menu
+    // 🔥 Sledovanie šírky ľavého menu – BEZ oneskorenia
     React.useEffect(() => {
         const findLeftMenu = () => {
             return (
@@ -3113,7 +3113,8 @@ const StickyMatchHeader = ({
 
         const updateWidth = () => {
             if (leftMenu) {
-                const w = leftMenu.offsetWidth;
+                // getBoundingClientRect je presnejší počas animácie
+                const w = leftMenu.getBoundingClientRect().width;
                 if (w > 0) {
                     setMenuWidth(w);
                     return;
@@ -3127,7 +3128,7 @@ const StickyMatchHeader = ({
 
             const placeholder = document.querySelector('main > .flex-shrink-0');
             if (placeholder) {
-                const w = placeholder.offsetWidth;
+                const w = placeholder.getBoundingClientRect().width;
                 if (w > 0) {
                     setMenuWidth(w);
                     return;
@@ -3139,39 +3140,40 @@ const StickyMatchHeader = ({
 
         updateWidth();
 
+        // 🔥 MutationObserver – reaguje OKAMŽITE na zmenu triedy
         let observer = null;
         if (leftMenu) {
-            observer = new MutationObserver(updateWidth);
+            observer = new MutationObserver(() => {
+                // Okamžite nastav podľa triedy (bez čakania na animáciu)
+                const cl = leftMenu.className || '';
+                if (cl.includes('w-64') || cl.includes('w-72') || cl.includes('expanded')) {
+                    setMenuWidth(256);
+                } else if (cl.includes('w-16') || cl.includes('w-20') || cl.includes('collapsed')) {
+                    setMenuWidth(64);
+                }
+                // Aj tak skús presnú šírku (pre prípad iných tried)
+                updateWidth();
+            });
             observer.observe(leftMenu, { attributes: true, attributeFilter: ['class', 'style'] });
         }
 
-        let placeholderObserver = null;
-        if (!leftMenu) {
-            const placeholder = document.querySelector('main > .flex-shrink-0');
-            if (placeholder) {
-                placeholderObserver = new MutationObserver(updateWidth);
-                placeholderObserver.observe(placeholder, { attributes: true, attributeFilter: ['class', 'style'] });
-            }
+        // 🔥 transitionend – po skončení animácie menu nastav presnú šírku
+        const handleTransitionEnd = () => {
+            updateWidth();
+        };
+        if (leftMenu) {
+            leftMenu.addEventListener('transitionend', handleTransitionEnd);
         }
 
-        const handleMenuToggle = (e) => {
-            if (e && e.detail && typeof e.detail.width === 'number') {
-                setMenuWidth(e.detail.width);
-            } else {
-                updateWidth();
-            }
-        };
-        window.addEventListener('leftMenuToggled', handleMenuToggle);
+        // Fallback: resize okna
         window.addEventListener('resize', updateWidth);
 
-        const pollInterval = setInterval(updateWidth, 300);
+        // 🔥 ŽIADNY polling – odstránený, aby nebolo oneskorenie
 
         return () => {
             if (observer) observer.disconnect();
-            if (placeholderObserver) placeholderObserver.disconnect();
-            window.removeEventListener('leftMenuToggled', handleMenuToggle);
+            if (leftMenu) leftMenu.removeEventListener('transitionend', handleTransitionEnd);
             window.removeEventListener('resize', updateWidth);
-            clearInterval(pollInterval);
         };
     }, []);
 
@@ -3321,12 +3323,13 @@ const StickyMatchHeader = ({
             className: 'fixed z-40 bg-white shadow-md border border-gray-200 rounded-xl transition-transform duration-200',
             style: {
                 top: '60px',
-                // 🔥 Posun o polovicu šírky menu doprava (centrovanie v obsahovej časti)
+                // Posun o polovicu šírky menu doprava (centrovanie v obsahovej časti)
                 left: `calc(50% + ${menuHalfWidth}px)`,
                 transform: isVisible ? 'translateX(-50%) translateY(0)' : 'translateX(-50%) translateY(-100%)',
-                transition: 'transform 0.2s ease, opacity 0.2s ease, left 0.3s ease',
+                // 🔥 Skrátené transition – bez oneskorenia
+                transition: 'transform 0.2s ease, opacity 0.2s ease, left 0.2s ease',
                 opacity: isVisible ? 1 : 0,
-                // 🔥 Šírka zostáva FIXNÁ – 50% (pôvodná šírka)
+                // Šírka zostáva FIXNÁ – 50%
                 width: '50%',
                 maxWidth: '50%'
             }
