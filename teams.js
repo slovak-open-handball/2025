@@ -2920,109 +2920,120 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 const mappedMatch = teamNameMap[`${tCat}||${rawTeamName}`] === cleanTeam;
                 if (!directMatch && !mappedMatch) return;
 
-                const fromId = v.fromId || null;
-                const toId = v.toId || null;
-                const intermediateIds = Array.isArray(v.intermediateStopIds)
-                    ? v.intermediateStopIds
-                    : (Array.isArray(v.intermediateStops)
-                        ? v.intermediateStops.map((n) => resolvePlaceIdByName(n)).filter(Boolean)
-                        : []);
-
-                const stopIds = [fromId, ...intermediateIds, toId].filter(Boolean);
-                const stopNames = stopIds.map((id) => ({ id, name: placesMap[id] || '' })).filter((s) => s.name);
-
+                // ============================================================
+                // Legy vytvárame PRIAMO z v.segments – v ich prirodzenom poradí.
+                // Každý segment má vyplnené fromId/toId/isWalking/busName/startTs/endTs.
+                // ============================================================
                 const segments = Array.isArray(v.segments) ? v.segments : [];
                 const whenRange = parseWhenRangeToTs(v.when);
-                const legs = [];
 
-                if (stopNames.length >= 2) {
-                    for (let i = 0; i < stopNames.length - 1; i++) {
-                        const fromStop = stopNames[i];
-                        const toStop = stopNames[i + 1];
-                        const seg = segments.find((s) => s && s.fromId === fromStop.id && s.toId === toStop.id) || null;
-                        const isWalking = v.isWalking === true || !!(seg && seg.isWalking === true);
-                        let startTs = seg?.startTs != null && isFinite(seg.startTs) ? seg.startTs : null;
-                        let endTs = seg?.endTs != null && isFinite(seg.endTs) ? seg.endTs : null;
+                // 1) Zostav legy priamo zo segmentov (v poradí, v akom sú v DB)
+                const legs = segments.map((seg, idx) => {
+                    if (!seg) return null;
+                    const fromName = resolvePlaceName(seg.fromId, seg.fromName || seg.fromLocation || '');
+                    const toName = resolvePlaceName(seg.toId, seg.toName || seg.toLocation || '');
+                    if (!fromName || !toName) return null;
 
-                        if ((startTs == null || endTs == null) && seg) {
-                            const segText = String(seg.text || seg.label || '').match(
-                                /(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})/
-                            );
-                            if (segText && whenRange?.startTs != null) {
-                                const base = new Date(whenRange.startTs);
-                                if (startTs == null) startTs = new Date(base.getFullYear(), base.getMonth(), base.getDate(), Number(segText[1]), Number(segText[2]), 0, 0).getTime();
-                                if (endTs == null) endTs = new Date(base.getFullYear(), base.getMonth(), base.getDate(), Number(segText[3]), Number(segText[4]), 0, 0).getTime();
-                            }
+                    const isWalking = seg.isWalking === true || v.isWalking === true;
+                    const busName =
+                        (seg.busName && String(seg.busName).trim()) ||
+                        (seg.busId && busesMap[seg.busId]) ||
+                        (seg.text && String(seg.text).trim()) ||
+                        (v.text && String(v.text).trim()) ||
+                        (v.busName && String(v.busName).trim()) ||
+                        '';
+
+                    let startTs = seg.startTs != null && isFinite(seg.startTs) ? seg.startTs : null;
+                    let endTs = seg.endTs != null && isFinite(seg.endTs) ? seg.endTs : null;
+
+                    // Ak segment nemá čas, skús ho vytiahnuť z textu (napr. "08:30 – 09:15")
+                    if ((startTs == null || endTs == null) && whenRange?.startTs != null) {
+                        const segText = String(seg.text || seg.label || '').match(
+                            /(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})/
+                        );
+                        if (segText) {
+                            const base = new Date(whenRange.startTs);
+                            if (startTs == null) startTs = new Date(base.getFullYear(), base.getMonth(), base.getDate(), Number(segText[1]), Number(segText[2]), 0, 0).getTime();
+                            if (endTs == null) endTs = new Date(base.getFullYear(), base.getMonth(), base.getDate(), Number(segText[3]), Number(segText[4]), 0, 0).getTime();
                         }
-
-                        if (whenRange) {
-                            if (startTs == null && i === 0) startTs = whenRange.startTs;
-                            if (endTs == null && i === stopNames.length - 2) endTs = whenRange.endTs;
-                        }
-
-                        if ((startTs == null || endTs == null) && whenRange && whenRange.startTs != null && whenRange.endTs != null) {
-                            const legCount = stopNames.length - 1;
-                            const total = whenRange.endTs - whenRange.startTs;
-                            const step = total / legCount;
-                            if (startTs == null) startTs = whenRange.startTs + i * step;
-                            if (endTs == null) endTs = whenRange.startTs + (i + 1) * step;
-                        }
-
-                        const busName =
-                            (v.text && String(v.text).trim()) ||
-                            (v.busName && String(v.busName).trim()) ||
-                            (seg && seg.busName) ||
-                            (seg && seg.busId && busesMap[seg.busId]) ||
-                            (seg && seg.text) ||
-                            '';
-
-                        legs.push({
-                            fromName: fromStop.name,
-                            toName: toStop.name,
-                            isWalking,
-                            busName: String(busName || '').trim(),
-                            startTs,
-                            endTs,
-                            segmentIndex: i,
-                        });
                     }
-                } else {
-                    const fromName = resolvePlaceName(fromId, v.fromLocation || '');
-                    const toName = resolvePlaceName(toId, v.toLocation || '');
-                    if (!fromName || !toName) return;
 
-                    let startTs = whenRange?.startTs ?? null;
-                    let endTs = whenRange?.endTs ?? null;
-                    if (endTs == null) endTs = startTs;
-
-                    legs.push({
+                    return {
                         fromName,
                         toName,
-                        isWalking: v.isWalking === true,
-                        busName: String(v.text || v.busName || '').trim(),
+                        isWalking,
+                        busName: String(busName || '').trim(),
                         startTs,
                         endTs,
-                    });
-                }
-
-                {
-                    const orderedLegs = sortAndPatchLegsChronologically(
-                        legs,
-                        whenRange,
-                        v.isWalking === true
-                    );
-                    legs.length = 0;
-                    legs.push(...orderedLegs);
-                }
+                        segmentIndex: idx,
+                    };
+                }).filter(Boolean);
 
                 if (legs.length === 0) return;
-                const legsWithTime = legs.filter((l) => l.startTs != null && isFinite(l.startTs));
-                if (legsWithTime.length === 0) return;
 
-                const startTs = Math.min(...legsWithTime.map((l) => l.startTs));
-                const endTs = Math.max(...legsWithTime.map((l) => (l.endTs != null && isFinite(l.endTs) ? l.endTs : l.startTs)));
-                const fromName = legs[0]?.fromName || '';
-                const toName = legs[legs.length - 1]?.toName || '';
+                // 2) Doplnenie časov pre legy bez času – postupne zľava doprava
+                for (let i = 0; i < legs.length; i++) {
+                    const leg = legs[i];
+                    const hasStart = leg.startTs != null && isFinite(leg.startTs);
+                    const hasEnd = leg.endTs != null && isFinite(leg.endTs);
+
+                    if (hasStart && hasEnd) continue;
+
+                    const prev = i > 0 ? legs[i - 1] : null;
+                    const next = i < legs.length - 1 ? legs[i + 1] : null;
+
+                    // Štart: z predchádzajúceho konca, inak z whenRange
+                    if (!hasStart) {
+                        if (prev && prev.endTs != null && isFinite(prev.endTs)) {
+                            leg.startTs = prev.endTs;
+                        } else if (i === 0 && whenRange?.startTs != null) {
+                            leg.startTs = whenRange.startTs;
+                        }
+                    }
+
+                    // Koniec: z nasledujúceho štartu, inak z whenRange
+                    if (!hasEnd) {
+                        if (next && next.startTs != null && isFinite(next.startTs)) {
+                            leg.endTs = next.startTs;
+                        } else if (i === legs.length - 1 && whenRange?.endTs != null) {
+                            leg.endTs = whenRange.endTs;
+                        }
+                    }
+
+                    // Fallback 15 minút
+                    if (leg.startTs != null && leg.endTs == null) {
+                        leg.endTs = leg.startTs + 15 * 60 * 1000;
+                    }
+                    if (leg.endTs != null && leg.startTs == null) {
+                        leg.startTs = leg.endTs - 15 * 60 * 1000;
+                    }
+                }
+
+                // 3) Druhý prechod – propagácia časov na legy, ktoré stále nemajú čas
+                for (let pass = 0; pass < 2; pass++) {
+                    for (let i = 0; i < legs.length; i++) {
+                        const leg = legs[i];
+                        if (leg.startTs != null && leg.endTs != null) continue;
+                        const prev = i > 0 ? legs[i - 1] : null;
+                        const next = i < legs.length - 1 ? legs[i + 1] : null;
+                        if (prev && prev.endTs != null && isFinite(prev.endTs)) {
+                            leg.startTs = leg.startTs != null ? leg.startTs : prev.endTs;
+                            leg.endTs = leg.endTs != null ? leg.endTs : prev.endTs;
+                        } else if (next && next.startTs != null && isFinite(next.startTs)) {
+                            leg.startTs = leg.startTs != null ? leg.startTs : next.startTs;
+                            leg.endTs = leg.endTs != null ? leg.endTs : next.startTs;
+                        }
+                    }
+                }
+
+                // 4) Finálna kontrola – zahodí legy bez času
+                const validLegs = legs.filter((l) => l.startTs != null && isFinite(l.startTs));
+                if (validLegs.length === 0) return;
+
+                const startTs = Math.min(...validLegs.map((l) => l.startTs));
+                const endTs = Math.max(...validLegs.map((l) => (l.endTs != null && isFinite(l.endTs) ? l.endTs : l.startTs)));
+                const fromName = validLegs[0]?.fromName || '';
+                const toName = validLegs[validLegs.length - 1]?.toName || '';
                 if (!fromName || !toName) return;
 
                 const dayKeyFromTs = getDayKeyFromTs(startTs);
@@ -3038,7 +3049,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                     isWalking: v.isWalking === true,
                     fromName,
                     toName,
-                    legs,
+                    legs: validLegs,
                     label: `🚌 PRESUN ${formatDateDDMMYYYY(startTs) || ''} ${formatTimeOnly(startTs)} – ${formatTimeOnly(endTs)} | ${fromName || '?'} → ${toName || '?'} | ${tCat || '-'}`,
                     sortKey: `${v.dayKey || dayKeyFromTs || ''}|${startTs}|${key || ''}`,
                 });
