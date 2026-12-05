@@ -4,6 +4,69 @@ import { collection, getDocs, doc, getDoc, onSnapshot, updateDoc, Timestamp, add
 
 const { useState, useEffect, useRef } = React;
 
+// ============================================================
+// DB HELPERS
+// ============================================================
+
+const waitForDb = (timeoutMs = 10000) => {
+    return new Promise((resolve, reject) => {
+        if (window.db) {
+            resolve(window.db);
+            return;
+        }
+        
+        const startTime = Date.now();
+        const interval = setInterval(() => {
+            if (window.db) {
+                clearInterval(interval);
+                resolve(window.db);
+            } else if (Date.now() - startTime > timeoutMs) {
+                clearInterval(interval);
+                reject(new Error('Databáza sa neinicializovala včas'));
+            }
+        }, 100);
+    });
+};
+
+const isDbReady = () => !!window.db;
+
+const useDbEffect = (effectFn, deps = []) => {
+    useEffect(() => {
+        let unsubscribe = null;
+        let cancelled = false;
+        
+        const isCancelled = () => cancelled;
+        
+        const setup = async () => {
+            try {
+                await waitForDb();
+                if (cancelled) return;
+                const result = await effectFn(isCancelled);
+                if (cancelled) {
+                    if (typeof result === 'function') result();
+                    return;
+                }
+                if (typeof result === 'function') {
+                    unsubscribe = result;
+                }
+            } catch (e) {
+                console.error('useDbEffect error:', e);
+            }
+        };
+        
+        setup();
+        
+        return () => {
+            cancelled = true;
+            if (unsubscribe) unsubscribe();
+        };
+    }, deps);
+};
+
+// ============================================================
+// FORMAT HELPERS
+// ============================================================
+
 const formatMatchDateTime = (timestamp) => {
     if (!timestamp) return null;
     try {
@@ -25,6 +88,10 @@ const formatDateHeader = (date) => {
     return `${dayName} ${day}. ${month}. ${year}`;
 };
 
+// ============================================================
+// COLORS
+// ============================================================
+
 const ELIMINATION_COLORS = {
     backgroundColor: '#F3E8FF',
     textColor: '#6B21A5'
@@ -37,10 +104,8 @@ const REMOVAL_COLORS = {
 
 const getCategoryDrawColor = (categoryId) => {
     if (!window.categoryDrawColors || !categoryId) return '#3B82F6';
-    
     const color = window.categoryDrawColors[categoryId];
     if (color && color !== '#3B82F6') return color;
-    
     return '#3B82F6';
 };
 
@@ -49,141 +114,93 @@ const getLighterColor = (color) => {
     const r = parseInt(hex.substring(0, 2), 16);
     const g = parseInt(hex.substring(2, 4), 16);
     const b = parseInt(hex.substring(4, 6), 16);
-    
     const lighterR = Math.min(255, Math.floor(r + (255 - r) * 0.8));
     const lighterG = Math.min(255, Math.floor(g + (255 - g) * 0.8));
     const lighterB = Math.min(255, Math.floor(b + (255 - b) * 0.8));
-    
     return `#${lighterR.toString(16).padStart(2, '0')}${lighterG.toString(16).padStart(2, '0')}${lighterB.toString(16).padStart(2, '0')}`;
 };
 
 const getGroupTypeColors = (groupName, categoryId, groupsData) => {
-    let result = {
-        backgroundColor: '#DCFCE7',
-        textColor: '#166534'
-    };
-    
+    let result = { backgroundColor: '#DCFCE7', textColor: '#166534' };
     if (!groupsData || !categoryId) return result;
-    
     const categoryGroups = groupsData[categoryId] || [];
     const foundGroup = categoryGroups.find(g => g.name === groupName);
-    
     if (foundGroup) {
         if (foundGroup.type === 'nadstavbová skupina') {
-            result = {
-                backgroundColor: '#DBEAFE',
-                textColor: '#1E40AF'
-            };
+            result = { backgroundColor: '#DBEAFE', textColor: '#1E40AF' };
         } else if (foundGroup.type === 'základná skupina') {
-            result = {
-                backgroundColor: '#DCFCE7',
-                textColor: '#166534'
-            };
+            result = { backgroundColor: '#DCFCE7', textColor: '#166534' };
         }
     }
-    
     return result;
 };
 
 const isEliminationMatch = (match) => {
     if (match.isPlacementMatch) return true;
-    
     if (match.matchType === 'Playoff' || match.matchType === 'Semifinále' || 
         match.matchType === 'Finále' || match.matchType === 'Štvrťfinále' ||
         match.matchType === 'Osemfinále' || (match.matchType && match.matchType.includes('finále')) ||
         (match.matchType && match.matchType.includes('miesto'))) {
         return true;
     }
-    
     return false;
 };
 
 const getMatchColors = (match, groupsData) => {
-    if (isEliminationMatch(match)) {
-        return ELIMINATION_COLORS;
-    }
-    
+    if (isEliminationMatch(match)) return ELIMINATION_COLORS;
     if (match.groupName && match.categoryId) {
         return getGroupTypeColors(match.groupName, match.categoryId, groupsData);
     }
-    
-    return {
-        backgroundColor: '#DCFCE7',
-        textColor: '#166534'
-    };
+    return { backgroundColor: '#DCFCE7', textColor: '#166534' };
 };
+
+// ============================================================
+// TEAM NAME HELPERS
+// ============================================================
 
 const getDisplayTeamName = (teamIdentifier) => {
     if (!teamIdentifier) return '???';
-    
     if (window.teamManager && typeof window.teamManager.getTeamNameByDisplayIdSync === 'function') {
         const teamName = window.teamManager.getTeamNameByDisplayIdSync(teamIdentifier);
         if (teamName && teamName !== teamIdentifier) return teamName;
     }
-    
     return teamIdentifier;
 };
 
 const resolveTeamNameViaTeamManager = async (teamIdentifier, categoryName) => {
     if (!teamIdentifier) return teamIdentifier;
-    
     let intermediateName = teamIdentifier;
-    
     if (window.teamManager && typeof window.teamManager.getTeamNameByDisplayIdSync === 'function') {
         try {
             const syncResult = window.teamManager.getTeamNameByDisplayIdSync(teamIdentifier);
-            if (syncResult && syncResult !== teamIdentifier) {
-                intermediateName = syncResult;
-            }
-        } catch (e) {
-        }
+            if (syncResult && syncResult !== teamIdentifier) intermediateName = syncResult;
+        } catch (e) {}
     }
-    
     if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
-        const shouldTryMatchTracker = 
-            !categoryName || 
-            intermediateName.includes(categoryName) || 
-            intermediateName !== teamIdentifier;
-        
+        const shouldTryMatchTracker = !categoryName || intermediateName.includes(categoryName) || intermediateName !== teamIdentifier;
         if (shouldTryMatchTracker) {
             try {
                 const asyncResult = await window.matchTracker.getTeamNameByDisplayId(intermediateName);
-                if (asyncResult && asyncResult !== intermediateName && asyncResult !== 'null') {
-                    return asyncResult;
-                }
-            } catch (e) {
-            }
+                if (asyncResult && asyncResult !== intermediateName && asyncResult !== 'null') return asyncResult;
+            } catch (e) {}
         }
     }
-    
-    if (intermediateName !== teamIdentifier) {
-        return intermediateName;
-    }
-    
+    if (intermediateName !== teamIdentifier) return intermediateName;
     return teamIdentifier;
 };
 
 const updateTeamNamesInMatches = async (matchesList, setTeamNames, currentTeamNames) => {
-    if (!window.matchTracker || typeof window.matchTracker.getTeamNameByDisplayId !== 'function') {
-        return;
-    }
-    
+    if (!window.matchTracker || typeof window.matchTracker.getTeamNameByDisplayId !== 'function') return;
     const updatedNames = {};
-    let needsUpdate = false;    
-    
+    let needsUpdate = false;
     for (const match of matchesList) {
         let categoryName = match.categoryName;
         if (!categoryName && match.categoryId && window.categoriesData && window.categoriesData[match.categoryId]) {
             categoryName = window.categoriesData[match.categoryId];
         }
-        
-        if (!categoryName) {
-            continue;
-        }
-        
+        if (!categoryName) continue;
         if (match.homeTeamIdentifier) {
             const currentDisplayName = currentTeamNames[match.homeTeamIdentifier] || getDisplayTeamName(match.homeTeamIdentifier);
-            
             if (currentDisplayName && currentDisplayName.includes(categoryName)) {
                 try {
                     const newName = await resolveTeamNameViaTeamManager(currentDisplayName, categoryName);
@@ -191,49 +208,50 @@ const updateTeamNamesInMatches = async (matchesList, setTeamNames, currentTeamNa
                         updatedNames[match.homeTeamIdentifier] = newName;
                         needsUpdate = true;
                     }
-                } catch (err) {
-                }
+                } catch (err) {}
             }
         }
-        
         if (match.awayTeamIdentifier) {
             const currentDisplayName = currentTeamNames[match.awayTeamIdentifier] || getDisplayTeamName(match.awayTeamIdentifier);
-            
             if (currentDisplayName && currentDisplayName.includes(categoryName)) {
                 try {
                     const newName = await resolveTeamNameViaTeamManager(currentDisplayName, categoryName);
                     if (newName && newName !== currentDisplayName && newName !== updatedNames[match.awayTeamIdentifier]) {
                         updatedNames[match.awayTeamIdentifier] = newName;
                         needsUpdate = true;
-                    } 
-                } catch (err) {
-                }
+                    }
+                } catch (err) {}
             }
         }
     }
-    
-    if (needsUpdate) {
-        setTeamNames(prev => ({ ...prev, ...updatedNames }));
-    }
+    if (needsUpdate) setTeamNames(prev => ({ ...prev, ...updatedNames }));
 };
 
 const getCategoryNameById = (categoryId) => {
     if (!categoryId) return null;
-    
-    if (window.categoriesData && window.categoriesData[categoryId]) {
-        return window.categoriesData[categoryId];
-    }
-    
+    if (window.categoriesData && window.categoriesData[categoryId]) return window.categoriesData[categoryId];
     if (window.categoriesList) {
         const found = window.categoriesList.find(cat => cat.id === categoryId);
         if (found) return found.name;
     }
-    
     return null;
 };
 
+// ============================================================
+// LOAD TEAM MEMBERS
+// ============================================================
+
 const loadTeamMembers = async (teamName, categoryName, onUpdate, onMappedName) => {
-    if (!window.db || !teamName || !categoryName) {
+    if (!teamName || !categoryName) {
+        if (onUpdate) onUpdate([]);
+        if (onMappedName) onMappedName(teamName);
+        return () => {};
+    }
+    
+    try {
+        await waitForDb();
+    } catch (e) {
+        console.error('loadTeamMembers: DB not ready', e);
         if (onUpdate) onUpdate([]);
         if (onMappedName) onMappedName(teamName);
         return () => {};
@@ -245,43 +263,29 @@ const loadTeamMembers = async (teamName, categoryName, onUpdate, onMappedName) =
             const convertedName = await window.matchTracker.getTeamNameByDisplayId(teamName);
             if (convertedName && convertedName !== teamName) {
                 actualTeamName = convertedName;
-                if (onMappedName) {
-                    onMappedName(actualTeamName);
-                }
+                if (onMappedName) onMappedName(actualTeamName);
             } else {
-                if (onMappedName) {
-                    onMappedName(teamName);
-                }
+                if (onMappedName) onMappedName(teamName);
             }
         } catch (err) {
-            if (onMappedName) {
-                onMappedName(teamName);
-            }
+            if (onMappedName) onMappedName(teamName);
         }
     } else {
-        if (onMappedName) {
-            onMappedName(teamName);
-        }
+        if (onMappedName) onMappedName(teamName);
     }
     
     const usersRef = collection(window.db, 'users');
     
     const unsubscribe = onSnapshot(usersRef, (usersSnapshot) => {
-        
         for (const userDoc of usersSnapshot.docs) {
             const userId = userDoc.id;
             const userData = userDoc.data();
             const teams = userData.teams || {};
-            
             for (const [categoryKey, teamsArray] of Object.entries(teams)) {
                 if (categoryKey !== categoryName) continue;
-                
                 const foundTeam = (teamsArray || []).find(t => t.teamName === actualTeamName);
-                
                 if (foundTeam) {
-                    
                     const members = [];
-                    
                     if (foundTeam.playerDetails && Array.isArray(foundTeam.playerDetails)) {
                         foundTeam.playerDetails.forEach((player, idx) => {
                             members.push({
@@ -296,7 +300,6 @@ const loadTeamMembers = async (teamName, categoryName, onUpdate, onMappedName) =
                             });
                         });
                     }
-                    
                     if (foundTeam.menTeamMemberDetails && Array.isArray(foundTeam.menTeamMemberDetails)) {
                         foundTeam.menTeamMemberDetails.forEach((member, idx) => {
                             members.push({
@@ -310,7 +313,6 @@ const loadTeamMembers = async (teamName, categoryName, onUpdate, onMappedName) =
                             });
                         });
                     }
-                    
                     if (foundTeam.womenTeamMemberDetails && Array.isArray(foundTeam.womenTeamMemberDetails)) {
                         foundTeam.womenTeamMemberDetails.forEach((member, idx) => {
                             members.push({
@@ -324,7 +326,6 @@ const loadTeamMembers = async (teamName, categoryName, onUpdate, onMappedName) =
                             });
                         });
                     }
-                    
                     if (foundTeam.driverDetailsMale && Array.isArray(foundTeam.driverDetailsMale)) {
                         foundTeam.driverDetailsMale.forEach((driver, idx) => {
                             members.push({
@@ -338,7 +339,6 @@ const loadTeamMembers = async (teamName, categoryName, onUpdate, onMappedName) =
                             });
                         });
                     }
-                    
                     if (foundTeam.driverDetailsFemale && Array.isArray(foundTeam.driverDetailsFemale)) {
                         foundTeam.driverDetailsFemale.forEach((driver, idx) => {
                             members.push({
@@ -352,13 +352,11 @@ const loadTeamMembers = async (teamName, categoryName, onUpdate, onMappedName) =
                             });
                         });
                     }
-                    
                     if (onUpdate) onUpdate(members);
                     return;
                 }
             }
         }
-        
         if (onUpdate) onUpdate([]);
     }, (error) => {
         if (onUpdate) onUpdate([]);
@@ -366,6 +364,10 @@ const loadTeamMembers = async (teamName, categoryName, onUpdate, onMappedName) =
     
     return unsubscribe;
 };
+
+// ============================================================
+// EXCLUSION TIMER
+// ============================================================
 
 const ExclusionTimer = ({ member, matchId, teamType, exclusionDuration, matchTimerRef, match }) => {
     const [exclusionEndTimeSeconds, setExclusionEndTimeSeconds] = useState(null);
@@ -375,16 +377,12 @@ const ExclusionTimer = ({ member, matchId, teamType, exclusionDuration, matchTim
     const [periodDurationSec, setPeriodDurationSec] = useState(0);
     
     const memberRef = useRef(member);
-    useEffect(() => {
-        memberRef.current = member;
-    }, [member]);
+    useEffect(() => { memberRef.current = member; }, [member]);
     
     useEffect(() => {
         if (matchTimerRef?.current) {
             const timer = matchTimerRef.current;
-            if (timer.getPeriodDuration) {
-                setPeriodDurationSec(timer.getPeriodDuration());
-            }
+            if (timer.getPeriodDuration) setPeriodDurationSec(timer.getPeriodDuration());
         } else if (match?.periodDuration) {
             setPeriodDurationSec(match.periodDuration * 60);
         } else if (match?.categoryId && window.categoriesData) {
@@ -398,60 +396,37 @@ const ExclusionTimer = ({ member, matchId, teamType, exclusionDuration, matchTim
     useEffect(() => {
         const updateMatchTime = () => {
             let totalTime = 0;
-            
             if (matchTimerRef?.current) {
                 const timer = matchTimerRef.current;
-                if (timer.getTotalTime) {
-                    totalTime = timer.getTotalTime();
-                } else if (timer.getPeriodTime) {
+                if (timer.getTotalTime) totalTime = timer.getTotalTime();
+                else if (timer.getPeriodTime) {
                     const periodTime = timer.getPeriodTime();
                     const currentPeriod = timer.getCurrentPeriod ? timer.getCurrentPeriod() : 1;
                     totalTime = ((currentPeriod - 1) * periodDurationSec) + periodTime;
                 }
             }
-            
             if (totalTime === 0 && match) {
-                if (match.manualTimeOffset) {
-                    totalTime = match.manualTimeOffset;
-                }
+                if (match.manualTimeOffset) totalTime = match.manualTimeOffset;
                 if (match.currentPeriod && match.currentPeriod > 1) {
                     totalTime = ((match.currentPeriod - 1) * periodDurationSec) + (match.manualTimeOffset || 0);
                 }
             }
-            
             setCurrentMatchTime(totalTime);
         };
         
         updateMatchTime();
-        
         const interval = setInterval(updateMatchTime, 100);
-        
-        if (window.db && matchId) {
-            const matchRef = doc(window.db, 'matches', matchId);
-            const unsubscribe = onSnapshot(matchRef, (docSnap) => {
-                if (docSnap.exists()) {
-                    const data = docSnap.data();
-                    if (data.manualTimeOffset !== undefined) {
-                        updateMatchTime();
-                    }
-                }
-            });
-            return () => {
-                clearInterval(interval);
-                unsubscribe();
-            };
-        }
-        
         return () => clearInterval(interval);
-    }, [matchTimerRef, match, matchId, periodDurationSec]);
+    }, [matchTimerRef, match, periodDurationSec]);
     
-    useEffect(() => {
-        if (!window.db || !matchId || !member) return;
+    useDbEffect(async (isCancelled) => {
+        if (!matchId || !member) return;
         
         const eventsRef = collection(window.db, 'matchEvents');
         const q = query(eventsRef, where('matchId', '==', matchId));
         
-        const unsubscribe = onSnapshot(q, (snapshot) => {
+        return onSnapshot(q, (snapshot) => {
+            if (isCancelled()) return;
             let latestExclusion = null;
             let latestReentry = null;
             
@@ -467,25 +442,14 @@ const ExclusionTimer = ({ member, matchId, teamType, exclusionDuration, matchTim
             
             snapshot.forEach((doc) => {
                 const event = doc.data();
-                
-                if (event.team === teamType && 
-                    event.memberTypeKey === targetTypeKey && 
-                    event.memberIndex === targetIndex) {
-                    
+                if (event.team === teamType && event.memberTypeKey === targetTypeKey && event.memberIndex === targetIndex) {
                     if (event.eventType === 'exclusion') {
                         if (!latestExclusion || (event.totalTime || 0) > (latestExclusion.totalTime || 0)) {
-                            latestExclusion = {
-                                totalTime: event.totalTime || 0,
-                                period: event.period || 1,
-                                docId: doc.id
-                            };
+                            latestExclusion = { totalTime: event.totalTime || 0, period: event.period || 1, docId: doc.id };
                         }
                     } else if (event.eventType === 'reentry') {
                         if (!latestReentry || (event.totalTime || 0) > (latestReentry.totalTime || 0)) {
-                            latestReentry = {
-                                totalTime: event.totalTime || 0,
-                                docId: doc.id
-                            };
+                            latestReentry = { totalTime: event.totalTime || 0, docId: doc.id };
                         }
                     }
                 }
@@ -501,8 +465,6 @@ const ExclusionTimer = ({ member, matchId, teamType, exclusionDuration, matchTim
                 setExclusionEndTimeSeconds(null);
             }
         });
-        
-        return () => unsubscribe();
     }, [matchId, teamType, member, exclusionDuration]);
     
     useEffect(() => {
@@ -510,10 +472,8 @@ const ExclusionTimer = ({ member, matchId, teamType, exclusionDuration, matchTim
             setRemainingSeconds(0);
             return;
         }
-        
         const remaining = Math.max(0, exclusionEndTimeSeconds - currentMatchTime);
         setRemainingSeconds(remaining);
-                
     }, [currentMatchTime, isExcluded, exclusionEndTimeSeconds]);
     
     if (!isExcluded || remainingSeconds <= 0) return null;
@@ -529,6 +489,10 @@ const ExclusionTimer = ({ member, matchId, teamType, exclusionDuration, matchTim
         `Zostáva: ${timeDisplay}`
     );
 };
+
+// ============================================================
+// TEAM MEMBERS LIST
+// ============================================================
 
 const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedNameUpdate, matchId, periodDuration: propPeriodDuration, blueCardSuspensions: propBlueCardSuspensions, activeJerseyColor = 'home', jerseyColors }) => {
     const [members, setMembers] = useState([]);
@@ -548,15 +512,16 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
     const [rosterRemovals, setRosterRemovals] = useState({});
     const [matchStatus, setMatchStatusLocal] = useState(null);
 
-    useEffect(() => {
-        if (!window.db || !matchId) return;
+    // Roster removals
+    useDbEffect(async (isCancelled) => {
+        if (!matchId) return;
         
         const removalsRef = collection(window.db, 'matchEvents');
         const q = query(removalsRef, where('matchId', '==', matchId), where('eventType', '==', 'roster_removal'));
         
-        const unsubscribe = onSnapshot(q, (snapshot) => {
+        return onSnapshot(q, (snapshot) => {
+            if (isCancelled()) return;
             const removals = {};
-            
             snapshot.forEach((doc) => {
                 const event = doc.data();
                 if (event.userId && event.memberTypeKey && event.memberIndex !== undefined) {
@@ -568,33 +533,27 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                     };
                 }
             });
-            
             setRosterRemovals(removals);
         });
-        
-        return () => unsubscribe();
     }, [matchId]);
     
-    useEffect(() => {
-        if (!window.db || !matchId) return;
-        
+    // Match data (periodDuration, status)
+    useDbEffect(async (isCancelled) => {
+        if (!matchId) return;
+    
         const matchRef = doc(window.db, 'matches', matchId);
-        const unsubscribe = onSnapshot(matchRef, (docSnap) => {
+        return onSnapshot(matchRef, (docSnap) => {
+            if (isCancelled()) return;
             if (docSnap.exists()) {
                 const data = docSnap.data();
                 setMatchData(data);
-                
-                if (data.status) {
-                    setMatchStatusLocal(data.status);
-                }
+                if (data.status) setMatchStatusLocal(data.status);
                 
                 if (propPeriodDuration) {
                     setPeriodLengthSeconds(propPeriodDuration * 60);
-                }
-                else if (data.periodDuration) {
+                } else if (data.periodDuration) {
                     setPeriodLengthSeconds(data.periodDuration * 60);
-                } 
-                else {
+                } else {
                     const categoryId = data.categoryId;
                     if (categoryId && window.categorySettings && window.categorySettings[categoryId]) {
                         const periodDuration = window.categorySettings[categoryId].periodDuration || 20;
@@ -603,51 +562,32 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                 }
             }
         });
-    
-        return () => unsubscribe();
     }, [matchId, propPeriodDuration]);
     
-    useEffect(() => {
-        matchDataRef.current = matchData;
-    }, [matchData]);
+    useEffect(() => { matchDataRef.current = matchData; }, [matchData]);
     
+    // Game time interval
     useEffect(() => {
         const updateGameTime = () => {
             const currentMatchData = matchDataRef.current;
-            if (!currentMatchData) {
-                return;
-            }
-            
+            if (!currentMatchData) return;
             const periodLength = periodLengthSeconds;
-            
-            if (periodLength === 0) {
-                return;
-            }
+            if (periodLength === 0) return;
             
             const currentPeriod = currentMatchData.currentPeriod || 1;
-            
             let currentPeriodTime = currentMatchData.manualTimeOffset || 0;
             
             if (currentMatchData.status === 'in-progress' && currentMatchData.startedAt) {
                 const elapsed = Math.floor((Date.now() - currentMatchData.startedAt.toDate().getTime()) / 1000);
                 currentPeriodTime = (currentMatchData.manualTimeOffset || 0) + elapsed;
-                if (currentPeriodTime > periodLength) {
-                    currentPeriodTime = periodLength;
-                }
+                if (currentPeriodTime > periodLength) currentPeriodTime = periodLength;
             }
             
             const totalGameTime = ((currentPeriod - 1) * periodLength) + currentPeriodTime;
-            
-            setCurrentTotalTime(prev => {
-                if (Math.abs(prev - totalGameTime) >= 0.5) {
-                    return totalGameTime;
-                }
-                return prev;
-            });
+            setCurrentTotalTime(prev => Math.abs(prev - totalGameTime) >= 0.5 ? totalGameTime : prev);
         };
         
         updateGameTime();
-        
         const interval = setInterval(updateGameTime, 200);
         timerIntervalRef.current = interval;
         
@@ -659,53 +599,47 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
         };
     }, [matchId, periodLengthSeconds]);
     
-    useEffect(() => {
-        const loadExclusionSettings = async () => {
-            if (!window.db || !matchId) return;
-            
-            try {
-                const matchRef = doc(window.db, 'matches', matchId);
-                const matchSnap = await getDoc(matchRef);
-                if (matchSnap.exists()) {
-                    const matchData = matchSnap.data();
-                    const categoryId = matchData.categoryId;
-                    
-                    if (categoryId) {
-                        const settingsRef = doc(window.db, 'settings', 'categories');
-                        const settingsSnap = await getDoc(settingsRef);
-                        if (settingsSnap.exists()) {
-                            const categoryData = settingsSnap.data()[categoryId];
-                            if (categoryData && categoryData.exclusionTime) {
-                                setExclusionDuration(categoryData.exclusionTime);
-                            }
-                        }
+    // Exclusion duration settings
+    useDbEffect(async (isCancelled) => {
+        if (!matchId) return;
+        
+        const matchRef = doc(window.db, 'matches', matchId);
+        const matchSnap = await getDoc(matchRef);
+        if (isCancelled()) return;
+        
+        if (matchSnap.exists()) {
+            const matchData = matchSnap.data();
+            const categoryId = matchData.categoryId;
+            if (categoryId) {
+                const settingsRef = doc(window.db, 'settings', 'categories');
+                const settingsSnap = await getDoc(settingsRef);
+                if (isCancelled()) return;
+                if (settingsSnap.exists()) {
+                    const categoryData = settingsSnap.data()[categoryId];
+                    if (categoryData && categoryData.exclusionTime) {
+                        setExclusionDuration(categoryData.exclusionTime);
                     }
                 }
-            } catch (err) {
             }
-        };
-        
-        loadExclusionSettings();
+        }
     }, [matchId]);
     
-    useEffect(() => {
-        if (!window.db || !matchId || members.length === 0) {
-            return;
-        }
-        
+    // Exclusions calculation
+    useDbEffect(async (isCancelled) => {
+        if (!matchId || members.length === 0) return;
+    
         const eventsRef = collection(window.db, 'matchEvents');
         const q = query(eventsRef, where('matchId', '==', matchId));
         
-        const unsubscribe = onSnapshot(q, (snapshot) => {
+        return onSnapshot(q, (snapshot) => {
+            if (isCancelled()) return;
             const excluded = {};
             const currentMatchData = matchDataRef.current;
             const periodLength = periodLengthSeconds || (currentMatchData?.periodDuration * 60) || 1200;
-            
             const currentPeriod = currentMatchData?.currentPeriod || 1;
             
             members.forEach((member) => {
                 const uniqueKey = `${member.type}_${member.originalIndex}`;
-                
                 let targetTypeKey = member.dbArrayName;
                 let targetIndex = member.originalIndex;
                 
@@ -717,27 +651,15 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                 }
                 
                 const exclusions = [];
-                
                 snapshot.forEach((doc) => {
                     const event = doc.data();
-                    
-                    if (event.team === teamType && 
-                        event.memberTypeKey === targetTypeKey && 
-                        event.memberIndex === targetIndex &&
-                        event.eventType === 'exclusion') {
-                        
+                    if (event.team === teamType && event.memberTypeKey === targetTypeKey && event.memberIndex === targetIndex && event.eventType === 'exclusion') {
                         const exclusionTotalTime = event.totalTime || 0;
-                        
                         let exclusionPeriod = event.period || 1;
                         if (!event.period && periodLength > 0) {
                             exclusionPeriod = Math.floor(exclusionTotalTime / periodLength) + 1;
                         }
-                        
-                        exclusions.push({
-                            totalTime: exclusionTotalTime,
-                            period: exclusionPeriod,
-                            docId: doc.id
-                        });
+                        exclusions.push({ totalTime: exclusionTotalTime, period: exclusionPeriod, docId: doc.id });
                     }
                 });
                 
@@ -754,7 +676,6 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                 for (let i = 0; i < exclusions.length; i++) {
                     const exclusion = exclusions[i];
                     const exclusionStartTotalTime = exclusion.totalTime;
-                    
                     if (exclusionStartTotalTime >= totalPenaltyEndTotalTime) {
                         totalPenaltyEndTotalTime = exclusionStartTotalTime + penaltyDurationSec;
                     } else {
@@ -766,45 +687,23 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                 
                 if (isCurrentlyExcluded) {
                     const remainingTotalSeconds = Math.max(0, Math.ceil(totalPenaltyEndTotalTime - currentTotalTime));
-                    
-                    const currentPeriodNum = currentPeriod;
-                    const timeInCurrentPeriod = currentTotalTime - ((currentPeriodNum - 1) * periodLength);
-                    
-                    const endPeriod = Math.floor(totalPenaltyEndTotalTime / periodLength);
-                    const timeInEndPeriod = totalPenaltyEndTotalTime - (endPeriod * periodLength);
-                    
-                    let displayRemainingSeconds = remainingTotalSeconds;
-                    
-                    if (endPeriod > currentPeriodNum - 1) {
-                        displayRemainingSeconds = remainingTotalSeconds;
-                    } else if (endPeriod === currentPeriodNum - 1) {
-                        displayRemainingSeconds = remainingTotalSeconds;
-                    } else {
-                        displayRemainingSeconds = remainingTotalSeconds;
-                    }
-                    
                     excluded[uniqueKey] = {
                         isExcluded: true,
-                        remainingSeconds: displayRemainingSeconds,
+                        remainingSeconds: remainingTotalSeconds,
                         endTotalTime: totalPenaltyEndTotalTime,
                         exclusionCount: exclusions.length
-                    };                    
-                } else {
-                    excluded[uniqueKey] = { 
-                        isExcluded: false, 
-                        remainingSeconds: 0, 
-                        endTotalTime: 0 
                     };
+                } else {
+                    excluded[uniqueKey] = { isExcluded: false, remainingSeconds: 0, endTotalTime: 0 };
                 }
             });
             
             setExcludedMembers(excluded);
         });
-        
-        return () => unsubscribe();
     }, [matchId, teamType, members, exclusionDuration, currentTotalTime, periodLengthSeconds, matchDataRef.current?.currentPeriod]);
     
-    useEffect(() => {
+    // Load members
+    useDbEffect(async (isCancelled) => {
         setLoading(true);
         setError(null);
         
@@ -814,14 +713,14 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
         }
         
         const handleMembersUpdate = (updatedMembers) => {
+            if (isCancelled()) return;
             const filteredMembers = updatedMembers.filter(m => m.type === 'Hráč' || m.type === 'Člen RT (muž)' || m.type === 'Člen RT (žena)');
             const rtMembers = filteredMembers.filter(m => m.type !== 'Hráč');
             const players = filteredMembers.filter(m => m.type === 'Hráč');
             const sortedMembers = [...rtMembers, ...players];
-    
+            
             const membersWithOriginalIndex = sortedMembers.map((member, displayIdx) => {
                 let originalIndex = member.originalIndex !== undefined ? member.originalIndex : displayIdx;
-                
                 return {
                     ...member,
                     jerseyNumber: member.jerseyNumber || '',
@@ -838,6 +737,7 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
         };
         
         const handleMappedName = (newMappedName) => {
+            if (isCancelled()) return;
             if (newMappedName !== mappedName) {
                 setMappedName(newMappedName);
                 if (onMappedNameUpdate && typeof onMappedNameUpdate === 'function') {
@@ -846,8 +746,10 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
             }
         };
         
-        const unsubscribe = loadTeamMembers(teamName, categoryName, handleMembersUpdate, handleMappedName);
-        const timeoutId = setTimeout(() => setLoading(false), 5000);
+        const unsubscribe = await loadTeamMembers(teamName, categoryName, handleMembersUpdate, handleMappedName);
+        const timeoutId = setTimeout(() => {
+            if (!isCancelled()) setLoading(false);
+        }, 5000);
         
         return () => {
             clearTimeout(timeoutId);
@@ -855,27 +757,23 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
         };
     }, [teamName, categoryName]);
     
-    useEffect(() => {
-        if (!window.db || !matchId) return;
-        
+    // Members stats
+    useDbEffect(async (isCancelled) => {
+        if (!matchId) return;
+    
         const eventsRef = collection(window.db, 'matchEvents');
         const q = query(eventsRef, where('matchId', '==', matchId));
-        
-        const unsubscribe = onSnapshot(q, (snapshot) => {
+    
+        return onSnapshot(q, (snapshot) => {
+            if (isCancelled()) return;
             const newStats = {};
             
-            members.forEach((member, idx) => {
+            members.forEach((member) => {
                 const memberKey = `${member.type}_${member.originalIndex}`;
                 newStats[memberKey] = {
-                    goals: 0,
-                    convertedPenalties: 0,
-                    missedPenalties: 0,
-                    yellowCards: 0,
-                    redCards: 0,
-                    blueCards: 0,
-                    exclusions: 0,
-                    dbArrayName: member.dbArrayName,
-                    dbIndex: member.originalIndex,
+                    goals: 0, convertedPenalties: 0, missedPenalties: 0,
+                    yellowCards: 0, redCards: 0, blueCards: 0, exclusions: 0,
+                    dbArrayName: member.dbArrayName, dbIndex: member.originalIndex,
                     name: `${member.firstName} ${member.lastName}`.trim(),
                     jerseyNumber: member.jerseyNumber || '',
                     jerseyNumber2: member.jerseyNumber2 || '',
@@ -894,16 +792,13 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                         break;
                     }
                 }
-                
                 if (!foundMemberKey) return;
                 const stat = newStats[foundMemberKey];
                 
                 switch (event.eventType) {
                     case 'goal':
                         stat.goals++;
-                        if (event.eventSubtype === 'converted_penalty') {
-                            stat.convertedPenalties++;
-                        }
+                        if (event.eventSubtype === 'converted_penalty') stat.convertedPenalties++;
                         break;
                     case 'penalty':
                         stat.missedPenalties++;
@@ -921,59 +816,37 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
             
             setMembersStats(newStats);
         });
-        
-        return () => unsubscribe();
     }, [matchId, teamType, members]);
 
     const isPlayerSuspendedByBlueCard = (member) => {
         const suspensions = propBlueCardSuspensions || window.blueCardSuspensions;
         if (!suspensions) return false;
-
         const userId = member.userId;
         const dbArrayName = member.dbArrayName || (member.type === 'Hráč' ? 'playerDetails' : 
                               (member.type === 'Člen RT (muž)' ? 'menTeamMemberDetails' : 'womenTeamMemberDetails'));
         const originalIndex = member.originalIndex !== undefined ? member.originalIndex : 0;
-        
-        if (!userId) {
-            return false;
-        }
-        
+        if (!userId) return false;
         const playerKey = `${userId}_${dbArrayName}_${originalIndex}`;
         const suspension = suspensions[playerKey];
-        
-        if (suspension && suspension.isExcludedByBlueCard) {
-            return true;
-        }
-        return false;
+        return suspension && suspension.isExcludedByBlueCard === true;
     };
 
     const isPlayerRemovedFromRoster = (member, matchId, removals) => {
         if (!removals || !matchId) return false;
-    
         const userId = member.userId;
         const dbArrayName = member.dbArrayName || (member.type === 'Hráč' ? 'playerDetails' : 
                               (member.type === 'Člen RT (muž)' ? 'menTeamMemberDetails' : 'womenTeamMemberDetails'));
         const originalIndex = member.originalIndex !== undefined ? member.originalIndex : 0;
-    
         if (!userId) return false;
-        
         const memberKey = `${userId}_${dbArrayName}_${originalIndex}`;
         const removal = removals[memberKey];
-        
-        if (removal && removal.isRemoved) {
-            return true;
-        }
-        return false;
+        return removal && removal.isRemoved === true;
     };
     
     const getMemberIcon = (memberType) => {
-        if (memberType === 'Hráč') {
-            return React.createElement('i', { className: 'fa-solid fa-user text-gray-500 mr-2', style: { width: '16px' } });
-        } else if (memberType === 'Člen RT (muž)') {
-            return React.createElement('i', { className: 'fa-solid fa-user-tie text-blue-500 mr-2', style: { width: '16px' } });
-        } else if (memberType === 'Člen RT (žena)') {
-            return React.createElement('i', { className: 'fa-solid fa-user-tie text-red-500 mr-2', style: { width: '16px' } });
-        }
+        if (memberType === 'Hráč') return React.createElement('i', { className: 'fa-solid fa-user text-gray-500 mr-2', style: { width: '16px' } });
+        if (memberType === 'Člen RT (muž)') return React.createElement('i', { className: 'fa-solid fa-user-tie text-blue-500 mr-2', style: { width: '16px' } });
+        if (memberType === 'Člen RT (žena)') return React.createElement('i', { className: 'fa-solid fa-user-tie text-red-500 mr-2', style: { width: '16px' } });
         return React.createElement('i', { className: 'fa-solid fa-user text-gray-500 mr-2', style: { width: '16px' } });
     };
     
@@ -981,15 +854,7 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
         const memberKey = `${member.type}_${member.originalIndex}`;
         const stats = membersStats[memberKey];
         if (!stats) {
-            return {
-                goals: 0,
-                convertedPenalties: 0,
-                missedPenalties: 0,
-                yellowCards: 0,
-                redCards: 0,
-                blueCards: 0,
-                exclusions: 0
-            };
+            return { goals: 0, convertedPenalties: 0, missedPenalties: 0, yellowCards: 0, redCards: 0, blueCards: 0, exclusions: 0 };
         }
         return stats;
     };
@@ -1011,17 +876,12 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
         return React.createElement(
             'div',
             { className: 'bg-white rounded-lg border border-gray-200 p-4 h-full' },
-            React.createElement(
-                'div',
-                { className: 'text-center py-4 text-red-500 text-sm' },
-                'Nepodarilo sa načítať členov tímu'
-            )
+            React.createElement('div', { className: 'text-center py-4 text-red-500 text-sm' }, 'Nepodarilo sa načítať členov tímu')
         );
     }
     
     const displayTeamName = mappedName !== teamName ? mappedName : teamName;
     
-    // 🔥 Zoradenie hráčov podľa aktívnej farby dresov
     const sortedPlayers = [...members.filter(m => m.type === 'Hráč')].sort((a, b) => {
         const aNum = parseInt(activeJerseyColor === 'home' ? a.jerseyNumber : a.jerseyNumber2) || 999;
         const bNum = parseInt(activeJerseyColor === 'home' ? b.jerseyNumber : b.jerseyNumber2) || 999;
@@ -1042,22 +902,15 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                 React.createElement('h3', { className: 'font-semibold text-gray-800' }, displayTeamName),
                 React.createElement('p', { className: 'text-xs text-gray-500 mt-0.5' }, 'Spolu: ' + members.length + ' členov')
             ),
-            // 🔥 Indikátor aktívnej farby dresov (read-only – verejná verzia)
             (jerseyColors?.home || jerseyColors?.away) && React.createElement(
                 'div',
                 { 
                     className: 'flex items-center gap-2 bg-white border border-gray-300 rounded-full px-3 py-1',
-                    title: activeJerseyColor === 'home' 
-                        ? `Farba dresov 1: ${jerseyColors.home}` 
-                        : `Farba dresov 2: ${jerseyColors.away}`
+                    title: activeJerseyColor === 'home' ? `Farba dresov 1: ${jerseyColors.home}` : `Farba dresov 2: ${jerseyColors.away}`
                 },
                 React.createElement('i', { className: 'fa-solid fa-shirt text-gray-500 text-xs' }),
-                React.createElement(
-                    'span',
-                    { className: 'text-xs font-medium text-gray-700' },
-                    activeJerseyColor === 'home' 
-                        ? (jerseyColors.home || '-') 
-                        : (jerseyColors.away || '-')
+                React.createElement('span', { className: 'text-xs font-medium text-gray-700' },
+                    activeJerseyColor === 'home' ? (jerseyColors.home || '-') : (jerseyColors.away || '-')
                 )
             )
         ),
@@ -1074,44 +927,41 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                         'tr',
                         { className: 'border-b border-gray-200' },
                         React.createElement('th', { className: 'px-2 py-2 text-left text-xs font-medium text-gray-500', style: { width: '30px' } }, ''),
-                        React.createElement('th', { 
-                            className: 'px-2 py-2 text-left text-xs font-medium text-gray-500', 
-                            style: { width: '45px' } 
-                        }, 
+                        React.createElement('th', { className: 'px-2 py-2 text-left text-xs font-medium text-gray-500', style: { width: '45px' } },
                             React.createElement('i', { className: 'fa-solid fa-shirt text-gray-400 text-xs' })
                         ),
                         React.createElement('th', { className: 'px-2 py-2 text-left text-xs font-medium text-gray-500' }, 'Meno a priezvisko'),
-                        React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '45px' } }, 
+                        React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '45px' } },
                             React.createElement('div', { className: 'flex flex-col items-center' },
                                 React.createElement('i', { className: 'fa-solid fa-futbol text-green-600 text-sm' }),
                                 React.createElement('span', { className: 'text-xs mt-0.5' }, 'Gól')
                             )
                         ),
-                        React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '55px' } }, 
+                        React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '55px' } },
                             React.createElement('div', { className: 'flex flex-col items-center' },
                                 React.createElement('i', { className: 'fa-solid fa-futbol text-teal-500 text-sm' }),
                                 React.createElement('span', { className: 'text-xs mt-0.5' }, '7m')
                             )
                         ),
-                        React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '45px' } }, 
+                        React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '45px' } },
                             React.createElement('div', { className: 'flex flex-col items-center' },
                                 React.createElement('i', { className: 'fa-solid fa-square text-yellow-500 text-sm' }),
                                 React.createElement('span', { className: 'text-xs mt-0.5' }, 'ŽK')
                             )
                         ),
-                        React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '45px' } }, 
+                        React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '45px' } },
                             React.createElement('div', { className: 'flex flex-col items-center' },
                                 React.createElement('i', { className: 'fa-solid fa-square text-red-600 text-sm' }),
                                 React.createElement('span', { className: 'text-xs mt-0.5' }, 'ČK')
                             )
                         ),
-                        React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '45px' } }, 
+                        React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '45px' } },
                             React.createElement('div', { className: 'flex flex-col items-center' },
                                 React.createElement('i', { className: 'fa-solid fa-square text-blue-500 text-sm' }),
                                 React.createElement('span', { className: 'text-xs mt-0.5' }, 'MK')
                             )
                         ),
-                        React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '55px' } }, 
+                        React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '55px' } },
                             React.createElement('div', { className: 'flex flex-col items-center' },
                                 React.createElement('i', { className: 'fa-solid fa-clock text-orange-500 text-sm' }),
                                 React.createElement('span', { className: 'text-xs mt-0.5' }, 'Vylúč.')
@@ -1125,9 +975,7 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                     allMembersSorted.map((member, idx) => {
                         const stats = getMemberStats(member);
                         const fullName = (member.firstName + ' ' + member.lastName).trim() || 'Neznámy';
-                        const jerseyDisplay = activeJerseyColor === 'home'
-                            ? (member.jerseyNumber || '')
-                            : (member.jerseyNumber2 || '');
+                        const jerseyDisplay = activeJerseyColor === 'home' ? (member.jerseyNumber || '') : (member.jerseyNumber2 || '');
                         
                         const memberIcon = member.type === 'Hráč' 
                             ? React.createElement('i', { className: 'fa-solid fa-user text-gray-500 text-sm' })
@@ -1149,16 +997,9 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                             (exclusionInfo?.remainingSeconds || 0) > 0;
                         
                         let rowClassName = 'hover:bg-gray-50 transition-colors cursor-default';
-                        
-                        if (isRemovedFromRoster) {
-                            rowClassName = 'hover:bg-orange-100 transition-colors cursor-default bg-orange-100';
-                        } 
-                        else if (isSuspendedByBlue) {
-                            rowClassName = 'hover:bg-blue-100 transition-colors cursor-default bg-blue-100';
-                        }
-                        else if (isExcludedNormally) {
-                            rowClassName = 'hover:bg-gray-100 transition-colors cursor-default bg-gray-100';
-                        }
+                        if (isRemovedFromRoster) rowClassName = 'hover:bg-orange-100 transition-colors cursor-default bg-orange-100';
+                        else if (isSuspendedByBlue) rowClassName = 'hover:bg-blue-100 transition-colors cursor-default bg-blue-100';
+                        else if (isExcludedNormally) rowClassName = 'hover:bg-gray-100 transition-colors cursor-default bg-gray-100';
                         
                         let exclusionDisplayRow = null;
                         
@@ -1180,7 +1021,6 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                             const mins = Math.floor(remainingSeconds / 60);
                             const secs = remainingSeconds % 60;
                             const timeDisplay = mins > 0 ? `${mins}:${secs.toString().padStart(2, '0')}` : `0:${secs.toString().padStart(2, '0')}`;
-                            
                             exclusionDisplayRow = React.createElement(
                                 'tr',
                                 { key: `exclusion-${idx}`, className: 'bg-orange-100' },
@@ -1194,10 +1034,6 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                                 )
                             );
                         } else if (isSuspendedByBlue) {
-                            const suspensions = propBlueCardSuspensions || window.blueCardSuspensions;
-                            const blueInfo = suspensions?.[`${member.userId || ''}_${member.dbArrayName || ''}_${member.originalIndex || 0}`];
-                            const remainingMatches = blueInfo?.remainingMatches || 0;
-                            
                             exclusionDisplayRow = React.createElement(
                                 'tr',
                                 { key: `blue-suspension-${idx}`, className: 'bg-blue-100' },
@@ -1214,10 +1050,7 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                         
                         const mainRow = React.createElement(
                             'tr',
-                            { 
-                                key: `member-${idx}`,
-                                className: rowClassName
-                            },
+                            { key: `member-${idx}`, className: rowClassName },
                             React.createElement('td', { className: 'px-2 py-2 text-center' }, memberIcon),
                             React.createElement('td', { className: 'px-2 py-2 font-mono font-medium text-gray-700 text-center' }, jerseyDisplay || ''),
                             React.createElement('td', { className: 'px-2 py-2 text-gray-800' }, fullName),
@@ -1245,6 +1078,10 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
     );
 };
 
+// ============================================================
+// MATCH TIMER
+// ============================================================
+
 const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySettings, teamNames, onActionSelected, selectedAction: externalSelectedAction }, ref) => {
     const [isRunning, setIsRunning] = useState(false);
     const [period, setPeriod] = useState(1);
@@ -1260,8 +1097,6 @@ const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySet
     const totalPeriodsRef = useRef(totalPeriods);
     const periodRef = useRef(period);
     const displaySecondsRef = useRef(0);
-    
-    const matchTimerRef = useRef(null);
 
     useEffect(() => { isRunningRef.current = isRunning; }, [isRunning]);
     useEffect(() => { periodDurationRef.current = periodDuration; }, [periodDuration]);
@@ -1269,19 +1104,10 @@ const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySet
     useEffect(() => { periodRef.current = period; }, [period]);
     useEffect(() => { displaySecondsRef.current = displaySeconds; }, [displaySeconds]);
 
-    const getTotalTime = () => {
-        return calculateTotalMatchTime();
-    };
-
     const calculateTotalMatchTime = () => {
         const periodLengthSeconds = periodDuration * 60;
-        const currentPeriodTime = displaySeconds;
-
-        let totalTime = currentPeriodTime;
-        if (period > 1) {
-            totalTime = ((period - 1) * periodLengthSeconds) + currentPeriodTime;
-        }
-        
+        let totalTime = displaySeconds;
+        if (period > 1) totalTime = ((period - 1) * periodLengthSeconds) + displaySeconds;
         return totalTime;
     };
 
@@ -1314,10 +1140,7 @@ const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySet
             }
             
             if (onTimeUpdate) onTimeUpdate({ 
-                totalSeconds: clamped, 
-                period: periodRef.current, 
-                isRunning: false,
-                periodEnded: true
+                totalSeconds: clamped, period: periodRef.current, isRunning: false, periodEnded: true
             });
         }
     };
@@ -1337,13 +1160,13 @@ const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySet
         startTimeRef.current = null;
     };
 
-    // V MatchTimer komponente, v useEffect pre onSnapshot
-    useEffect(() => {
-        if (!window.db || !matchId) return;
-        
+    useDbEffect(async (isCancelled) => {
+        if (!matchId) return;
+    
         const matchRef = doc(window.db, 'matches', matchId);
         
-        const unsubscribe = onSnapshot(matchRef, (docSnap) => {
+        return onSnapshot(matchRef, (docSnap) => {
+            if (isCancelled()) return;
             if (!docSnap.exists()) return;
             
             const data = docSnap.data();
@@ -1363,36 +1186,18 @@ const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySet
                 serverSeconds = Math.min(serverSeconds + elapsed, periodLength);
             }
             
-            // AK SA ZÁPAS VRÁTIL DO STAVU SCHEDULED - RESET ČASOVAČA
             if (serverStatus === 'scheduled') {
-                // Zastavíme všetky bežiace intervaly
-                if (intervalRef.current) {
-                    clearInterval(intervalRef.current);
-                    intervalRef.current = null;
-                }
-                
-                // Resetujeme všetky stavy
+                if (intervalRef.current) { clearInterval(intervalRef.current); intervalRef.current = null; }
                 setIsRunning(false);
                 isRunningRef.current = false;
                 startTimeRef.current = null;
                 localStartOffsetRef.current = 0;
-                
-                // Resetujeme zobrazenie
                 setDisplaySeconds(0);
                 displaySecondsRef.current = 0;
                 setPeriod(1);
                 periodRef.current = 1;
-                
-                if (onTimeUpdate) {
-                    onTimeUpdate({ 
-                        totalSeconds: 0, 
-                        period: 1, 
-                        isRunning: false,
-                        resetComplete: true
-                    });
-                }
-                
-                return; // Ukončíme spracovanie, aby sme neprepísali reset
+                if (onTimeUpdate) onTimeUpdate({ totalSeconds: 0, period: 1, isRunning: false, resetComplete: true });
+                return;
             }
             
             const currentDisplayValue = displaySecondsRef.current;
@@ -1401,19 +1206,11 @@ const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySet
             if (difference > 0.5) {
                 setDisplaySeconds(serverSeconds);
                 displaySecondsRef.current = serverSeconds;
-                
                 if (isRunningRef.current && serverStatus === 'in-progress') {
                     stopLocalInterval();
                     startLocalInterval(serverSeconds);
                 }
-                
-                if (onTimeUpdate) {
-                    onTimeUpdate({ 
-                        totalSeconds: serverSeconds, 
-                        period: serverPeriod, 
-                        isRunning: isRunningRef.current 
-                    });
-                }
+                if (onTimeUpdate) onTimeUpdate({ totalSeconds: serverSeconds, period: serverPeriod, isRunning: isRunningRef.current });
             }
             
             if (serverStatus === 'in-progress') {
@@ -1437,10 +1234,7 @@ const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySet
                     isRunningRef.current = false;
                 }
             }
-        }, (error) => {
-        });
-        
-        return () => unsubscribe();
+        }, (error) => {});
     }, [matchId]);
 
     useEffect(() => {
@@ -1494,9 +1288,7 @@ const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySet
         React.createElement('div', { className: 'p-6' },
             React.createElement('div', { className: 'text-center' },
                 React.createElement('div', { className: 'text-6xl font-mono font-bold text-gray-800' }, formatTime(displaySeconds)),
-                React.createElement('div', { className: 'text-sm text-gray-500 mt-2' }, 
-                    `Perióda ${period} / ${totalPeriods}`
-                ),
+                React.createElement('div', { className: 'text-sm text-gray-500 mt-2' }, `Perióda ${period} / ${totalPeriods}`),
                 isMatchCompleted && React.createElement(
                     'div',
                     { className: 'mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-green-50 text-green-700' },
@@ -1508,11 +1300,14 @@ const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySet
     );
 });
 
+// ============================================================
+// MATCH DETAIL VIEW
+// ============================================================
+
 const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColors, groupsData, allMatches, currentMatchIndex, onNavigate, onMatchUpdate }) => {
     const dateTime = formatMatchDateTime(match.scheduledTime);
     const [currentHomeScore, setCurrentHomeScore] = React.useState(match.homeScore);
     const [currentAwayScore, setCurrentAwayScore] = React.useState(match.awayScore);
-    const isResultAvailable = currentHomeScore !== undefined && currentHomeScore !== null && currentAwayScore !== undefined && currentAwayScore !== null;
     const homeTeamDisplay = teamNames[match.homeTeamIdentifier] || getDisplayTeamName(match.homeTeamIdentifier);
     const awayTeamDisplay = teamNames[match.awayTeamIdentifier] || getDisplayTeamName(match.awayTeamIdentifier);
     const categoryColor = getCategoryDrawColor(match.categoryId);
@@ -1523,26 +1318,21 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
     
     const [categorySettings, setCategorySettings] = React.useState(null);
     const [loadingSettings, setLoadingSettings] = React.useState(true);
-    
     const [currentMatchStatus, setCurrentMatchStatus] = React.useState(match.status || 'scheduled');
-
     const [homeTeamMappedName, setHomeTeamMappedName] = React.useState(homeTeamDisplay);
     const [awayTeamMappedName, setAwayTeamMappedName] = React.useState(awayTeamDisplay);
     
     const [matchEvents, setMatchEvents] = React.useState([]);
     const [eventsLoading, setEventsLoading] = React.useState(true);
-    
     const [calculatedHomeScore, setCalculatedHomeScore] = React.useState(0);
     const [calculatedAwayScore, setCalculatedAwayScore] = React.useState(0);
     const [useCalculatedScore, setUseCalculatedScore] = React.useState(false);
 
     const [blueCardSuspensions, setBlueCardSuspensions] = React.useState({});
     const [suspensionMatchesCount, setSuspensionMatchesCount] = React.useState(1);
-    const [allMatchesForTeam, setAllMatchesForTeam] = React.useState([]);
 
     const [homeActiveJerseyColor, setHomeActiveJerseyColor] = React.useState('home');
     const [awayActiveJerseyColor, setAwayActiveJerseyColor] = React.useState('home');
-
     const [homeJerseyColors, setHomeJerseyColors] = React.useState({ home: '', away: '' });
     const [awayJerseyColors, setAwayJerseyColors] = React.useState({ home: '', away: '' });
 
@@ -1550,138 +1340,102 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
     const [loadingHall, setLoadingHall] = React.useState(true);
 
     const [isRostersVisible, setIsRostersVisible] = React.useState(
-        window.pagesVisibility && 
-        window.pagesVisibility['rosters'] && 
-        window.pagesVisibility['rosters'].visible === true
+        window.pagesVisibility && window.pagesVisibility['rosters'] && window.pagesVisibility['rosters'].visible === true
     );
 
     const [isMappingReady, setIsMappingReady] = React.useState(() => {
-        try {
-            return window.teamNameReplacer?.isMappingReady?.() === true;
-        } catch (e) { return false; }
+        try { return window.teamNameReplacer?.isMappingReady?.() === true; } catch (e) { return false; }
     });
 
     React.useEffect(() => {
         if (isMappingReady) return;
-    
         const categoryNameForMatch = match?.categoryName || 
             (match?.categoryId && window.categoriesData ? window.categoriesData[match.categoryId] : null);
-        
         if (!categoryNameForMatch) return;
-        
         const homeIsMapped = homeTeamDisplay && !homeTeamDisplay.includes(categoryNameForMatch);
         const awayIsMapped = awayTeamDisplay && !awayTeamDisplay.includes(categoryNameForMatch);
-        
-        if (homeIsMapped || awayIsMapped) {
-            setIsMappingReady(true);
-        }
+        if (homeIsMapped || awayIsMapped) setIsMappingReady(true);
     }, [homeTeamDisplay, awayTeamDisplay, match?.categoryName, match?.categoryId, isMappingReady]);
 
     React.useEffect(() => {
-        try {
-            if (window.teamNameReplacer?.isMappingReady?.() === true) {
-                setIsMappingReady(true);
-            }
-        } catch (e) {}
-        
+        try { if (window.teamNameReplacer?.isMappingReady?.() === true) setIsMappingReady(true); } catch (e) {}
         const handleMappingReady = () => setIsMappingReady(true);
         const handleTeamNamesReplaced = () => setIsMappingReady(true);
-        
         window.addEventListener('teamNameMappingReady', handleMappingReady);
         window.addEventListener('teamNamesReplaced', handleTeamNamesReplaced);
-        
         return () => {
             window.removeEventListener('teamNameMappingReady', handleMappingReady);
             window.removeEventListener('teamNamesReplaced', handleTeamNamesReplaced);
         };
     }, []);
 
-    React.useEffect(() => {
-        if (!window.db) return;
-
-        // Funkcia na aktualizáciu stavu viditeľnosti
+    // Rosters visibility
+    useDbEffect(async (isCancelled) => {
         const updateRostersVisibility = () => {
-            const visible = window.pagesVisibility && 
-                           window.pagesVisibility['rosters'] && 
-                           window.pagesVisibility['rosters'].visible === true;
+            const visible = window.pagesVisibility && window.pagesVisibility['rosters'] && window.pagesVisibility['rosters'].visible === true;
             setIsRostersVisible(visible);
         };
-
-        // Najprv skontrolujeme aktuálny stav
         updateRostersVisibility();
-
-        // Nastavíme listener na zmeny v pages kolekcii
+    
         const pagesRef = collection(window.db, 'pages');
-        const unsubscribe = onSnapshot(pagesRef, (snapshot) => {
+        return onSnapshot(pagesRef, (snapshot) => {
+            if (isCancelled()) return;
             let rostersVisible = false;
-            
             snapshot.forEach((doc) => {
                 if (doc.id === 'rosters') {
                     const data = doc.data();
                     rostersVisible = data.visible === true;
                 }
             });
-            
-            // Aktualizujeme globálnu premennú
             if (!window.pagesVisibility) window.pagesVisibility = {};
             window.pagesVisibility['rosters'] = { visible: rostersVisible };
-            
-            // Aktualizujeme lokálny stav
             setIsRostersVisible(rostersVisible);
-        }, (error) => {
-        });
-
-        return () => {
-            if (unsubscribe) unsubscribe();
-        };
+        }, (error) => {});
     }, []);
 
-    React.useEffect(() => {
-        const loadHallName = async () => {
-            if (!window.db || !match.hallId) {
-                setLoadingHall(false);
-                return;
-            }
-
-            try {
-                const hallRef = doc(window.db, 'places', match.hallId);
-                const hallSnap = await getDoc(hallRef);
-                if (hallSnap.exists()) {
-                    const hallData = hallSnap.data();
-                    setHallName(hallData.name || 'Športová hala');
-                } else {
-                    setHallName('Športová hala');
-                }
-            } catch (err) {
+    // Hall name
+    useDbEffect(async (isCancelled) => {
+        if (!match.hallId) {
+            setLoadingHall(false);
+            return;
+        }
+        try {
+            const hallRef = doc(window.db, 'places', match.hallId);
+            const hallSnap = await getDoc(hallRef);
+            if (isCancelled()) return;
+            if (hallSnap.exists()) {
+                const hallData = hallSnap.data();
+                setHallName(hallData.name || 'Športová hala');
+            } else {
                 setHallName('Športová hala');
-            } finally {
-                setLoadingHall(false);
             }
-        };
-
-        loadHallName();
+        } catch (err) {
+            if (!isCancelled()) setHallName('Športová hala');
+        } finally {
+            if (!isCancelled()) setLoadingHall(false);
+        }
     }, [match.hallId]);
 
-    React.useEffect(() => {
+    // Jersey colors
+    useDbEffect(async (isCancelled) => {
         const categoryNameForColors = match?.categoryName || 
             (match?.categoryId && window.categoriesData ? window.categoriesData[match.categoryId] : null);
-
-        if (!window.db || !categoryNameForColors) return;
-
+        if (!categoryNameForColors) return;
+    
         const loadColorsForTeam = async (teamDisplayName, setter) => {
             try {
                 const usersRef = collection(window.db, 'users');
                 const usersSnapshot = await getDocs(usersRef);
-
+                if (isCancelled()) return;
+    
                 for (const userDoc of usersSnapshot.docs) {
                     const userData = userDoc.data();
                     const teams = userData.teams || {};
-
                     for (const [categoryKey, teamsArray] of Object.entries(teams)) {
                         if (categoryKey !== categoryNameForColors) continue;
-
                         const foundTeam = (teamsArray || []).find(t => t.teamName === teamDisplayName);
                         if (foundTeam) {
+                            if (isCancelled()) return;
                             setter({
                                 home: foundTeam.jerseyHomeColor || '',
                                 away: foundTeam.jerseyAwayColor || ''
@@ -1690,37 +1444,29 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                         }
                     }
                 }
-            } catch (err) {
-                // ignore
-            }
+            } catch (err) {}
         };
-
-        if (homeTeamDisplay) {
-            loadColorsForTeam(homeTeamDisplay, setHomeJerseyColors);
-        }
-        if (awayTeamDisplay) {
-            loadColorsForTeam(awayTeamDisplay, setAwayJerseyColors);
-        }
-    }, [homeTeamDisplay, awayTeamDisplay, match?.categoryName, match?.categoryId]);    
+    
+        if (homeTeamDisplay) await loadColorsForTeam(homeTeamDisplay, setHomeJerseyColors);
+        if (awayTeamDisplay) await loadColorsForTeam(awayTeamDisplay, setAwayJerseyColors);
+    }, [homeTeamDisplay, awayTeamDisplay, match?.categoryName, match?.categoryId]);
 
     const loadSuspensionSettings = async () => {
-        if (!window.db) return;
-        
+        try { await waitForDb(); } catch (e) { return; }
         try {
             const settingsRef = doc(window.db, 'settings', 'table');
             const settingsSnap = await getDoc(settingsRef);
-            
             if (settingsSnap.exists()) {
                 const data = settingsSnap.data();
                 const matches = data.blueCardSuspensionMatches || 1;
                 setSuspensionMatchesCount(matches);
             }
-        } catch (err) {
-        }
+        } catch (err) {}
     };
 
     const loadTeamMatches = async (teamName, categoryName) => {
-        if (!window.db || !teamName) return [];
+        if (!teamName) return [];
+        try { await waitForDb(); } catch (e) { return []; }
         
         try {
             let resolvedTeamName = teamName;
@@ -1737,8 +1483,7 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                                 resolvedTeamName = retryMapped;
                             }
                         }
-                    } catch (err) {
-                    }
+                    } catch (err) {}
                 }
             }
             
@@ -1750,54 +1495,34 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                 const matchData = doc.data();
                 if (!matchData.scheduledTime) continue;
                 
-                // Zistíme kategóriu zápasu
                 let matchCategoryName = matchData.categoryName;
                 if (!matchCategoryName && matchData.categoryId && window.categoriesData) {
                     matchCategoryName = window.categoriesData[matchData.categoryId];
                 }
+                if (categoryName && matchCategoryName && matchCategoryName !== categoryName) continue;
                 
-                // Musí ísť o rovnakú kategóriu
-                if (categoryName && matchCategoryName && matchCategoryName !== categoryName) {
-                    continue;
-                }
-                
-                // Získame teamName z match objektu (NIE teamIdentifier)
                 let homeTeamName = matchData.homeTeamName;
                 let awayTeamName = matchData.awayTeamName;
-                
-                // Ak homeTeamName chýba, fallback na homeTeamIdentifier LEN pre zobrazenie
-                if (!homeTeamName && matchData.homeTeamIdentifier) {
-                    homeTeamName = matchData.homeTeamIdentifier;
-                }
-                if (!awayTeamName && matchData.awayTeamIdentifier) {
-                    awayTeamName = matchData.awayTeamIdentifier;
-                }
+                if (!homeTeamName && matchData.homeTeamIdentifier) homeTeamName = matchData.homeTeamIdentifier;
+                if (!awayTeamName && matchData.awayTeamIdentifier) awayTeamName = matchData.awayTeamIdentifier;
                 
                 if (homeTeamName && matchCategoryName && homeTeamName.includes(matchCategoryName)) {
                     if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
                         try {
                             const mappedHome = await resolveTeamNameViaTeamManager(homeTeamName, matchCategoryName);
-                            if (mappedHome && mappedHome !== homeTeamName) {
-                                homeTeamName = mappedHome;
-                            }
-                        } catch (e) {
-                        }
+                            if (mappedHome && mappedHome !== homeTeamName) homeTeamName = mappedHome;
+                        } catch (e) {}
                     }
                 }
-
                 if (awayTeamName && matchCategoryName && awayTeamName.includes(matchCategoryName)) {
                     if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
                         try {
                             const mappedAway = await resolveTeamNameViaTeamManager(awayTeamName, matchCategoryName);
-                            if (mappedAway && mappedAway !== awayTeamName) {
-                                awayTeamName = mappedAway;
-                            }
-                        } catch (e) {
-                        }
+                            if (mappedAway && mappedAway !== awayTeamName) awayTeamName = mappedAway;
+                        } catch (e) {}
                     }
                 }
                 
-                // Zápas patrí tímu, ak sa niektorý z namapovaných názvov zhoduje s resolvedTeamName
                 if (homeTeamName === resolvedTeamName || awayTeamName === resolvedTeamName) {
                     teamMatches.push({
                         id: doc.id,
@@ -1822,278 +1547,132 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
         }
     };
 
-    const calculateBlueCardSuspensions = async () => {
-        if (!window.db || !match.id) return;
-        if (!isMappingReady) return;
-    
-        try {
-            const categoryNameForMatch = match.categoryName || 
-                (match.categoryId && window.categoriesData ? window.categoriesData[match.categoryId] : null);
-            
-            // Použijeme homeTeamDisplay a awayTeamDisplay (čo sú už namapované názvy)
-            const homeTeamMatches = await loadTeamMatches(homeTeamDisplay, categoryNameForMatch);
-            const awayTeamMatches = await loadTeamMatches(awayTeamDisplay, categoryNameForMatch);
-        
-            await calculateBlueCardSuspensionsRealTime(homeTeamMatches, awayTeamMatches, homeTeamDisplay, awayTeamDisplay);
-        } catch (err) {
-            console.error('Chyba pri výpočte vylúčení:', err);
-        }
-    };
-
     const resolveTeamNameForMatch = async (teamName, categoryName) => {
         if (!teamName) return teamName;
-    
         if (categoryName && teamName.includes(categoryName)) {
             if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
                 try {
                     const mappedName = await resolveTeamNameViaTeamManager(teamName);
-                    if (mappedName && mappedName !== teamName) {
-                        return mappedName;
-                    }
-                } catch (err) {
-                }
+                    if (mappedName && mappedName !== teamName) return mappedName;
+                } catch (err) {}
             }
         }
-        
         return teamName;
-    };    
+    };
 
     const calculateBlueCardSuspensionsRealTime = async (homeTeamMatches, awayTeamMatches, homeTeamDisplayLocal, awayTeamDisplayLocal) => {
-        if (!window.db || !match.id) return;
+        if (!match.id) return;
+        try { await waitForDb(); } catch (e) { return; }
         
-        try {                        
+        try {
             const eventsRef = collection(window.db, 'matchEvents');
             const eventsSnapshot = await getDocs(eventsRef);
-            
             const usersSnapshot = await getDocs(collection(window.db, 'users'));
-            
             const suspensions = {};
             
             const currentMatchIndexHome = homeTeamMatches.findIndex(m => m.id === match.id);
-            const currentMatchIndexAway = awayTeamMatches.findIndex(m => m.id === match.id);            
-                        
+            const currentMatchIndexAway = awayTeamMatches.findIndex(m => m.id === match.id);
             const categoryNameForMatch = match.categoryName || 
                 (match.categoryId && window.categoriesData ? window.categoriesData[match.categoryId] : null);
-                        
-            if (currentMatchIndexHome !== -1) {
-                const resolvedHomeTeamName = await resolveTeamNameForMatch(
-                    homeTeamDisplayLocal,
-                    categoryNameForMatch
-                );                
-                
-                let foundHomeTeamInUsers = false;
-                
-                for (const userDoc of usersSnapshot.docs) {
-                    const userData = userDoc.data();
-                    const teams = userData.teams || {};
-                    
-                    for (const [categoryKey, teamsArray] of Object.entries(teams)) {
-                        const foundTeam = (teamsArray || []).find(t => t.teamName === resolvedHomeTeamName);
-                        
-                        if (foundTeam) {
-                            foundHomeTeamInUsers = true;
-                            
-                            const allMembers = [];
-                            
-                            if (foundTeam.playerDetails && Array.isArray(foundTeam.playerDetails)) {
-                                foundTeam.playerDetails.forEach((player, idx) => {
-                                    allMembers.push({
-                                        userId: userDoc.id,
-                                        memberTypeKey: 'playerDetails',
-                                        memberIndex: idx,
-                                        name: `${player.firstName || ''} ${player.lastName || ''}`.trim() || 'Neznámy hráč',
-                                        jerseyNumber: player.jerseyNumber || '',
-                                        type: 'Hráč'
-                                    });
-                                });
-                            }
-                            
-                            if (foundTeam.menTeamMemberDetails && Array.isArray(foundTeam.menTeamMemberDetails)) {
-                                foundTeam.menTeamMemberDetails.forEach((member, idx) => {
-                                    allMembers.push({
-                                        userId: userDoc.id,
-                                        memberTypeKey: 'menTeamMemberDetails',
-                                        memberIndex: idx,
-                                        name: `${member.firstName || ''} ${member.lastName || ''}`.trim() || 'Neznámy člen RT',
-                                        jerseyNumber: '',
-                                        type: 'Člen RT (muž)'
-                                    });
-                                });
-                            }
-                            
-                            if (foundTeam.womenTeamMemberDetails && Array.isArray(foundTeam.womenTeamMemberDetails)) {
-                                foundTeam.womenTeamMemberDetails.forEach((member, idx) => {
-                                    allMembers.push({
-                                        userId: userDoc.id,
-                                        memberTypeKey: 'womenTeamMemberDetails',
-                                        memberIndex: idx,
-                                        name: `${member.firstName || ''} ${member.lastName || ''}`.trim() || 'Neznámy člen RT',
-                                        jerseyNumber: '',
-                                        type: 'Člen RT (žena)'
-                                    });
-                                });
-                            }                            
-                            
-                            for (const member of allMembers) {
-                                const memberKey = `${userDoc.id}_${member.memberTypeKey}_${member.memberIndex}`;
-                                const blueCardEvents = [];
-                                
-                                eventsSnapshot.forEach((eventDoc) => {
-                                    const event = eventDoc.data();
-                                    if (event.eventType === 'card' && 
-                                        event.eventSubtype === 'blue' &&
-                                        event.userId === member.userId &&
-                                        event.memberTypeKey === member.memberTypeKey &&
-                                        event.memberIndex === member.memberIndex) {
-                                        
-                                        const matchIdOfEvent = event.matchId;
-                                        const matchIndex = homeTeamMatches.findIndex(m => m.id === matchIdOfEvent);                                        
-                                        
-                                        if (matchIndex !== -1 && matchIndex < currentMatchIndexHome) {
-                                            blueCardEvents.push({
-                                                matchIndex: matchIndex,
-                                                matchId: matchIdOfEvent
-                                            });
-                                        }
-                                    }
-                                });
-                                
-                                if (blueCardEvents.length > 0) {
-                                    const lastBlueEvent = blueCardEvents[blueCardEvents.length - 1];
-                                    const matchesSinceLastBlue = currentMatchIndexHome - lastBlueEvent.matchIndex;                                    
-                                    
-                                    if (matchesSinceLastBlue >= 1 && matchesSinceLastBlue <= suspensionMatchesCount) {
-                                        const remainingMatches = suspensionMatchesCount - (matchesSinceLastBlue - 1);
-                                        
-                                        suspensions[memberKey] = {
-                                            isExcludedByBlueCard: true,
-                                            remainingMatches: remainingMatches,
-                                            totalSuspensionMatches: suspensionMatchesCount,
-                                            playerName: member.name,
-                                            jerseyNumber: member.jerseyNumber,
-                                            memberType: member.type,
-                                            reason: `Modrá karta v zápase č. ${lastBlueEvent.matchIndex + 1}`
-                                        };                                        
-                                    }
-                                }
-                            }
-                            break;
-                        }
-                    }
-                    if (foundHomeTeamInUsers) break;
-                }
-            }
             
-            if (currentMatchIndexAway !== -1) {
-                const resolvedAwayTeamName = await resolveTeamNameForMatch(
-                    awayTeamDisplayLocal,
-                    categoryNameForMatch
-                );                
-                
-                let foundAwayTeamInUsers = false;
+            const processTeam = async (teamDisplayLocal, teamMatches, currentMatchIndex) => {
+                if (currentMatchIndex === -1) return;
+                const resolvedTeamName = await resolveTeamNameForMatch(teamDisplayLocal, categoryNameForMatch);
+                let found = false;
                 
                 for (const userDoc of usersSnapshot.docs) {
                     const userData = userDoc.data();
                     const teams = userData.teams || {};
-                    
                     for (const [categoryKey, teamsArray] of Object.entries(teams)) {
-                        const foundTeam = (teamsArray || []).find(t => t.teamName === resolvedAwayTeamName);
-                        
+                        const foundTeam = (teamsArray || []).find(t => t.teamName === resolvedTeamName);
                         if (foundTeam) {
-                            foundAwayTeamInUsers = true;
-                            
+                            found = true;
                             const allMembers = [];
-                            
                             if (foundTeam.playerDetails && Array.isArray(foundTeam.playerDetails)) {
                                 foundTeam.playerDetails.forEach((player, idx) => {
                                     allMembers.push({
-                                        userId: userDoc.id,
-                                        memberTypeKey: 'playerDetails',
-                                        memberIndex: idx,
+                                        userId: userDoc.id, memberTypeKey: 'playerDetails', memberIndex: idx,
                                         name: `${player.firstName || ''} ${player.lastName || ''}`.trim() || 'Neznámy hráč',
-                                        jerseyNumber: player.jerseyNumber || '',
-                                        type: 'Hráč'
+                                        jerseyNumber: player.jerseyNumber || '', type: 'Hráč'
                                     });
                                 });
                             }
-                            
                             if (foundTeam.menTeamMemberDetails && Array.isArray(foundTeam.menTeamMemberDetails)) {
                                 foundTeam.menTeamMemberDetails.forEach((member, idx) => {
                                     allMembers.push({
-                                        userId: userDoc.id,
-                                        memberTypeKey: 'menTeamMemberDetails',
-                                        memberIndex: idx,
+                                        userId: userDoc.id, memberTypeKey: 'menTeamMemberDetails', memberIndex: idx,
                                         name: `${member.firstName || ''} ${member.lastName || ''}`.trim() || 'Neznámy člen RT',
-                                        jerseyNumber: '',
-                                        type: 'Člen RT (muž)'
+                                        jerseyNumber: '', type: 'Člen RT (muž)'
                                     });
                                 });
                             }
-                            
                             if (foundTeam.womenTeamMemberDetails && Array.isArray(foundTeam.womenTeamMemberDetails)) {
                                 foundTeam.womenTeamMemberDetails.forEach((member, idx) => {
                                     allMembers.push({
-                                        userId: userDoc.id,
-                                        memberTypeKey: 'womenTeamMemberDetails',
-                                        memberIndex: idx,
+                                        userId: userDoc.id, memberTypeKey: 'womenTeamMemberDetails', memberIndex: idx,
                                         name: `${member.firstName || ''} ${member.lastName || ''}`.trim() || 'Neznámy člen RT',
-                                        jerseyNumber: '',
-                                        type: 'Člen RT (žena)'
+                                        jerseyNumber: '', type: 'Člen RT (žena)'
                                     });
                                 });
-                            }                            
+                            }
                             
                             for (const member of allMembers) {
                                 const memberKey = `${userDoc.id}_${member.memberTypeKey}_${member.memberIndex}`;
                                 const blueCardEvents = [];
-                                
                                 eventsSnapshot.forEach((eventDoc) => {
                                     const event = eventDoc.data();
-                                    if (event.eventType === 'card' && 
-                                        event.eventSubtype === 'blue' &&
+                                    if (event.eventType === 'card' && event.eventSubtype === 'blue' &&
                                         event.userId === member.userId &&
                                         event.memberTypeKey === member.memberTypeKey &&
                                         event.memberIndex === member.memberIndex) {
-                                        
-                                        const matchIdOfEvent = event.matchId;
-                                        const matchIndex = awayTeamMatches.findIndex(m => m.id === matchIdOfEvent);
-                                                                                
-                                        if (matchIndex !== -1 && matchIndex < currentMatchIndexAway) {
-                                            blueCardEvents.push({
-                                                matchIndex: matchIndex,
-                                                matchId: matchIdOfEvent
-                                            });
+                                        const matchIndex = teamMatches.findIndex(m => m.id === event.matchId);
+                                        if (matchIndex !== -1 && matchIndex < currentMatchIndex) {
+                                            blueCardEvents.push({ matchIndex, matchId: event.matchId });
                                         }
                                     }
                                 });
-                                
                                 if (blueCardEvents.length > 0) {
                                     const lastBlueEvent = blueCardEvents[blueCardEvents.length - 1];
-                                    const matchesSinceLastBlue = currentMatchIndexAway - lastBlueEvent.matchIndex;
-                                                                        
+                                    const matchesSinceLastBlue = currentMatchIndex - lastBlueEvent.matchIndex;
                                     if (matchesSinceLastBlue >= 1 && matchesSinceLastBlue <= suspensionMatchesCount) {
                                         const remainingMatches = suspensionMatchesCount - (matchesSinceLastBlue - 1);
-                                        
                                         suspensions[memberKey] = {
                                             isExcludedByBlueCard: true,
-                                            remainingMatches: remainingMatches,
+                                            remainingMatches,
                                             totalSuspensionMatches: suspensionMatchesCount,
                                             playerName: member.name,
                                             jerseyNumber: member.jerseyNumber,
                                             memberType: member.type,
                                             reason: `Modrá karta v zápase č. ${lastBlueEvent.matchIndex + 1}`
-                                        };                                        
+                                        };
                                     }
                                 }
                             }
                             break;
                         }
                     }
-                    if (foundAwayTeamInUsers) break;
+                    if (found) break;
                 }
-            }            
-            setBlueCardSuspensions(suspensions);            
+            };
+            
+            await processTeam(homeTeamDisplayLocal, homeTeamMatches, currentMatchIndexHome);
+            await processTeam(awayTeamDisplayLocal, awayTeamMatches, currentMatchIndexAway);
+            
+            setBlueCardSuspensions(suspensions);
+        } catch (err) {}
+    };
+
+    const calculateBlueCardSuspensions = async () => {
+        if (!match.id) return;
+        if (!isMappingReady) return;
+        try {
+            const categoryNameForMatch = match.categoryName || 
+                (match.categoryId && window.categoriesData ? window.categoriesData[match.categoryId] : null);
+            const homeTeamMatches = await loadTeamMatches(homeTeamDisplay, categoryNameForMatch);
+            const awayTeamMatches = await loadTeamMatches(awayTeamDisplay, categoryNameForMatch);
+            await calculateBlueCardSuspensionsRealTime(homeTeamMatches, awayTeamMatches, homeTeamDisplay, awayTeamDisplay);
         } catch (err) {
+            console.error('Chyba pri výpočte vylúčení:', err);
         }
     };
 
@@ -2108,81 +1687,54 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
     const categoryDisplayName = getCategoryDisplayName();
     
     const calculateGoalsFromEvents = (events) => {
-        let homeGoals = 0;
-        let awayGoals = 0;
-        
+        let homeGoals = 0, awayGoals = 0;
         events.forEach(event => {
             if (event.eventType === 'goal') {
-                if (event.team === 'home') {
-                    homeGoals++;
-                } else if (event.team === 'away') {
-                    awayGoals++;
-                }
+                if (event.team === 'home') homeGoals++;
+                else if (event.team === 'away') awayGoals++;
             }
         });
-        
         return { homeGoals, awayGoals };
     };
 
-    React.useEffect(() => {
-        if (!window.db || !match.id) return;
-    
+    // Jersey color changes
+    useDbEffect(async (isCancelled) => {
+        if (!match.id) return;
         const eventsRef = collection(window.db, 'matchEvents');
-        const q = query(
-            eventsRef,
-            where('matchId', '==', match.id),
-            where('eventType', '==', 'jersey_color_change')
-        );
-    
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            let latestHome = null;
-            let latestAway = null;
-    
+        const q = query(eventsRef, where('matchId', '==', match.id), where('eventType', '==', 'jersey_color_change'));
+        
+        return onSnapshot(q, (snapshot) => {
+            if (isCancelled()) return;
+            let latestHome = null, latestAway = null;
             snapshot.forEach((doc) => {
                 const event = doc.data();
-                const ts = event.timestamp?.toDate?.()?.getTime() 
-                    || event.createdAt?.toDate?.()?.getTime() 
-                    || 0;
-    
+                const ts = event.timestamp?.toDate?.()?.getTime() || event.createdAt?.toDate?.()?.getTime() || 0;
                 if (event.team === 'home') {
-                    if (!latestHome || ts > latestHome.ts) {
-                        latestHome = { ts, value: event.eventSubtype };
-                    }
+                    if (!latestHome || ts > latestHome.ts) latestHome = { ts, value: event.eventSubtype };
                 } else if (event.team === 'away') {
-                    if (!latestAway || ts > latestAway.ts) {
-                        latestAway = { ts, value: event.eventSubtype };
-                    }
+                    if (!latestAway || ts > latestAway.ts) latestAway = { ts, value: event.eventSubtype };
                 }
             });
-    
-            if (latestHome && (latestHome.value === 'home' || latestHome.value === 'away')) {
-                setHomeActiveJerseyColor(latestHome.value);
-            }
-            if (latestAway && (latestAway.value === 'home' || latestAway.value === 'away')) {
-                setAwayActiveJerseyColor(latestAway.value);
-            }
-        }, (error) => {
-            // ignore
-        });
-    
-        return () => unsubscribe();
+            if (latestHome && (latestHome.value === 'home' || latestHome.value === 'away')) setHomeActiveJerseyColor(latestHome.value);
+            if (latestAway && (latestAway.value === 'home' || latestAway.value === 'away')) setAwayActiveJerseyColor(latestAway.value);
+        }, (error) => {});
     }, [match.id]);
 
-    React.useEffect(() => {
-        loadSuspensionSettings();
+    // Suspension settings
+    useDbEffect(async (isCancelled) => {
+        await loadSuspensionSettings();
     }, []);
 
-    React.useEffect(() => {        
+    // Calculate suspensions
+    useDbEffect(async (isCancelled) => {
         if (match.id && homeTeamDisplay && awayTeamDisplay) {
-            calculateBlueCardSuspensions();
+            await calculateBlueCardSuspensions();
         }
     }, [match.id, homeTeamDisplay, awayTeamDisplay, suspensionMatchesCount, isMappingReady]);
     
     React.useEffect(() => {
         window.blueCardSuspensions = blueCardSuspensions;
-        return () => {
-            delete window.blueCardSuspensions;
-        };
+        return () => { delete window.blueCardSuspensions; };
     }, [blueCardSuspensions]);
 
     React.useEffect(() => {
@@ -2195,7 +1747,6 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
     
     React.useEffect(() => {
         const isMatchInProgress = currentMatchStatus === 'in-progress' || currentMatchStatus === 'paused';
-    
         if (isMatchInProgress) {
             const { homeGoals, awayGoals } = calculateGoalsFromEvents(matchEvents);
             setCalculatedHomeScore(homeGoals);
@@ -2207,112 +1758,203 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
     }, [matchEvents, currentMatchStatus]);
         
     const loadMatchEvents = async () => {
-        if (!window.db || !match.id) return;
+        if (!match.id) return;
+        try { await waitForDb(); } catch (e) { setEventsLoading(false); return; }
         
         try {
             const eventsRef = collection(window.db, 'matchEvents');
             const q = query(eventsRef, where('matchId', '==', match.id), orderBy('timestamp', 'desc'));
             const querySnapshot = await getDocs(q);
             const events = [];
-            querySnapshot.forEach((doc) => {
-                events.push({ id: doc.id, ...doc.data() });
-            });
+            querySnapshot.forEach((doc) => { events.push({ id: doc.id, ...doc.data() }); });
             setMatchEvents(events);
-        } catch (err) {
-        } finally {
+        } catch (err) {} finally {
             setEventsLoading(false);
         }
     };
-
-    React.useEffect(() => {
-        if (!window.db || !match.id) return;
-        
-        loadMatchEvents();
+    
+    // Match events onSnapshot
+    useDbEffect(async (isCancelled) => {
+        if (!match.id) return;
+        await loadMatchEvents();
+        if (isCancelled()) return;
         
         const eventsRef = collection(window.db, 'matchEvents');
         const q = query(eventsRef, where('matchId', '==', match.id), orderBy('timestamp', 'desc'));
         
-        const unsubscribe = onSnapshot(q, (snapshot) => {
+        return onSnapshot(q, (snapshot) => {
+            if (isCancelled()) return;
             const events = [];
-            snapshot.forEach((doc) => {
-                events.push({ id: doc.id, ...doc.data() });
-            });
+            snapshot.forEach((doc) => { events.push({ id: doc.id, ...doc.data() }); });
             setMatchEvents(events);
             setEventsLoading(false);
         }, (error) => {
-            setEventsLoading(false);
+            if (!isCancelled()) setEventsLoading(false);
         });
-        
-        return () => unsubscribe();
-    }, [match.id]); 
-    
-    const getDisplayScore = () => {
-        if (currentMatchStatus === 'completed' && currentHomeScore !== undefined && currentHomeScore !== null) {
-            return { home: currentHomeScore, away: currentAwayScore };
-        }
-        
-        if (useCalculatedScore) {
-            return { home: calculatedHomeScore, away: calculatedAwayScore };
-        }
-        
-        if (currentHomeScore !== undefined && currentHomeScore !== null) {
-            return { home: currentHomeScore, away: currentAwayScore };
-        }
-        
-        return null;
-    };
+    }, [match.id]);
     
     const getMatchStatusText = () => {
         switch (currentMatchStatus) {
-            case 'in-progress':
-                return 'Práve prebieha';
-            case 'paused':
-                return 'Pozastavený';
-            case 'completed':
-                return 'Ukončený';
-            case 'scheduled':
-            default:
-                return 'Naplánovaný';
+            case 'in-progress': return 'Práve prebieha';
+            case 'paused': return 'Pozastavený';
+            case 'completed': return 'Ukončený';
+            default: return 'Naplánovaný';
         }
     };
     
     const getMatchStatusColor = () => {
         switch (currentMatchStatus) {
-            case 'in-progress':
-                return 'text-green-600 bg-green-50';
-            case 'paused':
-                return 'text-yellow-600 bg-yellow-50';
-            case 'completed':
-                return 'text-blue-600 bg-blue-50';
-            case 'scheduled':
-            default:
-                return 'text-gray-500 bg-gray-50';
+            case 'in-progress': return 'text-green-600 bg-green-50';
+            case 'paused': return 'text-yellow-600 bg-yellow-50';
+            case 'completed': return 'text-blue-600 bg-blue-50';
+            default: return 'text-gray-500 bg-gray-50';
         }
     };
 
+    // ZLÚČENÉ: matchRef onSnapshot pre skóre aj status
+    useDbEffect(async (isCancelled) => {
+        if (!match.id) return;
+        const matchRef = doc(window.db, 'matches', match.id);
+        return onSnapshot(matchRef, (docSnap) => {
+            if (isCancelled()) return;
+            if (docSnap.exists()) {
+                const updatedMatch = docSnap.data();
+                const newHomeScore = updatedMatch.homeScore;
+                const newAwayScore = updatedMatch.awayScore;
+                const newStatus = updatedMatch.status || 'scheduled';
+                setCurrentHomeScore(newHomeScore);
+                setCurrentAwayScore(newAwayScore);
+                setCurrentMatchStatus(newStatus);
+                if (onMatchUpdate) {
+                    onMatchUpdate(match.id, { 
+                        homeScore: newHomeScore, 
+                        awayScore: newAwayScore,
+                        status: newStatus
+                    });
+                }
+            }
+        });
+    }, [match.id]);
+
+    // Category settings
+    useDbEffect(async (isCancelled) => {
+        if (!match.categoryId) {
+            setLoadingSettings(false);
+            return;
+        }
+        try {
+            const settingsRef = doc(window.db, 'settings', 'categories');
+            const settingsSnap = await getDoc(settingsRef);
+            if (isCancelled()) return;
+            
+            const defaults = {
+                periods: 2, periodDuration: 20, breakDuration: 2,
+                matchBreak: 5, timeoutCount: 2, timeoutDuration: 1, exclusionTime: 2
+            };
+            
+            if (settingsSnap.exists()) {
+                const data = settingsSnap.data();
+                const categoryData = data[match.categoryId];
+                if (categoryData) {
+                    setCategorySettings({
+                        periods: categoryData.periods ?? 2,
+                        periodDuration: categoryData.periodDuration ?? 20,
+                        breakDuration: categoryData.breakDuration ?? 2,
+                        matchBreak: categoryData.matchBreak ?? 5,
+                        timeoutCount: categoryData.timeoutCount ?? 2,
+                        timeoutDuration: categoryData.timeoutDuration ?? 1,
+                        exclusionTime: categoryData.exclusionTime ?? 2
+                    });
+                } else {
+                    setCategorySettings(defaults);
+                }
+            } else {
+                setCategorySettings(defaults);
+            }
+        } catch (err) {
+            if (!isCancelled()) {
+                setCategorySettings({
+                    periods: 2, periodDuration: 20, breakDuration: 2,
+                    matchBreak: 5, timeoutCount: 2, timeoutDuration: 1, exclusionTime: 2
+                });
+            }
+        } finally {
+            if (!isCancelled()) setLoadingSettings(false);
+        }
+    }, [match.categoryId]);
+    
+    React.useEffect(() => {
+        if (match.status && match.status !== currentMatchStatus) {
+            setCurrentMatchStatus(match.status);
+        }
+    }, [match.status]);
+    
+    // Team mapped name updates
+    React.useEffect(() => {
+        if (homeTeamMappedName !== homeTeamDisplay && match.homeTeamIdentifier) {
+            if (onMatchUpdate) {
+                onMatchUpdate(match.id, { updatedHomeTeamName: homeTeamMappedName, homeTeamIdentifier: match.homeTeamIdentifier });
+            }
+            if (window.updateTeamNamesGlobally && typeof window.updateTeamNamesGlobally === 'function') {
+                window.updateTeamNamesGlobally();
+            }
+        }
+    }, [homeTeamMappedName]);
+    
+    React.useEffect(() => {
+        if (awayTeamMappedName !== awayTeamDisplay && match.awayTeamIdentifier) {
+            if (onMatchUpdate) {
+                onMatchUpdate(match.id, { updatedAwayTeamName: awayTeamMappedName, awayTeamIdentifier: match.awayTeamIdentifier });
+            }
+            if (window.updateTeamNamesGlobally && typeof window.updateTeamNamesGlobally === 'function') {
+                window.updateTeamNamesGlobally();
+            }
+        }
+    }, [awayTeamMappedName]);
+
+    let groupInfo = null;
+    if (match.groupName && !match.isPlacementMatch) {
+        groupInfo = getGroupTypeColors(match.groupName, match.categoryId, groupsData);
+    }
+    
+    const formattedDate = dateTime?.dateObj ? formatDateHeader(dateTime.dateObj) : 'Dátum neznámy';
+    const handleTimeUpdate = (timeData) => {
+        if (onMatchUpdate) {
+            onMatchUpdate(match.id, {
+                timerMinutes: timeData.minutes,
+                timerSeconds: timeData.seconds,
+                currentPeriod: timeData.period,
+                timerRunning: timeData.isRunning
+            });
+        }
+    };
+    
+    let finalDisplayScore = null;
+    const isMatchInProgress = currentMatchStatus === 'in-progress' || currentMatchStatus === 'paused';
+    if (isMatchInProgress && useCalculatedScore) {
+        finalDisplayScore = { home: calculatedHomeScore, away: calculatedAwayScore };
+    } else if (currentMatchStatus === 'completed' && currentHomeScore !== undefined && currentHomeScore !== null) {
+        finalDisplayScore = { home: currentHomeScore, away: currentAwayScore };
+    } else if (currentHomeScore !== undefined && currentHomeScore !== null) {
+        finalDisplayScore = { home: currentHomeScore, away: currentAwayScore };
+    }
+    const showScore = finalDisplayScore !== null;
+    
     const renderMatchEvents = () => {
-        const [memberDataCache, setMemberDataCache] = React.useState({});        
-        const isMatchCompleted = currentMatchStatus === 'completed';        
+        const [memberDataCache, setMemberDataCache] = React.useState({});
+        
         const loadMemberDetails = async (userId, categoryName, teamName, memberTypeKey, memberIndex, eventId) => {
             if (!memberTypeKey || memberIndex === undefined) {
                 return { name: 'Neznámy hráč', jerseyNumber: '', jerseyNumber2: '' };
-            }            
+            }
             const cacheKey = `${userId || 'noid'}_${memberTypeKey}_${memberIndex}_${categoryName || ''}_${teamName || ''}`;
-            if (memberDataCache[cacheKey]) {
-                return memberDataCache[cacheKey];
-            }            
+            if (memberDataCache[cacheKey]) return memberDataCache[cacheKey];
             
             const extractMember = (team) => {
                 if (!team) return null;
-                if (memberTypeKey === 'playerDetails' && team.playerDetails && team.playerDetails[memberIndex]) {
-                    return team.playerDetails[memberIndex];
-                }
-                if (memberTypeKey === 'menTeamMemberDetails' && team.menTeamMemberDetails && team.menTeamMemberDetails[memberIndex]) {
-                    return team.menTeamMemberDetails[memberIndex];
-                }
-                if (memberTypeKey === 'womenTeamMemberDetails' && team.womenTeamMemberDetails && team.womenTeamMemberDetails[memberIndex]) {
-                    return team.womenTeamMemberDetails[memberIndex];
-                }
+                if (memberTypeKey === 'playerDetails' && team.playerDetails && team.playerDetails[memberIndex]) return team.playerDetails[memberIndex];
+                if (memberTypeKey === 'menTeamMemberDetails' && team.menTeamMemberDetails && team.menTeamMemberDetails[memberIndex]) return team.menTeamMemberDetails[memberIndex];
+                if (memberTypeKey === 'womenTeamMemberDetails' && team.womenTeamMemberDetails && team.womenTeamMemberDetails[memberIndex]) return team.womenTeamMemberDetails[memberIndex];
                 return null;
             };
             
@@ -2327,27 +1969,21 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
             };
             
             try {
-                // 🔥 KROK 1: Skús pôvodného používateľa z event.userId
+                await waitForDb();
+                
                 if (userId) {
                     const userSnap = await getDoc(doc(window.db, 'users', userId));
                     if (userSnap.exists()) {
                         const teams = userSnap.data().teams || {};
-                        
-                        // Preferuj zhodu categoryName + teamName, inak categoryName, inak prvý nájdený
                         const candidates = [];
                         for (const [categoryKey, teamsArray] of Object.entries(teams)) {
                             for (const team of (teamsArray || [])) {
                                 const member = extractMember(team);
-                                if (member) {
-                                    candidates.push({ categoryKey, teamName: team.teamName, member });
-                                }
+                                if (member) candidates.push({ categoryKey, teamName: team.teamName, member });
                             }
                         }
-                        
                         if (candidates.length > 0) {
-                            let chosen = candidates.find(c => 
-                                c.categoryKey === categoryName && c.teamName === teamName
-                            );
+                            let chosen = candidates.find(c => c.categoryKey === categoryName && c.teamName === teamName);
                             if (!chosen) chosen = candidates.find(c => c.categoryKey === categoryName);
                             if (!chosen) chosen = candidates[0];
                             return buildResult(chosen.member);
@@ -2355,11 +1991,8 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                     }
                 }
                 
-                // 🔥 KROK 2: Prejdi VŠETKÝCH používateľov a nájdi tím podľa teamName + categoryName
-                // (pre prípad, že sa zmenilo userId alebo tím prešiel pod iný účet)
                 const usersSnapshot = await getDocs(collection(window.db, 'users'));
                 
-                // 2a) Najprv presná zhoda categoryName + teamName
                 if (categoryName && teamName) {
                     for (const userDoc of usersSnapshot.docs) {
                         const teams = userDoc.data().teams || {};
@@ -2374,7 +2007,6 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                     }
                 }
                 
-                // 2b) Potom zhoda len podľa categoryName (teamName sa mohol premenovať)
                 if (categoryName) {
                     for (const userDoc of usersSnapshot.docs) {
                         const teams = userDoc.data().teams || {};
@@ -2388,7 +2020,6 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                     }
                 }
                 
-                // 2c) Posledný fallback – hľadaj podľa memberTypeKey + memberIndex vo všetkých tímoch
                 for (const userDoc of usersSnapshot.docs) {
                     const teams = userDoc.data().teams || {};
                     for (const teamsArray of Object.values(teams)) {
@@ -2408,9 +2039,7 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
         const getEventIcon = (eventType, eventSubtype) => {
             switch (eventType) {
                 case 'goal':
-                    if (eventSubtype === 'converted_penalty') {
-                        return React.createElement('i', { className: 'fa-solid fa-futbol text-green-600', style: { fontSize: '18px' } });
-                    }
+                    if (eventSubtype === 'converted_penalty') return React.createElement('i', { className: 'fa-solid fa-futbol text-green-600', style: { fontSize: '18px' } });
                     return React.createElement('i', { className: 'fa-solid fa-futbol text-black', style: { fontSize: '18px' } });
                 case 'penalty':
                     return React.createElement('i', { className: 'fa-solid fa-futbol text-red-600', style: { fontSize: '18px' } });
@@ -2430,12 +2059,8 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
         
         const formatMatchTime = (event) => {
             let seconds = event.totalTime;
-            if (seconds === undefined || seconds === null) {
-                seconds = event.matchTime;
-            }
-            if (seconds === undefined || seconds === null) {
-                return '?:??';
-            }
+            if (seconds === undefined || seconds === null) seconds = event.matchTime;
+            if (seconds === undefined || seconds === null) return '?:??';
             const mins = Math.floor(seconds / 60);
             const secs = seconds % 60;
             return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
@@ -2452,12 +2077,8 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
             React.useEffect(() => {
                 const loadData = async () => {
                     const data = await loadMemberDetails(
-                        event.userId, 
-                        event.categoryName, 
-                        teamName,
-                        event.memberTypeKey, 
-                        event.memberIndex, 
-                        event.id
+                        event.userId, event.categoryName, teamName,
+                        event.memberTypeKey, event.memberIndex, event.id
                     );
                     setMemberData(data);
                     setLoading(false);
@@ -2465,38 +2086,20 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                 loadData();
             }, [event.userId, event.categoryName, teamName, event.memberTypeKey, event.memberIndex]);
             
-            if (loading) {
-                return React.createElement('span', { className: 'text-gray-400 text-xs' }, '');
-            }
+            if (loading) return React.createElement('span', { className: 'text-gray-400 text-xs' }, '');
             
             const displayName = memberData.name;
-
-            // 🔥 Výber správneho čísla dresu podľa aktívnej farby príslušného tímu
             const activeColorForTeam = isHomeEvent ? homeActiveJerseyColor : awayActiveJerseyColor;
-            const jerseyNumber = activeColorForTeam === 'home'
-                ? (memberData.jerseyNumber || '')
-                : (memberData.jerseyNumber2 || '');
+            const jerseyNumber = activeColorForTeam === 'home' ? (memberData.jerseyNumber || '') : (memberData.jerseyNumber2 || '');
             
             if (isHomeEvent) {
-                return React.createElement(
-                    'div',
-                    { className: 'flex items-center justify-end gap-2' },
+                return React.createElement('div', { className: 'flex items-center justify-end gap-2' },
                     React.createElement('span', { className: 'text-gray-800' }, displayName),
-                    jerseyNumber && React.createElement(
-                        'span',
-                        { className: 'inline-flex items-center justify-center bg-gray-100 text-gray-600 rounded-full w-6 h-6 text-xs font-mono font-bold' },
-                        jerseyNumber
-                    )
+                    jerseyNumber && React.createElement('span', { className: 'inline-flex items-center justify-center bg-gray-100 text-gray-600 rounded-full w-6 h-6 text-xs font-mono font-bold' }, jerseyNumber)
                 );
             } else {
-                return React.createElement(
-                    'div',
-                    { className: 'flex items-center gap-2' },
-                    jerseyNumber && React.createElement(
-                        'span',
-                        { className: 'inline-flex items-center justify-center bg-gray-100 text-gray-600 rounded-full w-6 h-6 text-xs font-mono font-bold' },
-                        jerseyNumber
-                    ),
+                return React.createElement('div', { className: 'flex items-center gap-2' },
+                    jerseyNumber && React.createElement('span', { className: 'inline-flex items-center justify-center bg-gray-100 text-gray-600 rounded-full w-6 h-6 text-xs font-mono font-bold' }, jerseyNumber),
                     React.createElement('span', { className: 'text-gray-800' }, displayName)
                 );
             }
@@ -2504,39 +2107,28 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
         
         const getScoreAtEvent = (eventsSortedDesc, targetEvent) => {
             if (targetEvent.eventType !== 'goal') return null;
-            
-            let homeGoals = 0;
-            let awayGoals = 0;
-            
+            let homeGoals = 0, awayGoals = 0;
             for (let i = eventsSortedDesc.length - 1; i >= 0; i--) {
                 const event = eventsSortedDesc[i];
-                
                 if (event.id !== targetEvent.id && event.eventType === 'goal') {
                     if (event.team === 'home') homeGoals++;
                     else if (event.team === 'away') awayGoals++;
                 }
-                
                 if (event.id === targetEvent.id) {
                     if (targetEvent.team === 'home') homeGoals++;
                     else if (targetEvent.team === 'away') awayGoals++;
                     break;
                 }
             }
-            
             return { home: homeGoals, away: awayGoals };
         };
         
         const eventsSortedDesc = [...matchEvents]
-            .filter(event => 
-                event.eventType !== 'roster_removal' && 
-                event.eventType !== 'jersey_color_change' 
-            )
+            .filter(event => event.eventType !== 'roster_removal' && event.eventType !== 'jersey_color_change')
             .sort((a, b) => {
                 const timeA = a.totalTime !== undefined ? a.totalTime : (a.matchTime || 0);
                 const timeB = b.totalTime !== undefined ? b.totalTime : (b.matchTime || 0);
-                
                 if (timeA !== timeB) return timeB - timeA;
-                
                 const timestampA = a.timestamp?.toDate?.()?.getTime() || a.createdAt?.toDate?.()?.getTime() || 0;
                 const timestampB = b.timestamp?.toDate?.()?.getTime() || b.createdAt?.toDate?.()?.getTime() || 0;
                 return timestampB - timestampA;
@@ -2545,33 +2137,23 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
         return React.createElement(
             'div',
             { className: 'mt-6 bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden' },
-            React.createElement(
-                'div',
-                { className: 'bg-gray-50 px-6 py-3 border-b border-gray-200' },
-                React.createElement('h3', { className: 'font-semibold text-center text-gray-800' }, 'Udalosti zápasu'),
+            React.createElement('div', { className: 'bg-gray-50 px-6 py-3 border-b border-gray-200' },
+                React.createElement('h3', { className: 'font-semibold text-center text-gray-800' }, 'Udalosti zápasu')
             ),
-            React.createElement(
-                'div',
-                { className: 'w-full' },
+            React.createElement('div', { className: 'w-full' },
                 eventsLoading ? 
-                    React.createElement('div', { className: 'text-center py-8 text-gray-400' }, 
+                    React.createElement('div', { className: 'text-center py-8 text-gray-400' },
                         React.createElement('div', { className: 'animate-spin rounded-full h-6 w-6 border-b-2 border-gray-400 mx-auto' }),
                         React.createElement('p', { className: 'text-sm mt-2' }, 'Načítavam udalosti...')
                     ) :
-                    eventsSortedDesc.length === 0 ?  
+                    eventsSortedDesc.length === 0 ?
                         React.createElement('div', { className: 'text-center py-8 text-gray-400' },
                             React.createElement('i', { className: 'fa-regular fa-clock text-3xl mb-2 opacity-50' }),
                             React.createElement('p', { className: 'text-sm' }, 'Žiadne udalosti zápasu.')
                         ) :
-                        React.createElement(
-                            'table',
-                            { className: 'min-w-full divide-y divide-gray-100' },
-                            React.createElement(
-                                'thead',
-                                { className: 'bg-gray-50' },
-                                React.createElement(
-                                    'tr',
-                                    null,
+                        React.createElement('table', { className: 'min-w-full divide-y divide-gray-100' },
+                            React.createElement('thead', { className: 'bg-gray-50' },
+                                React.createElement('tr', null,
                                     React.createElement('th', { className: 'px-4 py-2 text-right text-xs font-medium text-gray-500 w-1/4' }, 'Domáci'),
                                     React.createElement('th', { className: 'px-4 py-2 text-center text-xs font-medium text-gray-500 w-16' }, 'Skóre'),
                                     React.createElement('th', { className: 'px-4 py-2 text-center text-xs font-medium text-gray-500 w-12' }, 'Udalosť'),
@@ -2581,107 +2163,48 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                                     React.createElement('th', { className: 'px-4 py-2 text-left text-xs font-medium text-gray-500 w-1/4' }, 'Hostia')
                                 )
                             ),
-                            React.createElement(
-                                'tbody',
-                                { className: 'divide-y divide-gray-100' },
-                                eventsSortedDesc.map((event, idx) => {
+                            React.createElement('tbody', { className: 'divide-y divide-gray-100' },
+                                eventsSortedDesc.map((event) => {
                                     const isHomeEvent = event.team === 'home';
                                     const isGoal = event.eventType === 'goal';
                                     const score = isGoal ? getScoreAtEvent(eventsSortedDesc, event) : null;
                                     
                                     const getActionTitle = () => {
                                         switch (event.eventType) {
-                                            case 'goal': 
-                                                if (event.eventSubtype === 'converted_penalty') return '7m (premenený)';
-                                                return 'Gól';
-                                            case 'penalty': 
-                                                return '7m (nepremenený)';
+                                            case 'goal': return event.eventSubtype === 'converted_penalty' ? '7m (premenený)' : 'Gól';
+                                            case 'penalty': return '7m (nepremenený)';
                                             case 'card':
                                                 if (event.eventSubtype === 'yellow') return 'Žltá karta';
                                                 if (event.eventSubtype === 'red') return 'Červená karta';
                                                 if (event.eventSubtype === 'blue') return 'Modrá karta';
                                                 return 'Karta';
-                                            case 'exclusion': 
-                                                return 'Vylúčenie';
-                                            case 'roster_removal':
-                                                return 'Odstránený zo súpisky';
-                                            default: 
-                                                return 'Udalosť';
+                                            case 'exclusion': return 'Vylúčenie';
+                                            case 'roster_removal': return 'Odstránený zo súpisky';
+                                            default: return 'Udalosť';
                                         }
                                     };
                                     
-                                    const formattedTime = formatMatchTime(event);
-                                    
-                                    const rowClass = 'hover:bg-gray-50 transition-colors';
-                                    
-                                    return React.createElement(
-                                        'tr',
-                                        { key: event.id, className: rowClass },
-                                        
-                                        React.createElement(
-                                            'td',
-                                            { className: 'px-4 py-2 text-sm text-right' },
-                                            isHomeEvent ? 
-                                                React.createElement(PlayerDisplay, { event: event, isHomeEvent: true }) :
-                                                React.createElement('div', {}, '')
+                                    return React.createElement('tr', { key: event.id, className: 'hover:bg-gray-50 transition-colors' },
+                                        React.createElement('td', { className: 'px-4 py-2 text-sm text-right' },
+                                            isHomeEvent ? React.createElement(PlayerDisplay, { event, isHomeEvent: true }) : React.createElement('div', {}, '')
                                         ),
-                                        
-                                        React.createElement(
-                                            'td',
-                                            { className: 'px-4 py-2 text-center font-mono text-sm font-bold' },
-                                            isGoal && isHomeEvent && score ? 
-                                                React.createElement(
-                                                    'span',
-                                                    { className: 'inline-block px-2 py-0.5 rounded text-black-700' },
-                                                    `${score.home}:${score.away}`
-                                                ) :
-                                                React.createElement('span', { className: 'text-gray-300' }, '')
+                                        React.createElement('td', { className: 'px-4 py-2 text-center font-mono text-sm font-bold' },
+                                            isGoal && isHomeEvent && score ? React.createElement('span', { className: 'inline-block px-2 py-0.5 rounded text-black-700' }, `${score.home}:${score.away}`) : React.createElement('span', { className: 'text-gray-300' }, '')
                                         ),
-                                        
-                                        React.createElement(
-                                            'td',
-                                            { className: 'px-4 py-2 text-center' },
-                                            isHomeEvent && React.createElement(
-                                                'div',
-                                                { className: 'flex justify-center', title: getActionTitle() },
-                                                getEventIcon(event.eventType, event.eventSubtype)
-                                            )
+                                        React.createElement('td', { className: 'px-4 py-2 text-center' },
+                                            isHomeEvent && React.createElement('div', { className: 'flex justify-center', title: getActionTitle() }, getEventIcon(event.eventType, event.eventSubtype))
                                         ),
-                                        
-                                        React.createElement(
-                                            'td',
-                                            { className: 'px-4 py-2 text-center font-mono text-sm font-medium text-gray-600' },
-                                            React.createElement('span', {}, formattedTime)
+                                        React.createElement('td', { className: 'px-4 py-2 text-center font-mono text-sm font-medium text-gray-600' },
+                                            React.createElement('span', {}, formatMatchTime(event))
                                         ),
-                                        
-                                        React.createElement(
-                                            'td',
-                                            { className: 'px-4 py-2 text-center' },
-                                            !isHomeEvent && React.createElement(
-                                                'div',
-                                                { className: 'flex justify-center', title: getActionTitle() },
-                                                getEventIcon(event.eventType, event.eventSubtype)
-                                            )
+                                        React.createElement('td', { className: 'px-4 py-2 text-center' },
+                                            !isHomeEvent && React.createElement('div', { className: 'flex justify-center', title: getActionTitle() }, getEventIcon(event.eventType, event.eventSubtype))
                                         ),
-                                        
-                                        React.createElement(
-                                            'td',
-                                            { className: 'px-4 py-2 text-center font-mono text-sm font-bold' },
-                                            isGoal && !isHomeEvent && score ? 
-                                                React.createElement(
-                                                    'span',
-                                                    { className: 'inline-block px-2 py-0.5 rounded text-black-700' },
-                                                    `${score.home}:${score.away}`
-                                                ) :
-                                                React.createElement('span', { className: 'text-gray-300' }, '')
+                                        React.createElement('td', { className: 'px-4 py-2 text-center font-mono text-sm font-bold' },
+                                            isGoal && !isHomeEvent && score ? React.createElement('span', { className: 'inline-block px-2 py-0.5 rounded text-black-700' }, `${score.home}:${score.away}`) : React.createElement('span', { className: 'text-gray-300' }, '')
                                         ),
-                                        
-                                        React.createElement(
-                                            'td',
-                                            { className: 'px-4 py-2 text-sm text-left' },
-                                            !isHomeEvent ? 
-                                                React.createElement(PlayerDisplay, { event: event, isHomeEvent: false }) :
-                                                React.createElement('div', {}, '')
+                                        React.createElement('td', { className: 'px-4 py-2 text-sm text-left' },
+                                            !isHomeEvent ? React.createElement(PlayerDisplay, { event, isHomeEvent: false }) : React.createElement('div', {}, '')
                                         )
                                     );
                                 })
@@ -2690,376 +2213,92 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
             )
         );
     };
-
-    React.useEffect(() => {
-        if (homeTeamMappedName !== homeTeamDisplay && match.homeTeamIdentifier) {
-            if (onMatchUpdate) {
-                onMatchUpdate(match.id, { 
-                    updatedHomeTeamName: homeTeamMappedName,
-                    homeTeamIdentifier: match.homeTeamIdentifier
-                });
-            }
-            if (window.updateTeamNamesGlobally && typeof window.updateTeamNamesGlobally === 'function') {
-                window.updateTeamNamesGlobally();
-            }
-        }
-    }, [homeTeamMappedName]);
-    
-    React.useEffect(() => {
-        if (awayTeamMappedName !== awayTeamDisplay && match.awayTeamIdentifier) {
-            if (onMatchUpdate) {
-                onMatchUpdate(match.id, { 
-                    updatedAwayTeamName: awayTeamMappedName,
-                    awayTeamIdentifier: match.awayTeamIdentifier
-                });
-            }
-            if (window.updateTeamNamesGlobally && typeof window.updateTeamNamesGlobally === 'function') {
-                window.updateTeamNamesGlobally();
-            }
-        }
-    }, [awayTeamMappedName]);
-
-    React.useEffect(() => {
-        if (!window.db || !match.id) return;
-
-        const matchRef = doc(window.db, 'matches', match.id);
-        const unsubscribe = onSnapshot(matchRef, (docSnap) => {
-            if (docSnap.exists()) {
-                const updatedMatch = docSnap.data();
-                const newHomeScore = updatedMatch.homeScore;
-                const newAwayScore = updatedMatch.awayScore;
-                const newStatus = updatedMatch.status || 'scheduled';
-            
-                setCurrentHomeScore(newHomeScore);
-                setCurrentAwayScore(newAwayScore);
-                setCurrentMatchStatus(newStatus);
-            
-                if (onMatchUpdate) {
-                    onMatchUpdate(match.id, { 
-                        homeScore: newHomeScore, 
-                        awayScore: newAwayScore,
-                        status: newStatus
-                    });
-                }
-            }
-        });
-    
-        return () => unsubscribe();
-    }, [match.id]);
-    
-    React.useEffect(() => {
-        if (!window.db || !match.id) return;        
-        
-        const matchRef = doc(window.db, 'matches', match.id);
-        const unsubscribe = onSnapshot(matchRef, (docSnap) => {
-            if (docSnap.exists()) {
-                const updatedMatch = docSnap.data();
-                const newStatus = updatedMatch.status || 'scheduled';
-                const oldStatus = currentMatchStatus;                
-                
-                setCurrentMatchStatus(newStatus);
-                
-                if (onMatchUpdate) {
-                    onMatchUpdate(match.id, { status: newStatus });
-                }
-            }
-        }, (error) => {
-        });
-        
-        return () => {
-            unsubscribe();
-        };
-    }, [match.id]);
-    
-    React.useEffect(() => {
-        const loadCategorySettings = async () => {
-            if (!window.db || !match.categoryId) {
-                setLoadingSettings(false);
-                return;
-            }
-            
-            try {
-                const settingsRef = doc(window.db, 'settings', 'categories');
-                const settingsSnap = await getDoc(settingsRef);
-                
-                if (settingsSnap.exists()) {
-                    const data = settingsSnap.data();
-                    const categoryData = data[match.categoryId];
-                    if (categoryData) {
-                        setCategorySettings({
-                            periods: categoryData.periods ?? 2,
-                            periodDuration: categoryData.periodDuration ?? 20,
-                            breakDuration: categoryData.breakDuration ?? 2,
-                            matchBreak: categoryData.matchBreak ?? 5,
-                            timeoutCount: categoryData.timeoutCount ?? 2,
-                            timeoutDuration: categoryData.timeoutDuration ?? 1,
-                            exclusionTime: categoryData.exclusionTime ?? 2
-                        });
-                    } else {
-                        setCategorySettings({
-                            periods: 2,
-                            periodDuration: 20,
-                            breakDuration: 2,
-                            matchBreak: 5,
-                            timeoutCount: 2,
-                            timeoutDuration: 1,
-                            exclusionTime: 2
-                        });
-                    }
-                } else {
-                    setCategorySettings({
-                        periods: 2,
-                        periodDuration: 20,
-                        breakDuration: 2,
-                        matchBreak: 5,
-                        timeoutCount: 2,
-                        timeoutDuration: 1,
-                        exclusionTime: 2
-                    });
-                }
-            } catch (err) {
-                setCategorySettings({
-                    periods: 2,
-                    periodDuration: 20,
-                    breakDuration: 2,
-                    matchBreak: 5,
-                    timeoutCount: 2,
-                    timeoutDuration: 1,
-                    exclusionTime: 2
-                });
-            } finally {
-                setLoadingSettings(false);
-            }
-        };
-        
-        loadCategorySettings();
-    }, [match.categoryId]);
-    
-    React.useEffect(() => {
-        if (match.status && match.status !== currentMatchStatus) {
-            setCurrentMatchStatus(match.status);
-        }
-    }, [match.status]);
-    
-    let groupInfo = null;
-    if (match.groupName && !match.isPlacementMatch) {
-        groupInfo = getGroupTypeColors(match.groupName, match.categoryId, groupsData);
-    }
-    
-    const formattedDate = dateTime?.dateObj ? formatDateHeader(dateTime.dateObj) : 'Dátum neznámy';
-    
-    const hasPrevious = currentMatchIndex > 0;
-    const hasNext = currentMatchIndex < allMatches.length - 1;
-    
-    const handleTimeUpdate = (timeData) => {
-        if (onMatchUpdate) {
-            onMatchUpdate(match.id, {
-                timerMinutes: timeData.minutes,
-                timerSeconds: timeData.seconds,
-                currentPeriod: timeData.period,
-                timerRunning: timeData.isRunning
-            });
-        }
-    };
-    
-    let finalDisplayScore = null;
-    const isMatchInProgress = currentMatchStatus === 'in-progress' || currentMatchStatus === 'paused';
-
-    if (isMatchInProgress && useCalculatedScore) {
-        finalDisplayScore = { home: calculatedHomeScore, away: calculatedAwayScore };
-    } else if (currentMatchStatus === 'completed' && currentHomeScore !== undefined && currentHomeScore !== null) {
-        finalDisplayScore = { home: currentHomeScore, away: currentAwayScore };
-    } else if (currentHomeScore !== undefined && currentHomeScore !== null) {
-        finalDisplayScore = { home: currentHomeScore, away: currentAwayScore };
-    }
-    
-    const showScore = finalDisplayScore !== null;
     
     return React.createElement(
         'div',
         { className: 'max-w-6xl mx-auto px-4 py-6' },
-        
-        React.createElement(
-            'div',
-            { className: 'mb-6 flex flex-wrap items-center justify-between gap-3' },
-            React.createElement(
-                'button',
-                {
-                    onClick: onBack,
-                    className: 'flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
-                },
+        React.createElement('div', { className: 'mb-6 flex flex-wrap items-center justify-between gap-3' },
+            React.createElement('button', {
+                onClick: onBack,
+                className: 'flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
+            },
                 React.createElement('i', { className: 'fa-solid fa-arrow-left' }),
                 React.createElement('span', {}, 'Späť na zoznam zápasov')
             )
         ),
-        
-        React.createElement(
-            'div',
-            { className: 'text-center mb-6' },
+        React.createElement('div', { className: 'text-center mb-6' },
             React.createElement('h1', { className: 'text-2xl font-bold text-gray-800' }, 'Detail zápasu'),
-            React.createElement(
-                'div',
-                { className: 'flex items-center justify-center gap-2 mt-1' },
+            React.createElement('div', { className: 'flex items-center justify-center gap-2 mt-1' },
                 React.createElement('i', { className: 'fa-solid fa-location-dot text-blue-500 text-sm' }),
-                React.createElement('span', { className: 'text-gray-600' }, 
-                    loadingHall ? 'Načítavam...' : (hallName || 'Športová hala')
-                )
+                React.createElement('span', { className: 'text-gray-600' }, loadingHall ? 'Načítavam...' : (hallName || 'Športová hala'))
             )
         ),
-        
-        React.createElement(
-            'div',
-            { className: 'bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden mb-6' },
-            
-            React.createElement(
-                'div',
-                { className: 'bg-gray-50 px-6 py-3 border-b border-gray-200' },
-                React.createElement(
-                    'div',
-                    { className: 'flex flex-wrap items-center justify-between gap-3' },
-                    React.createElement(
-                        'div',
-                        { className: 'flex items-center gap-4' },
-                        React.createElement(
-                            'div',
-                            { className: 'flex items-center gap-2' },
+        React.createElement('div', { className: 'bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden mb-6' },
+            React.createElement('div', { className: 'bg-gray-50 px-6 py-3 border-b border-gray-200' },
+                React.createElement('div', { className: 'flex flex-wrap items-center justify-between gap-3' },
+                    React.createElement('div', { className: 'flex items-center gap-4' },
+                        React.createElement('div', { className: 'flex items-center gap-2' },
                             React.createElement('i', { className: 'fa-regular fa-calendar text-gray-400' }),
                             React.createElement('span', { className: 'text-gray-700 text-sm' }, formattedDate)
                         ),
-                        React.createElement(
-                            'div',
-                            { className: 'flex items-center gap-2' },
+                        React.createElement('div', { className: 'flex items-center gap-2' },
                             React.createElement('i', { className: 'fa-regular fa-clock text-gray-400' }),
                             React.createElement('span', { className: 'font-mono text-gray-700 text-sm' }, dateTime?.time || '--:--')
                         ),
-                        React.createElement(
-                            'div',
-                            { className: `inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${getMatchStatusColor()}` },
-                            React.createElement('i', { 
+                        React.createElement('div', { className: `inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${getMatchStatusColor()}` },
+                            React.createElement('i', {
                                 className: currentMatchStatus === 'in-progress' ? 'fa-solid fa-play' :
                                           currentMatchStatus === 'paused' ? 'fa-solid fa-pause' :
-                                          currentMatchStatus === 'completed' ? 'fa-solid fa-check' :
-                                          'fa-regular fa-clock'
+                                          currentMatchStatus === 'completed' ? 'fa-solid fa-check' : 'fa-regular fa-clock'
                             }),
                             React.createElement('span', {}, getMatchStatusText())
                         )
                     ),
-                    React.createElement(
-                        'div',
-                        { className: 'flex flex-wrap gap-2' },
-                        match.matchType && !match.isPlacementMatch && React.createElement(
-                            'span',
-                            {
-                                className: 'inline-block text-xs px-2 py-0.5 rounded-full',
-                                style: {
-                                    backgroundColor: matchColors.backgroundColor,
-                                    color: matchColors.textColor,
-                                    fontWeight: '500'
-                                }
-                            },
-                            match.matchType
-                        ),
-                        match.isPlacementMatch && React.createElement(
-                            'span',
-                            {
-                                className: 'inline-block text-xs px-2 py-0.5 rounded-full',
-                                style: {
-                                    backgroundColor: ELIMINATION_COLORS.backgroundColor,
-                                    color: ELIMINATION_COLORS.textColor,
-                                    fontWeight: '500'
-                                }
-                            },
-                            'o ' + match.placementRank + '. miesto'
-                        ),
-                        match.groupName && !match.isPlacementMatch && React.createElement(
-                            'span',
-                            {
-                                className: 'inline-block text-xs px-2 py-0.5 rounded-full',
-                                style: {
-                                    backgroundColor: groupInfo?.backgroundColor || matchColors.backgroundColor,
-                                    color: groupInfo?.textColor || matchColors.textColor,
-                                    fontWeight: '500'
-                                }
-                            },
-                            match.groupName
-                        ),
-                        (match.categoryName || categoryDisplayName) && React.createElement(
-                            'span',
-                            {
-                                className: 'inline-block text-xs px-2 py-0.5 rounded-full',
-                                style: {
-                                    backgroundColor: lighterCategoryColor,
-                                    color: categoryColor,
-                                    fontWeight: '500'
-                                }
-                            },
-                            match.categoryName || categoryDisplayName
-                        )
+                    React.createElement('div', { className: 'flex flex-wrap gap-2' },
+                        match.matchType && !match.isPlacementMatch && React.createElement('span', {
+                            className: 'inline-block text-xs px-2 py-0.5 rounded-full',
+                            style: { backgroundColor: matchColors.backgroundColor, color: matchColors.textColor, fontWeight: '500' }
+                        }, match.matchType),
+                        match.isPlacementMatch && React.createElement('span', {
+                            className: 'inline-block text-xs px-2 py-0.5 rounded-full',
+                            style: { backgroundColor: ELIMINATION_COLORS.backgroundColor, color: ELIMINATION_COLORS.textColor, fontWeight: '500' }
+                        }, 'o ' + match.placementRank + '. miesto'),
+                        match.groupName && !match.isPlacementMatch && React.createElement('span', {
+                            className: 'inline-block text-xs px-2 py-0.5 rounded-full',
+                            style: { backgroundColor: groupInfo?.backgroundColor || matchColors.backgroundColor, color: groupInfo?.textColor || matchColors.textColor, fontWeight: '500' }
+                        }, match.groupName),
+                        (match.categoryName || categoryDisplayName) && React.createElement('span', {
+                            className: 'inline-block text-xs px-2 py-0.5 rounded-full',
+                            style: { backgroundColor: lighterCategoryColor, color: categoryColor, fontWeight: '500' }
+                        }, match.categoryName || categoryDisplayName)
                     )
                 )
             ),
-            
-            React.createElement(
-                'div',
-                { className: 'px-6 py-6 bg-gradient-to-r from-gray-50 to-white' },
-                React.createElement(
-                    'div',
-                    { className: 'grid grid-cols-3 gap-4 items-center' },
-                    React.createElement(
-                        'div',
-                        { className: 'text-center' },
+            React.createElement('div', { className: 'px-6 py-6 bg-gradient-to-r from-gray-50 to-white' },
+                React.createElement('div', { className: 'grid grid-cols-3 gap-4 items-center' },
+                    React.createElement('div', { className: 'text-center' },
                         React.createElement('div', { className: 'text-xs text-gray-500 mb-1' }, 'DOMÁCI'),
                         React.createElement('div', { className: 'text-lg font-bold text-gray-800' }, homeTeamDisplay)
                     ),
-                    React.createElement(
-                        'div',
-                        { className: 'text-center' },
+                    React.createElement('div', { className: 'text-center' },
                         showScore && finalDisplayScore ?
-                            React.createElement(
-                                'div',
-                                { className: 'flex items-center justify-center gap-3' },
+                            React.createElement('div', { className: 'flex items-center justify-center gap-3' },
                                 React.createElement('span', { className: 'text-3xl font-bold text-gray-800' }, finalDisplayScore.home),
                                 React.createElement('span', { className: 'text-xl text-gray-400' }, ':'),
                                 React.createElement('span', { className: 'text-3xl font-bold text-gray-800' }, finalDisplayScore.away)
                             ) :
-                            React.createElement(
-                                'div',
-                                { className: 'text-center' },
+                            React.createElement('div', { className: 'text-center' },
                                 React.createElement('span', { className: 'text-lg text-gray-400 font-medium' }, 'VS'),
                                 React.createElement('div', { className: 'text-xs text-gray-400 mt-1' }, getMatchStatusText())
                             )
                     ),
-                    React.createElement(
-                        'div',
-                        { className: 'text-center' },
+                    React.createElement('div', { className: 'text-center' },
                         React.createElement('div', { className: 'text-xs text-gray-500 mb-1' }, 'HOSTIA'),
                         React.createElement('div', { className: 'text-lg font-bold text-gray-800' }, awayTeamDisplay)
                     )
                 )
-            ),
-            
-            (match.matchType || (match.isPlacementMatch && match.placementRank)) && React.createElement(
-                'div',
-                { className: 'border-t border-gray-200 px-6 py-2' },
-                React.createElement(
-                    'div',
-                    { className: 'flex flex-wrap gap-4 text-sm' },
-                    match.matchType && React.createElement(
-                        'div',
-                        null,
-                        React.createElement('span', { className: 'text-gray-500' }, 'Typ zápasu: '),
-                        React.createElement('span', { className: 'text-gray-800' }, match.matchType)
-                    ),
-                    match.isPlacementMatch && match.placementRank && React.createElement(
-                        'div',
-                        null,
-                        React.createElement('span', { className: 'text-gray-500' }, 'O umiestnenie: '),
-                        React.createElement('span', { className: 'text-gray-800' }, match.placementRank + '. miesto')
-                    )
-                )
             )
         ),
-        
         !loadingSettings && currentMatchStatus !== 'completed' && React.createElement(MatchTimer, {
             ref: matchTimerRef,
             match: { ...match, status: currentMatchStatus, homeScore: currentHomeScore, awayScore: currentAwayScore },
@@ -3068,23 +2307,13 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
             categorySettings: categorySettings,
             teamNames: teamNames
         }),
-        
-        loadingSettings && React.createElement(
-            'div',
-            { className: 'bg-gradient-to-r from-gray-800 to-gray-900 rounded-xl p-4 text-white shadow-xl text-center' },
+        loadingSettings && React.createElement('div', { className: 'bg-gradient-to-r from-gray-800 to-gray-900 rounded-xl p-4 text-white shadow-xl text-center' },
             React.createElement('div', { className: 'animate-spin rounded-full h-8 w-8 border-b-2 border-white mx-auto' }),
             React.createElement('p', { className: 'text-sm mt-2' }, 'Načítavam nastavenia časovača...')
-        ),       
-        React.createElement(
-            'div',
-            { className: 'grid grid-cols-1 md:grid-cols-2 gap-6 mt-6' },
+        ),
+        React.createElement('div', { className: 'grid grid-cols-1 md:grid-cols-2 gap-6 mt-6' },
             (() => {
-                // Použijeme lokálny stav namiesto priameho čítania z window
-                if (!isRostersVisible) {
-                    return null;
-                }
-        
-                // Ak sú viditeľné, zobrazíme oba tímy
+                if (!isRostersVisible) return null;
                 return React.createElement(React.Fragment, null,
                     React.createElement(TeamMembersList, {
                         teamName: homeTeamDisplay,
@@ -3113,10 +2342,13 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                 );
             })()
         ),
-        
         renderMatchEvents()
     );
 };
+
+// ============================================================
+// MATCHES HALL APP
+// ============================================================
 
 const MatchesHallApp = () => {
     const [matches, setMatches] = useState([]);
