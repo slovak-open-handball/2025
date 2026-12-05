@@ -4559,11 +4559,3 @@ const handleDataUpdateAndRender = (event) => {
 window.addEventListener('globalDataUpdated', handleDataUpdateAndRender);
 
 renderApp(window.globalUserProfileData || null);
-
-const rootElement = document.getElementById('root');
-if (rootElement && typeof ReactDOM !== 'undefined' && typeof React !== 'undefined') {
-    const root = ReactDOM.createRoot(rootElement);
-    root.render(React.createElement(TeamsOverviewApp, { 
-        userProfileData: window.globalUserProfileData || null 
-    }));
-}
