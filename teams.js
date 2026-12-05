@@ -1298,8 +1298,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
     // ============================================================
     // NAČÍTANIE TRANSPORTOV PRE KONKRÉTNY TÍM / KATEGÓRIU
-    // Rovnaký princíp ako transport.js – cez getDocs s where()
-    // (celá kolekcia nemusí byť povolená v pravidlách)
+    // Zdroj: settings/transportTravelTimes → data.transfers (rovnako ako transport.js)
     // ============================================================
     useEffect(() => {
         if (!window.db || !teamName || !categoryName) {
@@ -1311,6 +1310,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         const cleanCat = cleanCategory(categoryName);
         const cleanTeam = String(teamName).trim();
 
+        // Varianty názvu tímu, ktoré môžu byť v DB (s kategóriou, bez, po odstránení suffixu)
         const teamNameVariants = new Set();
         teamNameVariants.add(cleanTeam);
         const strippedTeam = cleanTeam.startsWith(cleanCat + ' ')
@@ -1320,144 +1320,137 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         teamNameVariants.add(removeSuffix(cleanTeam));
         teamNameVariants.add(removeSuffix(strippedTeam));
 
+        const parseWhenRangeToTs = (when) => {
+            if (!when) return null;
+            const s = String(when);
+            const regex = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/g;
+            const found = [];
+            let m;
+            while ((m = regex.exec(s)) !== null) {
+                const ts = new Date(
+                    Number(m[3]),
+                    Number(m[2]) - 1,
+                    Number(m[1]),
+                    m[4] != null ? Number(m[4]) : 0,
+                    m[5] != null ? Number(m[5]) : 0,
+                    0, 0
+                ).getTime();
+                if (isFinite(ts)) found.push(ts);
+            }
+            if (!found.length) return null;
+            return { startTs: found[0], endTs: found.length > 1 ? found[1] : found[0] };
+        };
+
+        const formatTimeOnly = (ts) => {
+            if (ts == null || !isFinite(ts)) return '';
+            const d = new Date(ts);
+            return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        };
+
+        let unsubscribe = null;
         let cancelled = false;
+        let timeoutId = null;
 
-        const filterAndSet = (docs) => {
+        const processTransfers = (transfersObj) => {
             if (cancelled) return;
-            const items = [];
-            docs.forEach((d) => {
-                const data = d.data() || {};
-                const dataCat = cleanCategory(data.category || data.categoryName || '');
-                if (dataCat !== cleanCat) return;
 
-                const rawTeamName = String(data.teamName || '').trim();
+            const items = [];
+
+            Object.entries(transfersObj || {}).forEach(([key, v]) => {
+                if (!v) return;
+
+                const tCat = cleanCategory(v.category || '');
+                if (tCat !== cleanCat) return;
+
+                const rawTeamName = String(v.teamName || '').trim();
                 if (!rawTeamName) return;
 
-                const teamMatchDirect = teamNameVariants.has(rawTeamName);
-                let teamMatchMapped = false;
-                if (!teamMatchDirect) {
-                    const key = `${dataCat}||${rawTeamName}`;
-                    const mapped = teamNameMap[key];
+                // Priama alebo namapovaná zhoda
+                const directMatch = teamNameVariants.has(rawTeamName);
+                let mappedMatch = false;
+                if (!directMatch) {
+                    const mapKey = `${tCat}||${rawTeamName}`;
+                    const mapped = teamNameMap[mapKey];
                     if (mapped && teamNameVariants.has(String(mapped).trim())) {
-                        teamMatchMapped = true;
+                        mappedMatch = true;
                     }
                 }
-                if (!teamMatchDirect && !teamMatchMapped) return;
+                if (!directMatch && !mappedMatch) return;
 
-                const dt = formatTransportDateTime(
-                    data.scheduledTime || data.datetime || data.date || data.startTime || null
-                );
-                if (!dt) return;
+                // Zisti čas – najprv segments, potom when
+                const whenRange = parseWhenRangeToTs(v.when);
+                let startTs = null;
+                let endTs = null;
+
+                const segments = Array.isArray(v.segments) ? v.segments : [];
+                for (const seg of segments) {
+                    if (seg.startTs != null && isFinite(seg.startTs)) {
+                        startTs = startTs == null ? seg.startTs : Math.min(startTs, seg.startTs);
+                    }
+                    if (seg.endTs != null && isFinite(seg.endTs)) {
+                        endTs = endTs == null ? seg.endTs : Math.max(endTs, seg.endTs);
+                    }
+                }
+                if (startTs == null && whenRange) startTs = whenRange.startTs;
+                if (endTs == null && whenRange) endTs = whenRange.endTs;
+                if (endTs == null) endTs = startTs;
+
+                if (startTs == null || !isFinite(startTs)) return;
+
+                const dateObj = new Date(startTs);
+                const timeLabel = formatTimeOnly(startTs);
 
                 items.push({
-                    id: d.id,
-                    ...data,
-                    _dateObj: dt.dateObj,
-                    _timeLabel: dt.time,
+                    id: key,
+                    key,
+                    ...v,
+                    _dateObj: dateObj,
+                    _timeLabel: timeLabel,
+                    _startTs: startTs,
+                    _endTs: endTs,
+                    fromPlace: v.fromLocation || v.fromName || '',
+                    toPlace: v.toLocation || v.toName || '',
+                    type: v.isWalking ? 'walk' : 'bus',
+                    vehicleNumber: v.text || '',
                 });
             });
 
-            items.sort((a, b) => a._dateObj.getTime() - b._dateObj.getTime());
+            items.sort((a, b) => a._startTs - b._startTs);
             setTransports(items);
             setTransportsLoading(false);
         };
 
-        const loadTransports = async () => {
-            const transportsRef = collection(window.db, 'transports');
-
-            // Skúsime viacero variantov polí, ktoré sa v DB môžu používať.
-            // Rovnako ako transport.js – najprv skúsime where('category', ...),
-            // potom where('categoryName', ...), a ak zlyhá, skúsime where('teamName', ...).
-            const tried = [];
-            const results = [];
-
-            // 1) where category
-            try {
-                const q1 = query(transportsRef, where('category', '==', categoryName));
-                const snap1 = await getDocs(q1);
-                if (!cancelled && snap1.size > 0) {
-                    results.push(snap1);
+        try {
+            const ttRef = doc(window.db, 'settings', 'transportTravelTimes');
+            unsubscribe = onSnapshot(ttRef, (snap) => {
+                if (!snap.exists()) {
+                    setTransports([]);
+                    setTransportsLoading(false);
+                    return;
                 }
-                tried.push({ variant: 'category', ok: true, size: snap1.size });
-            } catch (e) {
-                tried.push({ variant: 'category', ok: false, error: String(e && e.message || e) });
-            }
-
-            // 2) where categoryName
-            if (results.length === 0) {
-                try {
-                    const q2 = query(transportsRef, where('categoryName', '==', categoryName));
-                    const snap2 = await getDocs(q2);
-                    if (!cancelled && snap2.size > 0) {
-                        results.push(snap2);
-                    }
-                    tried.push({ variant: 'categoryName', ok: true, size: snap2.size });
-                } catch (e) {
-                    tried.push({ variant: 'categoryName', ok: false, error: String(e && e.message || e) });
-                }
-            }
-
-            // 3) where teamName (bez kategórie – prefiltrujeme nižšie)
-            if (results.length === 0) {
-                try {
-                    const q3 = query(transportsRef, where('teamName', '==', cleanTeam));
-                    const snap3 = await getDocs(q3);
-                    if (!cancelled && snap3.size > 0) {
-                        results.push(snap3);
-                    }
-                    tried.push({ variant: 'teamName', ok: true, size: snap3.size });
-                } catch (e) {
-                    tried.push({ variant: 'teamName', ok: false, error: String(e && e.message || e) });
-                }
-            }
-
-            // 4) where teamName pre stripped variant
-            if (results.length === 0 && strippedTeam !== cleanTeam) {
-                try {
-                    const q4 = query(transportsRef, where('teamName', '==', strippedTeam));
-                    const snap4 = await getDocs(q4);
-                    if (!cancelled && snap4.size > 0) {
-                        results.push(snap4);
-                    }
-                    tried.push({ variant: 'teamName(stripped)', ok: true, size: snap4.size });
-                } catch (e) {
-                    tried.push({ variant: 'teamName(stripped)', ok: false, error: String(e && e.message || e) });
-                }
-            }
-
-            if (cancelled) return;
-
-            console.log('[transports] pokusy o načítanie:', tried);
-
-            if (results.length === 0) {
-                // Nič sa nenašlo – transporty pre tento tím neexistujú
-                setTransports([]);
+                const data = snap.data() || {};
+                const transfersObj = data.transfers || {};
+                processTransfers(transfersObj);
+            }, (err) => {
+                console.warn('[transports] onSnapshot error:', err);
                 setTransportsLoading(false);
-                return;
-            }
-
-            // Zlúčime výsledky (môžu sa prekrývať) – podľa id
-            const merged = new Map();
-            results.forEach((snap) => {
-                snap.forEach((d) => {
-                    if (!merged.has(d.id)) merged.set(d.id, d);
-                });
             });
+        } catch (e) {
+            console.warn('[transports] init error:', e);
+            setTransportsLoading(false);
+        }
 
-            filterAndSet(Array.from(merged.values()));
-        };
-
-        loadTransports();
-
-        // Fallback – ak by getDocs zlyhalo (napr. pravidlá nepovolia ani where),
-        // po 5s vypneme loading a necháme prázdne pole
-        const timeoutId = setTimeout(() => {
+        // Fallback – ak by nič neprišlo do 5s
+        timeoutId = setTimeout(() => {
             if (!cancelled) setTransportsLoading(false);
         }, 5000);
 
         return () => {
             cancelled = true;
-            clearTimeout(timeoutId);
+            if (unsubscribe) {
+                try { unsubscribe(); } catch (e) {}
+            }
+            if (timeoutId) clearTimeout(timeoutId);
         };
     }, [teamName, categoryName, teamNameMap]);
 
