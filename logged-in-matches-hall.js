@@ -3106,6 +3106,8 @@ const StickyMatchHeader = ({
         const leftMenu = document.getElementById('left-menu');
         const placeholder = document.querySelector('#main-content-area > .flex-shrink-0');
     
+        let settleTimer = null;
+    
         const updateRect = () => {
             const rect = targetEl.getBoundingClientRect();
     
@@ -3115,6 +3117,20 @@ const StickyMatchHeader = ({
                 left: rect.left,
                 width: rect.width
             });
+        };
+    
+        // 🔥 Meranie počas animácie menu – opakuje sa ~350 ms, aby sa chytil ustálený layout
+        const scheduleSettleMeasurements = () => {
+            if (settleTimer) clearInterval(settleTimer);
+            let elapsed = 0;
+            settleTimer = setInterval(() => {
+                updateRect();
+                elapsed += 50;
+                if (elapsed >= 350) {
+                    clearInterval(settleTimer);
+                    settleTimer = null;
+                }
+            }, 50);
         };
     
         updateRect();
@@ -3128,12 +3144,15 @@ const StickyMatchHeader = ({
             resizeObserver.observe(targetEl);
         }
     
-        // 🔥 MutationObserver na menu – OKAMŽITÉ meranie (2× rAF pre istotu)
+        // 🔥 MutationObserver na menu – meria OKAMŽITE aj POČAS animácie
         let menuObserver = null;
         if (leftMenu) {
             menuObserver = new MutationObserver(() => {
                 requestAnimationFrame(() => {
-                    requestAnimationFrame(() => updateRect());
+                    requestAnimationFrame(() => {
+                        updateRect();
+                        scheduleSettleMeasurements();
+                    });
                 });
             });
             menuObserver.observe(leftMenu, { attributes: true, attributeFilter: ['class', 'style'] });
@@ -3144,7 +3163,10 @@ const StickyMatchHeader = ({
         if (placeholder) {
             placeholderObserver = new MutationObserver(() => {
                 requestAnimationFrame(() => {
-                    requestAnimationFrame(() => updateRect());
+                    requestAnimationFrame(() => {
+                        updateRect();
+                        scheduleSettleMeasurements();
+                    });
                 });
             });
             placeholderObserver.observe(placeholder, { attributes: true, attributeFilter: ['class', 'style'] });
@@ -3169,6 +3191,7 @@ const StickyMatchHeader = ({
             if (placeholderObserver) placeholderObserver.disconnect();
             window.removeEventListener('resize', updateRect);
             clearInterval(zoomInterval);
+            if (settleTimer) clearInterval(settleTimer);
         };
     }, []);
     
