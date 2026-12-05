@@ -3052,6 +3052,90 @@ const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySet
     );
 });
 
+// 🔥 STICKY PANEL – zobrazí sa pri skrolovaní dole
+const StickyMatchHeader = ({ match, homeTeamName, awayTeamName, homeScore, awayScore, categoryName, categoryColor, lighterCategoryColor, matchColors, isResultAvailable }) => {
+    const [isVisible, setIsVisible] = React.useState(false);
+    const headerRef = React.useRef(null);
+
+    React.useEffect(() => {
+        const handleScroll = () => {
+            // Zobrazí sticky panel, keď používateľ skroluje viac ako 150px
+            setIsVisible(window.scrollY > 150);
+        };
+
+        window.addEventListener('scroll', handleScroll, { passive: true });
+        handleScroll(); // inicializácia
+
+        return () => window.removeEventListener('scroll', handleScroll);
+    }, []);
+
+    if (!isVisible) return null;
+
+    return React.createElement(
+        'div',
+        {
+            ref: headerRef,
+            className: 'fixed top-0 left-0 right-0 z-40 bg-white shadow-md border-b border-gray-200 transition-transform duration-200',
+            style: {
+                transform: isVisible ? 'translateY(0)' : 'translateY(-100%)'
+            }
+        },
+        React.createElement(
+            'div',
+            { className: 'max-w-6xl mx-auto px-4 py-2 flex items-center justify-between gap-4' },
+            // ĽAVÁ STRANA – kategória
+            React.createElement(
+                'div',
+                { className: 'flex items-center gap-2 min-w-0' },
+                React.createElement(
+                    'span',
+                    {
+                        className: 'text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap',
+                        style: {
+                            backgroundColor: lighterCategoryColor,
+                            color: categoryColor
+                        }
+                    },
+                    categoryName || 'Bez kategórie'
+                )
+            ),
+            // STRED – tímy a skóre
+            React.createElement(
+                'div',
+                { className: 'flex items-center gap-3 flex-1 justify-center min-w-0' },
+                // Domáci
+                React.createElement(
+                    'span',
+                    { className: 'font-semibold text-gray-800 text-sm truncate max-w-[35%] text-right' },
+                    homeTeamName
+                ),
+                // Skóre
+                React.createElement(
+                    'div',
+                    {
+                        className: 'px-3 py-1 rounded-lg font-bold text-lg whitespace-nowrap',
+                        style: {
+                            backgroundColor: matchColors.backgroundColor,
+                            color: matchColors.textColor
+                        }
+                    },
+                    isResultAvailable
+                        ? `${homeScore} : ${awayScore}`
+                        : 'vs'
+                ),
+                // Hostia
+                React.createElement(
+                    'span',
+                    { className: 'font-semibold text-gray-800 text-sm truncate max-w-[35%] text-left' },
+                    awayTeamName
+                )
+            ),
+            // PRAVÁ STRANA – prázdne (rezerva pre symetriu)
+            React.createElement('div', { className: 'w-20' })
+        )
+    );
+};
+
 const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColors, groupsData, allMatches, currentMatchIndex, onNavigate, onMatchUpdate }) => {
     const dateTime = formatMatchDateTime(match.scheduledTime);
     const [currentHomeScore, setCurrentHomeScore] = React.useState(match.homeScore);
@@ -3073,6 +3157,8 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
 
     const [homeTeamMappedName, setHomeTeamMappedName] = React.useState(homeTeamDisplay);
     const [awayTeamMappedName, setAwayTeamMappedName] = React.useState(awayTeamDisplay);
+
+    const [showStickyHeader, setShowStickyHeader] = React.useState(false);
     
     const [matchEvents, setMatchEvents] = React.useState([]);
     const [eventsLoading, setEventsLoading] = React.useState(true);
@@ -4735,278 +4821,296 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
     
     return React.createElement(
         'div',
-        { className: 'max-w-6xl mx-auto px-4 py-6' },
-        
+        null,
+        // 🔥 STICKY PANEL – zobrazí sa pri skrolovaní
+        React.createElement(StickyMatchHeader, {
+            match: match,
+            homeTeamName: homeTeamMappedName || homeTeamDisplay,
+            awayTeamName: awayTeamMappedName || awayTeamDisplay,
+            homeScore: currentHomeScore,
+            awayScore: currentAwayScore,
+            categoryName: categoryDisplayName,
+            categoryColor: categoryColor,
+            lighterCategoryColor: lighterCategoryColor,
+            matchColors: matchColors,
+            isResultAvailable: isResultAvailable
+        }),
+        // Pôvodný obsah – OBMOTAJ ním pôvodný return
         React.createElement(
             'div',
-            { className: 'mb-6 flex flex-wrap items-center justify-between gap-3' },
-            React.createElement(
-                'button',
-                {
-                    onClick: onBack,
-                    className: 'flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
-                },
-                React.createElement('i', { className: 'fa-solid fa-arrow-left' }),
-                React.createElement('span', {}, 'Späť na zoznam zápasov')
-            ),
+            { className: 'max-w-6xl mx-auto px-4 py-6' },
+            
             React.createElement(
                 'div',
-                { className: 'flex gap-3' },
+                { className: 'mb-6 flex flex-wrap items-center justify-between gap-3' },
                 React.createElement(
                     'button',
                     {
-                        onClick: () => hasPrevious && onNavigate('prev'),
-                        disabled: !hasPrevious,
-                        className: `flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${
-                            hasPrevious 
-                                ? 'bg-blue-500 hover:bg-blue-600 text-white cursor-pointer' 
-                                : 'bg-gray-300 text-gray-500 cursor-not-allowed'
-                        }`
+                        onClick: onBack,
+                        className: 'flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
                     },
-                    React.createElement('i', { className: 'fa-solid fa-chevron-left' }),
-                    React.createElement('span', {}, 'Predchádzajúci')
+                    React.createElement('i', { className: 'fa-solid fa-arrow-left' }),
+                    React.createElement('span', {}, 'Späť na zoznam zápasov')
                 ),
                 React.createElement(
-                    'button',
-                    {
-                        onClick: () => hasNext && onNavigate('next'),
-                        disabled: !hasNext,
-                        className: `flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${
-                            hasNext 
-                                ? 'bg-blue-500 hover:bg-blue-600 text-white cursor-pointer' 
-                                : 'bg-gray-300 text-gray-500 cursor-not-allowed'
-                        }`
-                    },
-                    React.createElement('span', {}, 'Nasledujúci'),
-                    React.createElement('i', { className: 'fa-solid fa-chevron-right' })
-                )
-            )
-        ),
-        
-        React.createElement(
-            'div',
-            { className: 'text-center mb-6' },
-            React.createElement('h1', { className: 'text-2xl font-bold text-gray-800' }, 'Detail zápasu'),
-            React.createElement(
-                'div',
-                { className: 'flex items-center justify-center gap-2 mt-1' },
-                React.createElement('i', { className: 'fa-solid fa-location-dot text-blue-500 text-sm' }),
-                React.createElement('span', { className: 'text-gray-600' }, hallInfo?.name || 'Športová hala')
-            ),
-            React.createElement(
-                'p',
-                { className: 'text-xs text-gray-400 mt-1' },
-                `Zápas ${currentMatchIndex + 1} z ${allMatches.length}`
-            )
-        ),
-        
-        React.createElement(
-            'div',
-            { className: 'bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden mb-6' },
-            
-            React.createElement(
-                'div',
-                { className: 'bg-gray-50 px-6 py-3 border-b border-gray-200' },
-                React.createElement(
                     'div',
-                    { className: 'flex flex-wrap items-center justify-between gap-3' },
+                    { className: 'flex gap-3' },
                     React.createElement(
-                        'div',
-                        { className: 'flex items-center gap-4' },
-                        React.createElement(
-                            'div',
-                            { className: 'flex items-center gap-2' },
-                            React.createElement('i', { className: 'fa-regular fa-calendar text-gray-400' }),
-                            React.createElement('span', { className: 'text-gray-700 text-sm' }, formattedDate)
-                        ),
-                        React.createElement(
-                            'div',
-                            { className: 'flex items-center gap-2' },
-                            React.createElement('i', { className: 'fa-regular fa-clock text-gray-400' }),
-                            React.createElement('span', { className: 'font-mono text-gray-700 text-sm' }, dateTime?.time || '--:--')
-                        ),
-                        React.createElement(
-                            'div',
-                            { className: `inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${getMatchStatusColor()}` },
-                            React.createElement('i', { 
-                                className: currentMatchStatus === 'in-progress' ? 'fa-solid fa-play' :
-                                          currentMatchStatus === 'paused' ? 'fa-solid fa-pause' :
-                                          currentMatchStatus === 'completed' ? 'fa-solid fa-check' :
-                                          'fa-regular fa-clock'
-                            }),
-                            React.createElement('span', {}, getMatchStatusText())
-                        )
+                        'button',
+                        {
+                            onClick: () => hasPrevious && onNavigate('prev'),
+                            disabled: !hasPrevious,
+                            className: `flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${
+                                hasPrevious 
+                                    ? 'bg-blue-500 hover:bg-blue-600 text-white cursor-pointer' 
+                                    : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                            }`
+                        },
+                        React.createElement('i', { className: 'fa-solid fa-chevron-left' }),
+                        React.createElement('span', {}, 'Predchádzajúci')
                     ),
                     React.createElement(
-                        'div',
-                        { className: 'flex flex-wrap gap-2' },
-                        match.matchType && !match.isPlacementMatch && React.createElement(
-                            'span',
-                            {
-                                className: 'inline-block text-xs px-2 py-0.5 rounded-full',
-                                style: {
-                                    backgroundColor: matchColors.backgroundColor,
-                                    color: matchColors.textColor,
-                                    fontWeight: '500'
-                                }
-                            },
-                            match.matchType
-                        ),
-                        match.isPlacementMatch && React.createElement(
-                            'span',
-                            {
-                                className: 'inline-block text-xs px-2 py-0.5 rounded-full',
-                                style: {
-                                    backgroundColor: ELIMINATION_COLORS.backgroundColor,
-                                    color: ELIMINATION_COLORS.textColor,
-                                    fontWeight: '500'
-                                }
-                            },
-                            'o ' + match.placementRank + '. miesto'
-                        ),
-                        match.groupName && !match.isPlacementMatch && React.createElement(
-                            'span',
-                            {
-                                className: 'inline-block text-xs px-2 py-0.5 rounded-full',
-                                style: {
-                                    backgroundColor: groupInfo?.backgroundColor || matchColors.backgroundColor,
-                                    color: groupInfo?.textColor || matchColors.textColor,
-                                    fontWeight: '500'
-                                }
-                            },
-                            match.groupName
-                        ),
-                        (match.categoryName || categoryDisplayName) && React.createElement(
-                            'span',
-                            {
-                                className: 'inline-block text-xs px-2 py-0.5 rounded-full',
-                                style: {
-                                    backgroundColor: lighterCategoryColor,
-                                    color: categoryColor,
-                                    fontWeight: '500'
-                                }
-                            },
-                            match.categoryName || categoryDisplayName
-                        )
+                        'button',
+                        {
+                            onClick: () => hasNext && onNavigate('next'),
+                            disabled: !hasNext,
+                            className: `flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${
+                                hasNext 
+                                    ? 'bg-blue-500 hover:bg-blue-600 text-white cursor-pointer' 
+                                    : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                            }`
+                        },
+                        React.createElement('span', {}, 'Nasledujúci'),
+                        React.createElement('i', { className: 'fa-solid fa-chevron-right' })
                     )
                 )
             ),
             
             React.createElement(
                 'div',
-                { className: 'px-6 py-6 bg-gradient-to-r from-gray-50 to-white' },
+                { className: 'text-center mb-6' },
+                React.createElement('h1', { className: 'text-2xl font-bold text-gray-800' }, 'Detail zápasu'),
                 React.createElement(
                     'div',
-                    { className: 'grid grid-cols-3 gap-4 items-center' },
+                    { className: 'flex items-center justify-center gap-2 mt-1' },
+                    React.createElement('i', { className: 'fa-solid fa-location-dot text-blue-500 text-sm' }),
+                    React.createElement('span', { className: 'text-gray-600' }, hallInfo?.name || 'Športová hala')
+                ),
+                React.createElement(
+                    'p',
+                    { className: 'text-xs text-gray-400 mt-1' },
+                    `Zápas ${currentMatchIndex + 1} z ${allMatches.length}`
+                )
+            ),
+            
+            React.createElement(
+                'div',
+                { className: 'bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden mb-6' },
+                
+                React.createElement(
+                    'div',
+                    { className: 'bg-gray-50 px-6 py-3 border-b border-gray-200' },
                     React.createElement(
                         'div',
-                        { className: 'text-center' },
-                        React.createElement('div', { className: 'text-xs text-gray-500 mb-1' }, 'DOMÁCI'),
-                        React.createElement('div', { className: 'text-lg font-bold text-gray-800' }, homeTeamDisplay)
-                    ),
-                    React.createElement(
-                        'div',
-                        { className: 'text-center' },
-                        showScore && finalDisplayScore ?
+                        { className: 'flex flex-wrap items-center justify-between gap-3' },
+                        React.createElement(
+                            'div',
+                            { className: 'flex items-center gap-4' },
                             React.createElement(
                                 'div',
-                                { className: 'flex items-center justify-center gap-3' },
-                                React.createElement('span', { className: 'text-3xl font-bold text-gray-800' }, finalDisplayScore.home),
-                                React.createElement('span', { className: 'text-xl text-gray-400' }, ':'),
-                                React.createElement('span', { className: 'text-3xl font-bold text-gray-800' }, finalDisplayScore.away)
-                            ) :
+                                { className: 'flex items-center gap-2' },
+                                React.createElement('i', { className: 'fa-regular fa-calendar text-gray-400' }),
+                                React.createElement('span', { className: 'text-gray-700 text-sm' }, formattedDate)
+                            ),
                             React.createElement(
                                 'div',
-                                { className: 'text-center' },
-                                React.createElement('span', { className: 'text-lg text-gray-400 font-medium' }, 'VS'),
-                                React.createElement('div', { className: 'text-xs text-gray-400 mt-1' }, getMatchStatusText())
+                                { className: 'flex items-center gap-2' },
+                                React.createElement('i', { className: 'fa-regular fa-clock text-gray-400' }),
+                                React.createElement('span', { className: 'font-mono text-gray-700 text-sm' }, dateTime?.time || '--:--')
+                            ),
+                            React.createElement(
+                                'div',
+                                { className: `inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${getMatchStatusColor()}` },
+                                React.createElement('i', { 
+                                    className: currentMatchStatus === 'in-progress' ? 'fa-solid fa-play' :
+                                              currentMatchStatus === 'paused' ? 'fa-solid fa-pause' :
+                                              currentMatchStatus === 'completed' ? 'fa-solid fa-check' :
+                                              'fa-regular fa-clock'
+                                }),
+                                React.createElement('span', {}, getMatchStatusText())
                             )
-                    ),
+                        ),
+                        React.createElement(
+                            'div',
+                            { className: 'flex flex-wrap gap-2' },
+                            match.matchType && !match.isPlacementMatch && React.createElement(
+                                'span',
+                                {
+                                    className: 'inline-block text-xs px-2 py-0.5 rounded-full',
+                                    style: {
+                                        backgroundColor: matchColors.backgroundColor,
+                                        color: matchColors.textColor,
+                                        fontWeight: '500'
+                                    }
+                                },
+                                match.matchType
+                            ),
+                            match.isPlacementMatch && React.createElement(
+                                'span',
+                                {
+                                    className: 'inline-block text-xs px-2 py-0.5 rounded-full',
+                                    style: {
+                                        backgroundColor: ELIMINATION_COLORS.backgroundColor,
+                                        color: ELIMINATION_COLORS.textColor,
+                                        fontWeight: '500'
+                                    }
+                                },
+                                'o ' + match.placementRank + '. miesto'
+                            ),
+                            match.groupName && !match.isPlacementMatch && React.createElement(
+                                'span',
+                                {
+                                    className: 'inline-block text-xs px-2 py-0.5 rounded-full',
+                                    style: {
+                                        backgroundColor: groupInfo?.backgroundColor || matchColors.backgroundColor,
+                                        color: groupInfo?.textColor || matchColors.textColor,
+                                        fontWeight: '500'
+                                    }
+                                },
+                                match.groupName
+                            ),
+                            (match.categoryName || categoryDisplayName) && React.createElement(
+                                'span',
+                                {
+                                    className: 'inline-block text-xs px-2 py-0.5 rounded-full',
+                                    style: {
+                                        backgroundColor: lighterCategoryColor,
+                                        color: categoryColor,
+                                        fontWeight: '500'
+                                    }
+                                },
+                                match.categoryName || categoryDisplayName
+                            )
+                        )
+                    )
+                ),
+                
+                React.createElement(
+                    'div',
+                    { className: 'px-6 py-6 bg-gradient-to-r from-gray-50 to-white' },
                     React.createElement(
                         'div',
-                        { className: 'text-center' },
-                        React.createElement('div', { className: 'text-xs text-gray-500 mb-1' }, 'HOSTIA'),
-                        React.createElement('div', { className: 'text-lg font-bold text-gray-800' }, awayTeamDisplay)
+                        { className: 'grid grid-cols-3 gap-4 items-center' },
+                        React.createElement(
+                            'div',
+                            { className: 'text-center' },
+                            React.createElement('div', { className: 'text-xs text-gray-500 mb-1' }, 'DOMÁCI'),
+                            React.createElement('div', { className: 'text-lg font-bold text-gray-800' }, homeTeamDisplay)
+                        ),
+                        React.createElement(
+                            'div',
+                            { className: 'text-center' },
+                            showScore && finalDisplayScore ?
+                                React.createElement(
+                                    'div',
+                                    { className: 'flex items-center justify-center gap-3' },
+                                    React.createElement('span', { className: 'text-3xl font-bold text-gray-800' }, finalDisplayScore.home),
+                                    React.createElement('span', { className: 'text-xl text-gray-400' }, ':'),
+                                    React.createElement('span', { className: 'text-3xl font-bold text-gray-800' }, finalDisplayScore.away)
+                                ) :
+                                React.createElement(
+                                    'div',
+                                    { className: 'text-center' },
+                                    React.createElement('span', { className: 'text-lg text-gray-400 font-medium' }, 'VS'),
+                                    React.createElement('div', { className: 'text-xs text-gray-400 mt-1' }, getMatchStatusText())
+                                )
+                        ),
+                        React.createElement(
+                            'div',
+                            { className: 'text-center' },
+                            React.createElement('div', { className: 'text-xs text-gray-500 mb-1' }, 'HOSTIA'),
+                            React.createElement('div', { className: 'text-lg font-bold text-gray-800' }, awayTeamDisplay)
+                        )
+                    )
+                ),
+                
+                (match.matchType || (match.isPlacementMatch && match.placementRank)) && React.createElement(
+                    'div',
+                    { className: 'border-t border-gray-200 px-6 py-2' },
+                    React.createElement(
+                        'div',
+                        { className: 'flex flex-wrap gap-4 text-sm' },
+                        match.matchType && React.createElement(
+                            'div',
+                            null,
+                            React.createElement('span', { className: 'text-gray-500' }, 'Typ zápasu: '),
+                            React.createElement('span', { className: 'text-gray-800' }, match.matchType)
+                        ),
+                        match.isPlacementMatch && match.placementRank && React.createElement(
+                            'div',
+                            null,
+                            React.createElement('span', { className: 'text-gray-500' }, 'O umiestnenie: '),
+                            React.createElement('span', { className: 'text-gray-800' }, match.placementRank + '. miesto')
+                        )
                     )
                 )
             ),
             
-            (match.matchType || (match.isPlacementMatch && match.placementRank)) && React.createElement(
-                'div',
-                { className: 'border-t border-gray-200 px-6 py-2' },
-                React.createElement(
-                    'div',
-                    { className: 'flex flex-wrap gap-4 text-sm' },
-                    match.matchType && React.createElement(
-                        'div',
-                        null,
-                        React.createElement('span', { className: 'text-gray-500' }, 'Typ zápasu: '),
-                        React.createElement('span', { className: 'text-gray-800' }, match.matchType)
-                    ),
-                    match.isPlacementMatch && match.placementRank && React.createElement(
-                        'div',
-                        null,
-                        React.createElement('span', { className: 'text-gray-500' }, 'O umiestnenie: '),
-                        React.createElement('span', { className: 'text-gray-800' }, match.placementRank + '. miesto')
-                    )
-                )
-            )
-        ),
-        
-        !loadingSettings && React.createElement(MatchTimer, {
-            ref: matchTimerRef,
-            match: { ...match, status: currentMatchStatus, homeScore: currentHomeScore, awayScore: currentAwayScore },
-            matchId: match.id,
-            onTimeUpdate: handleTimeUpdate,
-            categorySettings: categorySettings,
-            teamNames: teamNames
-        }),
-        
-        loadingSettings && React.createElement(
-            'div',
-            { className: 'bg-gradient-to-r from-gray-800 to-gray-900 rounded-xl p-4 text-white shadow-xl text-center' },
-            React.createElement('div', { className: 'animate-spin rounded-full h-8 w-8 border-b-2 border-white mx-auto' }),
-            React.createElement('p', { className: 'text-sm mt-2' }, 'Načítavam nastavenia časovača...')
-        ),
-        
-        React.createElement(
-            'div',
-            { className: 'grid grid-cols-1 md:grid-cols-2 gap-6 mt-6' },
-            React.createElement(TeamMembersList, {
-                key: `${match.id}-home`,
-                teamName: homeTeamDisplay,
-                categoryName: categoryDisplayName,
-                teamType: 'home',
-                timerRef: matchTimerRef,
-                onMappedNameUpdate: setHomeTeamMappedName,
+            !loadingSettings && React.createElement(MatchTimer, {
+                ref: matchTimerRef,
+                match: { ...match, status: currentMatchStatus, homeScore: currentHomeScore, awayScore: currentAwayScore },
                 matchId: match.id,
-                periodDuration: categorySettings?.periodDuration || 15,
-                blueCardSuspensions: blueCardSuspensions,
-                // 🔥 VLASTNÁ farba pre domácich
-                activeJerseyColor: homeActiveJerseyColor,
-                onJerseyColorChange: (newColor) => handleJerseyColorChange(newColor, 'home'),
-                jerseyColors: homeJerseyColors
+                onTimeUpdate: handleTimeUpdate,
+                categorySettings: categorySettings,
+                teamNames: teamNames
             }),
-            React.createElement(TeamMembersList, {
-                key: `${match.id}-away`,
-                teamName: awayTeamDisplay,
-                categoryName: categoryDisplayName,
-                teamType: 'away',
-                timerRef: matchTimerRef,
-                onMappedNameUpdate: setAwayTeamMappedName,
-                matchId: match.id,
-                periodDuration: categorySettings?.periodDuration || 15,
-                blueCardSuspensions: blueCardSuspensions,
-                // 🔥 VLASTNÁ farba pre hostí
-                activeJerseyColor: awayActiveJerseyColor,
-                onJerseyColorChange: (newColor) => handleJerseyColorChange(newColor, 'away'),
-                jerseyColors: awayJerseyColors
-            })
-        ),
-        
-        renderMatchEvents(),
-        renderDeleteConfirmModal()
-    );
+            
+            loadingSettings && React.createElement(
+                'div',
+                { className: 'bg-gradient-to-r from-gray-800 to-gray-900 rounded-xl p-4 text-white shadow-xl text-center' },
+                React.createElement('div', { className: 'animate-spin rounded-full h-8 w-8 border-b-2 border-white mx-auto' }),
+                React.createElement('p', { className: 'text-sm mt-2' }, 'Načítavam nastavenia časovača...')
+            ),
+            
+            React.createElement(
+                'div',
+                { className: 'grid grid-cols-1 md:grid-cols-2 gap-6 mt-6' },
+                React.createElement(TeamMembersList, {
+                    key: `${match.id}-home`,
+                    teamName: homeTeamDisplay,
+                    categoryName: categoryDisplayName,
+                    teamType: 'home',
+                    timerRef: matchTimerRef,
+                    onMappedNameUpdate: setHomeTeamMappedName,
+                    matchId: match.id,
+                    periodDuration: categorySettings?.periodDuration || 15,
+                    blueCardSuspensions: blueCardSuspensions,
+                    // 🔥 VLASTNÁ farba pre domácich
+                    activeJerseyColor: homeActiveJerseyColor,
+                    onJerseyColorChange: (newColor) => handleJerseyColorChange(newColor, 'home'),
+                    jerseyColors: homeJerseyColors
+                }),
+                React.createElement(TeamMembersList, {
+                    key: `${match.id}-away`,
+                    teamName: awayTeamDisplay,
+                    categoryName: categoryDisplayName,
+                    teamType: 'away',
+                    timerRef: matchTimerRef,
+                    onMappedNameUpdate: setAwayTeamMappedName,
+                    matchId: match.id,
+                    periodDuration: categorySettings?.periodDuration || 15,
+                    blueCardSuspensions: blueCardSuspensions,
+                    // 🔥 VLASTNÁ farba pre hostí
+                    activeJerseyColor: awayActiveJerseyColor,
+                    onJerseyColorChange: (newColor) => handleJerseyColorChange(newColor, 'away'),
+                    jerseyColors: awayJerseyColors
+                })
+            ),
+            
+            renderMatchEvents(),
+            renderDeleteConfirmModal()
+        );
+    )
 };
 
 const MatchesHallApp = () => {
