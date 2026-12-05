@@ -3083,7 +3083,6 @@ const StickyMatchHeader = ({
     const periodDurationRef = React.useRef(20);
     const totalPeriodsRef = React.useRef(1);
     
-    // 🔥 Lokálne referencie pre výpočet času – aktualizujú sa pri každom renderi z match prop
     const matchStartedAtRef = React.useRef(null);
     const matchManualOffsetRef = React.useRef(0);
     const matchCurrentPeriodRef = React.useRef(1);
@@ -3099,7 +3098,7 @@ const StickyMatchHeader = ({
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
-    // 🔥 Sledovanie šírky ľavého menu – BEZ oneskorenia
+    // 🔥 Sledovanie šírky ľavého menu – OKAMŽITÁ reakcia
     React.useEffect(() => {
         const findLeftMenu = () => {
             return (
@@ -3115,6 +3114,7 @@ const StickyMatchHeader = ({
 
         const leftMenu = findLeftMenu();
 
+        // 🔥 Okamžité čítanie šírky – bez čakania na animáciu
         const updateWidth = () => {
             if (leftMenu) {
                 const w = leftMenu.getBoundingClientRect().width;
@@ -3143,17 +3143,20 @@ const StickyMatchHeader = ({
         let observer = null;
         if (leftMenu) {
             observer = new MutationObserver(() => {
+                // 🔥 Okamžite nastav podľa triedy – bez čakania na animáciu
                 const cl = leftMenu.className || '';
                 if (cl.includes('w-64') || cl.includes('w-72') || cl.includes('expanded')) {
                     setMenuWidth(256);
                 } else if (cl.includes('w-16') || cl.includes('w-20') || cl.includes('collapsed')) {
                     setMenuWidth(64);
                 }
+                // Aj tak skús presnú šírku
                 updateWidth();
             });
             observer.observe(leftMenu, { attributes: true, attributeFilter: ['class', 'style'] });
         }
 
+        // 🔥 transitionend – po skončení animácie menu nastav presnú šírku
         const handleTransitionEnd = () => updateWidth();
         if (leftMenu) leftMenu.addEventListener('transitionend', handleTransitionEnd);
         window.addEventListener('resize', updateWidth);
@@ -3201,7 +3204,7 @@ const StickyMatchHeader = ({
         }
     }, [categorySettings, match?.categoryId]);
 
-    // 🔥 Aktualizácia lokálnych refs z match prop (MatchDetailView ho aktualizuje z onSnapshot)
+    // 🔥 Aktualizácia lokálnych refs z match prop
     React.useEffect(() => {
         if (!match) return;
         
@@ -3247,8 +3250,7 @@ const StickyMatchHeader = ({
         return () => unsubscribe();
     }, [matchId]);
 
-    // 🔥 LOKÁLNY ČASOVAČ – počíta čas z matchStartedAtRef a matchManualOffsetRef
-    // Bez čakania na Firestore – okamžitá odozva
+    // 🔥 LOKÁLNY ČASOVAČ
     React.useEffect(() => {
         const updateTime = () => {
             const periodLength = periodDurationRef.current * 60;
@@ -3271,7 +3273,6 @@ const StickyMatchHeader = ({
         };
 
         updateTime();
-        // 🔥 100ms interval pre plynulejšiu odozvu (predtým 200ms)
         const interval = setInterval(updateTime, 100);
         return () => clearInterval(interval);
     }, []);
@@ -3293,12 +3294,14 @@ const StickyMatchHeader = ({
         'div',
         {
             ref: headerRef,
-            className: 'fixed z-40 bg-white shadow-md border border-gray-200 rounded-xl transition-transform duration-200',
+            className: 'fixed z-40 bg-white shadow-md border border-gray-200 rounded-xl',
             style: {
                 top: '60px',
                 left: `calc(50% + ${menuHalfWidth}px)`,
                 transform: isVisible ? 'translateX(-50%) translateY(0)' : 'translateX(-50%) translateY(-100%)',
-                transition: 'transform 0.2s ease, opacity 0.2s ease, left 0.2s ease',
+                // 🔥 ŽIADNY transition na 'left' – panel sa posúva OKAMŽITE s menu
+                // Transition len pre transform a opacity (animácia viditeľnosti)
+                transition: 'transform 0.2s ease, opacity 0.2s ease',
                 opacity: isVisible ? 1 : 0,
                 width: '50%',
                 maxWidth: '50%'
