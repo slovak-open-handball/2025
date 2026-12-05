@@ -1960,6 +1960,45 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         let lastTransfersObj = null;
         let teamAccommodation = '';
 
+        // 🔥 Načítanie trvania zápasov z settings/categories
+        let categoryMatchDurationsById = {};
+        let categoryMatchDurationsByName = {};
+
+        const computeMatchDurationMs = (cat) => {
+            if (!cat) return null;
+            const periods = Number(cat.periods ?? 2);
+            const periodDuration = Number(cat.periodDuration ?? 20);
+            const breakDuration = Number(cat.breakDuration ?? 2);
+            const playingTime = periods * periodDuration;
+            const breaksBetweenPeriods = (periods - 1) * breakDuration;
+            const totalMinutes = playingTime + breaksBetweenPeriods;
+            if (!isFinite(totalMinutes) || totalMinutes <= 0) return null;
+            return totalMinutes * 60 * 1000;
+        };
+
+        const loadMatchDurations = async () => {
+            try {
+                const catSnap = await getDoc(doc(window.db, 'settings', 'categories'));
+                if (!catSnap.exists()) return;
+                const data = catSnap.data() || {};
+                const byId = {};
+                const byName = {};
+                Object.entries(data).forEach(([catId, catData]) => {
+                    if (!catData) return;
+                    const ms = computeMatchDurationMs(catData);
+                    if (ms == null) return;
+                    byId[catId] = ms;
+                    if (catData.name) {
+                        byName[String(catData.name).trim()] = ms;
+                    }
+                });
+                categoryMatchDurationsById = byId;
+                categoryMatchDurationsByName = byName;
+            } catch (e) {
+                console.warn('[transports] categories duration load error:', e);
+            }
+        };
+
         const loadPlacesAndBuses = async () => {
             try {
                 const placesSnap = await getDocs(collection(window.db, 'places'));
@@ -2766,14 +2805,30 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             } catch (e) {}
             if (!dateObj) return null;
             const place = hallNames[m.hallId] || m.hallName || '-';
+            const startTs = dateObj.getTime();
+
+            // 🔥 Presne ako transport.js – použi trvanie zápasu z settings/categories
+            let durationMs = null;
+            if (m.categoryId && categoryMatchDurationsById[m.categoryId] != null) {
+                durationMs = categoryMatchDurationsById[m.categoryId];
+            } else {
+                const catName = String(m.categoryName || m.category || '').trim();
+                if (catName && categoryMatchDurationsByName[catName] != null) {
+                    durationMs = categoryMatchDurationsByName[catName];
+                }
+            }
+            const endTs = durationMs != null
+                ? startTs + durationMs
+                : startTs + 60 * 60 * 1000;
+
             return {
                 kind: 'match',
                 teamName: cleanTeam,
                 category: cleanCat,
-                ts: dateObj.getTime(),
-                endTs: dateObj.getTime() + 60 * 60 * 1000,
-                dayKey: getDayKeyFromTs(dateObj.getTime()),
-                label: `🏐 ZÁPAS ${formatDateDDMMYYYY(dateObj)} ${formatTimeOnly(dateObj.getTime())} | ${place} | ${cleanCat}`,
+                ts: startTs,
+                endTs,
+                dayKey: getDayKeyFromTs(startTs),
+                label: `🏐 ZÁPAS ${formatDateDDMMYYYY(dateObj)} ${formatTimeOnly(startTs)} | ${place} | ${cleanCat}`,
                 match: m,
                 place,
             };
@@ -3070,7 +3125,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         };
 
         // Načítaj places + buses, potom spusti
-        loadPlacesAndBuses().then(() => {
+        Promise.all([loadPlacesAndBuses(), loadMatchDurations()]).then(() => {
             if (lastTransfersObj) {
                 processTransfers(lastTransfersObj);
             }
