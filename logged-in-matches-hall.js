@@ -3324,10 +3324,7 @@ const StickyMatchHeader = ({
 
     const isCompleted = matchStatus === 'completed';
     const showScore = isResultAvailable || isCompleted || currentHomeScore > 0 || currentAwayScore > 0;
-
-    // 🔥 Ak ešte nemáme zmeranú šírku, panel sa nezobrazí
     if (targetRect.width === 0) return null;
-
     return React.createElement(
         'div',
         {
@@ -3335,14 +3332,11 @@ const StickyMatchHeader = ({
             className: 'fixed z-40 bg-white shadow-md border border-gray-200 rounded-xl',
             style: {
                 top: '60px',
-                // 🔥 Pozícia presne podľa cieľového boxu (ľavý okraj)
                 left: `${targetRect.left}px`,
-                // 🔥 Šírka presne podľa cieľového boxu
                 width: `${targetRect.width}px`,
                 maxWidth: `${targetRect.width}px`,
                 transform: isVisible ? 'translateY(0)' : 'translateY(-100%)',
-//                transition: 'transform 0.2s ease, opacity 0.2s ease, left 0.3s ease, width 0.3s ease',
-                transition: 'transform 0.01s ease, opacity 0.01s ease, left 0.01s ease, width 0.01s ease',                
+                transition: 'transform 0.2s ease, opacity 0.2s ease, left 0.3s ease, width 0.3s ease',
                 opacity: isVisible ? 1 : 0
             }
         },
