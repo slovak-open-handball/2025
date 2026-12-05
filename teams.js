@@ -1229,8 +1229,6 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 const data = snap.data() || {};
                 const val =
                     data.showTransportPage  === true ||
-                    data.showTransportPage s === true ||
-                    data.showTransportPage ation === true ||
                     data.isTransportVisible === true ||
                     data.transportVisible === true;
                 setshowTransportPage (val);
