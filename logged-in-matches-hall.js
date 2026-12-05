@@ -3138,7 +3138,6 @@ const StickyMatchHeader = ({
             const data = docSnap.data();
             matchDataRef.current = data;
 
-            // Skóre
             if (data.homeScore !== undefined && data.homeScore !== null) {
                 setCurrentHomeScore(data.homeScore);
             }
@@ -3146,7 +3145,6 @@ const StickyMatchHeader = ({
                 setCurrentAwayScore(data.awayScore);
             }
 
-            // Status + perióda
             setMatchStatus(data.status || 'scheduled');
             if (data.currentPeriod) {
                 setCurrentPeriod(data.currentPeriod);
@@ -3159,7 +3157,7 @@ const StickyMatchHeader = ({
         return () => unsubscribe();
     }, [matchId]);
 
-    // Live listener na matchEvents – počítanie gólov v reálnom čase (ak chceš okamžité skóre)
+    // Live listener na matchEvents – počítanie gólov v reálnom čase
     React.useEffect(() => {
         if (!window.db || !matchId) return;
 
@@ -3190,7 +3188,6 @@ const StickyMatchHeader = ({
         const updateTime = () => {
             const data = matchDataRef.current;
             if (!data) {
-                // Fallback z pôvodného match objektu
                 const fallbackPeriod = match?.currentPeriod || 1;
                 const fallbackOffset = match?.manualTimeOffset || 0;
                 let fallbackTotal = ((fallbackPeriod - 1) * periodDurationRef.current * 60) + fallbackOffset;
@@ -3222,7 +3219,6 @@ const StickyMatchHeader = ({
 
     if (!isVisible) return null;
 
-    // Formátovanie času MM:SS
     const formatTime = (totalSeconds) => {
         const totalMins = Math.floor(Math.max(0, totalSeconds) / 60);
         const totalSecs = Math.max(0, totalSeconds) % 60;
@@ -3238,7 +3234,7 @@ const StickyMatchHeader = ({
             ref: headerRef,
             className: 'fixed z-40 bg-white shadow-md border border-gray-200 rounded-xl transition-transform duration-200',
             style: {
-                top: '30px',
+                top: '60px',                    // 🔥 o 30px nižšie (pôvodne 30px)
                 left: '50%',
                 transform: isVisible ? 'translateX(-50%) translateY(0)' : 'translateX(-50%) translateY(-100%)',
                 transition: 'transform 0.2s ease, opacity 0.2s ease',
@@ -3273,39 +3269,42 @@ const StickyMatchHeader = ({
                 // Domáci
                 React.createElement(
                     'span',
-                    { className: 'font-semibold text-gray-800 text-sm truncate max-w-[30%] text-right' },
+                    { className: 'font-semibold text-gray-800 text-sm truncate max-w-[25%] text-right' },
                     homeTeamName
                 ),
-                // Skóre + čas
+                // Skóre
                 React.createElement(
                     'div',
-                    { className: 'flex flex-col items-center gap-0.5' },
+                    {
+                        className: 'px-3 py-1 rounded-lg font-bold text-lg whitespace-nowrap',
+                        style: {
+                            backgroundColor: matchColors.backgroundColor,
+                            color: matchColors.textColor
+                        }
+                    },
+                    showScore
+                        ? `${currentHomeScore} : ${currentAwayScore}`
+                        : 'vs'
+                ),
+                // 🔥 Čas + perióda – teraz MEDZI skóre a hosťami
+                React.createElement(
+                    'div',
+                    { className: 'flex flex-col items-center justify-center px-2 min-w-[70px]' },
                     React.createElement(
                         'div',
-                        {
-                            className: 'px-3 py-1 rounded-lg font-bold text-lg whitespace-nowrap',
-                            style: {
-                                backgroundColor: matchColors.backgroundColor,
-                                color: matchColors.textColor
-                            }
-                        },
-                        showScore
-                            ? `${currentHomeScore} : ${currentAwayScore}`
-                            : 'vs'
+                        { className: 'text-sm font-mono font-bold text-gray-800 whitespace-nowrap' },
+                        isCompleted ? 'Koniec' : formatTime(displayTime)
                     ),
-                    // Čas zápasu
                     React.createElement(
                         'div',
-                        { className: 'text-[10px] font-mono font-medium text-gray-600 whitespace-nowrap' },
-                        isCompleted
-                            ? 'Koniec'
-                            : `${formatTime(displayTime)} • P${currentPeriod}/${totalPeriods}`
+                        { className: 'text-[10px] font-medium text-gray-500 whitespace-nowrap' },
+                        `P${currentPeriod}/${totalPeriods}`
                     )
                 ),
                 // Hostia
                 React.createElement(
                     'span',
-                    { className: 'font-semibold text-gray-800 text-sm truncate max-w-[30%] text-left' },
+                    { className: 'font-semibold text-gray-800 text-sm truncate max-w-[25%] text-left' },
                     awayTeamName
                 )
             ),
