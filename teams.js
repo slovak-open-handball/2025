@@ -3558,32 +3558,34 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         
                 endGroups.forEach((group) => {
                     if (group.length < 2) return;
-        
+
                     const groupEndTs = Math.min(...group.map((g) => g._endTs));
                     const groupIds = new Set(group.map((g) => g.id));
-        
-                    const keep = [];
-                    const drop = [];
-        
-                    group.forEach((leg) => {
-                        // Predchádzajúci leg toho istého busu: najneskôr skončil pred začiatkom tohto legu
-                        let prev = null;
-                        legs.forEach((cand) => {
-                            if (groupIds.has(cand.id)) return;
-                            if (cand._endTs == null || cand._endTs >= groupEndTs - TOL_MS) return;
-                            if (leg._startTs != null && cand._endTs > leg._startTs + TOL_MS) return;
-                            if (!prev || cand._endTs > prev._endTs) prev = cand;
-                        });
-        
-                        if (!prev) { keep.push(leg); return; }
-        
-                        if (normPlaceLocal(leg.fromPlace) === normPlaceLocal(prev.toPlace)) keep.push(leg);
-                        else drop.push(leg);
+
+                    // Referenčný predchádzajúci leg toho istého busu:
+                    // posledný leg mimo skupiny, ktorý skončil pred koncom skupiny
+                    let prev = null;
+                    legs.forEach((cand) => {
+                        if (groupIds.has(cand.id)) return;
+                        if (cand._endTs == null) return;
+                        if (cand._endTs >= groupEndTs - TOL_MS) return;
+                        if (!prev || cand._endTs > prev._endTs) prev = cand;
                     });
         
-                    // Poistka: ak by sa skryli všetky, ponechaj skupinu nezmenenú
+                    // Bez predchádzajúceho legu sa nedá rozhodnúť, skupina sa ponechá
+                    if (!prev) return;
+        
+                    const expectedFrom = normPlaceLocal(prev.toPlace);
+        
+                    const keep = group.filter((leg) => normPlaceLocal(leg.fromPlace) === expectedFrom);
+        
+                    // Poistka: ak by sa skryli všetky, skupina sa ponechá
                     if (keep.length === 0) return;
-                    drop.forEach((leg) => hiddenTransportIds.add(leg.id));
+        
+                    const keepIds = new Set(keep.map((k) => k.id));
+                    group.forEach((leg) => {
+                        if (!keepIds.has(leg.id)) hiddenTransportIds.add(leg.id);
+                    });
                 });
             });
         
