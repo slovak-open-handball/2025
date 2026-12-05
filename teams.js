@@ -2921,6 +2921,15 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                     transfersBetweenAnchorsOk.push(ev);
                     continue;
                 }
+
+                const evEndTs = getEvEnd(ev);
+                const hasNextAnchor = anchorsSorted.some(
+                    (a) => getDayKeyFromTs(a.ts) === evDay && a.ts >= evEndTs - 60 * 1000
+                );
+                if (!hasNextAnchor) {
+                    transfersBetweenAnchorsOk.push(ev);
+                    continue;
+                }
             
                 const allowedFrom = new Set(prevPlaces.filter(Boolean));
             
