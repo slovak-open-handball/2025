@@ -3125,12 +3125,12 @@ const StickyMatchHeader = ({
             let elapsed = 0;
             settleTimer = setInterval(() => {
                 updateRect();
-                elapsed += 1;
-                if (elapsed >= 7) {
+                elapsed += 50;
+                if (elapsed >= 350) {
                     clearInterval(settleTimer);
                     settleTimer = null;
                 }
-            }, 1);
+            }, 50);
         };
     
         updateRect();
