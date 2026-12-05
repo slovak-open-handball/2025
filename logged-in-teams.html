@@ -14,7 +14,7 @@
         body {
             font-family: 'Inter', sans-serif;
             margin: 0;
-            padding-top: 64px; /* Odsadenie pre pevnú hlavičku */
+            padding-top: 64px;
             box-sizing: border-box;
             display: flex;
             flex-direction: column;
@@ -22,7 +22,6 @@
             overflow-x: hidden;
             background-color: #f3f4f6;
         }
-        /* Štýly pre modálne okná */
         .modal {
             position: fixed;
             z-index: 100;
@@ -46,7 +45,6 @@
             width: 90%;
             position: relative;
         }
-        /* Štýly pre hlavnú oblasť obsahu, aby sa prispôsobila ľavému menu */
         #main-content-area {
             margin-left: 0;
             flex-grow: 1;
@@ -59,20 +57,15 @@
                 margin-left: 0 !important;
             }
         }
-
-        /* Štýly pre React root - šírka je teraz definovaná Tailwind triedami priamo v HTML */
         #root {
             box-sizing: border-box;
             flex-grow: 1;
             flex-shrink: 1;
-            min-width: 0;
-            
+            min-width: 0;            
             @media (max-width: 768px) {
                 max-width: 100%;
             }
         }
-
-        /* Obalový div obsahu - bez paddingu, ten rieši #root */
         .content-wrapper {
             flex-grow: 1;
             flex-shrink: 1;
@@ -81,8 +74,6 @@
             justify-content: center;
             align-items: flex-start;
         }
-
-        /* Štýly pre plávajúce tlačidlo */
         .fab-button {
             position: fixed;
             bottom: 20px;
@@ -117,80 +108,56 @@
     </style>
 </head>
 <body class="bg-gray-100 min-h-screen flex flex-col">
-    <!-- Hlavička sa načíta dynamicky -->
     <div id="header-placeholder"></div>
-    <!-- Tento placeholder bol pridaný pre vloženie obsahu ľavého menu -->
     <div id="menu-placeholder"></div>
     <main id="main-content-area" class="flex-grow flex">
-        <!-- Tento div slúži ako 'spacer' pre ľavé menu a jeho šírka sa bude dynamicky meniť pomocou JS v logged-in-left-menu.js -->
         <div id="menu-spacer" class="flex-shrink-0 w-16 transition-all duration-300"></div> 
-
-        <!-- Obalový div pre obsah -->
         <div class="content-wrapper">
             <div id="root" class="flex-grow container mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8">
-                <!-- Načítavací indikátor vnútri #root -->
                 <div class="flex justify-center pt-16">
                     <div class="animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500"></div>
                 </div>
             </div>
         </div>
     </main>
-
-    <!-- Skrytý div pre načítanie authentication.js (zabezpečuje inicializáciu Firebase) -->
     <script src="clear-console.js"></script>
     <div id="authentication-root" style="display: none;"></div>
-
-    <!-- Načítanie globálnych skriptov -->
     <script type="module" src="loader.js"></script>
     <script type="module" src="authentication.js"></script>
     <script type="module" src="header.js"></script>
     <script type="module" src="func-load-groups.js"></script>
     <script type="module" src="func-tables.js"></script>
-    <script type="module" src="logged-in-left-menu.js"></script>
-    
-    <!-- Načítanie hlavného skriptu pre túto stránku (TeamsOverviewApp) -->
+    <script type="module" src="logged-in-left-menu.js"></script>    
     <script type="module" src="logged-in-teams.js"></script>
-
     <script type="text/javascript">
-        // Globálna funkcia na skrytie loaderu, aby ju bolo možné volať odkiaľkoľvek
         window.hideGlobalLoader = () => {
             const rootElement = document.getElementById('root');
             if (rootElement) {
-                rootElement.innerHTML = ''; // Vyčistíme obsah root elementu
+                rootElement.innerHTML = ''; 
             }
         };
-
         const checkReadyAndRender = () => {
             if (window.isGlobalAuthReady && typeof window.TeamsOverviewApp !== 'undefined') {
                 try {
-                    // Pred samotným vykreslením Reactu skryjeme loader
                     window.hideGlobalLoader();
-
                     const root = ReactDOM.createRoot(document.getElementById('root'));
                     root.render(React.createElement(window.TeamsOverviewApp, { userProfileData: window.globalUserProfileData || null }));
                 } catch (error) {
                 }
             } else {
-                // Ak ešte nie je pripravené, skúste znova po krátkom oneskorení
                 setTimeout(checkReadyAndRender, 100);
             }
         };
-
-        // Spustenie globálneho loaderu hneď na začiatku
         if (typeof window.showGlobalLoader === 'function') {
             window.showGlobalLoader();
         } else {
-            // Ak loader ešte nie je k dispozícii, počkáme a potom ho spustíme
             document.addEventListener('DOMContentLoaded', () => {
                 if (typeof window.showGlobalLoader === 'function') {
                     window.showGlobalLoader();
                 }
             });
-        }
-        
-        // Spustíme kontrolu a renderovanie po načítaní DOM a hlavičky
+        }        
         document.addEventListener('DOMContentLoaded', async () => {
-            // Zabezpečíme, že hlavička je načítaná a inicializovaná
             if (typeof window.loadHeaderAndScripts === 'function') {
                 await window.loadHeaderAndScripts();
                 checkReadyAndRender();
