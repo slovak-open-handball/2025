@@ -1947,6 +1947,25 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             }
         };
 
+        // 🔥 Načítaj busy z kolekcie "transport" (type: 'bus')
+        let busesMap = {};   // busId → name
+        const loadBuses = async () => {
+            try {
+                const snap = await getDocs(collection(window.db, 'transport'));
+                const map = {};
+                snap.forEach((d) => {
+                    const data = d.data() || {};
+                    if (data.type === 'bus') {
+                        const num = Number(data.number);
+                        map[d.id] = data.name || (isFinite(num) ? `Bus ${num}` : 'Bus');
+                    }
+                });
+                busesMap = map;
+            } catch (e) {
+                console.warn('[transports] buses load error:', e);
+            }
+        };
+
         const resolvePlaceName = (id, fallback) => {
             if (id && placesMap[id]) return placesMap[id];
             if (fallback) return fallback;
@@ -2096,7 +2115,9 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                         const busName =
                             (v.text && String(v.text).trim()) ||
                             (v.busName && String(v.busName).trim()) ||
-                            (seg && (seg.busName || seg.text)) ||
+                            (seg && seg.busName && String(seg.busName).trim()) ||
+                            (seg && seg.busId && busesMap[seg.busId]) ||
+                            (seg && seg.text && String(seg.text).trim()) ||
                             '';
                         
                         // Debug (dočasne)
@@ -2360,7 +2381,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         };
 
         // Načítaj places + ubytovanie + spustiť
-        loadPlaces().then(() => {
+        Promise.all([loadPlaces(), loadBuses()]).then(() => {
             if (lastTransfersObj) {
                 processTransfers(lastTransfersObj);
             }
