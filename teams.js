@@ -568,6 +568,51 @@ const getGroupTypeColors = (groupName, categoryId, groupsData) => {
     return result;
 };
 
+const getTransportTypeLabel = (type) => {
+    if (!type) return 'Presun';
+    const map = {
+        'inbound': 'Príchod',
+        'outbound': 'Odchod',
+        'transfer': 'Presun',
+        'bus': 'Autobus',
+        'train': 'Vlak',
+        'car': 'Auto',
+        'plane': 'Lietadlo',
+        'walk': 'Pešo',
+        'other': 'Iné',
+    };
+    return map[type] || type;
+};
+
+const getTransportTypeColor = (type) => {
+    if (!type) return { backgroundColor: '#E5E7EB', textColor: '#374151' };
+    const map = {
+        'inbound': { backgroundColor: '#DBEAFE', textColor: '#1E40AF' },
+        'outbound': { backgroundColor: '#FEE2E2', textColor: '#991B1B' },
+        'transfer': { backgroundColor: '#FEF3C7', textColor: '#92400E' },
+        'bus': { backgroundColor: '#E0E7FF', textColor: '#3730A3' },
+        'train': { backgroundColor: '#DCFCE7', textColor: '#166534' },
+        'car': { backgroundColor: '#F3E8FF', textColor: '#6B21A5' },
+        'plane': { backgroundColor: '#E0F2FE', textColor: '#075985' },
+        'walk': { backgroundColor: '#F3F4F6', textColor: '#374151' },
+        'other': { backgroundColor: '#E5E7EB', textColor: '#374151' },
+    };
+    return map[type] || { backgroundColor: '#E5E7EB', textColor: '#374151' };
+};
+
+const formatTransportDateTime = (timestamp) => {
+    if (!timestamp) return null;
+    try {
+        const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+        if (isNaN(date.getTime())) return null;
+        const hours = date.getHours().toString().padStart(2, '0');
+        const minutes = date.getMinutes().toString().padStart(2, '0');
+        return { time: `${hours}:${minutes}`, dateObj: date };
+    } catch (e) {
+        return null;
+    }
+};
+
 const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey, isMatchesVisible, isCateringVisible, isLoadingEvents, setIsLoadingEvents }) => {
     // --- Matches state ---
     const [matches, setMatches] = useState([]);
@@ -581,14 +626,11 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
     const [categoriesData, setCategoriesData] = useState({});
     const [allMatchesList, setAllMatchesList] = useState([]);
     const prevStatusesRef = useRef({});
-
     const [cateringSettingsLoading, setCateringSettingsLoading] = useState(true);
     const [tournamentDaysLoading, setTournamentDaysLoading] = useState(true);
     const [packagesLoading, setPackagesLoading] = useState(true);
     const [cateringAssignmentsLoading, setCateringAssignmentsLoading] = useState(true);
     const [userTeamsLoading, setUserTeamsLoading] = useState(true);
-
-    // --- Catering state ---
     const [cateringTimes, setCateringTimes] = useState({});
     const [unitMinutes, setUnitMinutes] = useState('');
     const [tournamentDays, setTournamentDays] = useState([]);
@@ -596,8 +638,9 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
     const [packagesList, setPackagesList] = useState([]);
     const [userTeams, setUserTeams] = useState([]);
     const [teamNameMap, setTeamNameMap] = useState({});
-
     const teamNamesRef = useRef({});
+    const [transports, setTransports] = useState([]);
+    const [transportsLoading, setTransportsLoading] = useState(true);
   
     useEffect(() => { 
         teamNamesRef.current = teamNames; 
@@ -773,6 +816,8 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         setPackagesList([]);
         setCateringTimes({});
         setTournamentDays([]);
+        setTransports([]);
+        setTransportsLoading(true);
         prevStatusesRef.current = {};
     }, [teamName, categoryName]);
 
@@ -1251,7 +1296,115 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         return () => unsub();
     }, []);
 
-        const triggerTeamNameRemap = async () => {
+    // ============================================================
+    // NAČÍTANIE TRANSPORTOV PRE KONKRÉTNY TÍM / KATEGÓRIU
+    // ============================================================
+    useEffect(() => {
+        if (!window.db || !teamName || !categoryName) {
+            setTransports([]);
+            setTransportsLoading(false);
+            return;
+        }
+
+        const cleanCat = cleanCategory(categoryName);
+        const cleanTeam = String(teamName).trim();
+
+        // Zistíme možné varianty názvu tímu (s kategóriou / bez / po odstránení suffixu)
+        const teamNameVariants = new Set();
+        teamNameVariants.add(cleanTeam);
+        const strippedTeam = cleanTeam.startsWith(cleanCat + ' ')
+            ? cleanTeam.substring(cleanCat.length + 1).trim()
+            : cleanTeam;
+        teamNameVariants.add(strippedTeam);
+        teamNameVariants.add(removeSuffix(cleanTeam));
+        teamNameVariants.add(removeSuffix(strippedTeam));
+
+        let unsubscribe = null;
+        let cancelled = false;
+
+        const processSnapshot = (snapshot) => {
+            if (cancelled) return;
+            const items = [];
+            snapshot.forEach((d) => {
+                const data = d.data() || {};
+                const dataCat = cleanCategory(data.category || data.categoryName || '');
+                if (dataCat !== cleanCat) return;
+
+                const rawTeamName = String(data.teamName || '').trim();
+                if (!rawTeamName) return;
+
+                // Skús priamu zhodu alebo cez varianty / mapovanie
+                const teamMatchDirect = teamNameVariants.has(rawTeamName);
+                let teamMatchMapped = false;
+                if (!teamMatchDirect) {
+                    // cez teamNameMap (kľúč `category||teamName`)
+                    const key = `${dataCat}||${rawTeamName}`;
+                    const mapped = teamNameMap[key];
+                    if (mapped && teamNameVariants.has(String(mapped).trim())) {
+                        teamMatchMapped = true;
+                    }
+                }
+                if (!teamMatchDirect && !teamMatchMapped) return;
+
+                const dt = formatTransportDateTime(data.scheduledTime || data.datetime || data.date || null);
+                if (!dt) return;
+
+                items.push({
+                    id: d.id,
+                    ...data,
+                    _dateObj: dt.dateObj,
+                    _timeLabel: dt.time,
+                });
+            });
+
+            items.sort((a, b) => a._dateObj.getTime() - b._dateObj.getTime());
+            setTransports(items);
+            setTransportsLoading(false);
+        };
+
+        const loadInitial = async () => {
+            try {
+                const transportsRef = collection(window.db, 'transports');
+                const q = query(transportsRef, where('category', '==', categoryName));
+                const snap = await getDocs(q);
+                processSnapshot(snap);
+            } catch (e) {
+                // fallback – skús aj 'categoryName'
+                try {
+                    const transportsRef = collection(window.db, 'transports');
+                    const q2 = query(transportsRef, where('categoryName', '==', categoryName));
+                    const snap2 = await getDocs(q2);
+                    processSnapshot(snap2);
+                } catch (e2) {
+                    setTransports([]);
+                    setTransportsLoading(false);
+                }
+            }
+        };
+
+        loadInitial();
+
+        // Live listener – celá kolekcia (kvôli rôznym názvom polí)
+        try {
+            const transportsRef = collection(window.db, 'transports');
+            unsubscribe = onSnapshot(transportsRef, (snapshot) => {
+                processSnapshot(snapshot);
+            }, () => {
+                setTransportsLoading(false);
+            });
+        } catch (e) {
+            setTransportsLoading(false);
+        }
+
+        return () => {
+            cancelled = true;
+            if (unsubscribe) {
+                try { unsubscribe(); } catch (e) {}
+            }
+        };
+    }, [teamName, categoryName, teamNameMap]);
+
+    const triggerTeamNameRemap = async () => {
         const assignments = cateringAssignmentsRef.current || [];
         const pairsMap = new Map();
         assignments.forEach((a) => {
@@ -1301,11 +1454,12 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             !tournamentDaysLoading &&
             !packagesLoading &&
             !cateringAssignmentsLoading &&
-            !userTeamsLoading;
+            !userTeamsLoading &&
+            !transportsLoading;
         if (allLoaded) {
             setIsLoadingEvents(false);
         }
-    }, [matchesLoading, cateringSettingsLoading, tournamentDaysLoading, packagesLoading, cateringAssignmentsLoading, userTeamsLoading, isLoadingEvents, setIsLoadingEvents]);
+    }, [matchesLoading, cateringSettingsLoading, tournamentDaysLoading, packagesLoading, cateringAssignmentsLoading, userTeamsLoading, transportsLoading, isLoadingEvents, setIsLoadingEvents]);
 
     // --- Presne ako v catering.js ---
     const assignmentsBySlot = React.useMemo(() => {
@@ -1858,6 +2012,22 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             });
         }
 
+        // 🔥 Pridaj transporty len ak sú viditeľné a filter to dovoľuje
+        const shouldShowTransports = (filter === null || filter === 'transports') && transports.length > 0;
+        if (shouldShowTransports) {
+            transports.forEach((t) => {
+                if (!t._dateObj) return;
+                rows.push({
+                    kind: 'transport',
+                    key: `transport-${t.id}`,
+                    dateObj: t._dateObj,
+                    timeMinutes: t._dateObj.getHours() * 60 + t._dateObj.getMinutes(),
+                    timeLabel: t._timeLabel,
+                    transport: t,
+                });
+            });
+        }
+
         // Zoraď chronologicky
         rows.sort((a, b) => {
             const da = a.dateObj ? new Date(a.dateObj.getFullYear(), a.dateObj.getMonth(), a.dateObj.getDate()).getTime() : 0;
@@ -1867,7 +2037,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         });
     
         return rows;
-    }, [matches, cateringRows, filter, isMatchesVisible, isCateringVisible]);
+    }, [matches, cateringRows, transports, filter, isMatchesVisible, isCateringVisible]);
 
     // Zoskupenie podľa dňa
     const displayDays = React.useMemo(() => {
@@ -1892,7 +2062,8 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         !tournamentDaysLoading &&
         !packagesLoading &&
         !cateringAssignmentsLoading &&
-        !userTeamsLoading;
+        !userTeamsLoading &&
+        !transportsLoading;
 
     // 🔥 Zobrazíme loading, ak je isLoadingEvents true ALEBO nie sú načítané všetky dáta
     if (isLoadingEvents || !allLoaded) {
@@ -2136,6 +2307,100 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         );
     };
 
+    const renderTransportRow = (entry, dayIndex, rowIndex) => {
+        const t = entry.transport;
+        const typeLabel = getTransportTypeLabel(t.type || t.transportType);
+        const typeColors = getTransportTypeColor(t.type || t.transportType);
+        const fromPlace = t.fromPlace || t.from || t.fromLocation || '–';
+        const toPlace = t.toPlace || t.to || t.toLocation || '–';
+        const isCateringOnly = (filter === 'catering');
+
+        const cells = [];
+
+        cells.push(
+            React.createElement(
+                'td',
+                { key: 'time', className: 'px-4 py-3 whitespace-nowrap' },
+                React.createElement('span', { className: 'font-mono font-medium text-gray-700 text-sm' }, entry.timeLabel || '--:--')
+            )
+        );
+
+        if (isCateringOnly) {
+            // Ak je filter 'catering', transporty sa nezobrazujú (shouldShowTransports to už vyriešil),
+            // ale pre istotu zachováme rovnaký počet stĺpcov
+            cells.push(
+                React.createElement(
+                    'td',
+                    { key: 'type', className: 'px-4 py-3 whitespace-nowrap text-center', colSpan: 3 },
+                    React.createElement(
+                        'span',
+                        {
+                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                            style: { backgroundColor: typeColors.backgroundColor, color: typeColors.textColor, fontWeight: '500' }
+                        },
+                        typeLabel
+                    )
+                )
+            );
+        } else {
+            cells.push(
+                React.createElement(
+                    'td',
+                    { key: 'type', className: 'px-4 py-3 whitespace-nowrap text-center', colSpan: 3 },
+                    React.createElement(
+                        'span',
+                        {
+                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                            style: { backgroundColor: typeColors.backgroundColor, color: typeColors.textColor, fontWeight: '500' }
+                        },
+                        typeLabel
+                    )
+                )
+            );
+        }
+
+        cells.push(
+            React.createElement(
+                'td',
+                { key: 'fromTo', className: 'px-4 py-3 whitespace-nowrap text-left' },
+                React.createElement(
+                    'div',
+                    { className: 'flex items-center gap-1' },
+                    React.createElement('i', { className: 'fa-solid fa-location-dot text-blue-400 text-xs' }),
+                    React.createElement('span', { className: 'text-gray-600 text-sm max-w-48' }, `${fromPlace} → ${toPlace}`)
+                )
+            )
+        );
+
+        if (!isCateringOnly) {
+            cells.push(
+                React.createElement(
+                    'td',
+                    { key: 'info', className: 'px-4 py-3' },
+                    React.createElement(
+                        'div',
+                        { className: 'flex flex-wrap gap-1' },
+                        t.vehicleNumber ? React.createElement('span', {
+                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                            style: { backgroundColor: '#E5E7EB', color: '#374151', fontWeight: '500' }
+                        }, `Vozidlo: ${t.vehicleNumber}`) : null,
+                        t.note ? React.createElement('span', {
+                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                            style: { backgroundColor: '#FEF3C7', color: '#92400E', fontWeight: '500' }
+                        }, t.note) : null
+                    )
+                )
+            );
+            cells.push(React.createElement('td', { key: 'detail', className: 'px-4 py-3 whitespace-nowrap text-center' }, null));
+        }
+
+        return React.createElement(
+            'tr',
+            { key: entry.key, className: 'hover:bg-gray-50 transition-colors' },
+            cells
+        );
+    };
+
     const isCateringOnly = (filter === 'catering');
     const dayHeaderColSpan = isCateringOnly ? 5 : 7;
 
@@ -2199,6 +2464,8 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                         dayGroup.rows.forEach((entry, rowIndex) => {
                             if (entry.kind === 'match') {
                                 rows.push(renderMatchRow(entry, dayIndex, rowIndex));
+                            } else if (entry.kind === 'transport') {
+                                rows.push(renderTransportRow(entry, dayIndex, rowIndex));
                             } else {
                                 rows.push(renderCateringRow(entry, dayIndex, rowIndex));
                             }
