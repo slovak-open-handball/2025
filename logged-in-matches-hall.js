@@ -3053,34 +3053,184 @@ const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySet
 });
 
 // 🔥 STICKY PANEL – zobrazí sa pri skrolovaní dole
-const StickyMatchHeader = ({ match, homeTeamName, awayTeamName, homeScore, awayScore, categoryName, categoryColor, lighterCategoryColor, matchColors, isResultAvailable }) => {
+const StickyMatchHeader = ({ 
+    match, 
+    matchId, 
+    homeTeamName, 
+    awayTeamName, 
+    homeScore, 
+    awayScore, 
+    categoryName, 
+    categoryColor, 
+    lighterCategoryColor, 
+    matchColors, 
+    isResultAvailable,
+    categorySettings // voliteľné – ak chceš presnejší výpočet času
+}) => {
     const [isVisible, setIsVisible] = React.useState(false);
-    const headerRef = React.useRef(null);
+    const [currentHomeScore, setCurrentHomeScore] = React.useState(homeScore ?? 0);
+    const [currentAwayScore, setCurrentAwayScore] = React.useState(awayScore ?? 0);
+    const [displayTime, setDisplayTime] = React.useState(0);
+    const [currentPeriod, setCurrentPeriod] = React.useState(1);
+    const [totalPeriods, setTotalPeriods] = React.useState(1);
+    const [periodDuration, setPeriodDuration] = React.useState(20);
+    const [matchStatus, setMatchStatus] = React.useState(match?.status || 'scheduled');
 
+    const headerRef = React.useRef(null);
+    const matchDataRef = React.useRef(null);
+    const periodDurationRef = React.useRef(20);
+    const totalPeriodsRef = React.useRef(1);
+    const currentPeriodRef = React.useRef(1);
+
+    // Scroll listener – zobrazí panel pri skrolovaní
     React.useEffect(() => {
         const handleScroll = () => {
-            // Zobrazí sticky panel, keď používateľ skroluje viac ako 150px
             setIsVisible(window.scrollY > 150);
         };
-
         window.addEventListener('scroll', handleScroll, { passive: true });
-        handleScroll(); // inicializácia
-
+        handleScroll();
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
+    // Animácia viditeľnosti
     React.useEffect(() => {
         if (!headerRef.current) return;
         if (isVisible) {
-            headerRef.current.style.transform = 'translateY(0)';
+            headerRef.current.style.transform = 'translateX(-50%) translateY(0)';
             headerRef.current.style.opacity = '1';
         } else {
-            headerRef.current.style.transform = 'translateY(-100%)';
+            headerRef.current.style.transform = 'translateX(-50%) translateY(-100%)';
             headerRef.current.style.opacity = '0';
         }
     }, [isVisible]);
 
+    // Načítanie nastavení kategórie (periódy, dĺžka periódy)
+    React.useEffect(() => {
+        if (categorySettings) {
+            if (categorySettings.periods !== undefined) {
+                setTotalPeriods(categorySettings.periods);
+                totalPeriodsRef.current = categorySettings.periods;
+            }
+            if (categorySettings.periodDuration !== undefined) {
+                setPeriodDuration(categorySettings.periodDuration);
+                periodDurationRef.current = categorySettings.periodDuration;
+            }
+        } else if (match?.categoryId && window.categorySettings && window.categorySettings[match.categoryId]) {
+            const cs = window.categorySettings[match.categoryId];
+            if (cs.periods !== undefined) {
+                setTotalPeriods(cs.periods);
+                totalPeriodsRef.current = cs.periods;
+            }
+            if (cs.periodDuration !== undefined) {
+                setPeriodDuration(cs.periodDuration);
+                periodDurationRef.current = cs.periodDuration;
+            }
+        }
+    }, [categorySettings, match?.categoryId]);
+
+    // Live listener na match dokument – skóre + status + čas
+    React.useEffect(() => {
+        if (!window.db || !matchId) return;
+
+        const matchRef = doc(window.db, 'matches', matchId);
+        const unsubscribe = onSnapshot(matchRef, (docSnap) => {
+            if (!docSnap.exists()) return;
+            const data = docSnap.data();
+            matchDataRef.current = data;
+
+            // Skóre
+            if (data.homeScore !== undefined && data.homeScore !== null) {
+                setCurrentHomeScore(data.homeScore);
+            }
+            if (data.awayScore !== undefined && data.awayScore !== null) {
+                setCurrentAwayScore(data.awayScore);
+            }
+
+            // Status + perióda
+            setMatchStatus(data.status || 'scheduled');
+            if (data.currentPeriod) {
+                setCurrentPeriod(data.currentPeriod);
+                currentPeriodRef.current = data.currentPeriod;
+            }
+        }, (error) => {
+            // ignore
+        });
+
+        return () => unsubscribe();
+    }, [matchId]);
+
+    // Live listener na matchEvents – počítanie gólov v reálnom čase (ak chceš okamžité skóre)
+    React.useEffect(() => {
+        if (!window.db || !matchId) return;
+
+        const eventsRef = collection(window.db, 'matchEvents');
+        const q = query(eventsRef, where('matchId', '==', matchId));
+
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            let homeGoals = 0;
+            let awayGoals = 0;
+            snapshot.forEach((eventDoc) => {
+                const event = eventDoc.data();
+                if (event.eventType === 'goal') {
+                    if (event.team === 'home') homeGoals++;
+                    else if (event.team === 'away') awayGoals++;
+                }
+            });
+            setCurrentHomeScore(homeGoals);
+            setCurrentAwayScore(awayGoals);
+        }, (error) => {
+            // ignore
+        });
+
+        return () => unsubscribe();
+    }, [matchId]);
+
+    // Tikajúci časovač – počíta čas každých 200ms
+    React.useEffect(() => {
+        const updateTime = () => {
+            const data = matchDataRef.current;
+            if (!data) {
+                // Fallback z pôvodného match objektu
+                const fallbackPeriod = match?.currentPeriod || 1;
+                const fallbackOffset = match?.manualTimeOffset || 0;
+                let fallbackTotal = ((fallbackPeriod - 1) * periodDurationRef.current * 60) + fallbackOffset;
+                setDisplayTime(fallbackTotal);
+                return;
+            }
+
+            const periodLength = periodDurationRef.current * 60;
+            const currentPeriodNum = data.currentPeriod || 1;
+            let currentPeriodTime = data.manualTimeOffset || 0;
+
+            if (data.status === 'in-progress' && data.startedAt) {
+                const startedAtMs = data.startedAt.toDate 
+                    ? data.startedAt.toDate().getTime() 
+                    : new Date(data.startedAt).getTime();
+                const elapsed = Math.floor((Date.now() - startedAtMs) / 1000);
+                currentPeriodTime = (data.manualTimeOffset || 0) + elapsed;
+                if (currentPeriodTime > periodLength) currentPeriodTime = periodLength;
+            }
+
+            const totalTime = ((currentPeriodNum - 1) * periodLength) + currentPeriodTime;
+            setDisplayTime(totalTime);
+        };
+
+        updateTime();
+        const interval = setInterval(updateTime, 200);
+        return () => clearInterval(interval);
+    }, [matchId, match]);
+
     if (!isVisible) return null;
+
+    // Formátovanie času MM:SS
+    const formatTime = (totalSeconds) => {
+        const totalMins = Math.floor(Math.max(0, totalSeconds) / 60);
+        const totalSecs = Math.max(0, totalSeconds) % 60;
+        return `${totalMins.toString().padStart(2, '0')}:${totalSecs.toString().padStart(2, '0')}`;
+    };
+
+    const isCompleted = matchStatus === 'completed';
+    const showScore = isResultAvailable || isCompleted || currentHomeScore > 0 || currentAwayScore > 0;
 
     return React.createElement(
         'div',
@@ -3116,34 +3266,46 @@ const StickyMatchHeader = ({ match, homeTeamName, awayTeamName, homeScore, awayS
                     categoryName || 'Bez kategórie'
                 )
             ),
-            // STRED – tímy a skóre
+            // STRED – tímy, skóre a čas
             React.createElement(
                 'div',
                 { className: 'flex items-center gap-3 flex-1 justify-center min-w-0' },
                 // Domáci
                 React.createElement(
                     'span',
-                    { className: 'font-semibold text-gray-800 text-sm truncate max-w-[35%] text-right' },
+                    { className: 'font-semibold text-gray-800 text-sm truncate max-w-[30%] text-right' },
                     homeTeamName
                 ),
-                // Skóre
+                // Skóre + čas
                 React.createElement(
                     'div',
-                    {
-                        className: 'px-3 py-1 rounded-lg font-bold text-lg whitespace-nowrap',
-                        style: {
-                            backgroundColor: matchColors.backgroundColor,
-                            color: matchColors.textColor
-                        }
-                    },
-                    isResultAvailable
-                        ? `${homeScore} : ${awayScore}`
-                        : 'vs'
+                    { className: 'flex flex-col items-center gap-0.5' },
+                    React.createElement(
+                        'div',
+                        {
+                            className: 'px-3 py-1 rounded-lg font-bold text-lg whitespace-nowrap',
+                            style: {
+                                backgroundColor: matchColors.backgroundColor,
+                                color: matchColors.textColor
+                            }
+                        },
+                        showScore
+                            ? `${currentHomeScore} : ${currentAwayScore}`
+                            : 'vs'
+                    ),
+                    // Čas zápasu
+                    React.createElement(
+                        'div',
+                        { className: 'text-[10px] font-mono font-medium text-gray-600 whitespace-nowrap' },
+                        isCompleted
+                            ? 'Koniec'
+                            : `${formatTime(displayTime)} • P${currentPeriod}/${totalPeriods}`
+                    )
                 ),
                 // Hostia
                 React.createElement(
                     'span',
-                    { className: 'font-semibold text-gray-800 text-sm truncate max-w-[35%] text-left' },
+                    { className: 'font-semibold text-gray-800 text-sm truncate max-w-[30%] text-left' },
                     awayTeamName
                 )
             ),
