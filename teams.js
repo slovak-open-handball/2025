@@ -2093,7 +2093,21 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                             if (endTs == null) endTs = whenRange.startTs + (i + 1) * step;
                         }
 
-                        const busName = (seg && (seg.busName || seg.text)) || v.text || v.busName || '';
+                        const busName =
+                            (v.text && String(v.text).trim()) ||
+                            (v.busName && String(v.busName).trim()) ||
+                            (seg && (seg.busName || seg.text)) ||
+                            '';
+                        
+                        // Debug (dočasne)
+                        console.log('[transport-leg]', {
+                            key,
+                            vText: v.text,
+                            vBusName: v.busName,
+                            segBusName: seg && seg.busName,
+                            segText: seg && seg.text,
+                            chosen: busName,
+                        });
 
                         legs.push({
                             fromName: fromStop.name,
