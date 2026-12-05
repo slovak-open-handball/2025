@@ -3097,44 +3097,92 @@ const StickyMatchHeader = ({
 
     // 🔥 Sledovanie šírky ľavého menu – reaguje na zbalenie/rozbalenie
     React.useEffect(() => {
-        const leftMenu = document.querySelector('.left-menu, #left-menu, nav[class*="fixed"], aside[class*="fixed"]');
-        if (!leftMenu) {
-            // Ak nenájdeme menu, skúsime použiť placeholder vľavo v HTML
-            const placeholder = document.querySelector('main > .flex-shrink-0');
-            if (placeholder) {
-                const updateWidth = () => {
-                    const w = placeholder.offsetWidth;
-                    if (w > 0) setMenuWidth(w);
-                };
-                updateWidth();
-                const observer = new MutationObserver(updateWidth);
-                observer.observe(placeholder, { attributes: true, attributeFilter: ['class', 'style'] });
-                window.addEventListener('resize', updateWidth);
-                return () => {
-                    observer.disconnect();
-                    window.removeEventListener('resize', updateWidth);
-                };
-            }
-            return;
-        }
+        // Priorita 1: reálne ľavé menu (fixed element)
+        const findLeftMenu = () => {
+            return (
+                document.querySelector('.left-menu') ||
+                document.getElementById('left-menu') ||
+                document.querySelector('nav.fixed') ||
+                document.querySelector('aside.fixed') ||
+                document.querySelector('[class*="sidebar"]') ||
+                document.querySelector('[class*="left-menu"]') ||
+                document.querySelector('#menu-placeholder > *') // menu sa vkladá do tohto placeholderu
+            );
+        };
+
+        const leftMenu = findLeftMenu();
 
         const updateWidth = () => {
-            const w = leftMenu.offsetWidth;
-            if (w > 0) setMenuWidth(w);
+            // Priorita 1: reálne menu
+            if (leftMenu) {
+                const w = leftMenu.offsetWidth;
+                if (w > 0) {
+                    setMenuWidth(w);
+                    return;
+                }
+            }
+
+            // Priorita 2: globálna premenná, ktorú môže nastavovať menu
+            if (typeof window.leftMenuWidth === 'number' && window.leftMenuWidth > 0) {
+                setMenuWidth(window.leftMenuWidth);
+                return;
+            }
+
+            // Priorita 3: placeholder vľavo (ale ten má vždy w-16, takže len fallback)
+            const placeholder = document.querySelector('main > .flex-shrink-0');
+            if (placeholder) {
+                const w = placeholder.offsetWidth;
+                if (w > 0) {
+                    setMenuWidth(w);
+                    return;
+                }
+            }
+
+            // Fallback: 64px (zbalené)
+            setMenuWidth(64);
         };
 
         updateWidth();
 
-        // MutationObserver sleduje zmeny tried (napr. w-16 ↔ w-64)
-        const observer = new MutationObserver(updateWidth);
-        observer.observe(leftMenu, { attributes: true, attributeFilter: ['class', 'style'] });
+        // MutationObserver na reálne menu (sleduje zmenu triedy / style)
+        let observer = null;
+        if (leftMenu) {
+            observer = new MutationObserver(updateWidth);
+            observer.observe(leftMenu, { attributes: true, attributeFilter: ['class', 'style'] });
+        }
 
-        // Fallback – reaguje aj na resize okna
+        // Fallback: MutationObserver na placeholder (ak menu nemáme)
+        let placeholderObserver = null;
+        if (!leftMenu) {
+            const placeholder = document.querySelector('main > .flex-shrink-0');
+            if (placeholder) {
+                placeholderObserver = new MutationObserver(updateWidth);
+                placeholderObserver.observe(placeholder, { attributes: true, attributeFilter: ['class', 'style'] });
+            }
+        }
+
+        // Custom event – ak menu vysiela pri rozbalení/zbalení
+        const handleMenuToggle = (e) => {
+            if (e && e.detail && typeof e.detail.width === 'number') {
+                setMenuWidth(e.detail.width);
+            } else {
+                updateWidth();
+            }
+        };
+        window.addEventListener('leftMenuToggled', handleMenuToggle);
+
+        // Reaguje aj na resize okna
         window.addEventListener('resize', updateWidth);
 
+        // 🔥 Polling fallback – každých 300ms skontroluje šírku (pre istotu)
+        const pollInterval = setInterval(updateWidth, 300);
+
         return () => {
-            observer.disconnect();
+            if (observer) observer.disconnect();
+            if (placeholderObserver) placeholderObserver.disconnect();
+            window.removeEventListener('leftMenuToggled', handleMenuToggle);
             window.removeEventListener('resize', updateWidth);
+            clearInterval(pollInterval);
         };
     }, []);
 
