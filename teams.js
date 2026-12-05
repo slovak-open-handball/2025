@@ -1972,6 +1972,9 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         // --- Načítanie places, buses, accommodation z window.__transportPerTeamBuffer ---
         let placesMap = {};
         let busesMap = {};
+        // 🔥 Normalizované názvy miest s príznakom z logged-in-transport.js
+        let meetingPointNormSet = new Set();
+        let externalArrivalNormSet = new Set();
         let lastTransfersObj = null;
         let teamAccommodation = '';
 
@@ -2018,11 +2021,19 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             try {
                 const placesSnap = await getDocs(collection(window.db, 'places'));
                 const mapP = {};
+                const meetingSet = new Set();
+                const externalSet = new Set();
                 placesSnap.forEach((d) => {
                     const data = d.data() || {};
                     mapP[d.id] = data.name || '';
+                    const norm = normalizePlaceName(data.name || '');
+                    if (!norm) return;
+                    if (data.isMeetingPointStop === true) meetingSet.add(norm);
+                    if (data.isExternalArrivalStop === true) externalSet.add(norm);
                 });
                 placesMap = mapP;
+                meetingPointNormSet = meetingSet;
+                externalArrivalNormSet = externalSet;
             } catch (e) {
                 console.warn('[transports] places load error:', e);
             }
@@ -3224,8 +3235,11 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 if (!firstTournamentDayKeyFinal || dk < firstTournamentDayKeyFinal) firstTournamentDayKeyFinal = dk;
             }
             
-            // 🔥 Miesto zrazu – podľa názvu miesta (normalizePlaceName ho tiež odstraňuje ako prefix)
-            const isMeetingPlaceName = (name) => /^miest[oa]\s+zrazu/i.test(String(name || '').trim());
+            // 🔥 Miesto zrazu = zastávka s príznakom isMeetingPointStop v kolekcii places
+            const isMeetingPlaceName = (name) => {
+                const n = normPlace(name);
+                return !!n && meetingPointNormSet.has(n);
+            };
 
             const finalFiltered = filteredEvents.filter((ev) => {
                 if (ev.kind !== 'transfer') return true;
@@ -3250,9 +3264,9 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                     if (isMidnightStart) {
                         const rawFrom = evLegs[0]?.fromName;
                         if (hasAccom) {
-                            if (normPlace(rawFrom) !== nAccom) return false;
+                            if (normPlace(rawFrom) !== nAccom) return false;   // s ubytovaním: musí začínať na ubytovaní
                         } else {
-                            if (!isMeetingPlaceName(rawFrom)) return false;
+                            if (!isMeetingPlaceName(rawFrom)) return false;    // bez ubytovania: musí začínať na mieste zrazu
                         }
                         return true;
                     }
