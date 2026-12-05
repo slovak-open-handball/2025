@@ -3076,16 +3076,20 @@ const StickyMatchHeader = ({
     const [periodDuration, setPeriodDuration] = React.useState(20);
     const [matchStatus, setMatchStatus] = React.useState(match?.status || 'scheduled');
 
-    // 🔥 Šírka ľavého menu – dynamická podľa stavu (zbalené / rozbalené)
+    // 🔥 Šírka ľavého menu
     const [menuWidth, setMenuWidth] = React.useState(64);
 
     const headerRef = React.useRef(null);
-    const matchDataRef = React.useRef(null);
     const periodDurationRef = React.useRef(20);
     const totalPeriodsRef = React.useRef(1);
-    const currentPeriodRef = React.useRef(1);
+    
+    // 🔥 Lokálne referencie pre výpočet času – aktualizujú sa pri každom renderi z match prop
+    const matchStartedAtRef = React.useRef(null);
+    const matchManualOffsetRef = React.useRef(0);
+    const matchCurrentPeriodRef = React.useRef(1);
+    const matchStatusRef = React.useRef('scheduled');
 
-    // Scroll listener – zobrazí panel pri skrolovaní
+    // Scroll listener
     React.useEffect(() => {
         const handleScroll = () => {
             setIsVisible(window.scrollY > 150);
@@ -3113,19 +3117,16 @@ const StickyMatchHeader = ({
 
         const updateWidth = () => {
             if (leftMenu) {
-                // getBoundingClientRect je presnejší počas animácie
                 const w = leftMenu.getBoundingClientRect().width;
                 if (w > 0) {
                     setMenuWidth(w);
                     return;
                 }
             }
-
             if (typeof window.leftMenuWidth === 'number' && window.leftMenuWidth > 0) {
                 setMenuWidth(window.leftMenuWidth);
                 return;
             }
-
             const placeholder = document.querySelector('main > .flex-shrink-0');
             if (placeholder) {
                 const w = placeholder.getBoundingClientRect().width;
@@ -3134,41 +3135,28 @@ const StickyMatchHeader = ({
                     return;
                 }
             }
-
             setMenuWidth(64);
         };
 
         updateWidth();
 
-        // 🔥 MutationObserver – reaguje OKAMŽITE na zmenu triedy
         let observer = null;
         if (leftMenu) {
             observer = new MutationObserver(() => {
-                // Okamžite nastav podľa triedy (bez čakania na animáciu)
                 const cl = leftMenu.className || '';
                 if (cl.includes('w-64') || cl.includes('w-72') || cl.includes('expanded')) {
                     setMenuWidth(256);
                 } else if (cl.includes('w-16') || cl.includes('w-20') || cl.includes('collapsed')) {
                     setMenuWidth(64);
                 }
-                // Aj tak skús presnú šírku (pre prípad iných tried)
                 updateWidth();
             });
             observer.observe(leftMenu, { attributes: true, attributeFilter: ['class', 'style'] });
         }
 
-        // 🔥 transitionend – po skončení animácie menu nastav presnú šírku
-        const handleTransitionEnd = () => {
-            updateWidth();
-        };
-        if (leftMenu) {
-            leftMenu.addEventListener('transitionend', handleTransitionEnd);
-        }
-
-        // Fallback: resize okna
+        const handleTransitionEnd = () => updateWidth();
+        if (leftMenu) leftMenu.addEventListener('transitionend', handleTransitionEnd);
         window.addEventListener('resize', updateWidth);
-
-        // 🔥 ŽIADNY polling – odstránený, aby nebolo oneskorenie
 
         return () => {
             if (observer) observer.disconnect();
@@ -3189,7 +3177,7 @@ const StickyMatchHeader = ({
         }
     }, [isVisible]);
 
-    // Načítanie nastavení kategórie (periódy, dĺžka periódy)
+    // Načítanie nastavení kategórie
     React.useEffect(() => {
         if (categorySettings) {
             if (categorySettings.periods !== undefined) {
@@ -3213,34 +3201,25 @@ const StickyMatchHeader = ({
         }
     }, [categorySettings, match?.categoryId]);
 
-    // Live listener na match dokument – skóre + status + čas
+    // 🔥 Aktualizácia lokálnych refs z match prop (MatchDetailView ho aktualizuje z onSnapshot)
     React.useEffect(() => {
-        if (!window.db || !matchId) return;
-
-        const matchRef = doc(window.db, 'matches', matchId);
-        const unsubscribe = onSnapshot(matchRef, (docSnap) => {
-            if (!docSnap.exists()) return;
-            const data = docSnap.data();
-            matchDataRef.current = data;
-
-            if (data.homeScore !== undefined && data.homeScore !== null) {
-                setCurrentHomeScore(data.homeScore);
-            }
-            if (data.awayScore !== undefined && data.awayScore !== null) {
-                setCurrentAwayScore(data.awayScore);
-            }
-
-            setMatchStatus(data.status || 'scheduled');
-            if (data.currentPeriod) {
-                setCurrentPeriod(data.currentPeriod);
-                currentPeriodRef.current = data.currentPeriod;
-            }
-        }, (error) => {
-            // ignore
-        });
-
-        return () => unsubscribe();
-    }, [matchId]);
+        if (!match) return;
+        
+        matchStartedAtRef.current = match.startedAt || null;
+        matchManualOffsetRef.current = match.manualTimeOffset || 0;
+        matchCurrentPeriodRef.current = match.currentPeriod || 1;
+        matchStatusRef.current = match.status || 'scheduled';
+        
+        setCurrentPeriod(match.currentPeriod || 1);
+        setMatchStatus(match.status || 'scheduled');
+        
+        if (match.homeScore !== undefined && match.homeScore !== null) {
+            setCurrentHomeScore(match.homeScore);
+        }
+        if (match.awayScore !== undefined && match.awayScore !== null) {
+            setCurrentAwayScore(match.awayScore);
+        }
+    }, [match]);
 
     // Live listener na matchEvents – počítanie gólov v reálnom čase
     React.useEffect(() => {
@@ -3268,39 +3247,34 @@ const StickyMatchHeader = ({
         return () => unsubscribe();
     }, [matchId]);
 
-    // Tikajúci časovač – počíta čas každých 200ms
+    // 🔥 LOKÁLNY ČASOVAČ – počíta čas z matchStartedAtRef a matchManualOffsetRef
+    // Bez čakania na Firestore – okamžitá odozva
     React.useEffect(() => {
         const updateTime = () => {
-            const data = matchDataRef.current;
-            if (!data) {
-                const fallbackPeriod = match?.currentPeriod || 1;
-                const fallbackOffset = match?.manualTimeOffset || 0;
-                let fallbackTotal = ((fallbackPeriod - 1) * periodDurationRef.current * 60) + fallbackOffset;
-                setDisplayTime(fallbackTotal);
-                return;
-            }
-
             const periodLength = periodDurationRef.current * 60;
-            const currentPeriodNum = data.currentPeriod || 1;
-            let currentPeriodTime = data.manualTimeOffset || 0;
-
-            if (data.status === 'in-progress' && data.startedAt) {
-                const startedAtMs = data.startedAt.toDate 
-                    ? data.startedAt.toDate().getTime() 
-                    : new Date(data.startedAt).getTime();
+            const currentPeriodNum = matchCurrentPeriodRef.current || 1;
+            const status = matchStatusRef.current;
+            
+            let currentPeriodTime = matchManualOffsetRef.current || 0;
+            
+            if (status === 'in-progress' && matchStartedAtRef.current) {
+                const startedAtMs = matchStartedAtRef.current.toDate 
+                    ? matchStartedAtRef.current.toDate().getTime() 
+                    : new Date(matchStartedAtRef.current).getTime();
                 const elapsed = Math.floor((Date.now() - startedAtMs) / 1000);
-                currentPeriodTime = (data.manualTimeOffset || 0) + elapsed;
+                currentPeriodTime = (matchManualOffsetRef.current || 0) + elapsed;
                 if (currentPeriodTime > periodLength) currentPeriodTime = periodLength;
             }
-
+            
             const totalTime = ((currentPeriodNum - 1) * periodLength) + currentPeriodTime;
             setDisplayTime(totalTime);
         };
 
         updateTime();
-        const interval = setInterval(updateTime, 200);
+        // 🔥 100ms interval pre plynulejšiu odozvu (predtým 200ms)
+        const interval = setInterval(updateTime, 100);
         return () => clearInterval(interval);
-    }, [matchId, match]);
+    }, []);
 
     if (!isVisible) return null;
 
@@ -3313,7 +3287,6 @@ const StickyMatchHeader = ({
     const isCompleted = matchStatus === 'completed';
     const showScore = isResultAvailable || isCompleted || currentHomeScore > 0 || currentAwayScore > 0;
 
-    // 🔥 Posun iba podľa šírky menu – šírka zostáva fixná
     const menuHalfWidth = menuWidth / 2;
 
     return React.createElement(
@@ -3323,13 +3296,10 @@ const StickyMatchHeader = ({
             className: 'fixed z-40 bg-white shadow-md border border-gray-200 rounded-xl transition-transform duration-200',
             style: {
                 top: '60px',
-                // Posun o polovicu šírky menu doprava (centrovanie v obsahovej časti)
                 left: `calc(50% + ${menuHalfWidth}px)`,
                 transform: isVisible ? 'translateX(-50%) translateY(0)' : 'translateX(-50%) translateY(-100%)',
-                // 🔥 Skrátené transition – bez oneskorenia
                 transition: 'transform 0.2s ease, opacity 0.2s ease, left 0.2s ease',
                 opacity: isVisible ? 1 : 0,
-                // Šírka zostáva FIXNÁ – 50%
                 width: '50%',
                 maxWidth: '50%'
             }
@@ -3337,9 +3307,7 @@ const StickyMatchHeader = ({
         React.createElement(
             'div',
             { className: 'px-4 py-3 flex items-center justify-between gap-4' },
-            // 🔥 Kategória ODSTRÁNENÁ – prázdny ľavý blok pre symetriu
             React.createElement('div', { className: 'w-20' }),
-            // STRED – poradie: domáci tím → góly domáci → čas → góly hostia → hostia tím
             React.createElement(
                 'div',
                 { className: 'flex items-center gap-2 flex-1 justify-center min-w-0' },
@@ -3395,7 +3363,6 @@ const StickyMatchHeader = ({
                     awayTeamName
                 )
             ),
-            // PRAVÁ STRANA – prázdne (rezerva pre symetriu)
             React.createElement('div', { className: 'w-20' })
         )
     );
