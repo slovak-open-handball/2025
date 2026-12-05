@@ -3086,16 +3086,20 @@ const StickyMatchHeader = ({ match, homeTeamName, awayTeamName, homeScore, awayS
         'div',
         {
             ref: headerRef,
-            className: 'fixed top-0 left-0 right-0 z-40 bg-white shadow-md border-b border-gray-200 transition-transform duration-200',
+            className: 'fixed z-40 bg-white shadow-md border border-gray-200 rounded-xl transition-transform duration-200',
             style: {
-                transform: isVisible ? 'translateY(0)' : 'translateY(-100%)',
+                top: '30px',
+                left: '50%',
+                transform: isVisible ? 'translateX(-50%) translateY(0)' : 'translateX(-50%) translateY(-100%)',
                 transition: 'transform 0.2s ease, opacity 0.2s ease',
-                opacity: isVisible ? 1 : 0
+                opacity: isVisible ? 1 : 0,
+                width: '50%',
+                maxWidth: '50%'
             }
         },
         React.createElement(
             'div',
-            { className: 'max-w-6xl mx-auto px-4 py-2 flex items-center justify-between gap-4' },
+            { className: 'px-4 py-2 flex items-center justify-between gap-4' },
             // ĽAVÁ STRANA – kategória
             React.createElement(
                 'div',
