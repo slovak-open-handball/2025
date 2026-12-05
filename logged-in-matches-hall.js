@@ -3106,7 +3106,7 @@ const StickyMatchHeader = ({
         const leftMenu = document.getElementById('left-menu');
         const placeholder = document.querySelector('#main-content-area > .flex-shrink-0');
     
-        let settleRaf = null;
+        let settleTimer = null;
     
         const updateRect = () => {
             const rect = targetEl.getBoundingClientRect();
@@ -3121,22 +3121,16 @@ const StickyMatchHeader = ({
     
         // 🔥 Meranie počas animácie menu – opakuje sa ~350 ms, aby sa chytil ustálený layout
         const scheduleSettleMeasurements = () => {
-            if (settleRaf) cancelAnimationFrame(settleRaf);
-
-            let frames = 0;
-            const maxFrames = 10; // ~160 ms pri 60 Hz, dosť na väčšinu CSS prechodov
-
-            const tick = () => {
+            if (settleTimer) clearInterval(settleTimer);
+            let elapsed = 0;
+            settleTimer = setInterval(() => {
                 updateRect();
-                frames++;
-                if (frames < maxFrames) {
-                    settleRaf = requestAnimationFrame(tick);
-                } else {
-                    settleRaf = null;
+                elapsed += 50;
+                if (elapsed >= 350) {
+                    clearInterval(settleTimer);
+                    settleTimer = null;
                 }
-            };
-        
-            settleRaf = requestAnimationFrame(tick);
+            }, 50);
         };
     
         updateRect();
@@ -3197,7 +3191,7 @@ const StickyMatchHeader = ({
             if (placeholderObserver) placeholderObserver.disconnect();
             window.removeEventListener('resize', updateRect);
             clearInterval(zoomInterval);
-            if (settleRaf) cancelAnimationFrame(settleRaf);
+            if (settleTimer) clearInterval(settleTimer);
         };
     }, []);
     
