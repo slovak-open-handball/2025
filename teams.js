@@ -3627,7 +3627,14 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 });
             });
 
-            const visibleTransports = transports.filter((t) => !hiddenTransportIds.has(t.id));
+            const hiddenParentKeys = new Set();
+            transports.forEach((t) => {
+                if (hiddenTransportIds.has(t.id)) {
+                    hiddenParentKeys.add(t.parentKey);
+                }
+            });
+            
+            const visibleTransports = transports.filter((t) => !hiddenParentKeys.has(t.parentKey));
 
             // 🔥 Rozdelenie času medzi po sebe idúce pešie presuny, ktoré sú
             // ohraničené koncom predchádzajúceho a odchodom nasledujúceho busu
