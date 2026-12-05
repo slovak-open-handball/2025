@@ -4521,28 +4521,64 @@ const TeamsOverviewApp = (props) => {
         };
     }, []);
 
+    const completedStatusRef = useRef(null);
+    const selectedTeamDetailsRef = useRef(null);
+
+    useEffect(() => {
+        selectedTeamDetailsRef.current = selectedTeamDetails;
+    }, [selectedTeamDetails]);
+    
     useEffect(() => {
         if (!window.db) return;
-        
+    
+        let debounceTimer = null;
         const matchesRef = collection(window.db, 'matches');
+    
         const unsubscribe = onSnapshot(matchesRef, (snapshot) => {
-            let shouldRefresh = false;
-            
-            snapshot.docChanges().forEach((change) => {
-                if (change.type === 'modified') {
-                    const data = change.doc.data();
-                    if (data.status === 'completed') {
-                        shouldRefresh = true;
-                    }
-                }
+            // Aktuálny stav "completed" pre každý zápas
+            const current = {};
+            snapshot.forEach((d) => {
+                current[d.id] = d.data().status === 'completed';
             });
-            
-            if (shouldRefresh) {
-                setMatchesRefreshKey(prev => prev + 1);
-            }
+    
+            const prev = completedStatusRef.current;
+            completedStatusRef.current = current;
+    
+            // Prvé načítanie len uloží východiskový stav, nič neobnovuje
+            if (prev === null) return;
+    
+            // Zmena = niektorý zápas prešiel do "completed" alebo z neho von (napr. reset)
+            const changed = Object.keys(current).some(
+                (id) => (prev[id] || false) !== current[id]
+            );
+            if (!changed) return;
+    
+            // Debounce, aby hromadná zmena (viac zápasov naraz) spustila jedno obnovenie
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => {
+                // Ak je otvorený detail tímu, zobraz loading ako pri prvom načítaní
+                if (selectedTeamDetailsRef.current) {
+                    setIsLoadingEvents(true);
+    
+                    if (window.__eventsLoadingTimeout) {
+                        clearTimeout(window.__eventsLoadingTimeout);
+                    }
+                    // Rovnaký časový odstup ako pri prvom načítaní – dá čas matchTrackeru
+                    // prepočítať mapovanie názvov tímov
+                    window.__eventsLoadingTimeout = setTimeout(() => {
+                        setIsLoadingEvents(false);
+                        window.__eventsLoadingTimeout = null;
+                    }, 5000);
+                }
+                // Zmena kľúča vynúti nové vytvorenie TeamEventsList
+                setMatchesRefreshKey((prevKey) => prevKey + 1);
+            }, 300);
         }, () => {});
-        
-        return () => unsubscribe();
+
+        return () => {
+            clearTimeout(debounceTimer);
+            unsubscribe();
+        };
     }, []);
 
     const tableContainerRef = useRef(null);
@@ -6042,7 +6078,7 @@ const TeamsOverviewApp = (props) => {
             // --- UDALOSTI TÍMU (zlúčené zápasy + stravovanie) ---
             // Zobrazí sa len ak je vybraný tím a aspoň jedna z verejných stránok je viditeľná
             (isAnyButtonSelected && (isCateringVisible || isMatchesVisible)) ? React.createElement(TeamEventsList, {
-                key: `${selectedTeamDetails.teamName}|${selectedTeamDetails.category || categoryFromUrl || ''}`,
+                key: `${selectedTeamDetails.teamName}|${selectedTeamDetails.category || categoryFromUrl || ''}|${matchesRefreshKey}`,
                 teamName: selectedTeamDetails.teamName,
                 categoryName: selectedTeamDetails.category || categoryFromUrl || '',
                 categoryId: categoryId,
