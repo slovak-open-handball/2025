@@ -3095,9 +3095,8 @@ const StickyMatchHeader = ({
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
-    // 🔥 Sledovanie šírky ľavého menu – reaguje na zbalenie/rozbalenie
+    // 🔥 Sledovanie šírky ľavého menu
     React.useEffect(() => {
-        // Priorita 1: reálne ľavé menu (fixed element)
         const findLeftMenu = () => {
             return (
                 document.querySelector('.left-menu') ||
@@ -3106,14 +3105,13 @@ const StickyMatchHeader = ({
                 document.querySelector('aside.fixed') ||
                 document.querySelector('[class*="sidebar"]') ||
                 document.querySelector('[class*="left-menu"]') ||
-                document.querySelector('#menu-placeholder > *') // menu sa vkladá do tohto placeholderu
+                document.querySelector('#menu-placeholder > *')
             );
         };
 
         const leftMenu = findLeftMenu();
 
         const updateWidth = () => {
-            // Priorita 1: reálne menu
             if (leftMenu) {
                 const w = leftMenu.offsetWidth;
                 if (w > 0) {
@@ -3122,13 +3120,11 @@ const StickyMatchHeader = ({
                 }
             }
 
-            // Priorita 2: globálna premenná, ktorú môže nastavovať menu
             if (typeof window.leftMenuWidth === 'number' && window.leftMenuWidth > 0) {
                 setMenuWidth(window.leftMenuWidth);
                 return;
             }
 
-            // Priorita 3: placeholder vľavo (ale ten má vždy w-16, takže len fallback)
             const placeholder = document.querySelector('main > .flex-shrink-0');
             if (placeholder) {
                 const w = placeholder.offsetWidth;
@@ -3138,20 +3134,17 @@ const StickyMatchHeader = ({
                 }
             }
 
-            // Fallback: 64px (zbalené)
             setMenuWidth(64);
         };
 
         updateWidth();
 
-        // MutationObserver na reálne menu (sleduje zmenu triedy / style)
         let observer = null;
         if (leftMenu) {
             observer = new MutationObserver(updateWidth);
             observer.observe(leftMenu, { attributes: true, attributeFilter: ['class', 'style'] });
         }
 
-        // Fallback: MutationObserver na placeholder (ak menu nemáme)
         let placeholderObserver = null;
         if (!leftMenu) {
             const placeholder = document.querySelector('main > .flex-shrink-0');
@@ -3161,7 +3154,6 @@ const StickyMatchHeader = ({
             }
         }
 
-        // Custom event – ak menu vysiela pri rozbalení/zbalení
         const handleMenuToggle = (e) => {
             if (e && e.detail && typeof e.detail.width === 'number') {
                 setMenuWidth(e.detail.width);
@@ -3170,11 +3162,8 @@ const StickyMatchHeader = ({
             }
         };
         window.addEventListener('leftMenuToggled', handleMenuToggle);
-
-        // Reaguje aj na resize okna
         window.addEventListener('resize', updateWidth);
 
-        // 🔥 Polling fallback – každých 300ms skontroluje šírku (pre istotu)
         const pollInterval = setInterval(updateWidth, 300);
 
         return () => {
@@ -3322,7 +3311,7 @@ const StickyMatchHeader = ({
     const isCompleted = matchStatus === 'completed';
     const showScore = isResultAvailable || isCompleted || currentHomeScore > 0 || currentAwayScore > 0;
 
-    // 🔥 Výpočet posunu a šírky podľa aktuálnej šírky menu
+    // 🔥 Posun iba podľa šírky menu – šírka zostáva fixná
     const menuHalfWidth = menuWidth / 2;
 
     return React.createElement(
@@ -3335,11 +3324,12 @@ const StickyMatchHeader = ({
                 // 🔥 Posun o polovicu šírky menu doprava (centrovanie v obsahovej časti)
                 left: `calc(50% + ${menuHalfWidth}px)`,
                 transform: isVisible ? 'translateX(-50%) translateY(0)' : 'translateX(-50%) translateY(-100%)',
-                transition: 'transform 0.2s ease, opacity 0.2s ease, left 0.3s ease, width 0.3s ease',
+                // 🔥 Animujeme iba `left` – šírka sa nemení
+                transition: 'transform 0.2s ease, opacity 0.2s ease, left 0.3s ease',
                 opacity: isVisible ? 1 : 0,
-                // 🔥 Šírka je 50% mínus polovica šírky menu (aby panel nezasahoval do menu)
-                width: `calc(50% - ${menuWidth}px)`,
-                maxWidth: `calc(50% - ${menuWidth}px)`
+                // 🔥 Šírka zostáva FIXNÁ – 50% (pôvodná šírka)
+                width: '50%',
+                maxWidth: '50%'
             }
         },
         React.createElement(
