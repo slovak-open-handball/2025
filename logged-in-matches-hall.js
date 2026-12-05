@@ -5001,20 +5001,20 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
     return React.createElement(
         'div',
         null,
-        // 🔥 STICKY PANEL – zobrazí sa pri skrolovaní
         React.createElement(StickyMatchHeader, {
             match: match,
-            homeTeamName: homeTeamMappedName || homeTeamDisplay,
-            awayTeamName: awayTeamMappedName || awayTeamDisplay,
+            matchId: match.id,
+            homeTeamName: homeTeamMappedName,
+            awayTeamName: awayTeamMappedName,
             homeScore: currentHomeScore,
             awayScore: currentAwayScore,
             categoryName: categoryDisplayName,
             categoryColor: categoryColor,
             lighterCategoryColor: lighterCategoryColor,
             matchColors: matchColors,
-            isResultAvailable: isResultAvailable
+            isResultAvailable: isResultAvailable,
+            categorySettings: categorySettings
         }),
-        // Pôvodný obsah – OBMOTAJ ním pôvodný return
         React.createElement(
             'div',
             { className: 'max-w-6xl mx-auto px-4 py-6' },
