@@ -3108,8 +3108,48 @@ const StickyMatchHeader = ({
     
         const updateRect = () => {
             const rect = targetEl.getBoundingClientRect();
+    
+            // 🔥 ZISTÍME, ČI JE ĽAVÉ MENU ZOBRAZENÉ ALEBO ZBALENÉ
+            // Predpokladáme, že zbalené menu má menšiu šírku (napr. < 100px),
+            // alebo použijeme triedu/style na #left-menu.
+            let isMenuCollapsed = false;
+            if (leftMenu) {
+                const menuRect = leftMenu.getBoundingClientRect();
+                // Ak je šírka menu menšia ako napr. 100px, považujeme ho za zbalené
+                isMenuCollapsed = menuRect.width < 100;
+    
+                // Alternatíva: ak máš na #left-menu triedu napr. 'collapsed'
+                // isMenuCollapsed = leftMenu.classList.contains('collapsed');
+            }
+    
+            // 🔥 OPACNÉ SPRÁVANIE:
+            // - Keď je menu ZBALENÉ → panel posunieme DOPRAVA (alebo doľava podľa potreby)
+            // - Keď je menu ROZBALENÉ → panel posunieme DOĽAVA
+            //
+            // Uprav podľa potreby. Napríklad:
+            //   Ak chceš, aby panel bol vždy zarovnaný s obsahom, použi rect.left.
+            //   Ak chceš opačné správanie, pridaj/uber offset podľa stavu menu.
+            //
+            // Príklad opačného správania:
+            //   - menu zbalené: panel sa posunie o šírku zbaleného menu doprava
+            //   - menu rozbalené: panel sa posunie o šírku rozbaleného menu doľava
+            //
+            // Alebo jednoduchšie: ak chceš, aby panel "skočil" na opačnú stranu
+            // podľa stavu menu, nastav left na základe stavu.
+    
+            // 🔥 TU NASTAVÍŠ POŽADOVANÉ SPRÁVANIE:
+            // Napríklad: ak je menu zbalené, panel bude na rect.left + 20px,
+            // ak je rozbalené, panel bude na rect.left - 20px (alebo podľa potreby).
+            //
+            // Alebo ak chceš, aby sa panel vôbec neposúval s obsahom, ale bol
+            // fixne pri ľavom okraji okna (napr. left: 0), tak nastav left: 0.
+            //
+            // Nižšie je príklad OPACNÉHO správania:
+            const offset = isMenuCollapsed ? 20 : -20; // uprav podľa potreby
+            const newLeft = Math.max(0, rect.left + offset);
+    
             setTargetRect({
-                left: rect.left,
+                left: newLeft,
                 width: rect.width
             });
         };
