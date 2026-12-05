@@ -2323,9 +2323,13 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 }
             }
 
-            return sorted.map((ev, origIdx) => {
+            / 🔥 Zachovaj PÔVODNÉ poradie (podľa indexu v `sorted`)
+            //    – legy v rámci transferu sa nesmú vymieňať
+            const mapped = sorted.map((ev, origIdx) => {
                 const assigned = assignments.get(origIdx);
-                if (!assigned) return ev;
+                if (!assigned) {
+                    return { ...ev, _origIdx: origIdx };
+                }
                 const { from: walkFrom, to: walkTo } = getEventPlaces(ev);
                 const startTimeStr = formatTimeOnly(assigned.startTs);
                 const endTimeStr = formatTimeOnly(assigned.endTs);
@@ -2371,12 +2375,15 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                     fromName: walkFrom,
                     toName: walkTo,
                     legs: updatedLegs,
+                    _origIdx: origIdx,
                 };
-            }).sort((a, b) => {
-                const aTs = a.ts != null && isFinite(a.ts) ? a.ts : Number.POSITIVE_INFINITY;
-                const bTs = b.ts != null && isFinite(b.ts) ? b.ts : Number.POSITIVE_INFINITY;
-                if (aTs !== bTs) return aTs - bTs;
-                return (KIND_PRIORITY[a.kind] ?? 9) - (KIND_PRIORITY[b.kind] ?? 9);
+            });
+
+            // Zoraď podľa PÔVODNÉHO indexu, aby sa legy v rámci transferu nepomiešali
+            return mapped.sort((a, b) => {
+                const aIdx = a._origIdx != null ? a._origIdx : Number.POSITIVE_INFINITY;
+                const bIdx = b._origIdx != null ? b._origIdx : Number.POSITIVE_INFINITY;
+                return aIdx - bIdx;
             });
         };
 
@@ -2549,7 +2556,13 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 const aTs = a.ts != null && isFinite(a.ts) ? a.ts : Number.POSITIVE_INFINITY;
                 const bTs = b.ts != null && isFinite(b.ts) ? b.ts : Number.POSITIVE_INFINITY;
                 if (aTs !== bTs) return aTs - bTs;
-                return (KIND_PRIORITY[a.kind] ?? 9) - (KIND_PRIORITY[b.kind] ?? 9);
+                const aP = KIND_PRIORITY[a.kind] ?? 9;
+                const bP = KIND_PRIORITY[b.kind] ?? 9;
+                if (aP !== bP) return aP - bP;
+                // 🔥 Ak sú rovnaké, zoraď podľa pôvodného indexu
+                const aIdx = a._origIdx != null ? a._origIdx : Number.POSITIVE_INFINITY;
+                const bIdx = b._origIdx != null ? b._origIdx : Number.POSITIVE_INFINITY;
+                return aIdx - bIdx;
             });
         };
 
