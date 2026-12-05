@@ -3102,18 +3102,18 @@ const StickyMatchHeader = ({
     React.useEffect(() => {
         const targetEl = document.getElementById('match-events-box');
         if (!targetEl) return;
-
+    
         const leftMenu = document.getElementById('left-menu');
         const placeholder = document.querySelector('#main-content-area > .flex-shrink-0');
-
+    
         const updateRect = () => {
             const rect = targetEl.getBoundingClientRect();
             setTargetRect({
-                left: rect.left + window.scrollX,   // pozícia voči dokumentu (X)
+                left: rect.left,
                 width: rect.width
             });
         };
-
+    
         updateRect();
 
         // 🔥 ResizeObserver – reaguje na zmenu veľkosti elementu (zoom, resize, layout)
