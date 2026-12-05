@@ -3663,38 +3663,12 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             );
 
             if (!isCateringOnly) {
-                // Info – vozidlo / peší presun
-                // 🔥 Zobraz len v prvom riadku (from), v druhom nechaj prázdnu bunku
+                // Info – prázdne (žiadny štítok presunu)
                 cells.push(
                     React.createElement(
                         'td',
                         { key: 'info', className: 'px-4 py-2' },
-                        rowKind === 'from'
-                            ? React.createElement(
-                                  'div',
-                                  { className: 'flex flex-wrap gap-1' },
-                                  (!leg.isWalking && leg.busName)
-                                      ? React.createElement('span', {
-                                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
-                                            style: {
-                                                backgroundColor: '#E5E7EB',
-                                                color: '#374151',
-                                                fontWeight: '500',
-                                            },
-                                        }, `Vozidlo: ${leg.busName}`)
-                                      : null,
-                                  leg.isWalking
-                                      ? React.createElement('span', {
-                                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
-                                            style: {
-                                                backgroundColor: '#FEF3C7',
-                                                color: '#92400E',
-                                                fontWeight: '500',
-                                            },
-                                        }, 'Peší presun')
-                                      : null
-                              )
-                            : null
+                        null
                     )
                 );
                 cells.push(
