@@ -3629,16 +3629,47 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                         Math.abs(run[run.length - 1]._endTs - gapEnd) <= MIN_MS;
 
                     if (bracketed) {
-                        const step = (gapEnd - gapStart) / run.length;
-                        run.forEach((w, k) => {
-                            const s = k === 0
-                                ? gapStart
-                                : Math.round((gapStart + k * step) / MIN_MS) * MIN_MS;
-                            const e = k === run.length - 1
-                                ? gapEnd
-                                : Math.round((gapStart + (k + 1) * step) / MIN_MS) * MIN_MS;
-                            timeOverrides.set(w.id, { startTs: s, endTs: e });
-                        });
+                        const gapStartDate = new Date(gapStart);
+                        const gapEndDate = new Date(gapEnd);
+                        const crossesMidnight = gapStartDate.toDateString() !== gapEndDate.toDateString();
+
+                        if (crossesMidnight) {
+                            // 🔥 Presun cez polnoc: prvý peší presun do 23:59, ostatné od 0:00 do konca medzery
+                            const endOfFirstDay = new Date(
+                                gapStartDate.getFullYear(), gapStartDate.getMonth(), gapStartDate.getDate(), 23, 59, 0, 0
+                            ).getTime();
+                            const startOfNextDay = new Date(
+                                gapEndDate.getFullYear(), gapEndDate.getMonth(), gapEndDate.getDate(), 0, 0, 0, 0
+                            ).getTime();
+                    
+                            // prvý presun: gapStart → 23:59
+                            timeOverrides.set(run[0].id, { startTs: gapStart, endTs: endOfFirstDay });
+                    
+                            // ostatné: 0:00 → gapEnd (ak ich je viac, rozdelia sa rovnomerne v rámci nového dňa)
+                            const rest = run.slice(1);
+                            const restStep = (gapEnd - startOfNextDay) / rest.length;
+                            rest.forEach((w, k) => {
+                                const s = k === 0
+                                    ? startOfNextDay
+                                    : Math.round((startOfNextDay + k * restStep) / MIN_MS) * MIN_MS;
+                                const e = k === rest.length - 1
+                                    ? gapEnd
+                                    : Math.round((startOfNextDay + (k + 1) * restStep) / MIN_MS) * MIN_MS;
+                                timeOverrides.set(w.id, { startTs: s, endTs: e });
+                            });
+                        } else {
+                            // pôvodné rovnomerné rozdelenie
+                            const step = (gapEnd - gapStart) / run.length;
+                            run.forEach((w, k) => {
+                                const s = k === 0
+                                    ? gapStart
+                                    : Math.round((gapStart + k * step) / MIN_MS) * MIN_MS;
+                                const e = k === run.length - 1
+                                    ? gapEnd
+                                    : Math.round((gapStart + (k + 1) * step) / MIN_MS) * MIN_MS;
+                                timeOverrides.set(w.id, { startTs: s, endTs: e });
+                            });
+                        }
                     }
                 }
                 i = j;
