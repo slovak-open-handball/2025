@@ -3098,7 +3098,7 @@ const StickyMatchHeader = ({
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
-    // 🔥 Sledovanie šírky ľavého menu – OKAMŽITÁ reakcia (bez rAF)
+    // 🔥 Sledovanie šírky ľavého menu – OKAMŽITÉ nastavenie (transition na paneli to vyhladí)
     React.useEffect(() => {
         const findLeftMenu = () => {
             return (
@@ -3140,14 +3140,12 @@ const StickyMatchHeader = ({
         let observer = null;
         if (leftMenu) {
             observer = new MutationObserver(() => {
-                // Okamžite nastav podľa triedy – bez čakania na animáciu
                 const cl = leftMenu.className || '';
                 if (cl.includes('w-64') || cl.includes('w-72') || cl.includes('expanded')) {
                     setMenuWidth(256);
                 } else if (cl.includes('w-16') || cl.includes('w-20') || cl.includes('collapsed')) {
                     setMenuWidth(64);
                 }
-                // Aj tak skús presnú šírku
                 updateWidth();
             });
             observer.observe(leftMenu, { attributes: true, attributeFilter: ['class', 'style'] });
@@ -3305,8 +3303,8 @@ const StickyMatchHeader = ({
                 top: '60px',
                 left: `calc(50% + ${menuHalfWidth}px)`,
                 transform: isVisible ? 'translateX(-50%) translateY(0)' : 'translateX(-50%) translateY(-100%)',
-                // 🔥 ODSTRÁNENÉ 'left' z transition – panel sa posúva OKAMŽITE s obsahom
-                transition: 'transform 0.2s ease, opacity 0.2s ease',
+                // 🔥 PRIDANÝ transition na 'left' – panel sa posúva PLYNULO
+                transition: 'transform 0.2s ease, opacity 0.2s ease, left 0.3s ease',
                 opacity: isVisible ? 1 : 0,
                 width: '50%',
                 maxWidth: '50%'
