@@ -633,6 +633,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
     const teamNamesRef = useRef({});
     const [transports, setTransports] = useState([]);
     const [transportsLoading, setTransportsLoading] = useState(true);
+    const [showTransport, setShowTransport] = useState(false);
   
     useEffect(() => { 
         teamNamesRef.current = teamNames; 
@@ -1217,6 +1218,26 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             }
             setCateringSettingsLoading(false);
         }, () => { setCateringSettingsLoading(false); });
+        return () => unsub();
+    }, []);
+
+    // 🔥 Načítanie flagu, či zobrazovať dopravu (transporty)
+    useEffect(() => {
+        if (!window.db) { setShowTransport(false); return; }
+        const unsub = onSnapshot(doc(window.db, 'settings', 'transport'), (snap) => {
+            if (snap.exists()) {
+                const data = snap.data() || {};
+                const val =
+                    data.showTransport === true ||
+                    data.showTransports === true ||
+                    data.showTransportation === true ||
+                    data.isTransportVisible === true ||
+                    data.transportVisible === true;
+                setShowTransport(val);
+            } else {
+                setShowTransport(false);
+            }
+        }, () => { setShowTransport(false); });
         return () => unsub();
     }, []);
 
@@ -3407,8 +3428,11 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             });
         }
 
-        // 🔥 Pridaj transporty – zobrazujú sa vždy, keď existujú (nezávisle od matches/catering viditeľnosti)
-        const shouldShowTransports = (filter === null || filter === 'transports') && transports.length > 0;
+        // 🔥 Pridaj transporty – LEN ak je v DB nastavené showTransport === true
+        const shouldShowTransports =
+            showTransport === true &&
+            (filter === null || filter === 'transports') &&
+            transports.length > 0;
         if (shouldShowTransports) {
             transports.forEach((t) => {
                 if (!t._dateObj) return;
@@ -3432,7 +3456,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         });
     
         return rows;
-    }, [matches, cateringRows, transports, filter, isMatchesVisible, isCateringVisible]);
+    }, [matches, cateringRows, transports, filter, isMatchesVisible, isCateringVisible, showTransport]);
 
     // Zoskupenie podľa dňa
     const displayDays = React.useMemo(() => {
