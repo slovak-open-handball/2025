@@ -3159,7 +3159,24 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 });
             }
 
-            items.sort((a, b) => a._startTs - b._startTs);
+            // 🔥 Vypočítaj čas začiatku pre každý parentKey (transfer)
+            const transferStartTsByKey = new Map();
+            for (const item of items) {
+                const key = item.parentKey;
+                const ts = item._startTs;
+                if (!transferStartTsByKey.has(key) || (ts != null && ts < transferStartTsByKey.get(key))) {
+                    transferStartTsByKey.set(key, ts);
+                }
+            }
+
+            // 🔥 Zoraď items: primárne podľa času začiatku transferu, sekundárne podľa _legIdx
+            items.sort((a, b) => {
+                const aTransferTs = transferStartTsByKey.get(a.parentKey) ?? Number.POSITIVE_INFINITY;
+                const bTransferTs = transferStartTsByKey.get(b.parentKey) ?? Number.POSITIVE_INFINITY;
+                if (aTransferTs !== bTransferTs) return aTransferTs - bTransferTs;
+                // Ak majú rovnaký čas začiatku transferu, zoraď podľa _legIdx
+                return (a._legIdx ?? 0) - (b._legIdx ?? 0);
+            });
 
             // DEBUG
             console.groupCollapsed(
