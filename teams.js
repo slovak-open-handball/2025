@@ -2830,63 +2830,30 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         }).filter(Boolean);
 
         // ============================================================
-        // POMOCNÁ FUNKCIA: zoradí legy chronologicky podľa nadväznosti miest
+        // POMOCNÁ FUNKCIA: zoradí legy podľa poradia segmentov v transferi
         // a doplní chýbajúce časy (najmä peším legom) tak, aby na seba nadväzovali.
         // ============================================================
         const sortAndPatchLegsChronologically = (legs, whenRange, transferIsWalking) => {
             if (!Array.isArray(legs) || legs.length === 0) return legs;
         
-            const normP = (s) => normalizePlaceName(String(s || ''));
             const hasTime = (l) => l.startTs != null && isFinite(l.startTs) && l.endTs != null && isFinite(l.endTs);
         
-            // 1) Zoradenie legov podľa nadväznosti miest (greedy chain)
-            const remaining = legs.slice();
-            const ordered = [];
-        
-            let startIdx = remaining.findIndex((l) => hasTime(l));
-            if (startIdx === -1) {
-                const toNames = new Set(remaining.map((l) => normP(l.toName)));
-                startIdx = remaining.findIndex((l) => !toNames.has(normP(l.fromName)));
-                if (startIdx === -1) startIdx = 0;
-            }
-            if (remaining.some(hasTime)) {
-                let best = null;
-                remaining.forEach((l, i) => {
-                    if (!hasTime(l)) return;
-                    if (!best || l.startTs < best.startTs) best = { idx: i, startTs: l.startTs };
-                });
-                if (best) startIdx = best.idx;
-            }
-        
-            ordered.push(remaining.splice(startIdx, 1)[0]);
-        
-            while (remaining.length > 0) {
-                const last = ordered[ordered.length - 1];
-                const lastTo = normP(last.toName);
-                let nextIdx = remaining.findIndex((l) => normP(l.fromName) === lastTo);
-                if (nextIdx === -1) {
-                    let best = null;
-                    remaining.forEach((l, i) => {
-                        if (!hasTime(l)) return;
-                        if (!best || l.startTs < best.startTs) best = { idx: i, startTs: l.startTs };
-                    });
-                    nextIdx = best ? best.idx : 0;
-                }
-                ordered.push(remaining.splice(nextIdx, 1)[0]);
-            }
+            // 1) Zoradenie podľa segmentIndex (ak existuje), inak podľa pôvodného poradia
+            const ordered = legs
+                .map((l, idx) => ({ leg: l, idx, segIndex: l.segmentIndex != null ? l.segmentIndex : idx }))
+                .sort((a, b) => a.segIndex - b.segIndex)
+                .map((x) => ({ ...x.leg }));
         
             // 2) Doplnenie časov – pešie legy bez času dostanú čas tak, aby nadväzovali
-            const finalLegs = ordered.map((l) => ({ ...l }));
-        
-            for (let i = 0; i < finalLegs.length; i++) {
-                const leg = finalLegs[i];
+            for (let i = 0; i < ordered.length; i++) {
+                const leg = ordered[i];
                 const isWalkingLeg = leg.isWalking === true || transferIsWalking === true;
         
                 if (hasTime(leg)) continue;
                 if (!isWalkingLeg) continue;
         
-                const prev = i > 0 ? finalLegs[i - 1] : null;
-                const next = i < finalLegs.length - 1 ? finalLegs[i + 1] : null;
+                const prev = i > 0 ? ordered[i - 1] : null;
+                const next = i < ordered.length - 1 ? ordered[i + 1] : null;
         
                 let startTs = null;
                 if (prev && hasTime(prev)) {
@@ -2898,7 +2865,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 let endTs = null;
                 if (next && hasTime(next)) {
                     endTs = next.startTs;
-                } else if (i === finalLegs.length - 1 && whenRange?.endTs != null) {
+                } else if (i === ordered.length - 1 && whenRange?.endTs != null) {
                     endTs = whenRange.endTs;
                 }
         
@@ -2918,26 +2885,25 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 }
         
                 if (endTs != null) {
-                    const fallbackStart = endTs - 15 * 60 * 1000;
-                    leg.startTs = fallbackStart;
+                    leg.startTs = endTs - 15 * 60 * 1000;
                     leg.endTs = endTs;
                 }
             }
         
             // 3) Propagácia časov na zostávajúce legy bez času
-            for (let i = 1; i < finalLegs.length; i++) {
-                const leg = finalLegs[i];
+            for (let i = 1; i < ordered.length; i++) {
+                const leg = ordered[i];
                 if (hasTime(leg)) continue;
-                const prev = finalLegs[i - 1];
+                const prev = ordered[i - 1];
                 if (prev && hasTime(prev)) {
                     leg.startTs = prev.endTs;
                     leg.endTs = prev.endTs;
                 }
             }
         
-            return finalLegs;
+            return ordered;
         };
-
+      
         // --- Zber transferov z settings/transportTravelTimes ---
         const buildRawTransfers = (transfersObj) => {
             const rawTransfers = [];
@@ -3017,6 +2983,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                             busName: String(busName || '').trim(),
                             startTs,
                             endTs,
+                            segmentIndex: i,
                         });
                     }
                 } else {
