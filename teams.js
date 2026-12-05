@@ -1351,6 +1351,33 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         let cancelled = false;
         let timeoutId = null;
 
+        // Mapa places: id → name (aby sme vedeli resolvovať fromId/toId)
+        let placesMap = {};
+        let placesLoaded = false;
+        let lastTransfersObj = null;
+
+        const loadPlaces = async () => {
+            try {
+                const snap = await getDocs(collection(window.db, 'places'));
+                const map = {};
+                snap.forEach((d) => {
+                    const data = d.data() || {};
+                    map[d.id] = data.name || '';
+                });
+                placesMap = map;
+                placesLoaded = true;
+            } catch (e) {
+                console.warn('[transports] places load error:', e);
+                placesLoaded = true;
+            }
+        };
+
+        const resolvePlaceName = (id, fallback) => {
+            if (id && placesMap[id]) return placesMap[id];
+            if (fallback) return fallback;
+            return id || '';
+        };
+
         const processTransfers = (transfersObj) => {
             if (cancelled) return;
 
@@ -1400,6 +1427,19 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 const dateObj = new Date(startTs);
                 const timeLabel = formatTimeOnly(startTs);
 
+                // 🔥 Resolvovanie miest: primárne fromId/toId → placesMap, fallback z DB polí
+                const fromPlace = resolvePlaceName(
+                    v.fromId,
+                    v.fromLocation || v.fromName || v.from || ''
+                );
+                const toPlace = resolvePlaceName(
+                    v.toId,
+                    v.toLocation || v.toName || v.to || ''
+                );
+
+                // 🔥 Názov vozidla: v.text je v transport.js názov busu; fallback busName
+                const vehicleNumber = String(v.text || v.busName || v.vehicleName || '').trim();
+
                 items.push({
                     id: key,
                     key,
@@ -1408,10 +1448,10 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                     _timeLabel: timeLabel,
                     _startTs: startTs,
                     _endTs: endTs,
-                    fromPlace: v.fromLocation || v.fromName || '',
-                    toPlace: v.toLocation || v.toName || '',
+                    fromPlace,
+                    toPlace,
                     type: v.isWalking ? 'walk' : 'bus',
-                    vehicleNumber: v.text || '',
+                    vehicleNumber,
                 });
             });
 
@@ -1419,6 +1459,14 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             setTransports(items);
             setTransportsLoading(false);
         };
+
+        // Najprv načítame places, aby sme vedeli resolvovať názvy
+        loadPlaces().then(() => {
+            // Ak už medzitým prišiel transfers snapshot, spracuj ho
+            if (lastTransfersObj) {
+                processTransfers(lastTransfersObj);
+            }
+        });
 
         try {
             const ttRef = doc(window.db, 'settings', 'transportTravelTimes');
@@ -1430,6 +1478,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 }
                 const data = snap.data() || {};
                 const transfersObj = data.transfers || {};
+                lastTransfersObj = transfersObj;
                 processTransfers(transfersObj);
             }, (err) => {
                 console.warn('[transports] onSnapshot error:', err);
