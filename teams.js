@@ -3971,12 +3971,28 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             // 🔥 Ak ide o druhý riadok (čas konca + kam), potlač border medzi riadkami
             const isSecondRow = rowKind === 'to';
             const rowClass = isSecondRow
-                ? 'hover:bg-gray-50 transition-colors !border-t-0'
-                : 'hover:bg-gray-50 transition-colors';
+                ? 'transition-colors !border-t-0'
+                : 'transition-colors';
+
+            // 🔥 Spoločné zvýraznenie oboch riadkov presunu pri prechode myšou
+            const setPairHover = (event, isHovered) => {
+                const currentRow = event.currentTarget;
+                const pairRow = isSecondRow
+                    ? currentRow.previousElementSibling
+                    : currentRow.nextElementSibling;
+
+                currentRow.classList.toggle('bg-gray-50', isHovered);
+                if (pairRow) pairRow.classList.toggle('bg-gray-50', isHovered);
+            };
 
             return React.createElement(
                 'tr',
-                { key: `${entry.key}-${rowKind}`, className: rowClass },
+                {
+                    key: `${entry.key}-${rowKind}`,
+                    className: rowClass,
+                    onMouseEnter: (e) => setPairHover(e, true),
+                    onMouseLeave: (e) => setPairHover(e, false),
+                },
                 cells
             );
         };
