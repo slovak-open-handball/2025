@@ -3057,31 +3057,6 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 if (!lastTournamentDayKey || dk > lastTournamentDayKey) lastTournamentDayKey = dk;
             }
 
-            // Pomocná funkcia – zisti miesto kotvy (match/catering)
-            const getEventPlaceForAnchor = (ev) => {
-                if (!ev) return null;
-                if (ev.kind === 'match') {
-                    const parts = String(ev.label || '').split('|').map((s) => s.trim());
-                    return parts[1] || null;
-                }
-                if (ev.kind === 'catering') {
-                    const parts = String(ev.label || '').split('|').map((s) => s.trim());
-                    return parts[2] || null;
-                }
-                return null;
-            };
-
-            const firstTransferByDay = new Map();
-            for (const ev of filteredEvents) {
-                if (ev.kind !== 'transfer') continue;
-                const dk = ev.dayKey || getDayKeyFromTs(ev.ts);
-                if (!dk) continue;
-                const current = firstTransferByDay.get(dk);
-                if (!current || (ev.ts != null && isFinite(ev.ts) && (current.ts == null || ev.ts < current.ts))) {
-                    firstTransferByDay.set(dk, ev);
-                }
-            }
-
             const finalFiltered = filteredEvents.filter((ev) => {
                 if (ev.kind !== 'transfer') return true;
                 const hasRealTimes =
@@ -3100,27 +3075,6 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
                 const nFrom = normPlace(transferFrom);
                 const nTo = normPlace(transferTo);
-
-                // 🔥 NOVÉ: Prvý ranný presun dňa – ak nezačína na ubytovaní, skry ho
-                const firstTransferForDay = firstTransferByDay.get(evDayKey);
-                if (firstTransferForDay && firstTransferForDay.key === ev.key) {
-                    if (!hasAccom) {
-                        // bez ubytovania – prvý presun musí začínať na mieste prvej kotvy
-                        // (ak nezačína, skry ho)
-                        const firstAnchor = filteredEvents.find((e) => e.kind === 'match' || e.kind === 'catering');
-                        if (firstAnchor) {
-                            const firstPlace = normPlace(getEventPlaceForAnchor(firstAnchor));
-                            if (firstPlace && nFrom !== firstPlace) {
-                                return false;
-                            }
-                        }
-                    } else {
-                        // s ubytovaním – prvý presun musí začínať na ubytovaní
-                        if (nFrom !== nAccom) {
-                            return false;
-                        }
-                    }
-                }
 
                 if (hasAccom) {
                     if (nFrom === nAccom) return true;
