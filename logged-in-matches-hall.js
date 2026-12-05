@@ -3305,8 +3305,8 @@ const StickyMatchHeader = ({
                 transform: isVisible ? 'translateX(-50%) translateY(0)' : 'translateX(-50%) translateY(-100%)',
                 transition: 'transform 0.2s ease, opacity 0.2s ease, left 0.3s ease',
                 opacity: isVisible ? 1 : 0,
-                width: calc(50% - 40px),
-                maxWidth: calc(50% - 40px),
+                width: '47%',
+                maxWidth: '47%'
             }
         },
         React.createElement(
