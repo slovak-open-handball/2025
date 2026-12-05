@@ -3124,29 +3124,21 @@ const StickyMatchHeader = ({
             const rect = targetEl.getBoundingClientRect();
             const collapsed = isMenuCollapsed();
     
-            // 🔥 OPACITNÉ SPRÁVANIE:
-            // - Ak je menu ZBALENÉ, nastav pozíciu, ktorá sa predtým nastavovala pri ROZBALENOM
-            // - Ak je menu ROZBALENÉ, nastav pozíciu, ktorá sa predtým nastavovala pri ZBALENOM
-            // To znamená, že použijeme opačnú logiku – posunieme panel o šírku menu doprava/doľava.
-            // Prakticky: ak chceš vymeniť pozície, stačí pripočítať/odpočítať šírku menu.
-            // Keďže nevieme presnú šírku menu, použijeme šírku placeholderu (rozdiel).
+            // 🔥 ŠÍRKA SA NEMENÍ – vždy presne podľa cieľového boxu
+            const width = rect.width;
+    
+            // 🔥 MENÍ SA IBA POZÍCIA VĽAVO – opačná logika podľa stavu menu
             let left = rect.left;
-            let width = rect.width;
     
             if (placeholder) {
-                const phRect = placeholder.getBoundingClientRect();
-                const menuWidth = phRect.width;
+                const menuWidth = placeholder.getBoundingClientRect().width;
     
                 if (collapsed) {
-                    // Menu zbalené → chceme pozíciu ako pri ROZBALENOM
-                    // Pri rozbalenom bol left väčší (menu zaberalo viac) → posunieme doprava
+                    // Menu zbalené → chceme pozíciu ako pri ROZBALENOM (posun doprava)
                     left = rect.left + menuWidth;
-                    width = rect.width - menuWidth;
                 } else {
-                    // Menu rozbalené → chceme pozíciu ako pri ZBALENOM
-                    // Pri zbalenom bol left menší → posunieme doľava
+                    // Menu rozbalené → chceme pozíciu ako pri ZBALENOM (posun doľava)
                     left = rect.left - menuWidth;
-                    width = rect.width + menuWidth;
                 }
             }
     
