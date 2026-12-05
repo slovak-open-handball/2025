@@ -684,6 +684,12 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
     // --- Pomocné funkcie ---
     const cleanCategory = (cat) => String(cat || '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
 
+    const formatTimeOnly = (ts) => {
+        if (ts == null || !isFinite(ts)) return '';
+        const d = new Date(ts);
+        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    };
+
     const timeToMinutes = (t) => {
         if (!t || typeof t !== 'string') return null;
         const parts = t.split(':');
