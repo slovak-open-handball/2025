@@ -2862,15 +2862,67 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
     
             // 🔥 Posledný deň: presuny pred prvou udalosťou musia začínať na ubytovaní
             const finalTransfers = filterLastDayTransfersBeforeFirstAnchor(anchors, updatedTransfers);
+
+            // 🔥 Presun medzi dvoma udalosťami (zápas/stravovanie) sa zobrazí len ak
+            //    začína na mieste predchádzajúcej ALEBO končí na mieste nasledujúcej udalosti.
+            //    Inak sa vyhodí celý presun (všetky jeho legy).
+            const anchorsSorted = anchors
+                .filter((a) => a.ts != null && isFinite(a.ts))
+                .slice()
+                .sort((a, b) => a.ts - b.ts);
+            
+            const getAnchorPlace = (a) => {
+                const parts = String(a?.label || '').split('|').map((s) => s.trim());
+                if (a.kind === 'match') return parts[1] || null;
+                if (a.kind === 'catering') return parts[2] || null;
+                return null;
+            };
+            
+            const transfersBetweenAnchorsOk = finalTransfers.filter((ev) => {
+                const evStart = ev.startTs != null && isFinite(ev.startTs) ? ev.startTs : ev.sortTs;
+                const evEnd = ev.endTs != null && isFinite(ev.endTs) ? ev.endTs : evStart;
+                if (evStart == null || !isFinite(evStart)) return true;
+            
+                const evDay = ev.dayKey || getDayKeyFromTs(evStart);
+            
+                // posledná udalosť, ktorá skončila pred začiatkom presunu (v ten istý deň)
+                let prevAnchor = null;
+                // prvá udalosť, ktorá začína po konci presunu (v ten istý deň)
+                let nextAnchor = null;
+                for (const a of anchorsSorted) {
+                    if (getDayKeyFromTs(a.ts) !== evDay) continue;
+                    const aEnd = a.endTs != null && isFinite(a.endTs) ? a.endTs : a.ts;
+                    if (aEnd <= evStart + 60 * 1000) {
+                        if (!prevAnchor || aEnd > (prevAnchor.endTs ?? prevAnchor.ts)) prevAnchor = a;
+                    }
+                    if (a.ts >= evEnd - 60 * 1000) {
+                        if (!nextAnchor || a.ts < nextAnchor.ts) nextAnchor = a;
+                    }
+                }
+            
+                // filtruje sa len presun, ktorý je MEDZI dvoma udalosťami
+                if (!prevAnchor || !nextAnchor) return true;
+            
+                const prevPlace = normPlace(getAnchorPlace(prevAnchor));
+                const nextPlace = normPlace(getAnchorPlace(nextAnchor));
+                const legs = ev.legs || [];
+                const from = normPlace(legs[0]?.fromName || ev.fromName);
+                const to = normPlace(legs[legs.length - 1]?.toName || ev.toName);
+            
+                const startsAtPrev = !!prevPlace && from === prevPlace;
+                const endsAtNext = !!nextPlace && to === nextPlace;
+            
+                return startsAtPrev || endsAtNext;
+            });
     
-            finalTransfers.sort((a, b) => {
+            transfersBetweenAnchorsOk.sort((a, b) => {
                 if (a.sortTs !== b.sortTs) return a.sortTs - b.sortTs;
                 return String(a.title).localeCompare(String(b.title), 'sk');
             });
     
             // --- Items: jeden riadok na leg, ale presun ostáva celý ---
             const items = [];
-            for (const ev of finalTransfers) {
+            for (const ev of transfersBetweenAnchorsOk) {
                 const legs = ev.legs || [];
     
                 let fallbackTs = ev.sortTs != null && isFinite(ev.sortTs) ? ev.sortTs : null;
