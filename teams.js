@@ -4061,6 +4061,7 @@ const TeamsOverviewApp = (props) => {
     const [matchesRefreshKey, setMatchesRefreshKey] = useState(0);
     const [teamEventsFilter, setTeamEventsFilter] = useState(null);
     const [isLoadingEvents, setIsLoadingEvents] = useState(false);
+    const [showTransport, setShowTransport] = useState(false);
 
     // 🔥 NOVÉ: Stav pre priamu navigáciu z URL na detail tímu
     const [isUrlDetailLoading, setIsUrlDetailLoading] = useState(() => {
@@ -4092,6 +4093,25 @@ const TeamsOverviewApp = (props) => {
         window.pagesVisibility['matches'] && 
         window.pagesVisibility['matches'].visible === true
     );
+
+    useEffect(() => {
+        if (!window.db) return;
+        const unsub = onSnapshot(doc(window.db, 'settings', 'transport'), (snap) => {
+            if (snap.exists()) {
+                const data = snap.data() || {};
+                const val =
+                    data.showTransport === true ||
+                    data.showTransports === true ||
+                    data.showTransportation === true ||
+                    data.isTransportVisible === true ||
+                    data.transportVisible === true;
+                setShowTransport(val);
+            } else {
+                setShowTransport(false);
+            }
+        });
+        return () => unsub();
+    }, []);
 
     useEffect(() => {
         if (!window.db) return;
