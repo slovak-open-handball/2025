@@ -2984,13 +2984,23 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                     if (!fromName || !toName) return null;
 
                     const isWalking = seg.isWalking === true || v.isWalking === true;
-                    const busName =
-                        (seg.busName && String(seg.busName).trim()) ||
-                        (seg.busId && busesMap[seg.busId]) ||
-                        (seg.text && String(seg.text).trim()) ||
-                        (v.text && String(v.text).trim()) ||
-                        (v.busName && String(v.busName).trim()) ||
-                        '';
+                    // 🔥 Generické texty ("Presun" apod.) nikdy nepoužijeme ako názov busu
+                    const isGenericLabel = (s) => /^(presun|presuny|transfer)$/i.test(String(s || '').trim());
+                    const pickBusName = (...cands) => {
+                        for (const c of cands) {
+                            const s = String(c || '').trim();
+                            if (s && !isGenericLabel(s)) return s;
+                        }
+                        return '';
+                    };
+                    const busName = pickBusName(
+                        seg.busName,
+                        seg.busId && busesMap[seg.busId],
+                        v.busId && busesMap[v.busId],
+                        seg.text,
+                        v.busName,
+                        v.text
+                    );
 
                     let startTs = seg.startTs != null && isFinite(seg.startTs) ? seg.startTs : null;
                     let endTs = seg.endTs != null && isFinite(seg.endTs) ? seg.endTs : null;
@@ -3019,6 +3029,11 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 }).filter(Boolean);
 
                 if (legs.length === 0) return;
+
+                const transferBusName = (legs.find((l) => !l.isWalking && l.busName) || {}).busName || '';
+                legs.forEach((l) => {
+                    if (!l.isWalking && !l.busName) l.busName = transferBusName;
+                });
 
                 // 2) Doplnenie časov pre legy bez času – postupne zľava doprava
                 for (let i = 0; i < legs.length; i++) {
@@ -3347,7 +3362,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
 
                     const typeLabel = leg.isWalking
                         ? 'Peši'
-                        : (leg.busName || 'Presun');
+                        : (leg.busName || 'Bus');
 
                     items.push({
                         id: `${ev.key}-leg${legIdx}`,
