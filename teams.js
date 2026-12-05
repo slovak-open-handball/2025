@@ -2966,6 +2966,81 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                 if (a.sortTs !== b.sortTs) return a.sortTs - b.sortTs;
                 return String(a.title).localeCompare(String(b.title), 'sk');
             });
+
+            // 🔥 Peší presun, ktorý končí 23:59 (implikovaný koniec dňa) a prekrýva sa s nasledujúcim
+            //    busovým presunom, sa skráti – jeho koniec sa nastaví na začiatok busu.
+            const getTransferStartTs = (ev) =>
+                ev.startTs != null && isFinite(ev.startTs) ? ev.startTs : ev.sortTs;
+            
+            const getTransferEndTs = (ev) =>
+                ev.endTs != null && isFinite(ev.endTs) ? ev.endTs : getTransferStartTs(ev);
+            
+            const isEndOfDayTs = (ts) => {
+                if (ts == null || !isFinite(ts)) return false;
+                const d = new Date(ts);
+                return d.getHours() === 23 && d.getMinutes() === 59;
+            };
+            
+            const hasBusLeg = (ev) => (ev.legs || []).some((l) => l && l.isWalking !== true);
+            
+            const getFirstBusLegStartTs = (ev) => {
+                let min = null;
+                for (const l of (ev.legs || [])) {
+                    if (!l || l.isWalking === true) continue;
+                    if (l.startTs != null && isFinite(l.startTs)) {
+                        min = min == null ? l.startTs : Math.min(min, l.startTs);
+                    }
+                }
+                return min;
+            };
+            
+            for (let i = 0; i < transfersBetweenAnchorsOk.length; i++) {
+                const walk = transfersBetweenAnchorsOk[i];
+                if (!walk || walk.isWalking !== true) continue;
+            
+                const walkStart = getTransferStartTs(walk);
+                const walkEnd = getTransferEndTs(walk);
+                if (walkStart == null || !isFinite(walkStart)) continue;
+                if (!isEndOfDayTs(walkEnd)) continue;
+            
+                const walkDay = walk.dayKey || getDayKeyFromTs(walkStart);
+            
+                // najbližší bus, ktorý začína pred koncom pešieho presunu (a nie pred jeho začiatkom)
+                let newEndTs = null;
+                for (let j = 0; j < transfersBetweenAnchorsOk.length; j++) {
+                    if (j === i) continue;
+                    const other = transfersBetweenAnchorsOk[j];
+                    if (!other || other.isWalking === true || !hasBusLeg(other)) continue;
+            
+                    const otherDay = other.dayKey || getDayKeyFromTs(getTransferStartTs(other));
+                    if (otherDay !== walkDay) continue;
+            
+                    const busStart = getFirstBusLegStartTs(other) ?? getTransferStartTs(other);
+                    if (busStart == null || !isFinite(busStart)) continue;
+            
+                    if (busStart > walkStart && busStart < walkEnd) {
+                        if (newEndTs == null || busStart < newEndTs) newEndTs = busStart;
+                    }
+                }
+            
+                if (newEndTs == null) continue;
+            
+                const newEndTime = formatTimeOnly(newEndTs);
+                const newStartTime = formatTimeOnly(walkStart);
+                const newRange = `${newStartTime} – ${newEndTime}`;
+            
+                transfersBetweenAnchorsOk[i] = {
+                    ...walk,
+                    endTs: newEndTs,
+                    timeLabel: newRange,
+                    legs: (walk.legs || []).map((l) => ({
+                        ...l,
+                        endTs: newEndTs,
+                        endTime: newEndTime,
+                        timeLabel: newRange,
+                    })),
+                };
+            }
     
             // --- Items: jeden riadok na leg, ale presun ostáva celý ---
             const items = [];
