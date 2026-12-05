@@ -3324,6 +3324,7 @@ const StickyMatchHeader = ({
 
     const isCompleted = matchStatus === 'completed';
     const showScore = isResultAvailable || isCompleted || currentHomeScore > 0 || currentAwayScore > 0;
+    const baseWidth = targetRect.width;
     if (targetRect.width === 0) return null;
     return React.createElement(
         'div',
