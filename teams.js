@@ -1221,21 +1221,19 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
         return () => unsub();
     }, []);
 
-    // 🔥 Načítanie flagu, či zobrazovať dopravu (transporty)
+    // 🔥 Načítanie viditeľnosti stránky Doprava z pages/transport
     useEffect(() => {
-        if (!window.db) { setshowTransportPage (false); return; }
-        const unsub = onSnapshot(doc(window.db, 'settings', 'transport'), (snap) => {
+        if (!window.db) { setShowTransportPage(false); return; }
+
+        const unsub = onSnapshot(doc(window.db, 'pages', 'transport'), (snap) => {
             if (snap.exists()) {
                 const data = snap.data() || {};
-                const val =
-                    data.showTransportPage  === true ||
-                    data.isTransportVisible === true ||
-                    data.transportVisible === true;
-                setshowTransportPage (val);
+                setShowTransportPage(data.visible === true);
             } else {
-                setshowTransportPage (false);
+                setShowTransportPage(false);
             }
-        }, () => { setshowTransportPage (false); });
+        }, () => { setShowTransportPage(false); });
+    
         return () => unsub();
     }, []);
 
