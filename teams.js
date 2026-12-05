@@ -4057,7 +4057,7 @@ const TeamsOverviewApp = (props) => {
     const [matchesRefreshKey, setMatchesRefreshKey] = useState(0);
     const [teamEventsFilter, setTeamEventsFilter] = useState(null);
     const [isLoadingEvents, setIsLoadingEvents] = useState(false);
-    const [showTransportPage Page, setshowTransportPage Page] = useState(false);
+    const [showTransportPage, setshowTransportPage] = useState(false);
 
     // 🔥 NOVÉ: Stav pre priamu navigáciu z URL na detail tímu
     const [isUrlDetailLoading, setIsUrlDetailLoading] = useState(() => {
