@@ -3076,6 +3076,7 @@ const StickyMatchHeader = ({
     const [periodDuration, setPeriodDuration] = React.useState(20);
     const [matchStatus, setMatchStatus] = React.useState(match?.status || 'scheduled');
 
+    // 🔥 Šírka ľavého menu – predvolene 64 (zbalené)
     const [menuWidth, setMenuWidth] = React.useState(64);
 
     const headerRef = React.useRef(null);
@@ -3097,30 +3098,43 @@ const StickyMatchHeader = ({
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
-    // 🔥 Sledovanie šírky ľavého menu – OKAMŽITÉ nastavenie
+    // 🔥 Sledovanie šírky ľavého menu – PRIAMO PODĽA TRIEDY (nie podľa getBoundingClientRect)
     React.useEffect(() => {
         const leftMenu = document.getElementById('left-menu');
-
-        const readWidth = () => {
-            if (leftMenu) {
-                const w = leftMenu.getBoundingClientRect().width;
-                if (w > 0) return w;
-            }
-            const placeholder = document.querySelector('#main-content-area > .flex-shrink-0');
-            if (placeholder) {
-                const w = placeholder.getBoundingClientRect().width;
-                if (w > 0) return w;
-            }
-            return 64;
-        };
+        const placeholder = document.querySelector('#main-content-area > .flex-shrink-0');
 
         const updateWidth = () => {
-            setMenuWidth(readWidth());
+            // Priorita 1: trieda na left-menu
+            if (leftMenu) {
+                const cl = leftMenu.className || '';
+                if (cl.includes('w-64')) {
+                    setMenuWidth(256);
+                    return;
+                }
+                if (cl.includes('w-16')) {
+                    setMenuWidth(64);
+                    return;
+                }
+            }
+            // Priorita 2: trieda na placeholdri
+            if (placeholder) {
+                const cl = placeholder.className || '';
+                if (cl.includes('w-64')) {
+                    setMenuWidth(256);
+                    return;
+                }
+                if (cl.includes('w-16')) {
+                    setMenuWidth(64);
+                    return;
+                }
+            }
+            // Fallback
+            setMenuWidth(64);
         };
 
         updateWidth();
 
-        // 🔥 MutationObserver na menu – reaguje okamžite na zmenu triedy
+        // 🔥 MutationObserver na menu
         let observer = null;
         if (leftMenu) {
             observer = new MutationObserver(() => {
@@ -3129,8 +3143,7 @@ const StickyMatchHeader = ({
             observer.observe(leftMenu, { attributes: true, attributeFilter: ['class', 'style'] });
         }
 
-        // 🔥 MutationObserver aj na placeholder
-        const placeholder = document.querySelector('#main-content-area > .flex-shrink-0');
+        // 🔥 MutationObserver na placeholder
         let placeholderObserver = null;
         if (placeholder) {
             placeholderObserver = new MutationObserver(() => {
@@ -3139,6 +3152,7 @@ const StickyMatchHeader = ({
             placeholderObserver.observe(placeholder, { attributes: true, attributeFilter: ['class', 'style'] });
         }
 
+        // Fallback: resize
         window.addEventListener('resize', updateWidth);
 
         return () => {
@@ -3289,7 +3303,6 @@ const StickyMatchHeader = ({
                 top: '60px',
                 left: `calc(50% + ${menuHalfWidth}px)`,
                 transform: isVisible ? 'translateX(-50%) translateY(0)' : 'translateX(-50%) translateY(-100%)',
-                // 🔥 PRIDANÝ transition na 'left' – panel sa posúva PLYNULO spolu s menu
                 transition: 'transform 0.2s ease, opacity 0.2s ease, left 0.3s ease',
                 opacity: isVisible ? 1 : 0,
                 width: '50%',
