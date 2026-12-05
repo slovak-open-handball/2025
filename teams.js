@@ -3894,14 +3894,34 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             );
 
             if (!isCateringOnly) {
-                // Info – prázdne (žiadny štítok presunu)
-                cells.push(
-                    React.createElement(
-                        'td',
-                        { key: 'info', className: 'px-4 py-2' },
-                        null
-                    )
-                );
+                const isWalkingRow = leg.isWalking === true || t.type === 'walk';
+
+                // Info – pri pešom presune jedna spoločná bunka cez oba riadky (od / do)
+                if (isWalkingRow) {
+                    if (rowKind === 'from') {
+                        cells.push(
+                            React.createElement(
+                                'td',
+                                { key: 'info', className: 'px-4 py-2 align-middle', rowSpan: 2 },
+                                React.createElement(
+                                    'span',
+                                    { className: 'text-gray-600 text-sm' },
+                                    'Disponibilný čas na presun peši'
+                                )
+                            )
+                        );
+                    }
+                    // v riadku 'to' sa bunka Info nepridáva, zaberá ju rowSpan z riadku 'from'
+                } else {
+                    cells.push(
+                        React.createElement(
+                            'td',
+                            { key: 'info', className: 'px-4 py-2' },
+                            null
+                        )
+                    );
+                }
+
                 cells.push(
                     React.createElement(
                         'td',
