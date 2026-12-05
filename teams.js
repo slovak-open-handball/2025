@@ -633,7 +633,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
     const teamNamesRef = useRef({});
     const [transports, setTransports] = useState([]);
     const [transportsLoading, setTransportsLoading] = useState(true);
-    const [showTransportPage, setshowTransportPage ] = useState(false)
+    const [showTransportPage, setShowTransportPage ] = useState(false)
   
     useEffect(() => { 
         teamNamesRef.current = teamNames; 
