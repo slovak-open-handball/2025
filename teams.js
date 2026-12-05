@@ -4007,6 +4007,7 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
     };
 
     const isCateringOnly = (filter === 'catering');
+    const isTransportOnly = mergedRows.length > 0 && mergedRows.every((r) => r.kind === 'transport');
     const hasTransportRows = mergedRows.some((r) => r.kind === 'transport');
     const dayHeaderColSpan = (isCateringOnly ? 5 : 7) + (hasTransportRows ? 1 : 0);
 
@@ -4033,6 +4034,8 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
                         React.createElement('th', { className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-24' }, 'Čas'),
                         isCateringOnly ? (
                             React.createElement('th', { className: 'px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider', colSpan: 3 }, 'Typ stravovania')
+                        ) : isTransportOnly ? (
+                            React.createElement('th', { className: 'px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider', colSpan: 3 }, 'Typ presunu')
                         ) : (
                             React.createElement(React.Fragment, null,
                                 React.createElement('th', { className: 'px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider' }, 'Domáci'),
