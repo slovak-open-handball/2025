@@ -3083,7 +3083,6 @@ const StickyMatchHeader = ({
     const periodDurationRef = React.useRef(20);
     const totalPeriodsRef = React.useRef(1);
     
-    // 🔥 Ref pre aktuálne dáta z match dokumentu (aktualizované cez onSnapshot)
     const matchStartedAtRef = React.useRef(null);
     const matchManualOffsetRef = React.useRef(0);
     const matchCurrentPeriodRef = React.useRef(1);
@@ -3099,7 +3098,7 @@ const StickyMatchHeader = ({
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
-    // 🔥 Sledovanie šírky ľavého menu – OKAMŽITÁ reakcia
+    // 🔥 Sledovanie šírky ľavého menu – PLYNULÁ ANIMÁCIA
     React.useEffect(() => {
         const findLeftMenu = () => {
             return (
@@ -3115,53 +3114,83 @@ const StickyMatchHeader = ({
 
         const leftMenu = findLeftMenu();
 
-        const updateWidth = () => {
+        // 🔥 Čítanie šírky z reálneho elementu
+        const readWidth = () => {
             if (leftMenu) {
                 const w = leftMenu.getBoundingClientRect().width;
-                if (w > 0) {
-                    setMenuWidth(w);
-                    return;
-                }
+                if (w > 0) return w;
             }
             if (typeof window.leftMenuWidth === 'number' && window.leftMenuWidth > 0) {
-                setMenuWidth(window.leftMenuWidth);
-                return;
+                return window.leftMenuWidth;
             }
             const placeholder = document.querySelector('main > .flex-shrink-0');
             if (placeholder) {
                 const w = placeholder.getBoundingClientRect().width;
-                if (w > 0) {
-                    setMenuWidth(w);
-                    return;
-                }
+                if (w > 0) return w;
             }
-            setMenuWidth(64);
+            return 64;
         };
 
-        updateWidth();
+        // 🔥 Okamžité nastavenie
+        const setWidthImmediate = () => {
+            setMenuWidth(readWidth());
+        };
 
+        setWidthImmediate();
+
+        // 🔥 requestAnimationFrame slučka – plynulé sledovanie šírky počas animácie
+        let rafId = null;
+        let isAnimating = false;
+
+        const startAnimationTracking = () => {
+            if (isAnimating) return;
+            isAnimating = true;
+            
+            const track = () => {
+                if (!isAnimating) return;
+                const w = readWidth();
+                setMenuWidth(w);
+                rafId = requestAnimationFrame(track);
+            };
+            rafId = requestAnimationFrame(track);
+        };
+
+        const stopAnimationTracking = () => {
+            isAnimating = false;
+            if (rafId) {
+                cancelAnimationFrame(rafId);
+                rafId = null;
+            }
+            // Finálne nastavenie presnej šírky
+            setWidthImmediate();
+        };
+
+        // 🔥 MutationObserver – spustí sledovanie pri zmene triedy
         let observer = null;
         if (leftMenu) {
             observer = new MutationObserver(() => {
-                const cl = leftMenu.className || '';
-                if (cl.includes('w-64') || cl.includes('w-72') || cl.includes('expanded')) {
-                    setMenuWidth(256);
-                } else if (cl.includes('w-16') || cl.includes('w-20') || cl.includes('collapsed')) {
-                    setMenuWidth(64);
-                }
-                updateWidth();
+                // Spusti plynulé sledovanie počas animácie
+                startAnimationTracking();
             });
             observer.observe(leftMenu, { attributes: true, attributeFilter: ['class', 'style'] });
         }
 
-        const handleTransitionEnd = () => updateWidth();
-        if (leftMenu) leftMenu.addEventListener('transitionend', handleTransitionEnd);
-        window.addEventListener('resize', updateWidth);
+        // 🔥 transitionend – zastaví sledovanie po skončení animácie
+        const handleTransitionEnd = () => {
+            stopAnimationTracking();
+        };
+        if (leftMenu) {
+            leftMenu.addEventListener('transitionend', handleTransitionEnd);
+        }
+
+        // Fallback: resize okna
+        window.addEventListener('resize', setWidthImmediate);
 
         return () => {
             if (observer) observer.disconnect();
             if (leftMenu) leftMenu.removeEventListener('transitionend', handleTransitionEnd);
-            window.removeEventListener('resize', updateWidth);
+            window.removeEventListener('resize', setWidthImmediate);
+            stopAnimationTracking();
         };
     }, []);
 
@@ -3210,13 +3239,11 @@ const StickyMatchHeader = ({
             if (!docSnap.exists()) return;
             const data = docSnap.data();
             
-            // 🔥 Aktualizuj refs – časovač ich číta každých 100ms
             matchStartedAtRef.current = data.startedAt || null;
             matchManualOffsetRef.current = data.manualTimeOffset || 0;
             matchCurrentPeriodRef.current = data.currentPeriod || 1;
             matchStatusRef.current = data.status || 'scheduled';
             
-            // 🔥 Aktualizuj aj state pre zobrazenie
             setCurrentPeriod(data.currentPeriod || 1);
             setMatchStatus(data.status || 'scheduled');
             
@@ -3259,7 +3286,7 @@ const StickyMatchHeader = ({
         return () => unsubscribe();
     }, [matchId]);
 
-    // 🔥 LOKÁLNY ČASOVAČ – číta refs, ktoré sa aktualizujú z onSnapshot
+    // 🔥 LOKÁLNY ČASOVAČ
     React.useEffect(() => {
         const updateTime = () => {
             const periodLength = periodDurationRef.current * 60;
@@ -3308,7 +3335,8 @@ const StickyMatchHeader = ({
                 top: '60px',
                 left: `calc(50% + ${menuHalfWidth}px)`,
                 transform: isVisible ? 'translateX(-50%) translateY(0)' : 'translateX(-50%) translateY(-100%)',
-                transition: 'transform 0.2s ease, opacity 0.2s ease',
+                // 🔥 PRIDANÝ transition na 'left' – plynulý posun spolu s menu
+                transition: 'transform 0.2s ease, opacity 0.2s ease, left 0.3s ease',
                 opacity: isVisible ? 1 : 0,
                 width: '50%',
                 maxWidth: '50%'
