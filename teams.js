@@ -3535,60 +3535,58 @@ const TeamEventsList = ({ teamName, categoryName, categoryId, filter, refreshKey
             // zobrazí sa len ten, ktorý začína tam, kde skončil predchádzajúci leg tohto busu.
             const TOL_MS = 60 * 1000;
 
-            const busLegsByName = new Map();
+            const findPrevLeg = (leg) => {
+                // 1) predchádzajúca časť rovnakého presunu (aj peší leg)
+                if ((leg._legIdx ?? 0) > 0) {
+                    const same = transports.find(
+                        (x) => x.parentKey === leg.parentKey && x._legIdx === leg._legIdx - 1
+                    );
+                    if (same) return same;
+                }
+                // 2) inak leg, ktorý skončil najneskôr pred začiatkom tohto legu
+                let best = null;
+                transports.forEach((c) => {
+                    if (c.id === leg.id || c._endTs == null || leg._startTs == null) return;
+                    if (c._endTs > leg._startTs + TOL_MS) return;
+                    if (!best || c._endTs > best._endTs) best = c;
+                });
+                return best;
+            };
+
+            // Skupiny busových legov: rovnaký bus + rovnaký čas konca (HH:MM) + rovnaké miesto konca
+            const endGroups = new Map();
             transports.forEach((t) => {
-                if (t.type !== 'bus') return;
-                const busKey = normText(t._typeLabel);
-                if (!busKey) return;
-                if (!busLegsByName.has(busKey)) busLegsByName.set(busKey, []);
-                busLegsByName.get(busKey).push(t);
+                if (t.type !== 'bus' || t._endTs == null) return;
+                const gKey = [
+                    normText(t._typeLabel),
+                    formatTimeOnly(t._endTs),
+                    normPlaceLocal(t.toPlace),
+                    t._dateObj ? t._dateObj.toDateString() : '',
+                ].join('|');
+                if (!endGroups.has(gKey)) endGroups.set(gKey, []);
+                endGroups.get(gKey).push(t);
             });
-        
+
             const hiddenTransportIds = new Set();
-        
-            busLegsByName.forEach((legs) => {
-                // Zoskupenie legov s rovnakým časom konca a rovnakým miestom konca
-                const endGroups = new Map();
-                legs.forEach((leg) => {
-                    if (leg._endTs == null) return;
-                    const gKey = `${Math.round(leg._endTs / TOL_MS)}|${normPlaceLocal(leg.toPlace)}`;
-                    if (!endGroups.has(gKey)) endGroups.set(gKey, []);
-                    endGroups.get(gKey).push(leg);
+
+            endGroups.forEach((group) => {
+                if (group.length < 2) return;
+
+                // overené = začína tam, kde skončila predchádzajúca časť presunu
+                const verified = group.filter((leg) => {
+                    const prev = findPrevLeg(leg);
+                    return prev && normPlaceLocal(prev.toPlace) === normPlaceLocal(leg.fromPlace);
                 });
-        
-                endGroups.forEach((group) => {
-                    if (group.length < 2) return;
 
-                    const groupEndTs = Math.min(...group.map((g) => g._endTs));
-                    const groupIds = new Set(group.map((g) => g.id));
+                // ak sa nedá nič overiť, skupinu ponechaj
+                if (verified.length === 0) return;
 
-                    // Referenčný predchádzajúci leg toho istého busu:
-                    // posledný leg mimo skupiny, ktorý skončil pred koncom skupiny
-                    let prev = null;
-                    legs.forEach((cand) => {
-                        if (groupIds.has(cand.id)) return;
-                        if (cand._endTs == null) return;
-                        if (cand._endTs >= groupEndTs - TOL_MS) return;
-                        if (!prev || cand._endTs > prev._endTs) prev = cand;
-                    });
-        
-                    // Bez predchádzajúceho legu sa nedá rozhodnúť, skupina sa ponechá
-                    if (!prev) return;
-        
-                    const expectedFrom = normPlaceLocal(prev.toPlace);
-        
-                    const keep = group.filter((leg) => normPlaceLocal(leg.fromPlace) === expectedFrom);
-        
-                    // Poistka: ak by sa skryli všetky, skupina sa ponechá
-                    if (keep.length === 0) return;
-        
-                    const keepIds = new Set(keep.map((k) => k.id));
-                    group.forEach((leg) => {
-                        if (!keepIds.has(leg.id)) hiddenTransportIds.add(leg.id);
-                    });
+                const keepIds = new Set(verified.map((v) => v.id));
+                group.forEach((leg) => {
+                    if (!keepIds.has(leg.id)) hiddenTransportIds.add(leg.id);
                 });
             });
-        
+
             const visibleTransports = transports.filter((t) => !hiddenTransportIds.has(t.id));
         
             visibleTransports.forEach((t) => {
