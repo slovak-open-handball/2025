@@ -145,7 +145,6 @@ export function Page7Form({
                             if (!isNaN(date.getTime())) {
                                 setArrivalDateTime(date);
                             } else {
-                                console.error("Neplatný formát dátumu:", data.arrivalDate);
                                 setArrivalDateTime(null);
                             }
                         }
@@ -157,7 +156,6 @@ export function Page7Form({
                 }
                 setLoadingArrivalDate(false);
             }, (error) => {
-                console.error("Chyba pri načítaní dátumu príchodu:", error);
                 setArrivalDateTime(null);
                 setLoadingArrivalDate(false);
             });
@@ -187,7 +185,6 @@ export function Page7Form({
                     setTournamentReglementUrl('');
                 }
             }, (error) => {
-                console.error("Chyba pri načítaní URL adries:", error);
                 setTournamentRulesUrl('');
                 setTournamentReglementUrl('');
             });
@@ -213,7 +210,6 @@ export function Page7Form({
                 year: 'numeric'
             });
         } catch (e) {
-            console.error("Chyba pri formátovaní dátumu:", e);
             return '';
         }
     };
