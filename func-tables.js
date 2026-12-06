@@ -16,20 +16,20 @@ if (!DEBUG_MODE) {
     localDebug = function() {};
     localInfo = function() {};
 }
-function log(...args) { 
-    if (localLog) localLog(...args); 
+function log(...args) {
+    if (localLog) localLog(...args);
 }
-function debug(...args) { 
-    if (localDebug) localDebug(...args); 
+function debug(...args) {
+    if (localDebug) localDebug(...args);
 }
-function info(...args) { 
-    if (localInfo) localInfo(...args); 
+function info(...args) {
+    if (localInfo) localInfo(...args);
 }
-function warn(...args) { 
-    if (localWarn) localWarn(...args); 
+function warn(...args) {
+    if (localWarn) localWarn(...args);
 }
-function error(...args) { 
-    if (localError) localError(...args); 
+function error(...args) {
+    if (localError) localError(...args);
 }
 let hasReplacedAnyTeams = false;
 let mappingCompleted = false;
@@ -51,13 +51,15 @@ let groupCompletionSnapshot = new Map();
 let isMappingNotificationSent = false;
 let isTeamNameReplacerInitialized = false;
 (function() {
-    'use strict';    
-    log('=== SPÚŠŤAM SLEDOVANIE ZÁPASOV (MÓD: TABUĽKA SKUPÍN) ===');    
+    'use strict';
+    log('=== SPÚŠŤAM SLEDOVANIE ZÁPASOV (MÓD: TABUĽKA SKUPÍN) ===');
     let unsubscribeMatches = null;
     let unsubscribeEvents = {};
     let matchesData = {};
     let eventsData = {};
-    let tableSettings = { sortingConditions: [] };    
+    let tableSettings = {
+        sortingConditions: []
+    };
     function formatMatchTime(seconds) {
         if (typeof seconds !== 'number' || isNaN(seconds) || seconds < 0) {
             return '00:00';
@@ -65,33 +67,41 @@ let isTeamNameReplacerInitialized = false;
         const mins = Math.floor(seconds / 60);
         const secs = seconds % 60;
         return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-    }    
+    }
     function getStatusText(status) {
         switch (status) {
-            case 'scheduled': return '📅 Naplánované';
-            case 'in-progress': return '▶️ Prebieha';
-            case 'paused': return '⏸️ Pozastavené';
-            case 'completed': return '✅ Odohrané';
-            default: return '❓ Neznámy';
+            case 'scheduled':
+                return '📅 Naplánované';
+            case 'in-progress':
+                return '▶️ Prebieha';
+            case 'paused':
+                return '⏸️ Pozastavené';
+            case 'completed':
+                return '✅ Odohrané';
+            default:
+                return '❓ Neznámy';
         }
-    }    
+    }
     function getCurrentScore(events) {
         if (!events || events.length === 0) {
-            return { home: 0, away: 0 };
-        }        
+            return {
+                home: 0,
+                away: 0
+            };
+        }
         const sortedEvents = [...events].sort((a, b) => {
             if (a.minute !== b.minute) return (a.minute || 0) - (b.minute || 0);
             return (a.second || 0) - (b.second || 0);
-        });        
-        const lastEvent = sortedEvents[sortedEvents.length - 1];        
+        });
+        const lastEvent = sortedEvents[sortedEvents.length - 1];
         if (lastEvent.scoreAfter) {
             return {
                 home: lastEvent.scoreAfter.home || 0,
                 away: lastEvent.scoreAfter.away || 0
             };
-        }        
+        }
         let homeScore = 0;
-        let awayScore = 0;        
+        let awayScore = 0;
         sortedEvents.forEach(event => {
             if (event.type === 'goal') {
                 if (event.team === 'home') homeScore++;
@@ -100,19 +110,25 @@ let isTeamNameReplacerInitialized = false;
                 if (event.team === 'home') homeScore++;
                 else if (event.team === 'away') awayScore++;
             }
-        });        
-        return { home: homeScore, away: awayScore };
-    }    
+        });
+        return {
+            home: homeScore,
+            away: awayScore
+        };
+    }
     function getMatchDetails(matchId) {
         const match = matchesData[matchId];
         if (!match) {
             return null;
-        }        
+        }
         const events = eventsData[matchId] || [];
-        const { home: homeScore, away: awayScore } = getCurrentScore(events);
-        const matchDate = match.scheduledTime ? match.scheduledTime.toDate() : null;        
+        const {
+            home: homeScore,
+            away: awayScore
+        } = getCurrentScore(events);
+        const matchDate = match.scheduledTime ? match.scheduledTime.toDate() : null;
         const homeTeamName = window.teamManager?.getTeamNameByDisplayIdSync?.(match.homeTeamIdentifier) || match.homeTeamIdentifier;
-        const awayTeamName = window.teamManager?.getTeamNameByDisplayIdSync?.(match.awayTeamIdentifier) || match.awayTeamIdentifier;        
+        const awayTeamName = window.teamManager?.getTeamNameByDisplayIdSync?.(match.awayTeamIdentifier) || match.awayTeamIdentifier;
         return {
             id: match.id,
             homeTeamId: match.homeTeamIdentifier,
@@ -128,32 +144,37 @@ let isTeamNameReplacerInitialized = false;
             status: match.status,
             isCompleted: match.status === 'completed'
         };
-    }    
+    }
     function getAllMatches() {
         return Object.values(matchesData);
-    }    
+    }
     function getCompletedMatches() {
         return Object.values(matchesData).filter(m => m.status === 'completed');
-    }    
+    }
     function getCompletedGroupMatches(categoryName, groupName) {
-        return Object.values(matchesData).filter(match => 
-            match.categoryName === categoryName && 
-            match.groupName === groupName && 
+        return Object.values(matchesData).filter(match =>
+            match.categoryName === categoryName &&
+            match.groupName === groupName &&
             match.status === 'completed' &&
             !match.isPlacementMatch
         );
-    }    
+    }
     function calculateHeadToHead(teamA, teamB, groupMatches) {
         let teamAScore = 0;
         let teamBScore = 0;
         let teamAWins = 0;
         let teamBWins = 0;
-        let foundMatch = false;        
+        let foundMatch = false;
         const teamAName = (teamA.name || teamA.id || "").trim();
-        const teamBName = (teamB.name || teamB.id || "").trim();        
+        const teamBName = (teamB.name || teamB.id || "").trim();
         if (!teamAName || !teamBName) {
-            return { teamAScore, teamBScore, teamAWins, teamBWins };
-        }        
+            return {
+                teamAScore,
+                teamBScore,
+                teamAWins,
+                teamBWins
+            };
+        }
         const normalizeName = (name) => {
             if (!name) return '';
             return name
@@ -162,53 +183,61 @@ let isTeamNameReplacerInitialized = false;
                 .toLowerCase()
                 .trim()
                 .replace(/\s+/g, ' ');
-        };        
+        };
         const teamANormalized = normalizeName(teamAName);
-        const teamBNormalized = normalizeName(teamBName);        
+        const teamBNormalized = normalizeName(teamBName);
         for (const match of groupMatches) {
             let homeName = match.homeTeamName || match.homeTeamIdentifier || '';
-            let awayName = match.awayTeamName || match.awayTeamIdentifier || '';            
-            if (!homeName || !awayName) continue;            
+            let awayName = match.awayTeamName || match.awayTeamIdentifier || '';
+            if (!homeName || !awayName) continue;
             const homeNormalized = normalizeName(homeName);
-            const awayNormalized = normalizeName(awayName);            
-            const isMatchBetweenThem = (homeNormalized === teamANormalized && awayNormalized === teamBNormalized) || 
-                                       (homeNormalized === teamBNormalized && awayNormalized === teamANormalized);            
+            const awayNormalized = normalizeName(awayName);
+            const isMatchBetweenThem = (homeNormalized === teamANormalized && awayNormalized === teamBNormalized) ||
+                (homeNormalized === teamBNormalized && awayNormalized === teamANormalized);
             if (isMatchBetweenThem && match.status === 'completed') {
-                foundMatch = true;                
+                foundMatch = true;
                 let homeScore = match.homeScore || 0;
-                let awayScore = match.awayScore || 0;                
+                let awayScore = match.awayScore || 0;
                 if (homeNormalized === teamANormalized) {
                     teamAScore = homeScore;
                     teamBScore = awayScore;
                 } else {
                     teamAScore = awayScore;
                     teamBScore = homeScore;
-                }                
+                }
                 if (teamAScore > teamBScore) {
                     teamAWins = 1;
                     teamBWins = 0;
                 } else if (teamBScore > teamAScore) {
                     teamAWins = 0;
                     teamBWins = 1;
-                }                
+                }
                 log(`   ✅ Nájdený vzájomný zápas: ${homeName} ${homeScore}:${awayScore} ${awayName}`);
                 break;
             }
-        }        
-        return { teamAScore, teamBScore, teamAWins, teamBWins };
-    }    
+        }
+        return {
+            teamAScore,
+            teamBScore,
+            teamAWins,
+            teamBWins
+        };
+    }
     function compareTeams(teamA, teamB, groupMatches, sortingConditions) {
         if (teamA.points !== teamB.points) {
             return teamB.points - teamA.points;
-        }    
+        }
         if (sortingConditions && sortingConditions.length > 0) {
             for (const condition of sortingConditions) {
-                const { parameter, direction } = condition;
-                let comparison = 0;                
+                const {
+                    parameter,
+                    direction
+                } = condition;
+                let comparison = 0;
                 switch (parameter) {
                     case 'headToHead':
-                        const headToHeadResult = calculateHeadToHead(teamA, teamB, groupMatches);                        
-                        log(`   📊 Vzájomný zápas ${teamA.name} vs ${teamB.name}: ${headToHeadResult.teamAScore}:${headToHeadResult.teamBScore}`);                        
+                        const headToHeadResult = calculateHeadToHead(teamA, teamB, groupMatches);
+                        log(`   📊 Vzájomný zápas ${teamA.name} vs ${teamB.name}: ${headToHeadResult.teamAScore}:${headToHeadResult.teamBScore}`);
                         if (headToHeadResult.teamAWins !== headToHeadResult.teamBWins) {
                             if (direction === 'desc') {
                                 comparison = headToHeadResult.teamBWins - headToHeadResult.teamAWins;
@@ -222,52 +251,51 @@ let isTeamNameReplacerInitialized = false;
                                 comparison = headToHeadResult.teamAScore - headToHeadResult.teamBScore;
                             }
                         }
-                        break;                    
+                        break;
                     case 'scoreDifference':
                         if (direction === 'desc') {
                             comparison = teamB.goalDifference - teamA.goalDifference;
                         } else {
                             comparison = teamA.goalDifference - teamB.goalDifference;
                         }
-                        break;                        
+                        break;
                     case 'goalsScored':
                         if (direction === 'desc') {
                             comparison = teamB.goalsFor - teamA.goalsFor;
                         } else {
                             comparison = teamA.goalsFor - teamB.goalsFor;
                         }
-                        break;                        
+                        break;
                     case 'goalsConceded':
                         if (direction === 'asc') {
                             comparison = teamA.goalsAgainst - teamB.goalsAgainst;
                         } else {
                             comparison = teamB.goalsAgainst - teamA.goalsAgainst;
                         }
-                        break;                    
+                        break;
                     case 'wins':
                         if (direction === 'desc') {
                             comparison = teamB.wins - teamA.wins;
                         } else {
                             comparison = teamA.wins - teamB.wins;
                         }
-                        break;                    
+                        break;
                     case 'losses':
                         if (direction === 'asc') {
                             comparison = teamA.losses - teamB.losses;
                         } else {
                             comparison = teamB.losses - teamA.losses;
                         }
-                        break;                    
+                        break;
                     case 'draw':
                         comparison = 0;
                         break;
-                        
                     default:
                         comparison = 0;
-                }            
+                }
                 if (comparison !== 0) return comparison;
             }
-        }        
+        }
         return teamA.name.localeCompare(teamB.name);
     }
     function calculateHeadToHeadAdvanced(teamA, teamB, groupMatches) {
@@ -275,44 +303,50 @@ let isTeamNameReplacerInitialized = false;
         let teamBScore = 0;
         let teamAWins = 0;
         let teamBWins = 0;
-        let foundMatch = false;        
+        let foundMatch = false;
         const teamAName = teamA.name?.trim() || teamA.id?.trim();
-        const teamBName = teamB.name?.trim() || teamB.id?.trim();        
+        const teamBName = teamB.name?.trim() || teamB.id?.trim();
         if (!teamAName || !teamBName) {
             log(`⚠️ calculateHeadToHeadAdvanced: chýba názov tímu pre porovnanie`);
-            return { teamAScore, teamBScore, teamAWins, teamBWins };
-        }        
-        log(`🔍 Hľadám vzájomný zápas medzi: "${teamAName}" a "${teamBName}"`);        
+            return {
+                teamAScore,
+                teamBScore,
+                teamAWins,
+                teamBWins
+            };
+        }
+        log(`🔍 Hľadám vzájomný zápas medzi: "${teamAName}" a "${teamBName}"`);
         for (const match of groupMatches) {
             let homeName = null;
-            let awayName = null;            
+            let awayName = null;
             if (match.homeTeamName && typeof match.homeTeamName === 'string') {
                 homeName = match.homeTeamName.trim();
             } else if (match.homeTeamIdentifier && typeof match.homeTeamIdentifier === 'string') {
                 homeName = match.homeTeamIdentifier.trim();
             } else if (match.homeTeam && typeof match.homeTeam === 'string') {
                 homeName = match.homeTeam.trim();
-            }            
+            }
             if (match.awayTeamName && typeof match.awayTeamName === 'string') {
                 awayName = match.awayTeamName.trim();
             } else if (match.awayTeamIdentifier && typeof match.awayTeamIdentifier === 'string') {
                 awayName = match.awayTeamIdentifier.trim();
             } else if (match.awayTeam && typeof match.awayTeam === 'string') {
                 awayName = match.awayTeam.trim();
-            }            
-            if (!homeName || !awayName) continue;            
+            }
+            if (!homeName || !awayName) continue;
             const normalizeName = (name) => {
                 return name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-            };            
+            };
             const homeNormalized = normalizeName(homeName);
             const awayNormalized = normalizeName(awayName);
             const teamANormalized = normalizeName(teamAName);
-            const teamBNormalized = normalizeName(teamBName);            
-            const isMatchBetweenThem = (homeNormalized === teamANormalized && awayNormalized === teamBNormalized) || 
-                                       (homeNormalized === teamBNormalized && awayNormalized === teamANormalized);            
+            const teamBNormalized = normalizeName(teamBName);
+            const isMatchBetweenThem = (homeNormalized === teamANormalized && awayNormalized === teamBNormalized) ||
+                (homeNormalized === teamBNormalized && awayNormalized === teamANormalized);
             if (isMatchBetweenThem) {
-                foundMatch = true;                
-                let homeScore = 0, awayScore = 0;                
+                foundMatch = true;
+                let homeScore = 0,
+                    awayScore = 0;
                 if (match.homeScore !== undefined && match.awayScore !== undefined) {
                     homeScore = match.homeScore;
                     awayScore = match.awayScore;
@@ -327,14 +361,14 @@ let isTeamNameReplacerInitialized = false;
                     const score = getCurrentScore(events);
                     homeScore = score.home;
                     awayScore = score.away;
-                }                
+                }
                 if (homeNormalized === teamANormalized) {
                     teamAScore = homeScore;
                     teamBScore = awayScore;
                 } else {
                     teamAScore = awayScore;
                     teamBScore = homeScore;
-                }                
+                }
                 if (teamAScore > teamBScore) {
                     teamAWins = 1;
                     teamBWins = 0;
@@ -347,10 +381,10 @@ let isTeamNameReplacerInitialized = false;
                     teamAWins = 0;
                     teamBWins = 0;
                     log(`   🤝 Remíza ${teamAScore}:${teamBScore}`);
-                }                
+                }
                 break;
             }
-        }        
+        }
         if (!foundMatch) {
             log(`⚠️ Nenašiel sa vzájomný zápas medzi ${teamAName} a ${teamBName}`);
             log(`   📋 Dostupné zápasy pre debug:`);
@@ -365,24 +399,32 @@ let isTeamNameReplacerInitialized = false;
                 log(`      - ${homeDbg} vs ${awayDbg}`);
                 matchCount++;
             }
-        }        
-        return { teamAScore, teamBScore, teamAWins, teamBWins };
+        }
+        return {
+            teamAScore,
+            teamBScore,
+            teamAWins,
+            teamBWins
+        };
     }
     let cachedPointsForWin = 3;
     let pointsForWinLoaded = false;
     async function loadPointsForWin() {
-        if (!window.db) return 3;        
+        if (!window.db) return 3;
         try {
-            const { doc, getDoc } = window.firebaseModules || await importFirebaseModules();
-            if (!doc) return 3;            
+            const {
+                doc,
+                getDoc
+            } = window.firebaseModules || await importFirebaseModules();
+            if (!doc) return 3;
             const settingsDocRef = doc(window.db, 'settings', 'table');
-            const settingsDoc = await getDoc(settingsDocRef);            
+            const settingsDoc = await getDoc(settingsDocRef);
             if (settingsDoc.exists()) {
                 const data = settingsDoc.data();
                 cachedPointsForWin = data.pointsForWin || 3;
             } else {
                 cachedPointsForWin = 3;
-            }        
+            }
             pointsForWinLoaded = true;
             log(`📋 Načítané body za výhru z databázy: ${cachedPointsForWin} bodov`);
             return cachedPointsForWin;
@@ -398,85 +440,88 @@ let isTeamNameReplacerInitialized = false;
     function findMatchBetweenTeamsInOtherGroup(teamAName, teamBName, currentCategory, currentGroupName, excludeGroupName) {
         if (!window.matchTracker) {
             return null;
-        }        
-        log(`   🔍 Hľadám zápas medzi: "${teamAName}" vs "${teamBName}"`);        
+        }
+        log(`   🔍 Hľadám zápas medzi: "${teamAName}" vs "${teamBName}"`);
         function extractGroupLetter(teamName) {
-            if (!teamName) return null;            
+            if (!teamName) return null;
             const parts = teamName.trim().split(' ');
-            if (parts.length < 2) return null;            
-            const lastPart = parts[parts.length - 1];            
+            if (parts.length < 2) return null;
+            const lastPart = parts[parts.length - 1];
             const numberFirstMatch = lastPart.match(/^(\d+)([A-Za-z]+)$/);
             if (numberFirstMatch) {
                 return numberFirstMatch[2].toUpperCase();
-            }            
+            }
             const letterFirstMatch = lastPart.match(/^([A-Za-z]+)(\d+)$/);
             if (letterFirstMatch) {
                 return letterFirstMatch[1].toUpperCase();
-            }            
+            }
             return null;
         }
         const groupLetterA = extractGroupLetter(teamAName);
-        const groupLetterB = extractGroupLetter(teamBName);        
-        log(`   📍 Skupina A: "${groupLetterA}", Skupina B: "${groupLetterB}"`);        
+        const groupLetterB = extractGroupLetter(teamBName);
+        log(`   📍 Skupina A: "${groupLetterA}", Skupina B: "${groupLetterB}"`);
         if (groupLetterA && groupLetterB && groupLetterA !== groupLetterB) {
             log(`   ⚠️ Tímy pochádzajú z RÔZNYCH základných skupín (${groupLetterA} vs ${groupLetterB}) - zápas neexistuje!`);
             return null;
-        }        
-        log(`   ✅ Tímy pochádzajú z rovnakej skupiny (${groupLetterA || 'neznáma'}), pokračujem v hľadaní...`);        
+        }
+        log(`   ✅ Tímy pochádzajú z rovnakej skupiny (${groupLetterA || 'neznáma'}), pokračujem v hľadaní...`);
         let mappedTeamA = teamAName;
-        let mappedTeamB = teamBName;        
-        const looksLikeIdentifier = (str) => /[0-9]+[A-Za-z]+|[A-Za-z]+[0-9]+/.test(str);        
+        let mappedTeamB = teamBName;
+        const looksLikeIdentifier = (str) => /[0-9]+[A-Za-z]+|[A-Za-z]+[0-9]+/.test(str);
         if (looksLikeIdentifier(teamAName)) {
             const mapped = getTeamNameByDisplayId(teamAName);
             if (mapped && mapped !== teamAName) {
                 mappedTeamA = mapped;
                 log(`   🔄 Mapovanie A: "${teamAName}" → "${mappedTeamA}"`);
             }
-        }        
+        }
         if (looksLikeIdentifier(teamBName)) {
             const mapped = getTeamNameByDisplayId(teamBName);
             if (mapped && mapped !== teamBName) {
                 mappedTeamB = mapped;
                 log(`   🔄 Mapovanie B: "${teamBName}" → "${mappedTeamB}"`);
             }
-        }        
-        const allMatches = window.matchTracker.getAllMatches?.() || [];        
+        }
+        const allMatches = window.matchTracker.getAllMatches?.() || [];
         for (const match of allMatches) {
-            if (match.isPlacementMatch) continue;            
-            if (excludeGroupName && match.categoryName === currentCategory && match.groupName === excludeGroupName) continue;            
+            if (match.isPlacementMatch) continue;
+            if (excludeGroupName && match.categoryName === currentCategory && match.groupName === excludeGroupName) continue;
             let homeIdentifier = match.homeTeamIdentifier;
-            let awayIdentifier = match.awayTeamIdentifier;            
+            let awayIdentifier = match.awayTeamIdentifier;
             let homeTeamName = homeIdentifier;
-            let awayTeamName = awayIdentifier;            
+            let awayTeamName = awayIdentifier;
             if (window.matchTracker.getTeamNameByDisplayId) {
                 const mappedHome = window.matchTracker.getTeamNameByDisplayId(homeIdentifier);
                 if (mappedHome && mappedHome !== homeIdentifier) {
                     homeTeamName = mappedHome;
-                }                
+                }
                 const mappedAway = window.matchTracker.getTeamNameByDisplayId(awayIdentifier);
                 if (mappedAway && mappedAway !== awayIdentifier) {
                     awayTeamName = mappedAway;
                 }
-            }            
+            }
             const hasTeamA = (homeTeamName === mappedTeamA || awayTeamName === mappedTeamA);
-            const hasTeamB = (homeTeamName === mappedTeamB || awayTeamName === mappedTeamB);            
+            const hasTeamB = (homeTeamName === mappedTeamB || awayTeamName === mappedTeamB);
             if (hasTeamA && hasTeamB) {
                 log(`      ✅ Nájdený zápas v skupine: ${match.groupName} (stav: ${match.status})`);
                 log(`         Domáci: ${homeTeamName} (${homeIdentifier})`);
-                log(`         Hostia: ${awayTeamName} (${awayIdentifier})`);                
+                log(`         Hostia: ${awayTeamName} (${awayIdentifier})`);
                 if (match.status === 'completed') {
                     const events = window.matchTracker.getEvents?.(match.id) || [];
-                    const { home: homeScore, away: awayScore } = getCurrentScore(events);                    
+                    const {
+                        home: homeScore,
+                        away: awayScore
+                    } = getCurrentScore(events);
                     let teamAScore = 0;
-                    let teamBScore = 0;                    
+                    let teamBScore = 0;
                     if (homeTeamName === mappedTeamA) {
                         teamAScore = homeScore;
                         teamBScore = awayScore;
                     } else {
                         teamAScore = awayScore;
                         teamBScore = homeScore;
-                    }                    
-                    log(`      ✅ POUŽITÝ výsledok: ${teamAScore}:${teamBScore}`);                    
+                    }
+                    log(`      ✅ POUŽITÝ výsledok: ${teamAScore}:${teamBScore}`);
                     return {
                         matchId: match.id,
                         fromGroup: match.groupName,
@@ -491,16 +536,16 @@ let isTeamNameReplacerInitialized = false;
                     return null;
                 }
             }
-        }        
+        }
         log(`      ❌ Žiadny dokončený zápas medzi "${teamAName}" a "${teamBName}" nebol nájdený.`);
         return null;
-    }    
+    }
     function getTeamsInGroupFromAllMatches(groupMatches) {
-        const teamsMap = new Map();        
+        const teamsMap = new Map();
         groupMatches.forEach(match => {
-            if (match.isPlacementMatch) return;            
+            if (match.isPlacementMatch) return;
             const homeTeamId = match.homeTeamIdentifier;
-            const awayTeamId = match.awayTeamIdentifier;            
+            const awayTeamId = match.awayTeamIdentifier;
             if (!teamsMap.has(homeTeamId)) {
                 teamsMap.set(homeTeamId, {
                     id: homeTeamId,
@@ -513,7 +558,7 @@ let isTeamNameReplacerInitialized = false;
                     goalsAgainst: 0,
                     points: 0
                 });
-            }            
+            }
             if (!teamsMap.has(awayTeamId)) {
                 teamsMap.set(awayTeamId, {
                     id: awayTeamId,
@@ -527,30 +572,30 @@ let isTeamNameReplacerInitialized = false;
                     points: 0
                 });
             }
-        });        
+        });
         return Array.from(teamsMap.values());
     }
     function getGroupMatches(categoryName, groupName) {
-        return Object.values(matchesData).filter(match => 
-            match.categoryName === categoryName && 
+        return Object.values(matchesData).filter(match =>
+            match.categoryName === categoryName &&
             match.groupName === groupName &&
             !match.isPlacementMatch
         );
-    }    
+    }
     function getCompletedGroupMatches(categoryName, groupName) {
-        return Object.values(matchesData).filter(match => 
-            match.categoryName === categoryName && 
-            match.groupName === groupName && 
+        return Object.values(matchesData).filter(match =>
+            match.categoryName === categoryName &&
+            match.groupName === groupName &&
             match.status === 'completed' &&
             !match.isPlacementMatch
         );
-    }    
+    }
     function getTeamsInGroupFromAllMatches(groupMatches) {
-        const teamsMap = new Map();        
+        const teamsMap = new Map();
         groupMatches.forEach(match => {
-            if (match.isPlacementMatch) return;            
+            if (match.isPlacementMatch) return;
             const homeTeamId = match.homeTeamIdentifier;
-            const awayTeamId = match.awayTeamIdentifier;            
+            const awayTeamId = match.awayTeamIdentifier;
             if (!teamsMap.has(homeTeamId)) {
                 teamsMap.set(homeTeamId, {
                     id: homeTeamId,
@@ -563,7 +608,7 @@ let isTeamNameReplacerInitialized = false;
                     goalsAgainst: 0,
                     points: 0
                 });
-            }            
+            }
             if (!teamsMap.has(awayTeamId)) {
                 teamsMap.set(awayTeamId, {
                     id: awayTeamId,
@@ -577,22 +622,25 @@ let isTeamNameReplacerInitialized = false;
                     points: 0
                 });
             }
-        });        
+        });
         return Array.from(teamsMap.values());
     }
     let groupsCache = null;
     let groupsCacheLoaded = false;
-    let groupsCachePromise = null;    
+    let groupsCachePromise = null;
     async function loadGroupsData() {
-        if (!window.db) return null;        
-        if (groupsCache) return groupsCache;        
-        if (groupsCachePromise) return groupsCachePromise;        
+        if (!window.db) return null;
+        if (groupsCache) return groupsCache;
+        if (groupsCachePromise) return groupsCachePromise;
         groupsCachePromise = (async () => {
             try {
-                const { doc, getDoc } = window.firebaseModules || await importFirebaseModules();
-                if (!doc) return null;                
+                const {
+                    doc,
+                    getDoc
+                } = window.firebaseModules || await importFirebaseModules();
+                if (!doc) return null;
                 const groupsDocRef = doc(window.db, 'settings', 'groups');
-                const groupsDoc = await getDoc(groupsDocRef);                
+                const groupsDoc = await getDoc(groupsDocRef);
                 if (groupsDoc.exists()) {
                     groupsCache = groupsDoc.data();
                     groupsCacheLoaded = true;
@@ -612,22 +660,22 @@ let isTeamNameReplacerInitialized = false;
             } finally {
                 groupsCachePromise = null;
             }
-        })();        
+        })();
         return groupsCachePromise;
-    }    
+    }
     function getGroupType(categoryName, groupName) {
         if (!groupsCache && !groupsCacheLoaded) {
             loadGroupsData().catch(e => error(e));
             return 'základná skupina';
-        }        
-        if (!groupsCache) return 'základná skupina';        
+        }
+        if (!groupsCache) return 'základná skupina';
         let categoryId = null;
         for (const [catId, catData] of Object.entries(window.categoryIdMap || {})) {
             if (catData === categoryName) {
                 categoryId = catId;
                 break;
             }
-        }        
+        }
         if (!categoryId) {
             for (const [catId, groups] of Object.entries(groupsCache)) {
                 const categoryNameFromMap = window.categoryIdMap?.[catId];
@@ -636,20 +684,23 @@ let isTeamNameReplacerInitialized = false;
                     break;
                 }
             }
-        }        
-        if (!categoryId || !groupsCache[categoryId]) return 'základná skupina';        
+        }
+        if (!categoryId || !groupsCache[categoryId]) return 'základná skupina';
         const groupsInCategory = groupsCache[categoryId];
-        const foundGroup = groupsInCategory.find(g => g.name === groupName);        
+        const foundGroup = groupsInCategory.find(g => g.name === groupName);
         return foundGroup ? foundGroup.type : 'základná skupina';
     }
     window.categoryIdMap = window.categoryIdMap || {};
     async function loadCategoriesAndBuildMap() {
-        if (!window.db) return;        
+        if (!window.db) return;
         try {
-            const { doc, getDoc } = window.firebaseModules || await importFirebaseModules();        
-            if (!doc) return;            
+            const {
+                doc,
+                getDoc
+            } = window.firebaseModules || await importFirebaseModules();
+            if (!doc) return;
             const categoriesRef = doc(window.db, 'settings', 'categories');
-            const categoriesSnap = await getDoc(categoriesRef);            
+            const categoriesSnap = await getDoc(categoriesRef);
             if (categoriesSnap.exists()) {
                 const data = categoriesSnap.data();
                 for (const [catId, catData] of Object.entries(data)) {
@@ -663,13 +714,13 @@ let isTeamNameReplacerInitialized = false;
         } catch (error) {
             error('❌ Chyba pri načítaní kategórií:', error);
         }
-    }    
+    }
     function getGroupTypeSync(categoryName, groupName) {
         if (!groupsCache) {
             log(`⚠️ getGroupTypeSync: Cache ešte nenačítaná pre ${categoryName} - ${groupName}, vracam 'základná skupina'`);
             return 'základná skupina';
-        }        
-        let categoryId = window.categoryIdMap?.[categoryName];        
+        }
+        let categoryId = window.categoryIdMap?.[categoryName];
         if (!categoryId) {
             for (const [catId, groups] of Object.entries(groupsCache)) {
                 if (catId === categoryName) {
@@ -677,7 +728,7 @@ let isTeamNameReplacerInitialized = false;
                     break;
                 }
             }
-        }        
+        }
         if (!categoryId) {
             const categoryNameLower = categoryName.toLowerCase();
             for (const [catId, groups] of Object.entries(groupsCache)) {
@@ -690,35 +741,35 @@ let isTeamNameReplacerInitialized = false;
                 }
                 if (categoryId) break;
             }
-        }        
+        }
         if (!categoryId || !groupsCache[categoryId]) {
             log(`⚠️ getGroupTypeSync: Kategória "${categoryName}" (hľadaná ako ${categoryId}) nenájdená v groupsCache`);
             log(`   Dostupné kategórie v cache: ${Object.keys(groupsCache).join(', ')}`);
             return 'základná skupina';
-        }        
+        }
         const groupsInCategory = groupsCache[categoryId];
-        const foundGroup = groupsInCategory.find(g => g.name === groupName);        
-        const result = foundGroup ? foundGroup.type : 'základná skupina';        
+        const foundGroup = groupsInCategory.find(g => g.name === groupName);
+        const result = foundGroup ? foundGroup.type : 'základná skupina';
         if (result === 'nadstavbová skupina') {
             log(`✅ [${categoryName} - ${groupName}] JE NADSTAVBOVÁ (typ: ${result})`);
-        }        
+        }
         return result;
     }
     async function getGroupTypeAsync(categoryName, groupName) {
         await loadGroupsData();
         return getGroupTypeSync(categoryName, groupName);
-    }    
+    }
     function createGroupTable(categoryName, groupName) {
-        const allGroupMatches = getGroupMatches(categoryName, groupName);        
+        const allGroupMatches = getGroupMatches(categoryName, groupName);
         if (allGroupMatches.length === 0) {
             log(`Žiadne zápasy pre skupinu ${groupName} v kategórii ${categoryName}`);
             return null;
-        }        
+        }
         const groupType = getGroupTypeSync(categoryName, groupName);
-        log(`📌 [${categoryName} - ${groupName}] Typ skupiny: ${groupType}`);        
-        const completedGroupMatches = allGroupMatches.filter(match => match.status === 'completed');        
-        const teamsInGroup = getTeamsInGroupFromAllMatches(allGroupMatches);        
-        const looksLikeIdentifier = (str) => /[0-9]+[A-Za-z]+|[A-Za-z]+[0-9]+/.test(str);        
+        log(`📌 [${categoryName} - ${groupName}] Typ skupiny: ${groupType}`);
+        const completedGroupMatches = allGroupMatches.filter(match => match.status === 'completed');
+        const teamsInGroup = getTeamsInGroupFromAllMatches(allGroupMatches);
+        const looksLikeIdentifier = (str) => /[0-9]+[A-Za-z]+|[A-Za-z]+[0-9]+/.test(str);
         for (const team of teamsInGroup) {
             if (looksLikeIdentifier(team.name)) {
                 const mappedName = window.matchTracker?.getTeamNameByDisplayIdSync?.(team.name) || getTeamNameByDisplayId(team.name);
@@ -726,26 +777,27 @@ let isTeamNameReplacerInitialized = false;
                     team.name = mappedName;
                 }
             }
-        }        
-        const mappedMatchesForComparison = [];        
+        }
+        const mappedMatchesForComparison = [];
         for (const match of allGroupMatches) {
             let homeTeamName = match.homeTeamIdentifier;
-            let awayTeamName = match.awayTeamIdentifier;            
+            let awayTeamName = match.awayTeamIdentifier;
             const homeTeam = teamsInGroup.find(t => t.id === match.homeTeamIdentifier);
-            const awayTeam = teamsInGroup.find(t => t.id === match.awayTeamIdentifier);            
+            const awayTeam = teamsInGroup.find(t => t.id === match.awayTeamIdentifier);
             if (homeTeam && homeTeam.name) {
                 homeTeamName = homeTeam.name;
             } else if (looksLikeIdentifier(homeTeamName)) {
                 const mapped = getTeamNameByDisplayId(homeTeamName);
                 if (mapped) homeTeamName = mapped;
-            }            
+            }
             if (awayTeam && awayTeam.name) {
                 awayTeamName = awayTeam.name;
             } else if (looksLikeIdentifier(awayTeamName)) {
                 const mapped = getTeamNameByDisplayId(awayTeamName);
                 if (mapped) awayTeamName = mapped;
-            }            
-            let homeScore = 0, awayScore = 0;
+            }
+            let homeScore = 0,
+                awayScore = 0;
             if (match.status === 'completed') {
                 if (match.finalScore && !match.forfeitResult) {
                     homeScore = match.finalScore.home || 0;
@@ -759,7 +811,7 @@ let isTeamNameReplacerInitialized = false;
                     homeScore = score.home;
                     awayScore = score.away;
                 }
-            }            
+            }
             mappedMatchesForComparison.push({
                 ...match,
                 homeTeamName: homeTeamName,
@@ -770,34 +822,32 @@ let isTeamNameReplacerInitialized = false;
                 awayTeamIdentifier: match.awayTeamIdentifier,
                 status: match.status
             });
-        }        
-        const pointsForWin = getPointsForWinSync();        
+        }
+        const pointsForWin = getPointsForWinSync();
         completedGroupMatches.forEach(match => {
             let homeScore = 0;
-            let awayScore = 0;            
+            let awayScore = 0;
             if (match.finalScore && !match.forfeitResult) {
                 homeScore = match.finalScore.home || 0;
                 awayScore = match.finalScore.away || 0;
-            } 
-            else if (match.forfeitResult && match.forfeitResult.isForfeit) {
+            } else if (match.forfeitResult && match.forfeitResult.isForfeit) {
                 homeScore = match.forfeitResult.home || 0;
                 awayScore = match.forfeitResult.away || 0;
-            }
-            else {
+            } else {
                 const events = eventsData[match.id] || [];
                 const score = getCurrentScore(events);
                 homeScore = score.home;
                 awayScore = score.away;
-            }            
+            }
             const homeTeamStats = teamsInGroup.find(t => t.id === match.homeTeamIdentifier);
-            const awayTeamStats = teamsInGroup.find(t => t.id === match.awayTeamIdentifier);    
+            const awayTeamStats = teamsInGroup.find(t => t.id === match.awayTeamIdentifier);
             if (homeTeamStats && awayTeamStats) {
                 homeTeamStats.played++;
-                awayTeamStats.played++;                
+                awayTeamStats.played++;
                 homeTeamStats.goalsFor += homeScore;
                 homeTeamStats.goalsAgainst += awayScore;
                 awayTeamStats.goalsFor += awayScore;
-                awayTeamStats.goalsAgainst += homeScore;                
+                awayTeamStats.goalsAgainst += homeScore;
                 if (homeScore > awayScore) {
                     homeTeamStats.wins++;
                     homeTeamStats.points += pointsForWin;
@@ -813,34 +863,35 @@ let isTeamNameReplacerInitialized = false;
                     awayTeamStats.points += 1;
                 }
             }
-        });        
+        });
         const totalMatches = allGroupMatches.length;
         const completedMatches = completedGroupMatches.length;
-        const completionPercentage = totalMatches > 0 ? (completedMatches / totalMatches * 100) : 0;        
+        const completionPercentage = totalMatches > 0 ? (completedMatches / totalMatches * 100) : 0;
         teamsInGroup.forEach(team => {
             team.goalDifference = team.goalsFor - team.goalsAgainst;
-        });        
+        });
         const sortedTeams = [...teamsInGroup].sort((a, b) => {
             return compareTeams(a, b, mappedMatchesForComparison, tableSettings.sortingConditions);
-        });        
+        });
         const allMatchesForDisplay = allGroupMatches.map(match => {
             const homeTeam = teamsInGroup.find(t => t.id === match.homeTeamIdentifier);
-            const awayTeam = teamsInGroup.find(t => t.id === match.awayTeamIdentifier);            
+            const awayTeam = teamsInGroup.find(t => t.id === match.awayTeamIdentifier);
             let homeTeamName = match.homeTeamIdentifier;
-            let awayTeamName = match.awayTeamIdentifier;            
+            let awayTeamName = match.awayTeamIdentifier;
             if (homeTeam && homeTeam.name) {
                 homeTeamName = homeTeam.name;
             } else if (looksLikeIdentifier(homeTeamName)) {
                 const mapped = getTeamNameByDisplayId(homeTeamName);
                 if (mapped) homeTeamName = mapped;
-            }            
+            }
             if (awayTeam && awayTeam.name) {
                 awayTeamName = awayTeam.name;
             } else if (looksLikeIdentifier(awayTeamName)) {
                 const mapped = getTeamNameByDisplayId(awayTeamName);
                 if (mapped) awayTeamName = mapped;
-            }            
-            let homeScore = 0, awayScore = 0;
+            }
+            let homeScore = 0,
+                awayScore = 0;
             if (match.status === 'completed') {
                 if (match.finalScore && !match.forfeitResult) {
                     homeScore = match.finalScore.home || 0;
@@ -854,7 +905,7 @@ let isTeamNameReplacerInitialized = false;
                     homeScore = score.home;
                     awayScore = score.away;
                 }
-            }            
+            }
             return {
                 ...match,
                 homeTeamName: homeTeamName,
@@ -862,7 +913,7 @@ let isTeamNameReplacerInitialized = false;
                 homeScore: homeScore,
                 awayScore: awayScore
             };
-        });        
+        });
         return {
             category: categoryName,
             group: groupName,
@@ -880,18 +931,18 @@ let isTeamNameReplacerInitialized = false;
         };
     }
     function getTeamNameForAdvancedGroup(teamNameFromGroup, category, groupLetter, position) {
-        const looksLikeIdentifier = /[0-9]+[A-Za-z]+|[A-Za-z]+[0-9]+/.test(teamNameFromGroup);        
+        const looksLikeIdentifier = /[0-9]+[A-Za-z]+|[A-Za-z]+[0-9]+/.test(teamNameFromGroup);
         if (!looksLikeIdentifier) {
             log(`   ℹ️ "${teamNameFromGroup}" nie je identifikátor (nemá formát A2 alebo 2A), používam pôvodný názov`);
             return teamNameFromGroup;
-        }        
+        }
         log(`   📛 Spracovávam identifikátor: "${teamNameFromGroup}"`);
-        log(`   📍 Volám window.matchTracker.getTeamNameByDisplayId("${teamNameFromGroup}")...`);        
-        const mappedName = window.matchTracker.getTeamNameByDisplayId(teamNameFromGroup);        
+        log(`   📍 Volám window.matchTracker.getTeamNameByDisplayId("${teamNameFromGroup}")...`);
+        const mappedName = window.matchTracker.getTeamNameByDisplayId(teamNameFromGroup);
         if (mappedName && mappedName !== teamNameFromGroup) {
             log(`   ✅ Mapovanie tímu: "${teamNameFromGroup}" → "${mappedName}"`);
             return mappedName;
-        }        
+        }
         if (!mappedName) {
             log(`   ⚠️ getTeamNameByDisplayId vrátila null pre "${teamNameFromGroup}", používam pôvodný názov`);
         } else if (mappedName === teamNameFromGroup) {
@@ -900,20 +951,20 @@ let isTeamNameReplacerInitialized = false;
         return teamNameFromGroup;
     }
     function findMatchBetweenNamedTeams(teamAName, teamBName, categoryName, excludeGroupName = null) {
-        log(`   🔍 Hľadám zápas medzi: "${teamAName}" vs "${teamBName}" v kategórii ${categoryName}`);        
-        const allMatches = Object.values(matchesData);        
+        log(`   🔍 Hľadám zápas medzi: "${teamAName}" vs "${teamBName}" v kategórii ${categoryName}`);
+        const allMatches = Object.values(matchesData);
         for (const match of allMatches) {
-            if (match.isPlacementMatch) continue;            
-            if (excludeGroupName && match.categoryName === categoryName && match.groupName === excludeGroupName) continue;            
-            if (match.categoryName !== categoryName) continue;            
+            if (match.isPlacementMatch) continue;
+            if (excludeGroupName && match.categoryName === categoryName && match.groupName === excludeGroupName) continue;
+            if (match.categoryName !== categoryName) continue;
             let homeTeamName = match.homeTeamIdentifier;
-            let awayTeamName = match.awayTeamIdentifier;            
+            let awayTeamName = match.awayTeamIdentifier;
             if (/[0-9]+[A-Za-z]+|[A-Za-z]+[0-9]+/.test(homeTeamName)) {
                 const mapped = getTeamNameByDisplayId(homeTeamName);
                 if (mapped && mapped !== homeTeamName) {
                     homeTeamName = mapped;
                 }
-            }            
+            }
             if (/[0-9]+[A-Za-z]+|[A-Za-z]+[0-9]+/.test(awayTeamName)) {
                 const mapped = getTeamNameByDisplayId(awayTeamName);
                 if (mapped && mapped !== awayTeamName) {
@@ -921,13 +972,14 @@ let isTeamNameReplacerInitialized = false;
                 }
             }
             const hasTeamA = (homeTeamName === teamAName || awayTeamName === teamAName);
-            const hasTeamB = (homeTeamName === teamBName || awayTeamName === teamBName);            
+            const hasTeamB = (homeTeamName === teamBName || awayTeamName === teamBName);
             if (hasTeamA && hasTeamB) {
                 log(`      ✅ Nájdený zápas v skupine: ${match.groupName} (stav: ${match.status})`);
                 log(`         Domáci: ${homeTeamName}`);
-                log(`         Hostia: ${awayTeamName}`);                
+                log(`         Hostia: ${awayTeamName}`);
                 if (match.status === 'completed') {
-                    let homeScore = 0, awayScore = 0;                    
+                    let homeScore = 0,
+                        awayScore = 0;
                     if (match.finalScore && !match.forfeitResult) {
                         homeScore = match.finalScore.home || 0;
                         awayScore = match.finalScore.away || 0;
@@ -939,7 +991,7 @@ let isTeamNameReplacerInitialized = false;
                         const score = getCurrentScore(events);
                         homeScore = score.home;
                         awayScore = score.away;
-                    }                    
+                    }
                     let teamAScore, teamBScore;
                     if (homeTeamName === teamAName) {
                         teamAScore = homeScore;
@@ -947,8 +999,8 @@ let isTeamNameReplacerInitialized = false;
                     } else {
                         teamAScore = awayScore;
                         teamBScore = homeScore;
-                    }                    
-                    log(`      ✅ POUŽITÝ výsledok: ${teamAScore}:${teamBScore}`);                    
+                    }
+                    log(`      ✅ POUŽITÝ výsledok: ${teamAScore}:${teamBScore}`);
                     return {
                         matchId: match.id,
                         fromGroup: match.groupName,
@@ -963,7 +1015,7 @@ let isTeamNameReplacerInitialized = false;
                     return null;
                 }
             }
-        }        
+        }
         log(`      ❌ Žiadny dokončený zápas medzi "${teamAName}" a "${teamBName}" nebol nájdený.`);
         return null;
     }
@@ -988,15 +1040,15 @@ let isTeamNameReplacerInitialized = false;
         if (!groupsCache) {
             log(`⚠️ createAdvancedGroupTable: Cache ešte nenačítaná, čakám...`);
             return null;
-        }        
+        }
         const looksLikeIdentifier = (str) => /[0-9]+[A-Za-z]+|[A-Za-z]+[0-9]+/.test(str);
-        const groupTypeFromDB = getGroupTypeSync(categoryName, groupName);        
+        const groupTypeFromDB = getGroupTypeSync(categoryName, groupName);
         const allAdvancedGroups = getAdvancedGroupsInCategory(categoryName);
         const currentIdx = allAdvancedGroups.indexOf(groupName);
         if (currentIdx === -1) {
             log(`⚠️ createAdvancedGroupTable: Skupina ${groupName} nie je v zozname nadstavbových skupín`);
-        }        
-        const cleanCategory = cleanCategoryName(categoryName);        
+        }
+        const cleanCategory = cleanCategoryName(categoryName);
         let categoryId = window.categoryIdMap?.[categoryName];
         if (!categoryId) {
             for (const [catId, groups] of Object.entries(groupsCache)) {
@@ -1008,56 +1060,56 @@ let isTeamNameReplacerInitialized = false;
                 }
                 if (categoryId) break;
             }
-        }        
+        }
         let allBaseGroups = [];
         if (categoryId && groupsCache[categoryId]) {
             allBaseGroups = groupsCache[categoryId]
                 .filter(g => g.type === 'základná skupina')
                 .map(g => g.name);
-        }        
+        }
         if (allBaseGroups.length === 0 && baseGroupName) {
             allBaseGroups = [baseGroupName];
-        }        
+        }
         if (allBaseGroups.length === 0) {
             const match = groupName.match(/[A-Za-z]/);
             if (match) {
                 const groupLetter = match[0].toUpperCase();
                 allBaseGroups = [`skupina ${groupLetter}`];
             }
-        }        
+        }
         if (allBaseGroups.length === 0) {
             log(`❌ Žiadne základné skupiny neboli nájdené pre nadstavbovú skupinu ${groupName}`);
             return null;
-        }        
+        }
         const allBaseGroupsFullyCompleted = [];
         for (const baseGroup of allBaseGroups) {
             const baseGroupTable = createGroupTable(categoryName, baseGroup);
             if (baseGroupTable && baseGroupTable.completionPercentage === 100) {
                 allBaseGroupsFullyCompleted.push(baseGroup);
             }
-        }        
+        }
         if (allBaseGroupsFullyCompleted.length === 0) {
             log(`❌ NADSTAVBOVÁ SKUPINA ${groupName} NEMÔŽE BYŤ VYHODNOTENÁ - žiadna základná skupina nie je 100% dokončená`);
             return null;
-        }        
+        }
         const categorySetting = categorySettingsCache[categoryName];
-        const carryOverEnabled = categorySetting?.carryOverPoints ?? false;        
+        const carryOverEnabled = categorySetting?.carryOverPoints ?? false;
         const advancedMatches = getGroupMatches(categoryName, groupName);
         if (advancedMatches.length === 0) {
             log(`❌ Žiadne zápasy pre nadstavbovú skupinu ${groupName}`);
             return null;
         }
-        let teamsInAdvanced = getTeamsInGroupFromAllMatches(advancedMatches);        
+        let teamsInAdvanced = getTeamsInGroupFromAllMatches(advancedMatches);
         for (const team of teamsInAdvanced) {
             team.originalId = team.id;
-            let mappedName = null;            
+            let mappedName = null;
             if (looksLikeIdentifier(team.name)) {
                 mappedName = getTeamNameByDisplayId(team.name);
                 if (mappedName && mappedName !== team.name) {
                     team.name = mappedName;
                     team.id = mappedName;
                 }
-            }            
+            }
             if (!mappedName || mappedName === team.originalId) {
                 for (const baseGroup of allBaseGroupsFullyCompleted) {
                     const baseTable = createGroupTable(categoryName, baseGroup);
@@ -1077,7 +1129,7 @@ let isTeamNameReplacerInitialized = false;
                         }
                     }
                 }
-            }            
+            }
             if (!mappedName || mappedName === team.originalId) {
                 const possibleDisplayId = `${cleanCategory} ${team.originalId}`;
                 const mappedAgain = getTeamNameByDisplayId(possibleDisplayId);
@@ -1085,7 +1137,7 @@ let isTeamNameReplacerInitialized = false;
                     team.name = mappedAgain;
                     team.id = mappedAgain;
                 }
-            }        
+            }
             if (team.name && categoryName && team.name.includes(categoryName)) {
                 log(`   🔄 Názov "${team.name}" obsahuje názov kategórie "${categoryName}", posielam na dodatočné mapovanie...`);
                 const remappedName = window.matchTracker.getTeamNameByDisplayId(team.name);
@@ -1098,23 +1150,23 @@ let isTeamNameReplacerInitialized = false;
                 } else if (!remappedName) {
                     log(`   ⚠️ Dodatočné mapovanie vrátilo null pre "${team.name}"`);
                 }
-            }            
+            }
             log(`   📛 Tím v nadstavbovej: "${team.originalId}" → "${team.name}"`);
-        }        
-        const pointsForWin = getPointsForWinSync();        
+        }
+        const pointsForWin = getPointsForWinSync();
         const teamNameMap = new Map();
         for (const team of teamsInAdvanced) {
             teamNameMap.set(team.originalId, team.name);
             if (team.id !== team.originalId) {
                 teamNameMap.set(team.id, team.name);
             }
-        }        
+        }
         const transferredMatches = [];
         const processedPairs = new Set();
-        const allMatchesForComparison = [];        
+        const allMatchesForComparison = [];
         for (const match of advancedMatches) {
             let homeFinalName = teamNameMap.get(match.homeTeamIdentifier) || match.homeTeamIdentifier;
-            let awayFinalName = teamNameMap.get(match.awayTeamIdentifier) || match.awayTeamIdentifier;            
+            let awayFinalName = teamNameMap.get(match.awayTeamIdentifier) || match.awayTeamIdentifier;
             if (looksLikeIdentifier(homeFinalName)) {
                 const mapped = getTeamNameByDisplayId(homeFinalName);
                 if (mapped) homeFinalName = mapped;
@@ -1122,8 +1174,9 @@ let isTeamNameReplacerInitialized = false;
             if (looksLikeIdentifier(awayFinalName)) {
                 const mapped = getTeamNameByDisplayId(awayFinalName);
                 if (mapped) awayFinalName = mapped;
-            }            
-            let homeScore = 0, awayScore = 0;
+            }
+            let homeScore = 0,
+                awayScore = 0;
             if (match.status === 'completed') {
                 if (match.finalScore && !match.forfeitResult) {
                     homeScore = match.finalScore.home || 0;
@@ -1137,7 +1190,7 @@ let isTeamNameReplacerInitialized = false;
                     homeScore = score.home;
                     awayScore = score.away;
                 }
-            }            
+            }
             allMatchesForComparison.push({
                 id: match.id,
                 homeTeamIdentifier: match.homeTeamIdentifier,
@@ -1155,11 +1208,11 @@ let isTeamNameReplacerInitialized = false;
         if (carryOverEnabled) {
             for (const baseGroup of allBaseGroupsFullyCompleted) {
                 const baseTable = createGroupTable(categoryName, baseGroup);
-                if (!baseTable || !baseTable.matches) continue;                
-                const completedBaseMatches = baseTable.matches.filter(m => m.status === 'completed');                
+                if (!baseTable || !baseTable.matches) continue;
+                const completedBaseMatches = baseTable.matches.filter(m => m.status === 'completed');
                 for (const match of completedBaseMatches) {
                     let homeFinalName = null;
-                    let awayFinalName = null;                    
+                    let awayFinalName = null;
                     for (const team of baseTable.teams) {
                         if (team.id === match.homeTeamIdentifier) {
                             homeFinalName = team.name;
@@ -1167,15 +1220,16 @@ let isTeamNameReplacerInitialized = false;
                         if (team.id === match.awayTeamIdentifier) {
                             awayFinalName = team.name;
                         }
-                    }                    
-                    if (!homeFinalName || !awayFinalName) continue;                    
+                    }
+                    if (!homeFinalName || !awayFinalName) continue;
                     const homeInAdvanced = teamsInAdvanced.some(t => t.name === homeFinalName);
-                    const awayInAdvanced = teamsInAdvanced.some(t => t.name === awayFinalName);                    
+                    const awayInAdvanced = teamsInAdvanced.some(t => t.name === awayFinalName);
                     if (homeInAdvanced && awayInAdvanced) {
-                        const pairKey = homeFinalName < awayFinalName ? 
-                            `${homeFinalName}|${awayFinalName}` : `${awayFinalName}|${homeFinalName}`;                        
+                        const pairKey = homeFinalName < awayFinalName ?
+                            `${homeFinalName}|${awayFinalName}` : `${awayFinalName}|${homeFinalName}`;
                         if (!processedPairs.has(pairKey)) {
-                            let homeScore = 0, awayScore = 0;
+                            let homeScore = 0,
+                                awayScore = 0;
                             if (match.finalScore && !match.forfeitResult) {
                                 homeScore = match.finalScore.home || 0;
                                 awayScore = match.finalScore.away || 0;
@@ -1187,7 +1241,7 @@ let isTeamNameReplacerInitialized = false;
                                 const score = getCurrentScore(events);
                                 homeScore = score.home;
                                 awayScore = score.away;
-                            }                            
+                            }
                             const transferredMatch = {
                                 matchId: match.id,
                                 fromGroup: match.groupName,
@@ -1209,7 +1263,7 @@ let isTeamNameReplacerInitialized = false;
                     }
                 }
             }
-        }        
+        }
         if (carryOverEnabled && currentIdx > 0) {
             for (let i = 0; i < currentIdx; i++) {
                 const prevGroupName = allAdvancedGroups[i];
@@ -1217,7 +1271,7 @@ let isTeamNameReplacerInitialized = false;
                 if (!prevTable || prevTable.completionPercentage !== 100) {
                     log(`⏳ Predchádzajúca nadstavbová skupina ${prevGroupName} nie je dokončená, preskakujem prenos do ${groupName}`);
                     continue;
-                }                
+                }
                 for (const match of prevTable.matches) {
                     const homeInCurrent = teamsInAdvanced.some(t => t.name === match.homeTeamName);
                     const awayInCurrent = teamsInAdvanced.some(t => t.name === match.awayTeamName);
@@ -1249,17 +1303,17 @@ let isTeamNameReplacerInitialized = false;
                     }
                 }
             }
-        }        
+        }
         for (const transferred of transferredMatches) {
             const homeTeamStats = teamsInAdvanced.find(t => t.name === transferred.homeTeam);
-            const awayTeamStats = teamsInAdvanced.find(t => t.name === transferred.awayTeam);            
+            const awayTeamStats = teamsInAdvanced.find(t => t.name === transferred.awayTeam);
             if (homeTeamStats && awayTeamStats) {
                 homeTeamStats.played++;
                 awayTeamStats.played++;
                 homeTeamStats.goalsFor += transferred.homeScore;
                 homeTeamStats.goalsAgainst += transferred.awayScore;
                 awayTeamStats.goalsFor += transferred.awayScore;
-                awayTeamStats.goalsAgainst += transferred.homeScore;                
+                awayTeamStats.goalsAgainst += transferred.homeScore;
                 if (transferred.homeScore > transferred.awayScore) {
                     homeTeamStats.wins++;
                     awayTeamStats.losses++;
@@ -1275,23 +1329,23 @@ let isTeamNameReplacerInitialized = false;
                     awayTeamStats.points += 1;
                 }
             }
-        }        
+        }
         for (const match of allMatchesForComparison) {
             if (match.isTransferred) continue;
-            if (match.status !== 'completed') continue;            
+            if (match.status !== 'completed') continue;
             const homeTeamStats = teamsInAdvanced.find(t => t.name === match.homeTeamName);
-            const awayTeamStats = teamsInAdvanced.find(t => t.name === match.awayTeamName);            
+            const awayTeamStats = teamsInAdvanced.find(t => t.name === match.awayTeamName);
             if (homeTeamStats && awayTeamStats) {
-                const pairKey = match.homeTeamName < match.awayTeamName ? 
-                    `${match.homeTeamName}|${match.awayTeamName}` : `${match.awayTeamName}|${match.homeTeamName}`;                
+                const pairKey = match.homeTeamName < match.awayTeamName ?
+                    `${match.homeTeamName}|${match.awayTeamName}` : `${match.awayTeamName}|${match.homeTeamName}`;
                 if (!processedPairs.has(pairKey)) {
-                    processedPairs.add(pairKey);                    
+                    processedPairs.add(pairKey);
                     homeTeamStats.played++;
                     awayTeamStats.played++;
                     homeTeamStats.goalsFor += match.homeScore;
                     homeTeamStats.goalsAgainst += match.awayScore;
                     awayTeamStats.goalsFor += match.awayScore;
-                    awayTeamStats.goalsAgainst += match.homeScore;                    
+                    awayTeamStats.goalsAgainst += match.homeScore;
                     if (match.homeScore > match.awayScore) {
                         homeTeamStats.wins++;
                         awayTeamStats.losses++;
@@ -1308,14 +1362,14 @@ let isTeamNameReplacerInitialized = false;
                     }
                 }
             }
-        }        
+        }
         for (const team of teamsInAdvanced) {
             team.goalDifference = team.goalsFor - team.goalsAgainst;
-        }        
+        }
         const sortedTeams = [...teamsInAdvanced].sort((a, b) => {
             return compareTeams(a, b, allMatchesForComparison, tableSettings.sortingConditions);
-        });        
-        const allMatchesForDisplay = [];        
+        });
+        const allMatchesForDisplay = [];
         for (const match of allMatchesForComparison) {
             if (match.isTransferred) continue;
             allMatchesForDisplay.push({
@@ -1330,7 +1384,7 @@ let isTeamNameReplacerInitialized = false;
                 scheduledTime: match.scheduledTime,
                 isAdvancedMatch: true
             });
-        }        
+        }
         for (const transferred of transferredMatches) {
             allMatchesForDisplay.unshift({
                 id: transferred.matchId || `transferred_${Date.now()}_${Math.random()}`,
@@ -1346,10 +1400,10 @@ let isTeamNameReplacerInitialized = false;
                 fromGroup: transferred.fromGroup,
                 fromAdvancedGroup: transferred.fromAdvancedGroup || false
             });
-        }        
+        }
         const totalAdvancedMatches = advancedMatches.length;
         const completedAdvancedCount = allMatchesForComparison.filter(m => !m.isTransferred && m.status === 'completed').length;
-        const completionPercentage = totalAdvancedMatches > 0 ? (completedAdvancedCount / totalAdvancedMatches * 100) : 0;        
+        const completionPercentage = totalAdvancedMatches > 0 ? (completedAdvancedCount / totalAdvancedMatches * 100) : 0;
         return {
             category: categoryName,
             group: groupName,
@@ -1370,14 +1424,14 @@ let isTeamNameReplacerInitialized = false;
         };
     }
     function mapAdvancedGroupTeamsGeneral(teamsInAdvanced, categoryName, allBaseGroupTables) {
-        const cleanCategory = cleanCategoryName(categoryName);        
+        const cleanCategory = cleanCategoryName(categoryName);
         log(`\n📋 MAPOVANIE TÍMOV PRE NADSTAVBOVÚ SKUPINU: ${categoryName}`);
-        log('='.repeat(80));        
-        const mappedTeams = new Map();        
+        log('='.repeat(80));
+        const mappedTeams = new Map();
         for (const team of teamsInAdvanced) {
             let foundTeam = null;
             let foundGroupLetter = '';
-            let foundPosition = 0;            
+            let foundPosition = 0;
             for (const baseGroupTable of allBaseGroupTables) {
                 const baseTeamIndex = baseGroupTable.teams.findIndex(t => t.id === team.id);
                 if (baseTeamIndex !== -1) {
@@ -1386,13 +1440,13 @@ let isTeamNameReplacerInitialized = false;
                     foundPosition = baseTeamIndex + 1;
                     break;
                 }
-            }            
+            }
             if (foundTeam) {
                 const displayId = `${cleanCategory} ${foundPosition}${foundGroupLetter}`;
                 log(`\n🔄 Spracovávam tím: "${team.name}"`);
                 log(`   📍 Pozícia v základnej skupine ${foundGroupLetter}: ${foundPosition}. miesto`);
-                log(`   📍 Volám window.matchTracker.getTeamNameByDisplayId("${displayId}")...`);                
-                const mappedName = window.matchTracker.getTeamNameByDisplayId(displayId);                
+                log(`   📍 Volám window.matchTracker.getTeamNameByDisplayId("${displayId}")...`);
+                const mappedName = window.matchTracker.getTeamNameByDisplayId(displayId);
                 if (mappedName && mappedName !== team.name && mappedName !== displayId) {
                     log(`   ✅ MAPOVANÝ NÁZOV: "${team.name}" → "${mappedName}"`);
                     mappedTeams.set(team.id, mappedName);
@@ -1404,32 +1458,35 @@ let isTeamNameReplacerInitialized = false;
             } else {
                 log(`   ⚠️ Tím "${team.name}" nebol nájdený v žiadnej základnej skupine`);
             }
-        }        
+        }
         for (const team of teamsInAdvanced) {
             if (mappedTeams.has(team.id)) {
                 const oldName = team.name;
                 team.name = mappedTeams.get(team.id);
                 log(`\n📛 PREMAPOVANIE: "${oldName}" → "${team.name}"`);
             }
-        }        
+        }
         log('\n' + '='.repeat(80));
-        log('✅ MAPOVANIE TÍMOV DOKONČENÉ\n');        
+        log('✅ MAPOVANIE TÍMOV DOKONČENÉ\n');
         return teamsInAdvanced;
     }
     function isGroupFullyCompleted(categoryName, groupName) {
         const groupMatches = getGroupMatches(categoryName, groupName);
-        if (groupMatches.length === 0) return false;    
+        if (groupMatches.length === 0) return false;
         const completedMatches = groupMatches.filter(m => m.status === 'completed');
-        const percentage = (completedMatches.length / groupMatches.length) * 100;        
+        const percentage = (completedMatches.length / groupMatches.length) * 100;
         return percentage === 100;
-    }    
+    }
     async function loadTableSettings() {
-        if (!window.db) return;        
+        if (!window.db) return;
         try {
-            const { doc, getDoc } = window.firebaseModules || await importFirebaseModules();
-            if (!doc) return;            
+            const {
+                doc,
+                getDoc
+            } = window.firebaseModules || await importFirebaseModules();
+            if (!doc) return;
             const settingsDocRef = doc(window.db, 'settings', 'table');
-            const settingsDoc = await getDoc(settingsDocRef);            
+            const settingsDoc = await getDoc(settingsDocRef);
             if (settingsDoc.exists()) {
                 const data = settingsDoc.data();
                 tableSettings.sortingConditions = data.sortingConditions || [];
@@ -1460,20 +1517,20 @@ let isTeamNameReplacerInitialized = false;
         const advanced = groups.filter(g => g.type === 'nadstavbová skupina').map(g => g.name);
         advanced.sort((a, b) => a.localeCompare(b));
         return advanced;
-    }    
+    }
     function isAdvancedGroupEvaluable(categoryName, groupName) {
         const advancedGroups = getAdvancedGroupsInCategory(categoryName);
         const idx = advancedGroups.indexOf(groupName);
-        if (idx === -1) return false;    
+        if (idx === -1) return false;
         const categorySetting = categorySettingsCache[categoryName];
-        const carryOverEnabled = categorySetting?.carryOverPoints ?? false;    
+        const carryOverEnabled = categorySetting?.carryOverPoints ?? false;
         if (!carryOverEnabled) {
             return true;
-        }    
+        }
         const baseGroups = getAllBaseGroupsInCategory(categoryName);
         for (const baseGroup of baseGroups) {
             if (!isGroupFullyCompleted(categoryName, baseGroup)) return false;
-        }    
+        }
         for (let i = 0; i < idx; i++) {
             const prevGroup = advancedGroups[i];
             const prevTable = createAdvancedGroupTable(categoryName, prevGroup);
@@ -1482,7 +1539,7 @@ let isTeamNameReplacerInitialized = false;
             }
         }
         return true;
-    }    
+    }
     function getAllBaseGroupsInCategory(categoryName) {
         if (!groupsCache) return [];
         let categoryId = window.categoryIdMap?.[categoryName];
@@ -1500,7 +1557,10 @@ let isTeamNameReplacerInitialized = false;
     async function loadCategorySettings() {
         if (!window.db) return;
         try {
-            const { doc, getDoc } = window.firebaseModules || await importFirebaseModules();
+            const {
+                doc,
+                getDoc
+            } = window.firebaseModules || await importFirebaseModules();
             const categoriesRef = doc(window.db, 'settings', 'categories');
             const categoriesSnap = await getDoc(categoriesRef);
             if (categoriesSnap.exists()) {
@@ -1511,33 +1571,36 @@ let isTeamNameReplacerInitialized = false;
                         id: catId
                     };
                 }
-                log('📋 Načítané nastavenia kategórií (carryOverPoints = prenášanie výsledkov vzájomných zápasov):', 
-                    Object.fromEntries(Object.entries(categorySettingsCache).map(([k,v]) => [k, v.carryOverPoints])));
+                log('📋 Načítané nastavenia kategórií (carryOverPoints = prenášanie výsledkov vzájomných zápasov):',
+                    Object.fromEntries(Object.entries(categorySettingsCache).map(([k, v]) => [k, v.carryOverPoints])));
             }
         } catch (error) {
             error('❌ Chyba pri načítaní nastavení kategórií:', error);
         }
-    }    
+    }
     function subscribeToTableSettings() {
-        if (!window.db) return;        
-        const { doc, onSnapshot } = window.firebaseModules;
-        if (!doc || !onSnapshot) return;        
-        const settingsDocRef = doc(window.db, 'settings', 'table');        
+        if (!window.db) return;
+        const {
+            doc,
+            onSnapshot
+        } = window.firebaseModules;
+        if (!doc || !onSnapshot) return;
+        const settingsDocRef = doc(window.db, 'settings', 'table');
         return onSnapshot(settingsDocRef, (docSnap) => {
             if (docSnap.exists()) {
-                const data = docSnap.data();                
+                const data = docSnap.data();
                 const newSortingConditions = data.sortingConditions || [];
                 const sortingChanged = JSON.stringify(tableSettings.sortingConditions) !== JSON.stringify(newSortingConditions);
                 if (sortingChanged) {
                     tableSettings.sortingConditions = newSortingConditions;
                     log('🔄 Aktualizované kritériá poradia:', tableSettings.sortingConditions);
-                }                
+                }
                 const newPointsForWin = data.pointsForWin !== undefined ? data.pointsForWin : 3;
                 if (cachedPointsForWin !== newPointsForWin) {
                     const oldPoints = cachedPointsForWin;
                     cachedPointsForWin = newPointsForWin;
                     log(`🔄 Aktualizované body za výhru: ${oldPoints} → ${cachedPointsForWin}`);
-                }                
+                }
                 if (sortingChanged || cachedPointsForWin !== newPointsForWin) {
                     log('🔄 Zmena v nastaveniach tabuľky, prepočítavam...');
                     printAllGroupTables();
@@ -1546,19 +1609,19 @@ let isTeamNameReplacerInitialized = false;
         }, (error) => {
             error('❌ Chyba pri sledovaní nastavení poradia:', error);
         });
-    }    
+    }
     function printGroupTable(categoryName, groupName, baseGroupName = null) {
         const getGroupTypeAndPrint = async () => {
-            await loadGroupsData();            
+            await loadGroupsData();
             const groupTypeFromDB = getGroupTypeSync(categoryName, groupName);
-            const isAdvancedGroup = (groupTypeFromDB === 'nadstavbová skupina');            
+            const isAdvancedGroup = (groupTypeFromDB === 'nadstavbová skupina');
             let table;
             if (isAdvancedGroup) {
                 table = createAdvancedGroupTable(categoryName, groupName, null);
             } else {
                 table = createGroupTable(categoryName, groupName);
-            }            
-            if (!table) return;            
+            }
+            if (!table) return;
             log('\n' + '='.repeat(120));
             log(`📊 TABUĽKA SKUPINY: ${table.category} - ${table.group}`);
             log(`   🏷️ TYP SKUPINY: ${table.groupType === 'nadstavbová skupina' ? '🏆 NADSTAVBOVÁ' : '📚 ZÁKLADNÁ'}`);
@@ -1566,8 +1629,8 @@ let isTeamNameReplacerInitialized = false;
                 log(`   📌 Základná skupina: ${table.baseGroup}`);
                 log(`   📌 Prenášanie bodov: ${table.carryOverPoints ? 'ZAPNUTÉ ✅' : 'VYPNUTÉ ❌'}`);
             }
-            log('='.repeat(120));            
-            const progressBar = generateProgressBar(table.completionPercentage);            
+            log('='.repeat(120));
+            const progressBar = generateProgressBar(table.completionPercentage);
             if (isAdvancedGroup || table.groupType === 'nadstavbová skupina') {
                 log(`📋 Zápasy v nadstavbe: ${table.completedCount} / ${table.totalMatches} odohraných (${table.completionPercentage}%)`);
                 if (table.transferredMatches && table.transferredMatches.length > 0) {
@@ -1575,10 +1638,10 @@ let isTeamNameReplacerInitialized = false;
                 }
             } else {
                 log(`📋 Zápasy: ${table.completedCount} / ${table.totalMatches} odohraných (${table.completionPercentage}%) ${progressBar}`);
-            }            
+            }
             log('-'.repeat(120));
             log(' '.padEnd(4) + 'TÍM'.padEnd(30) + 'Z'.padEnd(5) + 'V'.padEnd(5) + 'R'.padEnd(5) + 'P'.padEnd(5) + 'Skóre'.padEnd(12) + '+/-'.padEnd(6) + 'Body');
-            log('-'.repeat(120));        
+            log('-'.repeat(120));
             table.teams.forEach((team, index) => {
                 const position = (index + 1).toString().padEnd(4);
                 const name = (team.name || "Neznámy").substring(0, 28).padEnd(30);
@@ -1591,35 +1654,35 @@ let isTeamNameReplacerInitialized = false;
                 if (team.goalDifference > 0) {
                     diffDisplay = `+${team.goalDifference}`.padEnd(6);
                 }
-                const points = team.points.toString().padEnd(4);                
+                const points = team.points.toString().padEnd(4);
                 log(`${position}${name}${played}${wins}${draws}${losses}${score}${diffDisplay}${points}`);
-            });            
-            log('-'.repeat(120));            
+            });
+            log('-'.repeat(120));
             if (table.matches && table.matches.length > 0) {
                 log(`\n📅 VŠETKY ZÁPASY V SKUPINE (${table.matches.length}):`);
-                log('='.repeat(80));                
+                log('='.repeat(80));
                 const transferred = table.matches.filter(m => m.isTransferred);
-                const normal = table.matches.filter(m => !m.isTransferred);                
+                const normal = table.matches.filter(m => !m.isTransferred);
                 if (normal.length > 0) {
                     log(`\n🏆 ZÁPASY V SKUPINE (${normal.length}):`);
                     normal.forEach((match, idx) => {
                         const matchDate = match.scheduledTime ? match.scheduledTime.toDate() : null;
-                        const dateStr = matchDate ? matchDate.toLocaleDateString('sk-SK') : 'dátum neurčený';                        
+                        const dateStr = matchDate ? matchDate.toLocaleDateString('sk-SK') : 'dátum neurčený';
                         if (match.status === 'completed') {
                             log(`   ${idx+1}. ✅ ${match.homeTeamName} ${match.homeScore || 0}:${match.awayScore || 0} ${match.awayTeamName} (${dateStr})`);
                         } else {
                             log(`   ${idx+1}. ⏳ ${match.homeTeamName} vs ${match.awayTeamName} (${dateStr}) - ${getStatusText(match.status)}`);
                         }
                     });
-                }                
+                }
                 if (transferred.length > 0) {
                     log(`\n🔄 PRENESENÉ ZÁPASY:`);
                     transferred.forEach((match, idx) => {
                         log(`   ${idx+1}. ${match.homeTeamName} ${match.homeScore}:${match.awayScore} ${match.awayTeamName} (z ${match.fromGroup || 'základnej skupiny'})`);
                     });
-                }                
+                }
                 log('='.repeat(80));
-            }            
+            }
             if (tableSettings.sortingConditions && tableSettings.sortingConditions.length > 0) {
                 log(`\n📋 Kritériá poradia: ${tableSettings.sortingConditions.map((c, i) => {
                     const param = c.parameter === 'headToHead' ? 'vzájomný zápas' :
@@ -1634,9 +1697,9 @@ let isTeamNameReplacerInitialized = false;
                 }).join(', ')}`);
             } else {
                 log(`\n📋 Kritériá poradia: predvolené (body, +/-, strelené góly, abeceda)`);
-            }            
+            }
             log('='.repeat(120) + '\n');
-        };        
+        };
         getGroupTypeAndPrint().catch(err => error('Chyba pri výpise tabuľky:', err));
     }
     function generateProgressBar(percentage) {
@@ -1646,28 +1709,28 @@ let isTeamNameReplacerInitialized = false;
         const filled = '█'.repeat(filledLength);
         const empty = '░'.repeat(emptyLength);
         return `[${filled}${empty}]`;
-    }    
+    }
     function printAllGroupTables() {
-        const allMatches = getAllMatches();        
+        const allMatches = getAllMatches();
         if (allMatches.length === 0) {
             log('Žiadne zápasy v databáze');
             return;
-        }        
+        }
         const uniqueGroups = new Set();
         allMatches.forEach(match => {
             if (match.isPlacementMatch) return;
             if (match.categoryName && match.groupName) {
                 uniqueGroups.add(`${match.categoryName}|${match.groupName}`);
             }
-        });        
+        });
         if (uniqueGroups.size === 0) {
             log('Nenašli sa žiadne skupiny');
             return;
-        }        
+        }
         log('\n' + '='.repeat(100));
         log(`📊 VŠETKY TABUĽKY SKUPÍN (${uniqueGroups.size} skupín)`);
-        log('='.repeat(100));        
-        const sortedGroups = Array.from(uniqueGroups).sort();        
+        log('='.repeat(100));
+        const sortedGroups = Array.from(uniqueGroups).sort();
         loadGroupsData().then(() => {
             for (const groupKey of sortedGroups) {
                 const [category, group] = groupKey.split('|');
@@ -1683,25 +1746,25 @@ let isTeamNameReplacerInitialized = false;
                 }
             }
         });
-    }    
+    }
     function printCompletedMatches() {
-        const completedMatches = getCompletedMatches();        
+        const completedMatches = getCompletedMatches();
         if (completedMatches.length === 0) {
             log('Žiadne odohrané zápasy');
             return;
-        }        
+        }
         log('\n' + '='.repeat(90));
         log(`✅ ODOHRANÉ ZÁPASY (${completedMatches.length}) - ${new Date().toLocaleTimeString()}`);
-        log('='.repeat(90));        
+        log('='.repeat(90));
         const sortedMatches = [...completedMatches].sort((a, b) => {
             if (!a.scheduledTime && !b.scheduledTime) return 0;
             if (!a.scheduledTime) return 1;
             if (!b.scheduledTime) return -1;
             return b.scheduledTime.toDate() - a.scheduledTime.toDate();
-        });        
+        });
         sortedMatches.forEach((match, index) => {
             const details = getMatchDetails(match.id);
-            if (!details) return;            
+            if (!details) return;
             log(`\n${index + 1}. 🏁 ${details.homeTeamName} vs ${details.awayTeamName}`);
             log(`   📅 ${details.dateStr}`);
             log(`   🏷️ Kategória: ${details.category}`);
@@ -1709,16 +1772,16 @@ let isTeamNameReplacerInitialized = false;
             log(`   🥅 Konečné skóre: ${details.homeScore} : ${details.awayScore}`);
             log(`   🆔 Domáci ID: ${details.homeTeamId}`);
             log(`   🆔 Hostia ID: ${details.awayTeamId}`);
-        });        
+        });
         log('\n' + '='.repeat(90) + '\n');
     }
     function printGroupsOverview() {
-        const allMatches = getAllMatches();        
+        const allMatches = getAllMatches();
         if (allMatches.length === 0) {
             log('Žiadne zápasy v databáze');
             return;
-        }        
-        const groupsMap = new Map();        
+        }
+        const groupsMap = new Map();
         allMatches.forEach(match => {
             if (match.categoryName && match.groupName) {
                 const key = `${match.categoryName}|${match.groupName}`;
@@ -1731,9 +1794,9 @@ let isTeamNameReplacerInitialized = false;
                         inProgress: 0,
                         scheduled: 0
                     });
-                }                
+                }
                 const group = groupsMap.get(key);
-                group.total++;                
+                group.total++;
                 switch (match.status) {
                     case 'completed':
                         group.completed++;
@@ -1742,37 +1805,40 @@ let isTeamNameReplacerInitialized = false;
                     case 'paused':
                         group.inProgress++;
                         break;
-                case 'scheduled':
-                    group.scheduled++;
-                    break;
+                    case 'scheduled':
+                        group.scheduled++;
+                        break;
                 }
             }
-        });            
+        });
         log('\n' + '='.repeat(80));
         log('📊 PREHĽAD SKUPÍN');
-        log('='.repeat(80));            
+        log('='.repeat(80));
         const sortedGroups = Array.from(groupsMap.values()).sort((a, b) => {
             if (a.category !== b.category) return a.category.localeCompare(b.category);
             return a.group.localeCompare(b.group);
-        });            
+        });
         sortedGroups.forEach(group => {
             const completedPercent = group.total > 0 ? (group.completed / group.total * 100).toFixed(1) : 0;
             const progressBar = generateProgressBar(completedPercent);
             log(`\n📌 ${group.category} - ${group.group}`);
             log(`   Zápasy: ${group.completed}/${group.total} odohraných (${completedPercent}%) ${progressBar}`);
             log(`   📅 Naplánované: ${group.scheduled} | ▶️ Prebieha: ${group.inProgress} | ✅ Odohrané: ${group.completed}`);
-        });            
+        });
         log('\n' + '='.repeat(80) + '\n');
-    }    
-   function subscribeToGroupsChanges() {
-        if (!window.db) return;    
-        const { doc, onSnapshot } = window.firebaseModules;
-        if (!doc || !onSnapshot) return;    
-        const groupsDocRef = doc(window.db, 'settings', 'groups');        
+    }
+    function subscribeToGroupsChanges() {
+        if (!window.db) return;
+        const {
+            doc,
+            onSnapshot
+        } = window.firebaseModules;
+        if (!doc || !onSnapshot) return;
+        const groupsDocRef = doc(window.db, 'settings', 'groups');
         return onSnapshot(groupsDocRef, (docSnap) => {
             if (docSnap.exists()) {
                 const newGroupsData = docSnap.data();
-                const changed = JSON.stringify(groupsCache) !== JSON.stringify(newGroupsData);                
+                const changed = JSON.stringify(groupsCache) !== JSON.stringify(newGroupsData);
                 if (changed) {
                     groupsCache = newGroupsData;
                     log('🔄 Zmena v typoch skupín, prepočítavam tabuľky...');
@@ -1782,10 +1848,10 @@ let isTeamNameReplacerInitialized = false;
         }, (error) => {
             error('❌ Chyba pri sledovaní typov skupín:', error);
         });
-    }    
+    }
     async function initializeMatchTracker() {
         processedCarryOverGroups.clear();
-        log('🗑️ Cache prenášania výsledkov bola resetovaná');        
+        log('🗑️ Cache prenášania výsledkov bola resetovaná');
         if (!window.db) {
             log('⏳ Čakám na inicializáciu Firebase...');
             for (let i = 0; i < 50; i++) {
@@ -1796,46 +1862,57 @@ let isTeamNameReplacerInitialized = false;
                 error('❌ Firebase nebol inicializovaný!');
                 return;
             }
-        }        
-        log('✅ Firebase inicializovaný, spúšťam sledovanie...');        
+        }
+        log('✅ Firebase inicializovaný, spúšťam sledovanie...');
         log('📋 Načítavam kategórie a vytváram mapovanie...');
-        await loadCategoriesAndBuildMap();        
+        await loadCategoriesAndBuildMap();
         log('📋 Načítavam typy skupín z databázy...');
         await loadGroupsData();
-        log('✅ Typy skupín načítané:', groupsCache ? Object.keys(groupsCache) : 'žiadne');        
+        log('✅ Typy skupín načítané:', groupsCache ? Object.keys(groupsCache) : 'žiadne');
         await loadTableSettings();
         await loadCategorySettings();
         isDataReady = true;
         window.dispatchEvent(new CustomEvent('matchTrackerReady', {
-            detail: { ready: true }
-        }));        
-        const { collection, query, where, onSnapshot, getDocs } = window.firebaseModules || 
-            await importFirebaseModules();        
+            detail: {
+                ready: true
+            }
+        }));
+        const {
+            collection,
+            query,
+            where,
+            onSnapshot,
+            getDocs
+        } = window.firebaseModules ||
+            await importFirebaseModules();
         if (!collection) {
             error('❌ Firebase moduly neboli načítané!');
             return;
-        }        
+        }
         const unsubscribeSettings = subscribeToTableSettings();
-        const unsubscribeGroups = subscribeToGroupsChanges();        
-        const matchesRef = collection(window.db, 'matches');        
+        const unsubscribeGroups = subscribeToGroupsChanges();
+        const matchesRef = collection(window.db, 'matches');
         const initialSnapshot = await getDocs(matchesRef);
         const totalMatchesCount = initialSnapshot.size;
-        let loadedMatchesCount = 0;        
-        log(`📊 Celkový počet zápasov v databáze: ${totalMatchesCount}`);        
+        let loadedMatchesCount = 0;
+        log(`📊 Celkový počet zápasov v databáze: ${totalMatchesCount}`);
         unsubscribeMatches = onSnapshot(matchesRef, (snapshot) => {
-            log(`🔄 Zmena v databáze: ${snapshot.size} zápasov celkom`);            
+            log(`🔄 Zmena v databáze: ${snapshot.size} zápasov celkom`);
             let completedMatchChanged = false;
-            let changedMatches = [];            
+            let changedMatches = [];
             snapshot.docChanges().forEach(change => {
-                const match = { id: change.doc.id, ...change.doc.data() };                
+                const match = {
+                    id: change.doc.id,
+                    ...change.doc.data()
+                };
                 if (change.type === 'added') {
                     matchesData[match.id] = match;
                     subscribeToMatchEvents(match.id);
                     loadedMatchesCount++;
-                    log(`📊 Priebeh načítavania: ${loadedMatchesCount}/${totalMatchesCount} zápasov`);                    
+                    log(`📊 Priebeh načítavania: ${loadedMatchesCount}/${totalMatchesCount} zápasov`);
                 } else if (change.type === 'modified') {
                     const oldMatch = matchesData[match.id];
-                    matchesData[match.id] = match;                    
+                    matchesData[match.id] = match;
                     if (oldMatch && oldMatch.status !== match.status && match.status === 'completed') {
                         log(`✅ Zápas DOHRANÝ! Zmena stavu: ${getStatusText(oldMatch.status)} → ${getStatusText(match.status)}`);
                         completedMatchChanged = true;
@@ -1848,31 +1925,31 @@ let isTeamNameReplacerInitialized = false;
                         });
                     } else if (oldMatch && oldMatch.status !== match.status) {
                         log(`🔄 Zmena stavu zápasu: ${getStatusText(oldMatch.status)} → ${getStatusText(match.status)} (nie je completed, ignorujem)`);
-                    }                    
+                    }
                 } else if (change.type === 'removed') {
                     log(`❌ Odstránený zápas: ${match.homeTeamIdentifier} vs ${match.awayTeamIdentifier}`);
-                    delete matchesData[match.id];                    
+                    delete matchesData[match.id];
                     if (unsubscribeEvents[match.id]) {
                         unsubscribeEvents[match.id]();
                         delete unsubscribeEvents[match.id];
                     }
                     delete eventsData[match.id];
                 }
-            });            
+            });
             if (!isInitialDataLoaded && loadedMatchesCount === totalMatchesCount) {
                 isInitialDataLoaded = true;
                 log('🎉 VŠETKY ZÁPASY BOLI NAČÍTANÉ! Spúšťam prvotné vyhodnotenie...');
-                log('📋 Najprv spracujem ZÁKLADNÉ SKUPINY...');                
+                log('📋 Najprv spracujem ZÁKLADNÉ SKUPINY...');
                 const allMatchesArray = Object.values(matchesData);
-                const baseGroups = new Set();                
+                const baseGroups = new Set();
                 allMatchesArray.forEach(match => {
                     if (match.isPlacementMatch) return;
                     const isAdvancedGroup = match.groupName && match.groupName.toLowerCase().includes('nadstavbová');
                     if (!isAdvancedGroup && match.categoryName && match.groupName) {
                         baseGroups.add(`${match.categoryName}|${match.groupName}`);
                     }
-                });                
-                log(`📊 Nájdených ${baseGroups.size} základných skupín`);                
+                });
+                log(`📊 Nájdených ${baseGroups.size} základných skupín`);
                 for (const groupKey of baseGroups) {
                     const [category, group] = groupKey.split('|');
                     const groupTable = createGroupTable(category, group);
@@ -1884,8 +1961,8 @@ let isTeamNameReplacerInitialized = false;
                             processedGroupsInitial.add(groupKey);
                         }
                     }
-                }                
-                log('📋 Teraz spracujem NADSTAVBOVÉ SKUPINY...');                
+                }
+                log('📋 Teraz spracujem NADSTAVBOVÉ SKUPINY...');
                 const advancedGroups = new Set();
                 allMatchesArray.forEach(match => {
                     if (match.isPlacementMatch) return;
@@ -1893,16 +1970,16 @@ let isTeamNameReplacerInitialized = false;
                     if (isAdvancedGroup && match.categoryName && match.groupName) {
                         advancedGroups.add(`${match.categoryName}|${match.groupName}`);
                     }
-                });                
-                log(`📊 Nájdených ${advancedGroups.size} nadstavbových skupín`);                
+                });
+                log(`📊 Nájdených ${advancedGroups.size} nadstavbových skupín`);
                 for (const groupKey of advancedGroups) {
                     const [category, group] = groupKey.split('|');
                     let baseGroupName = null;
                     const groupLower = group.toLowerCase();
-                    const matchGroupLetter = groupLower.replace('nadstavbová', '').trim().toUpperCase();                    
+                    const matchGroupLetter = groupLower.replace('nadstavbová', '').trim().toUpperCase();
                     if (matchGroupLetter) {
                         baseGroupName = `skupina ${matchGroupLetter}`;
-                    }                    
+                    }
                     if (baseGroupName) {
                         const baseGroupKey = `${category}|${baseGroupName}`;
                         if (isAdvancedGroupEvaluable(category, group)) {
@@ -1913,28 +1990,28 @@ let isTeamNameReplacerInitialized = false;
                         }
                     }
                 }
-            }            
+            }
             if (isInitialDataLoaded && completedMatchChanged && changedMatches.length > 0) {
-                log(`🏁 Spúšťam prepočet tabuliek (${changedMatches.length} zápasov bolo dohraných)...`);                
+                log(`🏁 Spúšťam prepočet tabuliek (${changedMatches.length} zápasov bolo dohraných)...`);
                 const affectedGroups = new Set();
-                const affectedCategories = new Set();                
+                const affectedCategories = new Set();
                 for (const changedMatch of changedMatches) {
                     if (changedMatch.category && changedMatch.group) {
                         const groupKey = `${changedMatch.category}|${changedMatch.group}`;
                         affectedGroups.add(groupKey);
                         affectedCategories.add(changedMatch.category);
                     }
-                }                
-                log(`📋 Ovplyvnené skupiny: ${Array.from(affectedGroups).join(', ')}`);                
+                }
+                log(`📋 Ovplyvnené skupiny: ${Array.from(affectedGroups).join(', ')}`);
                 for (const groupKey of affectedGroups) {
                     const [category, group] = groupKey.split('|');
-                    const isAdvancedGroup = group.toLowerCase().includes('nadstavbová');                    
+                    const isAdvancedGroup = group.toLowerCase().includes('nadstavbová');
                     if (!isAdvancedGroup) {
                         log(`   🔄 Prepočítavam základnú skupinu: ${category} - ${group}`);
-                        const groupTable = createGroupTable(category, group);                        
+                        const groupTable = createGroupTable(category, group);
                         if (groupTable && groupTable.completionPercentage == 100) {
                             log(`   ✅ ${category} - ${group} je teraz KOMPLETNÁ (100%)`);
-                            processedGroupsInitial.add(groupKey);                            
+                            processedGroupsInitial.add(groupKey);
                             const advancedDependentGroups = findAdvancedGroupsDependingOn(category, group);
                             for (const advGroup of advancedDependentGroups) {
                                 log(`   🔄 Prepočítavam nadstavbovú skupinu (závisí na ${group}): ${category} - ${advGroup}`);
@@ -1942,40 +2019,40 @@ let isTeamNameReplacerInitialized = false;
                             }
                         }
                     }
-                }                
+                }
                 for (const groupKey of affectedGroups) {
                     const [category, group] = groupKey.split('|');
-                    const isAdvancedGroup = group.toLowerCase().includes('nadstavbová');                    
+                    const isAdvancedGroup = group.toLowerCase().includes('nadstavbová');
                     if (isAdvancedGroup) {
                         const groupLetter = group.replace('nadstavbová', '').trim().toUpperCase();
                         const baseGroupName = `skupina ${groupLetter}`;
-                        const baseGroupKey = `${category}|${baseGroupName}`;                        
+                        const baseGroupKey = `${category}|${baseGroupName}`;
                         if (isAdvancedGroupEvaluable(category, group)) {
                             log(`   🔄 Prepočítavam nadstavbovú skupinu: ${category} - ${group}`);
                             createAdvancedGroupTable(category, group);
                         }
                     }
-                }                
-                printAllGroupTables();                
+                }
+                printAllGroupTables();
                 if (window.dispatchEvent) {
                     window.dispatchEvent(new CustomEvent('groupTablesUpdated', {
-                        detail: { 
-                            reason: 'match_completed', 
+                        detail: {
+                            reason: 'match_completed',
                             timestamp: Date.now(),
                             affectedGroups: Array.from(affectedGroups),
                             affectedCategories: Array.from(affectedCategories)
                         }
                     }));
                 }
-            }            
+            }
         }, (error) => {
             error('❌ Chyba pri sledovaní zápasov:', error);
-        });        
+        });
         const matchesSnapshot = await getDocs(matchesRef);
         for (const doc of matchesSnapshot.docs) {
             const matchId = doc.id;
             subscribeToMatchEvents(matchId);
-        }        
+        }
         window.__unsubscribeTableSettings = unsubscribeSettings;
         await loadCategorySettings();
         const unsubscribeCategorySettings = subscribeToCategorySettingsChanges();
@@ -1983,47 +2060,55 @@ let isTeamNameReplacerInitialized = false;
     }
     function findAdvancedGroupsDependingOn(category, baseGroupName) {
         const advancedGroups = new Set();
-        const allMatches = Object.values(matchesData);        
-        const baseGroupLetter = baseGroupName.replace('skupina ', '').toUpperCase();    
+        const allMatches = Object.values(matchesData);
+        const baseGroupLetter = baseGroupName.replace('skupina ', '').toUpperCase();
         for (const match of allMatches) {
-            if (match.isPlacementMatch) continue;            
+            if (match.isPlacementMatch) continue;
             if (match.categoryName === category && match.groupName) {
                 const groupLower = match.groupName.toLowerCase();
                 if (groupLower.includes('nadstavbová') && groupLower.includes(baseGroupLetter.toLowerCase())) {
                     advancedGroups.add(match.groupName);
                 }
             }
-        }        
+        }
         return Array.from(advancedGroups);
-    }    
+    }
     function subscribeToMatchEvents(matchId) {
-        if (!window.db) return;        
-        const { collection, query, where, onSnapshot } = window.firebaseModules;        
-        if (!collection) return;        
+        if (!window.db) return;
+        const {
+            collection,
+            query,
+            where,
+            onSnapshot
+        } = window.firebaseModules;
+        if (!collection) return;
         const eventsRef = collection(window.db, 'matchEvents');
-        const q = query(eventsRef, where('matchId', '==', matchId));        
+        const q = query(eventsRef, where('matchId', '==', matchId));
         if (unsubscribeEvents[matchId]) {
             unsubscribeEvents[matchId]();
-        }        
+        }
         unsubscribeEvents[matchId] = onSnapshot(q, (snapshot) => {
             const events = [];
             snapshot.forEach(doc => {
-                events.push({ id: doc.id, ...doc.data() });
-            });            
+                events.push({
+                    id: doc.id,
+                    ...doc.data()
+                });
+            });
             events.sort((a, b) => {
                 if (a.minute !== b.minute) return (a.minute || 0) - (b.minute || 0);
                 return (a.second || 0) - (b.second || 0);
-            });            
+            });
             const oldEventsCount = eventsData[matchId]?.length || 0;
-            eventsData[matchId] = events;            
+            eventsData[matchId] = events;
             const match = matchesData[matchId];
             if (match && match.status === 'completed' && events.length !== oldEventsCount) {
                 log(`🔄 Aktualizácia udalostí pre zápas ${match.homeTeamIdentifier} vs ${match.awayTeamIdentifier}`);
-            }            
+            }
         }, (error) => {
             error(`❌ Chyba pri sledovaní udalostí pre zápas ${matchId}:`, error);
         });
-    }    
+    }
     async function importFirebaseModules() {
         try {
             const module = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
@@ -2041,57 +2126,59 @@ let isTeamNameReplacerInitialized = false;
             error('❌ Chyba pri načítaní Firebase modulov:', error);
             return {};
         }
-    }    
+    }
     function refresh() {
         printAllGroupTables();
-    }    
+    }
     function stop() {
         if (unsubscribeMatches) {
             unsubscribeMatches();
             unsubscribeMatches = null;
-        }        
+        }
         Object.values(unsubscribeEvents).forEach(unsubscribe => {
             if (unsubscribe) unsubscribe();
         });
         unsubscribeEvents = {};
-        
         if (window.__unsubscribeTableSettings) {
             window.__unsubscribeTableSettings();
             window.__unsubscribeTableSettings = null;
-        }        
+        }
         matchesData = {};
-        eventsData = {};        
+        eventsData = {};
         log('⏹️ Sledovanie zápasov zastavené');
     }
     function subscribeToCategorySettingsChanges() {
-        if (!window.db) return;        
-        const { doc, onSnapshot } = window.firebaseModules;
-        if (!doc || !onSnapshot) return;        
-        const categoriesRef = doc(window.db, 'settings', 'categories');        
+        if (!window.db) return;
+        const {
+            doc,
+            onSnapshot
+        } = window.firebaseModules;
+        if (!doc || !onSnapshot) return;
+        const categoriesRef = doc(window.db, 'settings', 'categories');
         return onSnapshot(categoriesRef, (docSnap) => {
             if (docSnap.exists()) {
                 const data = docSnap.data();
-                let cacheResetNeeded = false;                
+                let cacheResetNeeded = false;
                 for (const [catId, catData] of Object.entries(data)) {
                     const categoryName = catData.name;
                     const oldSetting = categorySettingsCache[categoryName]?.carryOverMatches;
-                    const newSetting = catData.carryOverPoints ?? false;                    
+                    const newSetting = catData.carryOverPoints ?? false;
                     if (oldSetting !== undefined && oldSetting !== newSetting) {
                         log(`🔄 Zmena carryOverPoints pre kategóriu ${categoryName}: ${oldSetting} → ${newSetting}`);
-                        cacheResetNeeded = true;                        
+                        cacheResetNeeded = true;
                         for (const groupKey of processedCarryOverGroups) {
                             if (groupKey.startsWith(`${categoryName}|`)) {
                                 processedCarryOverGroups.delete(groupKey);
                                 log(`   🗑️ Vymazaná cache pre ${groupKey}`);
                             }
                         }
-                    }                    
+                    }
                     categorySettingsCache[categoryName] = {
                         carryOverPoints: newSetting,
                         carryOverMatches: newSetting,
                         id: catId
                     };
-                }                
+                }
                 if (cacheResetNeeded) {
                     log('🔄 Cache prenášania bola vynulovaná kvôli zmene nastavení');
                     printAllGroupTables();
@@ -2100,7 +2187,7 @@ let isTeamNameReplacerInitialized = false;
         }, (error) => {
             error('❌ Chyba pri sledovaní zmien kategórií:', error);
         });
-    }    
+    }
     window.matchTracker = {
         start: initializeMatchTracker,
         stop: stop,
@@ -2131,8 +2218,8 @@ let isTeamNameReplacerInitialized = false;
         loadGroupsData: loadGroupsData,
         getGroupsCache: () => groupsCache,
         isDataReady: () => isDataReady,
-    };    
-    initializeMatchTracker();    
+    };
+    initializeMatchTracker();
     log('📡 MatchTracker inicializovaný. Dostupné funkcie:');
     log('   • window.matchTracker.printAllGroupTables() - výpis všetkých tabuliek skupín');
     log('   • window.matchTracker.printGroupTable("kategória", "skupina") - výpis tabuľky pre konkrétnu skupinu');
@@ -2141,12 +2228,12 @@ let isTeamNameReplacerInitialized = false;
     log('   • window.matchTracker.createGroupTable("kategória", "skupina") - získanie tabuľky ako objekt');
     log('   • window.matchTracker.getSortingConditions() - získanie aktuálnych kritérií poradia');
     log('   • window.matchTracker.refresh() - obnovenie výpisu');
-    log('   • window.matchTracker.stop() - zastavenie sledovania');    
+    log('   • window.matchTracker.stop() - zastavenie sledovania');
 })();
 function cleanCategoryName(categoryName) {
-    if (!categoryName) return categoryName;    
-    let cleaned = categoryName.replace(/\s+VS\s+/g, ' ').replace(/\s+VS$/g, '').replace(/^VS\s+/g, '');    
-    cleaned = cleaned.replace(/\s+/g, ' ').trim();    
+    if (!categoryName) return categoryName;
+    let cleaned = categoryName.replace(/\s+VS\s+/g, ' ').replace(/\s+VS$/g, '').replace(/^VS\s+/g, '');
+    cleaned = cleaned.replace(/\s+/g, ' ').trim();
     return cleaned;
 }
 const STORAGE_KEY = 'teamNameReplacer_cache';
@@ -2192,14 +2279,14 @@ window.__internalReplacementCache = {
     }
 };
 function getTeamNameWithCache(displayId, category, groupLetter, position) {
-    const cacheKey = `${cleanCategoryName(category)}|${groupLetter.toUpperCase()}|${position}`;    
+    const cacheKey = `${cleanCategoryName(category)}|${groupLetter.toUpperCase()}|${position}`;
     if (replacementCache.has(cacheKey)) {
         const cached = replacementCache.get(cacheKey);
         log(`💿 POUŽITÉ Z CACHE: "${displayId}" → "${cached.teamName}" (uložené ${new Date(cached.timestamp).toLocaleTimeString()})`);
         return cached.teamName;
-    }    
+    }
     log(`🔄 NAČÍTAM Z DATABÁZY: "${displayId}"`);
-    const teamName = getTeamNameByDisplayIdFromDB(displayId);    
+    const teamName = getTeamNameByDisplayIdFromDB(displayId);
     if (teamName && teamName !== displayId) {
         replacementCache.set(cacheKey, {
             teamName: teamName,
@@ -2211,25 +2298,25 @@ function getTeamNameWithCache(displayId, category, groupLetter, position) {
         });
         saveReplacementCache(replacementCache);
         log(`💾 ULOŽENÉ DO CACHE: "${displayId}" → "${teamName}"`);
-    }    
+    }
     return teamName;
 }
 function getTeamNameByDisplayIdFromDB(displayId) {
     if (!displayId) {
         log('❌ Nebol zadaný identifikátor tímu');
         return null;
-    }    
-    const parts = displayId.trim().split(' ');    
+    }
+    const parts = displayId.trim().split(' ');
     if (parts.length < 2) {
         log(`❌ Neplatný formát identifikátora: ${displayId}`);
         return null;
-    }    
+    }
     const positionAndGroup = parts.pop();
     let category = parts.join(' ');
     const originalCategory = category;
-    category = cleanCategoryName(category);    
+    category = cleanCategoryName(category);
     let position = '';
-    let groupLetter = '';    
+    let groupLetter = '';
     for (let i = 0; i < positionAndGroup.length; i++) {
         const char = positionAndGroup[i];
         if (char >= '0' && char <= '9') {
@@ -2237,25 +2324,25 @@ function getTeamNameByDisplayIdFromDB(displayId) {
         } else if (/[A-Za-z]/.test(char)) {
             groupLetter += char;
         }
-    }    
+    }
     if (!position || !groupLetter) {
         log(`❌ Neplatný formát pozície/skupiny: ${positionAndGroup}`);
         return null;
-    }    
+    }
     const positionNum = parseInt(position, 10);
-    const fullGroupName = `skupina ${groupLetter.toUpperCase()}`;    
-    const isReady = isGroupReadyForReplacement(category, groupLetter);    
+    const fullGroupName = `skupina ${groupLetter.toUpperCase()}`;
+    const isReady = isGroupReadyForReplacement(category, groupLetter);
     if (!isReady) {
         log(`⛔ [${category} - ${fullGroupName}] Skupina NIE JE pripravená`);
         return null;
-    }    
-    log(`✅ [${category} - ${fullGroupName}] Skupina je pripravená, hľadám tím na pozícii ${positionNum}`);    
-    const groupTable = window.matchTracker?.createGroupTable(category, fullGroupName);    
+    }
+    log(`✅ [${category} - ${fullGroupName}] Skupina je pripravená, hľadám tím na pozícii ${positionNum}`);
+    const groupTable = window.matchTracker?.createGroupTable(category, fullGroupName);
     if (!groupTable || !groupTable.teams || groupTable.teams.length === 0) {
         log(`❌ Tabuľka pre skupinu ${fullGroupName} neexistuje`);
         return null;
-    }    
-    const teamIndex = positionNum - 1;    
+    }
+    const teamIndex = positionNum - 1;
     if (teamIndex >= 0 && teamIndex < groupTable.teams.length) {
         const team = groupTable.teams[teamIndex];
         log(`🎉 NAJDENÝ V DB: "${displayId}" → "${team.name}"`);
@@ -2267,10 +2354,10 @@ function getTeamNameByDisplayIdFromDB(displayId) {
 }
 function getTeamNameFromCacheOnly(displayId) {
     const parts = displayId.trim().split(' ');
-    if (parts.length < 2) return null;    
+    if (parts.length < 2) return null;
     const positionAndGroup = parts.pop();
     let category = parts.join(' ');
-    category = cleanCategoryName(category);    
+    category = cleanCategoryName(category);
     let position = '';
     let groupLetter = '';
     for (let i = 0; i < positionAndGroup.length; i++) {
@@ -2280,23 +2367,23 @@ function getTeamNameFromCacheOnly(displayId) {
         } else if (/[A-Za-z]/.test(char)) {
             groupLetter += char;
         }
-    }    
+    }
     if (!position || !groupLetter) return null;
     const positionNum = parseInt(position, 10);
-    const cacheKey = `${category}|${groupLetter.toUpperCase()}|${positionNum}`;    
+    const cacheKey = `${category}|${groupLetter.toUpperCase()}|${positionNum}`;
     if (replacementCache.has(cacheKey)) {
         const cached = replacementCache.get(cacheKey);
         return cached.teamName;
-    }    
+    }
     return null;
 }
 function getTeamNameFromDatabase(displayId) {
-    log(`🔄 NAČÍTAM Z DATABÁZY: "${displayId}"`);    
+    log(`🔄 NAČÍTAM Z DATABÁZY: "${displayId}"`);
     const parts = displayId.trim().split(' ');
-    if (parts.length < 2) return null;    
+    if (parts.length < 2) return null;
     const positionAndGroup = parts.pop();
     let category = parts.join(' ');
-    category = cleanCategoryName(category);    
+    category = cleanCategoryName(category);
     let position = '';
     let groupLetter = '';
     for (let i = 0; i < positionAndGroup.length; i++) {
@@ -2306,24 +2393,24 @@ function getTeamNameFromDatabase(displayId) {
         } else if (/[A-Za-z]/.test(char)) {
             groupLetter += char;
         }
-    }    
+    }
     if (!position || !groupLetter) return null;
     const positionNum = parseInt(position, 10);
-    const fullGroupName = `skupina ${groupLetter.toUpperCase()}`;    
+    const fullGroupName = `skupina ${groupLetter.toUpperCase()}`;
     const isReady = isGroupReadyForReplacement(category, groupLetter);
     if (!isReady) {
         log(`⛔ [${category} - ${fullGroupName}] Skupina NIE JE pripravená, nenačítam z DB`);
         return null;
-    }    
+    }
     const groupTable = window.matchTracker?.createGroupTable(category, fullGroupName);
     if (!groupTable || !groupTable.teams || groupTable.teams.length === 0) {
         log(`❌ Tabuľka pre skupinu ${fullGroupName} neexistuje`);
         return null;
-    }    
+    }
     const teamIndex = positionNum - 1;
     if (teamIndex >= 0 && teamIndex < groupTable.teams.length) {
         const team = groupTable.teams[teamIndex];
-        log(`🎉 NÁJDENÝ V DB: "${displayId}" → "${team.name}"`);        
+        log(`🎉 NÁJDENÝ V DB: "${displayId}" → "${team.name}"`);
         const cacheKey = `${category}|${groupLetter.toUpperCase()}|${positionNum}`;
         replacementCache.set(cacheKey, {
             teamName: team.name,
@@ -2333,54 +2420,64 @@ function getTeamNameFromDatabase(displayId) {
             position: positionNum,
             timestamp: Date.now()
         });
-        saveReplacementCache(replacementCache);        
+        saveReplacementCache(replacementCache);
         return team.name;
-    }    
+    }
     return null;
 }
 function getTeamNameByDisplayId(displayId) {
     if (!isDataReady) {
         log('⏳ Dáta ešte nie sú pripravené, vracam null');
         return null;
-    }    
+    }
     if (!displayId) {
         log('❌ Nebol zadaný identifikátor tímu');
         return null;
     }
-    const parts = displayId.trim().split(' ');    
+    const parts = displayId.trim().split(' ');
     if (parts.length < 2) {
         log(`❌ Neplatný formát identifikátora: ${displayId}`);
         return null;
-    }    
+    }
     const lastPart = parts[parts.length - 1];
     let category = parts.slice(0, -1).join(' ');
-    category = cleanCategoryName(category);    
+    category = cleanCategoryName(category);
     const spiderPattern = /^(W|L)(SF|QF|8F|16F)(\d{2})$/;
-    const spiderMatch = lastPart.match(spiderPattern);    
+    const spiderMatch = lastPart.match(spiderPattern);
     if (spiderMatch) {
         const resultType = spiderMatch[1];
         const matchStage = spiderMatch[2];
-        const matchNumber = parseInt(spiderMatch[3], 10);        
-        log(`🕷️ Rozpoznaný pavúkový identifikátor: ${displayId}`);        
+        const matchNumber = parseInt(spiderMatch[3], 10);
+        log(`🕷️ Rozpoznaný pavúkový identifikátor: ${displayId}`);
         let matchType = '';
         switch (matchStage) {
-            case 'SF': matchType = matchNumber === 1 ? 'semifinále 1' : 'semifinále 2'; break;
-            case 'QF': matchType = `štvrťfinále ${matchNumber}`; break;
-            case '8F': matchType = `osemfinále ${matchNumber}`; break;
-            case '16F': matchType = `šestnásťfinále ${matchNumber}`; break;
-            default: return null;
-        }        
+            case 'SF':
+                matchType = matchNumber === 1 ? 'semifinále 1' : 'semifinále 2';
+                break;
+            case 'QF':
+                matchType = `štvrťfinále ${matchNumber}`;
+                break;
+            case '8F':
+                matchType = `osemfinále ${matchNumber}`;
+                break;
+            case '16F':
+                matchType = `šestnásťfinále ${matchNumber}`;
+                break;
+            default:
+                return null;
+        }
         const allMatches = window.matchTracker?.getAllMatches?.() || [];
-        const spiderMatchData = allMatches.find(m => 
-            m.categoryName === category && 
+        const spiderMatchData = allMatches.find(m =>
+            m.categoryName === category &&
             m.matchType === matchType
-        );        
+        );
         if (!spiderMatchData) {
             log(`❌ Nenašiel sa pavúkový zápas: ${category} - ${matchType}`);
             return null;
-        }        
-        let homeScore = 0, awayScore = 0;
-        const events = window.matchTracker?.getEvents?.(spiderMatchData.id) || [];        
+        }
+        let homeScore = 0,
+            awayScore = 0;
+        const events = window.matchTracker?.getEvents?.(spiderMatchData.id) || [];
         if (spiderMatchData.status === 'completed') {
             if (spiderMatchData.finalScore && !spiderMatchData.forfeitResult) {
                 homeScore = spiderMatchData.finalScore.home || 0;
@@ -2393,59 +2490,58 @@ function getTeamNameByDisplayId(displayId) {
                 homeScore = score.home;
                 awayScore = score.away;
             }
-        }        
+        }
         let requiredTeamId = null;
         if (resultType === 'W') {
-            requiredTeamId = homeScore > awayScore ? spiderMatchData.homeTeamIdentifier : 
-                            (awayScore > homeScore ? spiderMatchData.awayTeamIdentifier : null);
+            requiredTeamId = homeScore > awayScore ? spiderMatchData.homeTeamIdentifier :
+                (awayScore > homeScore ? spiderMatchData.awayTeamIdentifier : null);
         } else {
-            requiredTeamId = homeScore > awayScore ? spiderMatchData.awayTeamIdentifier : 
-                            (awayScore > homeScore ? spiderMatchData.homeTeamIdentifier : null);
-        }        
+            requiredTeamId = homeScore > awayScore ? spiderMatchData.awayTeamIdentifier :
+                (awayScore > homeScore ? spiderMatchData.homeTeamIdentifier : null);
+        }
         if (!requiredTeamId || requiredTeamId === '---') return null;
-        
         if (requiredTeamId.match(spiderPattern)) {
             return getTeamNameByDisplayId(requiredTeamId);
-        }        
+        }
         return getTeamNameFromTable(requiredTeamId, category);
     }
-    if (!/\d/.test(lastPart)) return null;    
+    if (!/\d/.test(lastPart)) return null;
     let order = null;
-    let groupLetter = null;    
+    let groupLetter = null;
     const letterFirstMatch = lastPart.match(/^([A-Za-z]+)(\d+)$/);
     if (letterFirstMatch) {
         groupLetter = letterFirstMatch[1].toUpperCase();
         order = parseInt(letterFirstMatch[2], 10);
-    }    
+    }
     const numberFirstMatch = lastPart.match(/^(\d+)([A-Za-z]+)$/);
     if (numberFirstMatch) {
         order = parseInt(numberFirstMatch[1], 10);
         groupLetter = numberFirstMatch[2].toUpperCase();
-    }    
-    if (!order || !groupLetter) return null;    
+    }
+    if (!order || !groupLetter) return null;
     const fullGroupName = `skupina ${groupLetter}`;
-    log(`🔍 Hľadám tím: kategória="${category}", skupina="${fullGroupName}", pozícia=${order}`);    
+    log(`🔍 Hľadám tím: kategória="${category}", skupina="${fullGroupName}", pozícia=${order}`);
     const groupType = window.matchTracker?.getGroupTypeSync?.(category, fullGroupName);
-    const isAdvancedGroup = (groupType === 'nadstavbová skupina');    
+    const isAdvancedGroup = (groupType === 'nadstavbová skupina');
     if (isAdvancedGroup) {
-        log(`📌 [${category} - ${fullGroupName}] JE NADSTAVBOVÁ, používam createAdvancedGroupTable()`);        
-        const advancedTable = window.matchTracker?.createAdvancedGroupTable(category, fullGroupName);        
+        log(`📌 [${category} - ${fullGroupName}] JE NADSTAVBOVÁ, používam createAdvancedGroupTable()`);
+        const advancedTable = window.matchTracker?.createAdvancedGroupTable(category, fullGroupName);
         if (!advancedTable) {
             log(`❌ Nadstavbová tabuľka pre skupinu ${fullGroupName} neexistuje`);
             return null;
-        }        
-        const isFullyCompleted = advancedTable.completionPercentage === 100;        
+        }
+        const isFullyCompleted = advancedTable.completionPercentage === 100;
         if (!isFullyCompleted) {
             log(`⛔ [${category} - ${fullGroupName}] NADSTAVBOVÁ SKUPINA NIE JE PRIPRAVENÁ!`);
             log(`   📊 Odohrané: ${advancedTable.completedCount}/${advancedTable.totalMatches} (${advancedTable.completionPercentage}%)`);
             return null;
-        }        
-        log(`✅ [${category} - ${fullGroupName}] NADSTAVBOVÁ SKUPINA JE PRIPRAVENÁ (100%)`);        
+        }
+        log(`✅ [${category} - ${fullGroupName}] NADSTAVBOVÁ SKUPINA JE PRIPRAVENÁ (100%)`);
         if (!advancedTable.teams || advancedTable.teams.length === 0) {
             log(`❌ Nadstavbová tabuľka pre skupinu ${fullGroupName} je prázdna`);
             return null;
-        }        
-        const teamIndex = order - 1;        
+        }
+        const teamIndex = order - 1;
         if (teamIndex >= 0 && teamIndex < advancedTable.teams.length) {
             const team = advancedTable.teams[teamIndex];
             log(`✅ Nájdený v NADSTAVBOVEJ tabuľke: "${team.name}" (pozícia ${order} v skupine ${groupLetter})`);
@@ -2454,25 +2550,25 @@ function getTeamNameByDisplayId(displayId) {
             log(`❌ Pozícia ${order} neexistuje v nadstavbovej skupine (skupina má ${advancedTable.teams.length} tímov)`);
             return null;
         }
-    }    
-    log(`📌 [${category} - ${fullGroupName}] je ZÁKLADNÁ skupina`);    
-    const groupTable = window.matchTracker?.createGroupTable(category, fullGroupName);    
+    }
+    log(`📌 [${category} - ${fullGroupName}] je ZÁKLADNÁ skupina`);
+    const groupTable = window.matchTracker?.createGroupTable(category, fullGroupName);
     if (!groupTable) {
         log(`❌ Tabuľka pre skupinu ${fullGroupName} neexistuje`);
         return null;
-    }    
-    const isFullyCompleted = groupTable.completionPercentage === 100;    
+    }
+    const isFullyCompleted = groupTable.completionPercentage === 100;
     if (!isFullyCompleted) {
         log(`⛔ [${category} - ${fullGroupName}] ZÁKLADNÁ SKUPINA NIE JE PRIPRAVENÁ!`);
         log(`   📊 Odohrané: ${groupTable.completedCount}/${groupTable.totalMatches} (${groupTable.completionPercentage}%)`);
         return null;
-    }    
-    log(`✅ [${category} - ${fullGroupName}] ZÁKLADNÁ SKUPINA JE PRIPRAVENÁ (100%)`);    
+    }
+    log(`✅ [${category} - ${fullGroupName}] ZÁKLADNÁ SKUPINA JE PRIPRAVENÁ (100%)`);
     if (!groupTable.teams || groupTable.teams.length === 0) {
         log(`❌ Tabuľka pre skupinu ${fullGroupName} je prázdna`);
         return null;
-    }    
-    const teamIndex = order - 1;    
+    }
+    const teamIndex = order - 1;
     if (teamIndex >= 0 && teamIndex < groupTable.teams.length) {
         const team = groupTable.teams[teamIndex];
         log(`✅ Nájdený v tabuľke: "${team.name}" (pozícia ${order} v skupine ${groupLetter})`);
@@ -2483,10 +2579,10 @@ function getTeamNameByDisplayId(displayId) {
     }
 }
 function getTeamNameFromTable(teamIdentifier, category) {
-    if (!teamIdentifier || teamIdentifier === '---') return null;    
+    if (!teamIdentifier || teamIdentifier === '---') return null;
     if (!/[0-9]+[A-Za-z]+|[A-Za-z]+[0-9]+/.test(teamIdentifier)) {
         return teamIdentifier;
-    }    
+    }
     return getTeamNameByDisplayId(teamIdentifier);
 }
 function clearCheckedGroupsCache() {
@@ -2494,17 +2590,17 @@ function clearCheckedGroupsCache() {
     log('🗑️ Cache kontrolovaných skupín bola vymazaná');
 }
 function findTeamInUsersByGroupAndOrder(category, groupLetter, order) {
-    if (!window.db) return null;    
-    const users = window.__reactUsersState || [];    
+    if (!window.db) return null;
+    const users = window.__reactUsersState || [];
     for (const user of users) {
-        if (!user.teams) continue;        
+        if (!user.teams) continue;
         const userTeams = user.teams[category];
-        if (!userTeams || !Array.isArray(userTeams)) continue;        
-        const fullGroupName = `skupina ${groupLetter}`;        
-        const team = userTeams.find(t => 
-            t.groupName === fullGroupName && 
+        if (!userTeams || !Array.isArray(userTeams)) continue;
+        const fullGroupName = `skupina ${groupLetter}`;
+        const team = userTeams.find(t =>
+            t.groupName === fullGroupName &&
             t.order === order
-        );        
+        );
         if (team && team.teamName) {
             return {
                 teamName: team.teamName,
@@ -2513,7 +2609,7 @@ function findTeamInUsersByGroupAndOrder(category, groupLetter, order) {
                 teamData: team
             };
         }
-    }    
+    }
     return null;
 }
 function clearReplacementCache() {
@@ -2535,13 +2631,13 @@ function showCache() {
 function updateCacheFromPage() {
     log('🔄 Aktualizujem cache z aktuálneho stavu stránky...');
     const elements = document.querySelectorAll('[data-replaced-100-percent="true"]');
-    let updated = 0;    
+    let updated = 0;
     for (const element of elements) {
         const originalId = element.getAttribute('data-original-identifier');
         const teamName = element.getAttribute('data-team-name');
         const category = element.getAttribute('data-team-category');
         const groupLetter = element.getAttribute('data-team-group');
-        const position = element.getAttribute('data-team-position');        
+        const position = element.getAttribute('data-team-position');
         if (originalId && teamName && category && groupLetter && position) {
             const cacheKey = `${category}|${groupLetter}|${position}`;
             if (!replacementCache.has(cacheKey)) {
@@ -2556,7 +2652,7 @@ function updateCacheFromPage() {
                 updated++;
             }
         }
-    }    
+    }
     if (updated > 0) {
         saveReplacementCache(replacementCache);
         log(`✅ Aktualizovaných ${updated} položiek v cache`);
@@ -2573,21 +2669,21 @@ function getTeamInfoByDisplayId(displayId) {
     if (!displayId) {
         log('❌ Nebol zadaný identifikátor tímu');
         return null;
-    }    
+    }
     const parts = displayId.trim().split(' ');
     if (parts.length < 2) {
         log(`❌ Neplatný formát identifikátora: ${displayId}`);
         return null;
-    }    
+    }
     const positionAndGroup = parts.pop();
-    let category = parts.join(' ');    
+    let category = parts.join(' ');
     const originalCategory = category;
-    category = cleanCategoryName(category);    
+    category = cleanCategoryName(category);
     if (category !== originalCategory) {
         log(`🔧 Upravený názov kategórie: "${originalCategory}" → "${category}"`);
-    }    
+    }
     let position = '';
-    let groupLetter = '';    
+    let groupLetter = '';
     for (let i = 0; i < positionAndGroup.length; i++) {
         const char = positionAndGroup[i];
         if (char >= '0' && char <= '9') {
@@ -2595,24 +2691,24 @@ function getTeamInfoByDisplayId(displayId) {
         } else if (/[A-Za-z]/.test(char)) {
             groupLetter += char;
         }
-    }    
+    }
     if (!position || !groupLetter) {
         log(`❌ Neplatný formát pozície/skupiny: ${positionAndGroup}`);
         return null;
-    }    
+    }
     const positionNum = parseInt(position, 10);
-    const fullGroupName = `skupina ${groupLetter.toUpperCase()}`;    
-    const groupTable = window.matchTracker?.createGroupTable(category, fullGroupName);    
+    const fullGroupName = `skupina ${groupLetter.toUpperCase()}`;
+    const groupTable = window.matchTracker?.createGroupTable(category, fullGroupName);
     if (groupTable && groupTable.teams && groupTable.teams.length > 0) {
         const totalMatches = groupTable.totalMatches || 0;
         const completedMatches = groupTable.completedCount || 0;
-        const completionPercentage = totalMatches > 0 ? (completedMatches / totalMatches * 100) : 0;        
-        log(`📊 Stav skupiny: ${completedMatches}/${totalMatches} odohraných (${completionPercentage}%)`);        
+        const completionPercentage = totalMatches > 0 ? (completedMatches / totalMatches * 100) : 0;
+        log(`📊 Stav skupiny: ${completedMatches}/${totalMatches} odohraných (${completionPercentage}%)`);
         if (completionPercentage < 100) {
             log(`❌ Zápasy v skupine nie sú kompletne odohrané! (${completionPercentage}% dokončených)`);
             log(`   Pre zobrazenie konečného poradia je potrebné odohrať všetkých ${totalMatches} zápasov.`);
             return null;
-        }        
+        }
         const teamIndex = positionNum - 1;
         if (teamIndex >= 0 && teamIndex < groupTable.teams.length) {
             const team = groupTable.teams[teamIndex];
@@ -2622,7 +2718,7 @@ function getTeamInfoByDisplayId(displayId) {
             log(`   📈 Body: ${team.points}`);
             return team;
         }
-    }    
+    }
     log(`❌ Tím nebol nájdený: ${displayId}`);
     return null;
 }
@@ -2630,17 +2726,17 @@ function extractIdentifiersFromText(text) {
     if (typeof text !== 'string' || !text) {
         log('ℹ️ extractIdentifiersFromText: text nie je platný reťazec');
         return [];
-    }    
+    }
     const teamIdPattern = /(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9\s]*?)\s+(\d+[A-Za-z])(?![A-Za-z0-9])/g;
     const identifiers = [];
-    let match;    
-    const lines = text.split(/\r?\n/);    
+    let match;
+    const lines = text.split(/\r?\n/);
     for (const line of lines) {
-        if (!line || line.trim() === '') continue;        
+        if (!line || line.trim() === '') continue;
         teamIdPattern.lastIndex = 0;
         while ((match = teamIdPattern.exec(line)) !== null) {
             let categoryPart = match[1].trim();
-            const numberLetter = match[2];            
+            const numberLetter = match[2];
             const unwantedWords = ['zápas', 'udalosti', 'priebeh', 'skupina', 'tím', 'kategória', 'vs', 'VS', 'gól', 'červená', 'žltá'];
             let skip = false;
             for (const word of unwantedWords) {
@@ -2649,16 +2745,16 @@ function extractIdentifiersFromText(text) {
                     break;
                 }
             }
-            if (skip) continue;            
+            if (skip) continue;
             if (!/^[A-Za-z]+\d+/.test(categoryPart) && !/^[A-Za-z]+\s+[A-Za-z]+\d+/.test(categoryPart)) {
                 if (!/^[A-Za-z0-9\s]+$/.test(categoryPart)) {
                     continue;
                 }
-            }            
+            }
             const originalCategory = categoryPart;
-            categoryPart = cleanCategoryName(categoryPart);            
-            if (!categoryPart || categoryPart.length < 2) continue;            
-            const identifier = `${categoryPart} ${numberLetter}`;            
+            categoryPart = cleanCategoryName(categoryPart);
+            if (!categoryPart || categoryPart.length < 2) continue;
+            const identifier = `${categoryPart} ${numberLetter}`;
             let position = '';
             let groupLetter = '';
             for (let i = 0; i < numberLetter.length; i++) {
@@ -2668,8 +2764,8 @@ function extractIdentifiersFromText(text) {
                 } else if (/[A-Za-z]/.test(char)) {
                     groupLetter += char;
                 }
-            }            
-            if (!position || !groupLetter) continue;            
+            }
+            if (!position || !groupLetter) continue;
             identifiers.push({
                 identifier: identifier,
                 originalIdentifier: `${originalCategory} ${numberLetter}`,
@@ -2682,7 +2778,7 @@ function extractIdentifiersFromText(text) {
                 endIndex: match.index + match[0].length
             });
         }
-    }    
+    }
     const uniqueIdentifiers = [];
     const seen = new Set();
     for (const id of identifiers) {
@@ -2691,7 +2787,7 @@ function extractIdentifiersFromText(text) {
             seen.add(key);
             uniqueIdentifiers.push(id);
         }
-    }    
+    }
     return uniqueIdentifiers;
 }
 let groupStabilityCheck = new Map();
@@ -2700,41 +2796,44 @@ let notReadyGroupsLogged = new Set();
 function isGroupReadyForReplacement(category, groupLetter) {
     const cleanCategory = cleanCategoryName(category);
     const fullGroupName = `skupina ${groupLetter.toUpperCase()}`;
-    const groupKey = `${cleanCategory}|${groupLetter.toUpperCase()}`;    
+    const groupKey = `${cleanCategory}|${groupLetter.toUpperCase()}`;
     if (groupCheckCache.has(groupKey)) {
         return true;
-    }    
+    }
     const groupTable = window.matchTracker?.createGroupTable(cleanCategory, fullGroupName);
     if (!groupTable) {
         return false;
-    }    
-    const isFullyCompleted = groupTable.completionPercentage === 100;    
+    }
+    const isFullyCompleted = groupTable.completionPercentage === 100;
     if (isFullyCompleted) {
         log(`✅ [${cleanCategory} - ${fullGroupName}] SKUPINA JE PRIPRAVENÁ! (${groupTable.completionPercentage}%)`);
         groupCheckCache.add(groupKey);
         return true;
-    }    
+    }
     log(`⏳ [${cleanCategory} - ${fullGroupName}] Len ${groupTable.completedCount}/${groupTable.totalMatches} odohraných → NIE JE PRIPRAVENÁ`);
     groupCheckCache.add(`${groupKey}_false`);
     return false;
 }
 function getCurrentScoreFromEvents(events) {
     if (!events || events.length === 0) {
-        return { home: 0, away: 0 };
-    }    
+        return {
+            home: 0,
+            away: 0
+        };
+    }
     const sortedEvents = [...events].sort((a, b) => {
         if (a.minute !== b.minute) return (a.minute || 0) - (b.minute || 0);
         return (a.second || 0) - (b.second || 0);
-    });    
-    const lastEvent = sortedEvents[sortedEvents.length - 1];    
+    });
+    const lastEvent = sortedEvents[sortedEvents.length - 1];
     if (lastEvent && lastEvent.scoreAfter) {
         return {
             home: lastEvent.scoreAfter.home || 0,
             away: lastEvent.scoreAfter.away || 0
         };
-    }    
+    }
     let homeScore = 0;
-    let awayScore = 0;    
+    let awayScore = 0;
     sortedEvents.forEach(event => {
         if (event.type === 'goal') {
             if (event.team === 'home') homeScore++;
@@ -2743,41 +2842,44 @@ function getCurrentScoreFromEvents(events) {
             if (event.team === 'home') homeScore++;
             else if (event.team === 'away') awayScore++;
         }
-    });    
-    return { home: homeScore, away: awayScore };
+    });
+    return {
+        home: homeScore,
+        away: awayScore
+    };
 }
 function performPartialReplacement(identifiersToReplace) {
     if (isReplacingInProgress) {
         log('⏳ Nahrádzanie už prebieha, preskakujem...');
         return;
-    }    
-    isReplacingInProgress = true;    
-    log(`🔍 Spúšťam čiastočné nahrádzanie (${identifiersToReplace.length} identifikátorov)...`);    
+    }
+    isReplacingInProgress = true;
+    log(`🔍 Spúšťam čiastočné nahrádzanie (${identifiersToReplace.length} identifikátorov)...`);
     let replacedCount = 0;
     let failedCount = 0;
     let fromCacheCount = 0;
     let fromDbCount = 0;
-    const failedIdentifiers = [];    
-    for (const idInfo of identifiersToReplace) {        
+    const failedIdentifiers = [];
+    for (const idInfo of identifiersToReplace) {
         let teamName = getTeamNameFromCacheOnly(idInfo.identifier);
-        let fromCache = true;        
+        let fromCache = true;
         if (!teamName) {
             teamName = getTeamNameFromCacheOnly(idInfo.originalIdentifier);
-        }        
+        }
         if (!teamName) {
             fromCache = false;
             teamName = getTeamNameFromDatabase(idInfo.identifier);
             if (!teamName) {
                 teamName = getTeamNameFromDatabase(idInfo.originalIdentifier);
             }
-        }        
+        }
         if (teamName && teamName !== idInfo.identifier && teamName !== idInfo.originalIdentifier) {
             const escapedIdentifier = idInfo.originalIdentifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const regex = new RegExp(escapedIdentifier, 'g');            
+            const regex = new RegExp(escapedIdentifier, 'g');
             const elements = document.querySelectorAll('*');
-            let anyFound = false;            
+            let anyFound = false;
             for (const element of elements) {
-                if (element.children.length > 0) continue;                
+                if (element.children.length > 0) continue;
                 const text = element.textContent;
                 if (text && text.includes(idInfo.originalIdentifier)) {
                     const newText = text.replace(regex, teamName);
@@ -2787,7 +2889,7 @@ function performPartialReplacement(identifiersToReplace) {
                         const source = fromCache ? 'CACHE' : 'DB';
                         if (fromCache) fromCacheCount++;
                         else fromDbCount++;
-                        log(`✅ NAHRADENÝ (${source}): "${idInfo.originalIdentifier}" → "${teamName}" v elemente: ${element.tagName}`);                        
+                        log(`✅ NAHRADENÝ (${source}): "${idInfo.originalIdentifier}" → "${teamName}" v elemente: ${element.tagName}`);
                         element.setAttribute('data-original-identifier', idInfo.identifier);
                         element.setAttribute('data-original-category', idInfo.originalCategory);
                         element.setAttribute('data-team-category', idInfo.category);
@@ -2798,7 +2900,7 @@ function performPartialReplacement(identifiersToReplace) {
                         element.setAttribute('data-replaced-100-percent', 'true');
                     }
                 }
-            }            
+            }
             if (anyFound) {
                 replacedCount++;
                 log(`🎉 Kompletne nahradený identifikátor: "${idInfo.originalIdentifier}" (všetky výskyty)`);
@@ -2812,7 +2914,7 @@ function performPartialReplacement(identifiersToReplace) {
             failedIdentifiers.push(idInfo.originalIdentifier);
             log(`❌ NENAHRADENÝ: "${idInfo.originalIdentifier}" (tím nebol nájdený - skupina nie je na 100%)`);
         }
-    }    
+    }
     log('\n' + '='.repeat(60));
     log('📊 SÚHRN NAHRADENIA:');
     log(`   ✅ Úspešne nahradených: ${replacedCount} (z cache: ${fromCacheCount}, z DB: ${fromDbCount})`);
@@ -2820,8 +2922,8 @@ function performPartialReplacement(identifiersToReplace) {
     if (failedIdentifiers.length > 0) {
         log(`   ❌ Neúspešné identifikátory: ${failedIdentifiers.join(', ')}`);
     }
-    log('='.repeat(60) + '\n');    
-    isReplacingInProgress = false;    
+    log('='.repeat(60) + '\n');
+    isReplacingInProgress = false;
     return {
         replaced: replacedCount,
         fromCache: fromCacheCount,
@@ -2862,7 +2964,7 @@ window.matchTracker.resetCarryOverCache = () => {
 };
 function performFullReplacement() {
     const allText = document.body.innerText;
-    const identifiers = extractIdentifiersFromText(allText);    
+    const identifiers = extractIdentifiersFromText(allText);
     if (identifiers.length > 0) {
         performPartialReplacement(identifiers);
     } else {
@@ -2872,31 +2974,31 @@ function performFullReplacement() {
 window.getTeamNameByDisplayId = getTeamNameByDisplayId;
 window.findTeamInUsersByGroupAndOrder = findTeamInUsersByGroupAndOrder;
 function replaceAllIdentifiersNow() {
-    log('🔄 Spúšťam okamžité nahrádzanie všetkých identifikátorov...');    
+    log('🔄 Spúšťam okamžité nahrádzanie všetkých identifikátorov...');
     const allText = document.body.innerText;
-    const identifiers = extractIdentifiersFromText(allText);    
+    const identifiers = extractIdentifiersFromText(allText);
     if (identifiers.length === 0) {
         log('ℹ️ Žiadne identifikátory na nahrádzanie');
         return;
-    }    
-    log(`📋 Nájdených ${identifiers.length} identifikátorov`);    
+    }
+    log(`📋 Nájdených ${identifiers.length} identifikátorov`);
     const readyIdentifiers = [];
-    const notReadyIdentifiers = [];    
+    const notReadyIdentifiers = [];
     for (const id of identifiers) {
-        if (!id || !id.category || !id.groupLetter) continue;        
+        if (!id || !id.category || !id.groupLetter) continue;
         const isReady = isGroupReadyForReplacement(id.category, id.groupLetter);
         if (isReady) {
             readyIdentifiers.push(id);
         } else {
             notReadyIdentifiers.push(id);
         }
-    }    
+    }
     if (readyIdentifiers.length > 0) {
         log(`✅ Nahrádzam ${readyIdentifiers.length} pripravených identifikátorov...`);
         performPartialReplacement(readyIdentifiers);
     } else {
         log(`ℹ️ Žiadne identifikátory nie sú pripravené na nahradenie`);
-    }    
+    }
     if (notReadyIdentifiers.length > 0) {
         log(`⏳ ${notReadyIdentifiers.length} identifikátorov nie je pripravených (skupiny nemajú 100%):`);
         notReadyIdentifiers.forEach(id => {
@@ -2908,32 +3010,32 @@ function replaceTeamIdentifiersWhenReady() {
     if (isReplacingInProgress) {
         log('⏳ Nahrádzanie už prebieha, preskakujem...');
         return;
-    }    
-    log('🔍 Kontrolujem pripravenosť skupín na nahrádzanie (spustené kvôli dokončenému zápasu)...');    
+    }
+    log('🔍 Kontrolujem pripravenosť skupín na nahrádzanie (spustené kvôli dokončenému zápasu)...');
     if (!document || !document.body) {
         log('⚠️ document.body nie je dostupný, čakám...');
         return;
-    }    
+    }
     const allText = document.body.innerText;
-    const identifiers = extractIdentifiersFromText(allText);    
+    const identifiers = extractIdentifiersFromText(allText);
     if (!identifiers || !Array.isArray(identifiers) || identifiers.length === 0) {
         log('ℹ️ Žiadne identifikátory tímov neboli nájdené na stránke');
         return;
-    }    
-    const readyIdentifiers = [];    
+    }
+    const readyIdentifiers = [];
     for (const id of identifiers) {
-        if (!id || !id.category || !id.groupLetter) continue;        
+        if (!id || !id.category || !id.groupLetter) continue;
         const isReady = isGroupReadyForReplacement(id.category, id.groupLetter);
         if (isReady) {
             readyIdentifiers.push(id);
         }
-    }    
+    }
     if (readyIdentifiers.length > 0) {
         log(`✅ Nahrádzam ${readyIdentifiers.length} pripravených identifikátorov...`);
         performPartialReplacement(readyIdentifiers);
     } else {
         log('ℹ️ Žiadna skupina ešte nie je pripravená na nahradenie');
-    }    
+    }
 }
 function stopPeriodicReplacement() {
     if (periodicReplaceInterval) {
@@ -2943,25 +3045,25 @@ function stopPeriodicReplacement() {
     }
 }
 function attachClickHandlersForReplacement() {
-    log('🖱️ Nastavujem poslúchače na tlačidlá pre opätovné nahrádzanie...');    
+    log('🖱️ Nastavujem poslúchače na tlačidlá pre opätovné nahrádzanie...');
     const scheduleReplacement = () => {
         setTimeout(() => {
             log('🔄 Kliknutie na tlačidlo, spúšťam nahrádzanie...');
             replaceAllIdentifiersNow();
         }, 300);
-    };    
+    };
     document.body.addEventListener('click', (event) => {
         const button = event.target.closest('button');
         if (button) {
             const buttonText = button.textContent || '';
-            if (buttonText.includes('Všetky zápasy') || 
+            if (buttonText.includes('Všetky zápasy') ||
                 buttonText.includes('Detail') ||
                 buttonText.includes('Predchádzajúci') ||
                 buttonText.includes('Nasledujúci') ||
                 button.closest('.cursor-pointer')?.getAttribute('onclick')?.includes('selectMatch')) {
                 scheduleReplacement();
             }
-        }        
+        }
         const matchDiv = event.target.closest('[class*="cursor-pointer"]');
         if (matchDiv && matchDiv.closest('.divide-y')) {
             scheduleReplacement();
@@ -2973,11 +3075,11 @@ async function startTeamNameReplacement() {
         log('⚠️ teamNameReplacer už bol inicializovaný, preskakujem...');
         return;
     }
-    isTeamNameReplacerInitialized = true;    
+    isTeamNameReplacerInitialized = true;
     mappingCompleted = false;
     initialMappingDone = false;
     window.__mappingNotified = false;
-    hasReplacedAnyTeams = false;    
+    hasReplacedAnyTeams = false;
     if (periodicReplaceInterval) {
         clearInterval(periodicReplaceInterval);
         periodicReplaceInterval = null;
@@ -2985,22 +3087,22 @@ async function startTeamNameReplacement() {
     if (groupMonitorInterval) {
         clearInterval(groupMonitorInterval);
         groupMonitorInterval = null;
-    }    
+    }
     log('🚀 Spúšťam automatické nahrádzanie identifikátorov tímov...');
     log('📌 Nahrádzanie sa spustí LEN keď sa zápas dokončí (status → completed)');
-    log('❌ Žiadne periodické kontroly nebežia!');    
+    log('❌ Žiadne periodické kontroly nebežia!');
     let checkInterval = setInterval(() => {
         if (window.matchTracker && typeof window.matchTracker.createGroupTable === 'function') {
             clearInterval(checkInterval);
-            log('✅ MatchTracker je pripravený');            
+            log('✅ MatchTracker je pripravený');
             log('🔄 Spúšťam prvé (a posledné automatické) kolo nahrádzania...');
-            replaceTeamIdentifiersWhenReady();            
+            replaceTeamIdentifiersWhenReady();
             window.addEventListener('groupTablesUpdated', () => {
                 log('📢 groupTablesUpdated (zápas dokončený) - spúšťam nahrádzanie...');
                 replaceTeamIdentifiersWhenReady();
             });
         }
-    }, 10000);    
+    }, 10000);
     setTimeout(() => {
         clearInterval(checkInterval);
         if (!window.matchTracker) {
@@ -3052,7 +3154,11 @@ window.teamNameReplacer = {
         for (const [key, value] of processedGroups.entries()) {
             if (value.isReady) {
                 const [category, groupLetter] = key.split('|');
-                ready.push({ category, groupLetter, percentage: value.percentage });
+                ready.push({
+                    category,
+                    groupLetter,
+                    percentage: value.percentage
+                });
             }
         }
         return ready;
@@ -3107,10 +3213,10 @@ if (document.readyState === 'loading') {
 }
 function addToCache(displayId, teamName) {
     const parts = displayId.trim().split(' ');
-    if (parts.length < 2) return false;    
+    if (parts.length < 2) return false;
     const positionAndGroup = parts.pop();
     let category = parts.join(' ');
-    category = cleanCategoryName(category);    
+    category = cleanCategoryName(category);
     let position = '';
     let groupLetter = '';
     for (let i = 0; i < positionAndGroup.length; i++) {
@@ -3120,10 +3226,10 @@ function addToCache(displayId, teamName) {
         } else if (/[A-Za-z]/.test(char)) {
             groupLetter += char;
         }
-    }    
+    }
     if (!position || !groupLetter) return false;
     const positionNum = parseInt(position, 10);
-    const cacheKey = `${category}|${groupLetter.toUpperCase()}|${positionNum}`;    
+    const cacheKey = `${category}|${groupLetter.toUpperCase()}|${positionNum}`;
     replacementCache.set(cacheKey, {
         teamName: teamName,
         displayId: displayId,
@@ -3138,10 +3244,10 @@ function addToCache(displayId, teamName) {
 }
 window.teamNameReplacer.addToCache = addToCache;
 function checkForCompletionLoss() {
-    if (!window.matchTracker) return false;    
+    if (!window.matchTracker) return false;
     const allMatches = window.matchTracker.getAllMatches?.() || [];
-    const groupsWithLoss = [];    
-    const currentCompletion = new Map();    
+    const groupsWithLoss = [];
+    const currentCompletion = new Map();
     allMatches.forEach(match => {
         if (match.isPlacementMatch) return;
         if (match.categoryName && match.groupName) {
@@ -3160,11 +3266,11 @@ function checkForCompletionLoss() {
                 group.completed++;
             }
         }
-    });    
+    });
     for (const [key, data] of currentCompletion.entries()) {
         const percentage = data.total > 0 ? (data.completed / data.total * 100) : 0;
         const was100 = groupCompletionSnapshot.get(key) === 100;
-        const isNow100 = percentage === 100;        
+        const isNow100 = percentage === 100;
         if (was100 && !isNow100) {
             groupsWithLoss.push({
                 key: key,
@@ -3176,26 +3282,25 @@ function checkForCompletionLoss() {
                 completedNow: data.completed,
                 total: data.total
             });
-        }        
+        }
         groupCompletionSnapshot.set(key, percentage);
         groupCompletionSnapshot.set(`${key}_completed`, data.completed);
         groupCompletionSnapshot.set(`${key}_total`, data.total);
-    }    
+    }
     return groupsWithLoss;
 }
-function clearAllTeamNameCache() {    
+function clearAllTeamNameCache() {
     if (window.__internalReplacementCache) {
         window.__internalReplacementCache.clear();
-    }    
+    }
     try {
         localStorage.removeItem('teamNameReplacer_cache');
     } catch (error) {}
-    
     if (window.__teamNameMapping) {
         window.__teamNameMapping = {};
     }
 }
-let isReloading = false; 
+let isReloading = false;
 function stopGroupMonitoring() {
     if (groupMonitorInterval) {
         clearInterval(groupMonitorInterval);
@@ -3219,7 +3324,7 @@ function getGroupCompletionStatus() {
     return status;
 }
 function getTeamNameFromMapping(originalIdentifier) {
-    if (!originalIdentifier) return null;    
+    if (!originalIdentifier) return null;
     const mapping = window.__teamNameMapping[originalIdentifier];
     if (mapping && mapping.teamName) {
         if (Date.now() - mapping.timestamp < 3600000) {
@@ -3233,7 +3338,7 @@ function getAllTeamMappings() {
 }
 function onTeamNamesReplaced(callback) {
     if (typeof callback === 'function') {
-        replacementCallbacks.push(callback);        
+        replacementCallbacks.push(callback);
         if (hasReplacedAnyTeams) {
             callback();
         }
@@ -3241,11 +3346,11 @@ function onTeamNamesReplaced(callback) {
 }
 function getReplacedTeams() {
     const replacedTeams = [];
-    const elements = document.querySelectorAll('[data-replaced-100-percent="true"]');    
+    const elements = document.querySelectorAll('[data-replaced-100-percent="true"]');
     for (const element of elements) {
         const originalId = element.getAttribute('data-original-identifier');
         const teamName = element.getAttribute('data-team-name');
-        const category = element.getAttribute('data-team-category');        
+        const category = element.getAttribute('data-team-category');
         if (originalId && teamName) {
             replacedTeams.push({
                 originalIdentifier: originalId,
@@ -3253,22 +3358,22 @@ function getReplacedTeams() {
                 category: category
             });
         }
-    }    
+    }
     return replacedTeams;
 }
 window.__teamNameMapping = window.__teamNameMapping || {};
 function registerTeamNameMapping(originalIdentifier, teamName, category, groupLetter, position) {
-    if (!originalIdentifier || !teamName) return;    
+    if (!originalIdentifier || !teamName) return;
     if (window.__teamNameMapping[originalIdentifier]) {
         return;
-    }    
+    }
     window.__teamNameMapping[originalIdentifier] = {
         teamName: teamName,
         category: category,
         groupLetter: groupLetter,
         position: position,
         timestamp: Date.now()
-    };    
+    };
     const cacheKey = `${category}|${groupLetter.toUpperCase()}|${position}`;
     if (!replacementCache.has(cacheKey)) {
         replacementCache.set(cacheKey, {
@@ -3286,69 +3391,68 @@ const existingPerformPartialReplacement = window.performPartialReplacement || pe
 window.performPartialReplacement = function(identifiersToReplace) {
     if (isReplacingInProgress) {
         return;
-    }    
-    isReplacingInProgress = true;    
+    }
+    isReplacingInProgress = true;
     let replacedCount = 0;
     let failedCount = 0;
     let fromCacheCount = 0;
     let fromDbCount = 0;
-    const failedIdentifiers = [];    
+    const failedIdentifiers = [];
     for (const idInfo of identifiersToReplace) {
         let teamName = getTeamNameFromCacheOnly(idInfo.identifier);
-        let fromCache = true;        
+        let fromCache = true;
         if (!teamName) {
             teamName = getTeamNameFromCacheOnly(idInfo.originalIdentifier);
-        }        
+        }
         if (!teamName) {
             fromCache = false;
             teamName = getTeamNameFromDatabase(idInfo.identifier);
             if (!teamName) {
                 teamName = getTeamNameFromDatabase(idInfo.originalIdentifier);
             }
-        }        
+        }
         if (teamName && teamName !== idInfo.identifier && teamName !== idInfo.originalIdentifier) {
             const mappingKey = idInfo.originalIdentifier;
             if (!window.__teamNameMapping[mappingKey]) {
                 registerTeamNameMapping(
-                    mappingKey, 
-                    teamName, 
-                    idInfo.category, 
-                    idInfo.groupLetter, 
+                    mappingKey,
+                    teamName,
+                    idInfo.category,
+                    idInfo.groupLetter,
                     idInfo.position
                 );
-            }            
+            }
             const escapedIdentifier = idInfo.originalIdentifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const regex = new RegExp(escapedIdentifier, 'g');            
+            const regex = new RegExp(escapedIdentifier, 'g');
             const walker = document.createTreeWalker(
                 document.body,
-                NodeFilter.SHOW_TEXT,
-                {
+                NodeFilter.SHOW_TEXT, {
                     acceptNode: function(node) {
-                        if (node.parentElement && 
-                            (node.parentElement.tagName === 'SCRIPT' || 
-                             node.parentElement.tagName === 'STYLE' ||
-                             node.parentElement.tagName === 'CODE')) {
+                        if (node.parentElement &&
+                            (node.parentElement.tagName === 'SCRIPT' ||
+                                node.parentElement.tagName === 'STYLE' ||
+                                node.parentElement.tagName === 'CODE')) {
                             return NodeFilter.FILTER_REJECT;
                         }
                         return NodeFilter.FILTER_ACCEPT;
                     }
                 }
-            );            
+            );
             const textNodes = [];
             let node;
             while (node = walker.nextNode()) {
                 if (node.textContent && node.textContent.includes(idInfo.originalIdentifier)) {
                     textNodes.push(node);
                 }
-            }            
-            let anyFound = false;            
+            }
+            let anyFound = false;
             for (const textNode of textNodes) {
                 const newText = textNode.textContent.replace(regex, teamName);
                 if (newText !== textNode.textContent) {
                     textNode.textContent = newText;
                     anyFound = true;
                 }
-            }            
+            }
             const inputs = document.querySelectorAll('input, textarea, [contenteditable="true"]');
             for (const input of inputs) {
                 let value = input.value || input.textContent;
@@ -3361,14 +3465,14 @@ window.performPartialReplacement = function(identifiersToReplace) {
                     }
                     anyFound = true;
                 }
-            }            
+            }
             if (anyFound) {
                 replacedCount++;
                 if (fromCache) fromCacheCount++;
-                else fromDbCount++;                
+                else fromDbCount++;
                 const parentElements = document.querySelectorAll(`*`);
                 for (const element of parentElements) {
-                    if (element.textContent && element.textContent.includes(teamName) && 
+                    if (element.textContent && element.textContent.includes(teamName) &&
                         !element.hasAttribute('data-original-identifier')) {
                         element.setAttribute('data-original-identifier', idInfo.identifier);
                         element.setAttribute('data-team-category', idInfo.category);
@@ -3385,9 +3489,9 @@ window.performPartialReplacement = function(identifiersToReplace) {
             failedCount++;
             failedIdentifiers.push(idInfo.originalIdentifier);
         }
-    }    
+    }
     if (Object.keys(window.__teamNameMapping).length > 0 && !hasReplacedAnyTeams) {
-        hasReplacedAnyTeams = true;        
+        hasReplacedAnyTeams = true;
         const event = new CustomEvent('teamNamesReplaced', {
             detail: {
                 replacedCount: replacedCount,
@@ -3402,7 +3506,7 @@ window.performPartialReplacement = function(identifiersToReplace) {
                 timestamp: Date.now()
             }
         });
-        window.dispatchEvent(event);        
+        window.dispatchEvent(event);
         replacementCallbacks.forEach(callback => {
             try {
                 callback(Object.entries(window.__teamNameMapping).map(([id, data]) => ({
@@ -3414,8 +3518,8 @@ window.performPartialReplacement = function(identifiersToReplace) {
                 error('❌ Chyba v callbacku:', error);
             }
         });
-    }    
-    isReplacingInProgress = false;    
+    }
+    isReplacingInProgress = false;
     return {
         replaced: replacedCount,
         fromCache: fromCacheCount,
@@ -3437,7 +3541,7 @@ function notifyReplacedTeams() {
                 isManual: true
             }
         });
-        window.dispatchEvent(event);        
+        window.dispatchEvent(event);
         replacementCallbacks.forEach(callback => {
             try {
                 callback(replacedTeams);
@@ -3449,13 +3553,18 @@ function notifyReplacedTeams() {
 }
 function notifyMappingReady() {
     if (mappingCompleted) return;
-    if (isMappingNotificationSent) return;    
+    if (isMappingNotificationSent) return;
     mappingCompleted = true;
-    isMappingNotificationSent = true;    
+    isMappingNotificationSent = true;
     const mappings = getAllTeamMappings();
-    const mappingsCount = Object.keys(mappings).length;        
+    const mappingsCount = Object.keys(mappings).length;
     const event = new CustomEvent('teamNameMappingReady', {
-        detail: { mappings, mappingsCount, timestamp: Date.now(), ready: true }
+        detail: {
+            mappings,
+            mappingsCount,
+            timestamp: Date.now(),
+            ready: true
+        }
     });
     window.dispatchEvent(event);
 }
@@ -3464,11 +3573,11 @@ if (Object.keys(window.__teamNameMapping).length > 0 && !hasReplacedAnyTeams) {
 }
 const originalGetTeamNameFromDatabaseWrapper = getTeamNameFromDatabase;
 window.getTeamNameFromDatabase = function(displayId) {
-    const result = originalGetTeamNameFromDatabaseWrapper(displayId);    
+    const result = originalGetTeamNameFromDatabaseWrapper(displayId);
     if (!initialMappingDone && result && window.__teamNameMapping && Object.keys(window.__teamNameMapping).length > 0) {
         initialMappingDone = true;
         notifyMappingReady();
-    }    
+    }
     return result;
 };
 function announceMappingReady() {
