@@ -793,7 +793,6 @@ function UsersManagementApp() {
                 }
                 setLoading(false);
             }, (error) => {
-                console.error("Chyba pri načítaní užívateľov:", error);
                 if (!cancelled) {
                     setLoading(false);
                     setNotification({
