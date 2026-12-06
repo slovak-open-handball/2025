@@ -2930,9 +2930,7 @@ const AssignMatchModal = ({
                     const hours = date.getHours().toString().padStart(2, '0');
                     const minutes = date.getMinutes().toString().padStart(2, '0');
                     setSelectedTime(`${hours}:${minutes}`);
-                } catch (e) {
-                    console.error('Chyba pri parsovaní dátumu zápasu:', e);
-                }
+                } catch (e) {}
             } else if (initialFilters?.day) {
                 const dateExists = availableDates.some(date => getLocalDateStr(date) === initialFilters.day);
                 if (dateExists) setSelectedDate(initialFilters.day);
@@ -2994,9 +2992,7 @@ const AssignMatchModal = ({
                         m.hallId === selectedHallId && m.scheduledTime && m.id !== match?.id
                     ).filter(m => getLocalDateStr(m.scheduledTime.toDate()) === selectedDate);
                     setExistingMatches(matchesForHallAndDay);
-                } catch (error) {
-                    console.error('Chyba pri načítaní existujúcich zápasov:', error);
-                }
+                } catch (error) {}
             } else setExistingMatches([]);
         };
         loadExistingMatches();
@@ -3040,7 +3036,6 @@ const AssignMatchModal = ({
                         }
                     } else setSuggestedTime(null);
                 } catch (error) {
-                    console.error('Chyba pri načítaní času začiatku haly:', error);
                     setHallStartTime(null);
                 } finally {
                     setLoadingHallStartTime(false);
@@ -4386,7 +4381,6 @@ const AddMatchesApp = ({
                 window.dispatchEvent(new CustomEvent('refreshMatches'));
             }, 500);
         } catch (error) {
-            console.error('Chyba pri výmene zápasov:', error);
             window.showGlobalNotification('Chyba pri výmene: ' + error.message, 'error');
         }
     };
@@ -4466,7 +4460,6 @@ const AddMatchesApp = ({
             await addDoc(matchesRef, matchToSave);
             window.showGlobalNotification(`Zápas o ${matchData.placementRank}. miesto bol úspešne vytvorený`, 'success');
         } catch (error) {
-            console.error('Chyba pri ukladaní zápasu o umiestnenie:', error);
             window.showGlobalNotification('Chyba pri ukladaní zápasu: ' + error.message, 'error');
         }
     };
@@ -4763,7 +4756,6 @@ const AddMatchesApp = ({
             else if (matchDuration < breakDuration) message += `. Zostáva ${breakDuration - matchDuration} minút voľného času.`;
             window.showGlobalNotification(message, 'success');
         } catch (error) {
-            console.error('Chyba pri priradení zápasu do voľného času:', error);
             window.showGlobalNotification('Chyba: ' + error.message, 'error');
         }
     };
@@ -4807,7 +4799,6 @@ const AddMatchesApp = ({
             }
             window.showGlobalNotification(`Medzera ${breakDuration} minút bola odstránená. Všetky zápasy boli posunuté o ${totalShift} minút SKÔR (vrátane prestávky).`, 'success');
         } catch (error) {
-            console.error('Chyba pri odstraňovaní medzery pred prvým zápasom:', error);
             window.showGlobalNotification('Chyba: ' + error.message, 'error');
         }
     };
@@ -4850,7 +4841,6 @@ const AddMatchesApp = ({
             }
             window.showGlobalNotification(`Medzera ${breakDuration} minút bola odstránená. Nasledujúce zápasy boli posunuté o ${totalShift} minút skôr (vrátane prestávky).`, 'success');
         } catch (error) {
-            console.error('Chyba pri odstraňovaní medzery:', error);
             window.showGlobalNotification('Chyba: ' + error.message, 'error');
         }
     };
@@ -4907,7 +4897,6 @@ const AddMatchesApp = ({
                 window.showGlobalNotification(`Pridaná ${duration} minútová medzera za zápasom. ${afterMatches.length} nasledujúcich zápasov bolo posunutých dopredu.`, 'success');
             }
         } catch (error) {
-            console.error('Chyba pri pridávaní medzery:', error);
             window.showGlobalNotification('Chyba: ' + error.message, 'error');
         }
     };
@@ -4952,7 +4941,6 @@ const AddMatchesApp = ({
             });
             setIsBulkUnassignModalOpen(true);
         } catch (error) {
-            console.error('Chyba pri príprave hromadného odstránenia:', error);
             window.showGlobalNotification('Chyba: ' + error.message, 'error');
         }
     };
@@ -4991,7 +4979,6 @@ const AddMatchesApp = ({
                 `Odstránené priradenie ${matchesToUpdate.length} zápasov z dňa ${pendingBulkUnassign.dateStr}`;
             window.showGlobalNotification(message, 'success');
         } catch (error) {
-            console.error('Chyba pri hromadnom odstraňovaní priradení:', error);
             window.showGlobalNotification('Chyba: ' + error.message, 'error');
         }
     };
@@ -5054,9 +5041,7 @@ const AddMatchesApp = ({
                 schedules[doc.id] = doc.data();
             });
             setHallSchedules(schedules);
-        }, (error) => {
-            console.error('Chyba pri načítaní rozvrhov hál:', error);
-        });
+        }, (error) => {});
         return unsubscribe;
     };
     const handleHallDayHeaderClick = (hall, date, dateStr) => {
@@ -5103,7 +5088,6 @@ const AddMatchesApp = ({
             const dateObj = new Date(year, month - 1, day);
             window.showGlobalNotification(`Čas začiatku pre ${selectedHallForDay.name} dňa ${formatDateWithDay(dateObj)} bol nastavený na ${startTime}`, 'success');
         } catch (error) {
-            console.error('Chyba pri ukladaní času začiatku:', error);
             window.showGlobalNotification('Chyba pri ukladaní času: ' + error.message, 'error');
         }
     };
@@ -5132,9 +5116,7 @@ const AddMatchesApp = ({
                 ...doc.data()
             }));
             window.__allUsersCache = usersData;
-        }, (error) => {
-            console.error("Chyba pri načítaní používateľov do cache:", error);
-        });
+        }, (error) => {});
         return () => unsubscribe();
     }, [window.db]);
     useEffect(() => {
@@ -5200,9 +5182,7 @@ const AddMatchesApp = ({
         if (savedBlockedBreaks) {
             try {
                 setBlockedBreaks(JSON.parse(savedBlockedBreaks));
-            } catch (e) {
-                console.error('Chyba pri načítaní z localStorage:', e);
-            }
+            } catch (e) {}
         }
     }, []);
     useEffect(() => {
@@ -5338,7 +5318,6 @@ const AddMatchesApp = ({
             });
             window.showGlobalNotification('Priradenie zápasu bolo odstránené', 'success');
         } catch (error) {
-            console.error('Chyba pri odstraňovaní priradenia:', error);
             window.showGlobalNotification('Chyba pri odstraňovaní priradenia: ' + error.message, 'error');
         }
     };
@@ -5362,7 +5341,6 @@ const AddMatchesApp = ({
             });
             window.showGlobalNotification('Zápas bol priradený do haly', 'success');
         } catch (error) {
-            console.error('Chyba pri priradení zápasu:', error);
             window.showGlobalNotification('Chyba pri priradení zápasu: ' + error.message, 'error');
         }
     };
@@ -5404,7 +5382,6 @@ const AddMatchesApp = ({
             window.showGlobalNotification('Zápas bol zmazaný', 'success');
             setSelectedMatchForAction(null);
         } catch (error) {
-            console.error('Chyba pri mazaní zápasu:', error);
             window.showGlobalNotification('Chyba pri mazaní zápasu: ' + error.message, 'error');
         }
     };
@@ -5431,7 +5408,6 @@ const AddMatchesApp = ({
             window.showGlobalNotification('Tímy boli vymenené', 'success');
             setSelectedMatchForAction(null);
         } catch (error) {
-            console.error('Chyba pri výmene tímov:', error);
             window.showGlobalNotification('Chyba pri výmene tímov: ' + error.message, 'error');
         }
     };
@@ -5642,7 +5618,6 @@ const AddMatchesApp = ({
                 const savedMatches = await saveMatchesToFirebase(allMatchesToSave);
                 window.showGlobalNotification(`Vygenerovaných a uložených ${savedMatches.length} zápasov pre ${currentCategoryInfo?.name || 'vybranú kategóriu'}${currentCategoryInfo?.groupName ? ' - ' + currentCategoryInfo.groupName : ''}`, 'success');
             } catch (error) {
-                console.error('Chyba pri ukladaní zápasov:', error);
                 window.showGlobalNotification('Chyba pri ukladaní zápasov: ' + error.message, 'error');
             }
         } else window.showGlobalNotification('Žiadne nové zápasy neboli vygenerované', 'info');
@@ -5676,9 +5651,7 @@ const AddMatchesApp = ({
             });
             loadedMatches.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
             setMatches(loadedMatches);
-        }, (error) => {
-            console.error('Chyba pri načítaní zápasov:', error);
-        });
+        }, (error) => {});
         return unsubscribe;
     };
     const loadAccommodationData = () => {
@@ -5697,7 +5670,7 @@ const AddMatchesApp = ({
                 }
             });
             setAccommodations(loadedAccommodations);
-        }, (err) => console.error("Chyba pri načítaní ubytovní:", err));
+        }, () => {});
         const unsubscribeUsers = onSnapshot(collection(window.db, 'users'), (snapshot) => {
             const teamAccommodationMap = new Map();
             snapshot.forEach((userDoc) => {
@@ -5721,7 +5694,7 @@ const AddMatchesApp = ({
             });
             setTeamAccommodations(teamAccommodationMap);
             window.__teamAccommodationsMap = teamAccommodationMap;
-        }, (err) => console.error("Chyba pri načítaní priradení ubytovní:", err));
+        }, () => {});
         return () => {
             unsubscribePlaces();
             unsubscribeUsers();
@@ -5811,7 +5784,6 @@ const AddMatchesApp = ({
                     ...matchData
                 });
             } catch (error) {
-                console.error('Chyba pri ukladaní zápasu:', error);
                 if (error.code === 'permission-denied') throw new Error('Nemáte oprávnenie na ukladanie zápasov. Ste prihlásený ako admin? (kód: permission-denied)');
                 throw error;
             }
@@ -5923,7 +5895,6 @@ const AddMatchesApp = ({
                 setGenerationInProgress(false);
             }
         } catch (error) {
-            console.error('Chyba pri generovaní zápasov:', error);
             window.showGlobalNotification('Chyba pri generovaní zápasov: ' + error.message, 'error');
             setGenerationInProgress(false);
         }
@@ -6045,13 +6016,11 @@ const AddMatchesApp = ({
             );
             setPendingBulkDelete(null);
         } catch (error) {
-            console.error('Chyba pri hromadnom mazaní zápasov:', error);
             window.showGlobalNotification('Chyba pri mazaní zápasov: ' + error.message, 'error');
         }
     };
     useEffect(() => {
         if (!window.db) {
-            console.error("Firestore databáza nie je inicializovaná");
             setLoading(false);
             return;
         }
@@ -6074,9 +6043,7 @@ const AddMatchesApp = ({
                     }
                 }
                 setTournamentDatesLoaded(true);
-            } catch (error) {
-                console.error("Chyba pri načítaní dátumov turnaja:", error);
-            }
+            } catch (error) {}
         };
         const loadCategorySettings = async () => {
             try {
@@ -6105,9 +6072,7 @@ const AddMatchesApp = ({
                     });
                     setCategories(categoriesList);
                 }
-            } catch (error) {
-                console.error("AddMatchesApp: Chyba pri načítaní nastavení kategórií:", error);
-            }
+            } catch (error) {}
         };
         loadTournamentDates();
         loadCategorySettings();
@@ -6116,9 +6081,7 @@ const AddMatchesApp = ({
                 const groupsRef = doc(window.db, 'settings', 'groups');
                 const groupsSnap = await getDoc(groupsRef);
                 if (groupsSnap.exists()) setGroupsByCategory(groupsSnap.data());
-            } catch (error) {
-                console.error("AddMatchesApp: Chyba pri načítaní skupín:", error);
-            }
+            } catch (error) {}
         };
         loadGroups();
         const unsubscribePlaces = onSnapshot(collection(window.db, 'places'), (snapshot) => {
@@ -6137,7 +6100,6 @@ const AddMatchesApp = ({
             setSportHalls(loadedPlaces.filter(place => place.type === 'sportova_hala'));
             setLoading(false);
         }, (error) => {
-            console.error("AddMatchesApp: Chyba pri načítaní miest:", error);
             window.showGlobalNotification('Nepodarilo sa načítať športové haly', 'error');
             setLoading(false);
         });
@@ -7583,9 +7545,7 @@ const AddMatchesApp = ({
                                                                                     });
                                                                                 }
                                                                             }
-                                                                        } catch (e) {
-                                                                            console.error('Chyba pri výpočte medzery pred prvým zápasom:', e);
-                                                                        }
+                                                                        } catch (e) {}
                                                                     }
                                                                 }
                                                                 sortedMatches.forEach(function(match, idx, sortedArray) {
@@ -7607,9 +7567,7 @@ const AddMatchesApp = ({
                                                                             }
                                                                             var endDateTime = new Date(date.getTime() + matchDuration * 60000);
                                                                             endTime = endDateTime.getHours().toString().padStart(2, '0') + ':' + endDateTime.getMinutes().toString().padStart(2, '0');
-                                                                        } catch (e) {
-                                                                            console.error('Chyba pri formátovaní času:', e);
-                                                                        }
+                                                                        } catch (e) {}
                                                                     }
                                                                     var homeDisplay = getTeamDisplayText(match.homeTeamIdentifier);
                                                                     var awayDisplay = getTeamDisplayText(match.awayTeamIdentifier);
@@ -8008,9 +7966,7 @@ const AddMatchesApp = ({
                                                                                     );
                                                                                 });
                                                                             }
-                                                                        } catch (e) {
-                                                                            console.error('Chyba pri výpočte medzery:', e);
-                                                                        }
+                                                                        } catch (e) {}
                                                                     }
                                                                 });
                                                                 if (hasUnassignedMatches && userProfileData?.role === 'admin' && !hasCompletedMatch) {
@@ -8120,9 +8076,7 @@ const AddMatchesApp = ({
                                                                                         )
                                                                                     )
                                                                                 );
-                                                                            } catch (e) {
-                                                                                console.error('Chyba pri vytváraní tlačidla pre pridanie zápasu:', e);
-                                                                            }
+                                                                            } catch (e) {}
                                                                         }
                                                                     }
                                                                 }
@@ -8166,9 +8120,7 @@ const AddMatchesApp = ({
                                                                             return `${hours}:${mins}`;
                                                                         };
                                                                         displayStartTime = formatTimeFromMinutes(lastMatchEndMinutes);
-                                                                    } catch (e) {
-                                                                        console.error('Chyba pri výpočte času po poslednom zápase:', e);
-                                                                    }
+                                                                    } catch (e) {}
                                                                 }
                                                             }
                                                             if (hasUnassignedMatches && userProfileData?.role === 'admin' && !hasCompletedMatch) {
@@ -8334,7 +8286,6 @@ const handleDataUpdateAndRender = (event) => {
                             });
                         }
                     } catch (error) {
-                        console.error("Chyba pri porovnávaní a aktualizácii e-mailu:", error);
                         window.showGlobalNotification('Nastala chyba pri synchronizácii e-mailovej adresy.', 'error');
                     }
                 }
