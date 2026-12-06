@@ -342,6 +342,9 @@ const checkCurrentPageVisibility = async () => {
     if (!isHtmlPage()) {
         return;
     }    
+    if (isReallyLoggedIn() && window.globalUserProfileData?.role === 'admin') {
+        return;
+    }
     const currentPath = window.location.pathname;
     const fileName = getFileNameFromPath(currentPath);    
     if (fileName === 'index') {
@@ -385,6 +388,9 @@ const checkCurrentPageVisibility = async () => {
     }
 };
 const isPageVisibleInSettings = async (pageId) => {
+    if (isReallyLoggedIn() && window.globalUserProfileData?.role === 'admin') {
+        return true;
+    }
     const settings = await loadPageVisibilitySettings();
     if (!settings) {
         return true;
@@ -408,6 +414,9 @@ const isPageVisibleInSettings = async (pageId) => {
     return isVisible;
 };
 const checkPageVisibilityForUser = async (pageName, userProfileData) => {
+    if (userProfileData && userProfileData.role === 'admin') {
+        return true;
+    }
     const settings = await loadPageVisibilitySettings();
     if (!settings) {
         return true;
@@ -457,7 +466,10 @@ const isPublicPage = () => {
 const isPageAccessibleForGuest = async () => {
     if (!isHtmlPage()) {
         return true;
-    }    
+    }
+    if (isReallyLoggedIn() && window.globalUserProfileData?.role === 'admin') {
+        return true;
+    }
     const currentPath = window.location.pathname;
     const fileName = getFileNameFromPath(currentPath);    
     if (fileName === 'map') {
