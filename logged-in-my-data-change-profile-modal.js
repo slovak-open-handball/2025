@@ -488,7 +488,6 @@ export const ChangeProfileModal = ({
             window.showGlobalNotification('Heslo bolo zmenené.', 'success');
             return true;
         } catch (error) {
-            console.error("Chyba pri zmene hesla:", error);
             if (error.code === 'auth/wrong-password') {
                 window.showGlobalNotification('Zadané aktuálne heslo je nesprávne.', 'error');
             } else if (error.code === 'auth/requires-recent-login') {
@@ -511,7 +510,6 @@ export const ChangeProfileModal = ({
             }, 10000);
             return true;
         } catch (error) {
-            console.error("Chyba pri zmene e-mailu:", error);
             if (error.code === 'auth/wrong-password') {
                 window.showGlobalNotification('Zadané aktuálne heslo je nesprávne.', 'error');
             } else if (error.code === 'auth/email-already-in-use') {
@@ -591,7 +589,6 @@ export const ChangeProfileModal = ({
                 }
                 window.showGlobalNotification('Profilové údaje boli aktualizované.', 'success');
             } catch (error) {
-                console.error("Chyba pri aktualizácii profilu:", error);
                 window.showGlobalNotification('Chyba pri aktualizácii profilových údajov.', 'error');
                 profileUpdateSuccess = false;
             }
