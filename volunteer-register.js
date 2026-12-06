@@ -1,30 +1,33 @@
-// Tento súbor definuje hlavný React komponent pre registráciu dobrovoľníkov.
-// Zahŕňa formulár, validáciu a ukladanie dát do Firestore.
-// Importy pre potrebné Firebase funkcie
-import { createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { doc, setDoc, serverTimestamp, onSnapshot, Timestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-// Import zoznamu predvolieb z externého súboru
-import { countryDialCodes } from "./countryDialCodes.js";
-
-// reCAPTCHA kľúč
+// volunteer-register.js
+import {
+    createUserWithEmailAndPassword
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import {
+    doc,
+    setDoc,
+    serverTimestamp,
+    onSnapshot,
+    Timestamp
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import {
+    countryDialCodes
+} from "./countryDialCodes.js";
 const RECAPTCHA_SITE_KEY = "6Lc5mPAsAAAAAJhSEytDinjEsUNn8q1A3DeaZc6x";
-
-// Funkcia na získanie reCAPTCHA tokenu
 const getRecaptchaToken = async (action) => {
     if (typeof grecaptcha === 'undefined' || !grecaptcha.execute) {
         console.warn("reCAPTCHA API nie je načítané alebo pripravené.");
         return null;
     }
     try {
-        const token = await grecaptcha.execute(RECAPTCHA_SITE_KEY, { action: action });
+        const token = await grecaptcha.execute(RECAPTCHA_SITE_KEY, {
+            action: action
+        });
         return token;
     } catch (e) {
         console.error(`Chyba reCAPTCHA: ${e.message}`);
         return null;
     }
 };
-
-// Funkcia na overenie sily hesla
 const passwordStrengthCheck = (password) => {
     const checks = {
         length: password.length >= 10,
@@ -34,15 +37,17 @@ const passwordStrengthCheck = (password) => {
     };
     return checks;
 };
-
-// Pomocná funkcia na validáciu emailu podľa špecifických požiadaviek
 const isValidEmail = (email) => {
     const emailRegex = /^[^@]+@[^@]+\.[^@]{2,}$/;
     return emailRegex.test(email);
 };
-
-// Komponent pre modálne okno s predvoľbami
-const DialCodeModal = ({ isOpen, onClose, onSelect, selectedDialCode, unlockedButtonColor }) => {
+const DialCodeModal = ({
+    isOpen,
+    onClose,
+    onSelect,
+    selectedDialCode,
+    unlockedButtonColor
+}) => {
     const [filter, setFilter] = React.useState('');
     const modalRef = React.useRef();
     React.useEffect(() => {
@@ -65,18 +70,23 @@ const DialCodeModal = ({ isOpen, onClose, onSelect, selectedDialCode, unlockedBu
     };
     if (!isOpen) return null;
     return React.createElement(
-        'div',
-        { className: 'fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex justify-center items-center p-4 z-50' },
+        'div', {
+            className: 'fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex justify-center items-center p-4 z-50'
+        },
         React.createElement(
-            'div',
-            { className: 'bg-white p-6 rounded-lg shadow-xl w-full max-w-sm', ref: modalRef },
+            'div', {
+                className: 'bg-white p-6 rounded-lg shadow-xl w-full max-w-sm',
+                ref: modalRef
+            },
             React.createElement(
-                'div',
-                { className: 'flex justify-between items-center mb-4' },
-                React.createElement('h3', { className: 'text-lg font-bold' }, 'Vyberte predvoľbu'),
+                'div', {
+                    className: 'flex justify-between items-center mb-4'
+                },
+                React.createElement('h3', {
+                    className: 'text-lg font-bold'
+                }, 'Vyberte predvoľbu'),
                 React.createElement(
-                    'button',
-                    {
+                    'button', {
                         onClick: onClose,
                         className: 'text-gray-500 hover:text-gray-800'
                     },
@@ -91,25 +101,29 @@ const DialCodeModal = ({ isOpen, onClose, onSelect, selectedDialCode, unlockedBu
                 onChange: (e) => setFilter(e.target.value)
             }),
             React.createElement(
-                'ul',
-                { className: 'max-h-60 overflow-y-auto' },
+                'ul', {
+                    className: 'max-h-60 overflow-y-auto'
+                },
                 filteredCodes.map(c =>
                     React.createElement(
-                        'li',
-                        {
+                        'li', {
                             key: c.code,
                             className: getDialCodeClasses(c),
-                            onClick: () => { onSelect(c); onClose(); }
+                            onClick: () => {
+                                onSelect(c);
+                                onClose();
+                            }
                         },
                         React.createElement('span', null, c.name),
-                        React.createElement('span', { className: 'font-semibold' }, c.dialCode)
+                        React.createElement('span', {
+                            className: 'font-semibold'
+                        }, c.dialCode)
                     )
                 )
             )
         )
     );
 };
-
 const formatPostalCode = (value) => {
     const cleanedValue = value.replace(/\D/g, '');
     const limitedValue = cleanedValue.slice(0, 5);
@@ -118,12 +132,10 @@ const formatPostalCode = (value) => {
     }
     return limitedValue;
 };
-
 const callGoogleAppsScript = async (data) => {
     try {
         await fetch(
-            "https://script.google.com/macros/s/AKfycbwYROR2fU0s4bVri_CTOMOTNeNi4tE0YxeekgtJncr-fPvGCGo3igXJfZlJR4Vq1Gwz4g/exec",
-            {
+            "https://script.google.com/macros/s/AKfycbwYROR2fU0s4bVri_CTOMOTNeNi4tE0YxeekgtJncr-fPvGCGo3igXJfZlJR4Vq1Gwz4g/exec", {
                 method: "POST",
                 mode: "no-cors",
                 headers: {
@@ -140,8 +152,6 @@ const callGoogleAppsScript = async (data) => {
         console.error("Error calling Google Apps Script:", error);
     }
 };
-
-// Funkcia na generovanie dátumov medzi `tournamentStart` a `tournamentEnd`
 const generateDatesBetween = (startDate, endDate) => {
     const dates = [];
     const currentDate = new Date(startDate);
@@ -152,8 +162,6 @@ const generateDatesBetween = (startDate, endDate) => {
     }
     return dates;
 };
-
-// Hlavný komponent
 const App = () => {
     const [formData, setFormData] = React.useState({
         firstName: '',
@@ -179,7 +187,11 @@ const App = () => {
     const [authError, setAuthError] = React.useState(null);
     const [success, setSuccess] = React.useState(false);
     const [isModalOpen, setIsModalOpen] = React.useState(false);
-    const [selectedDialCode, setSelectedDialCode] = React.useState({ name: 'Slovenská republika', code: 'SK', dialCode: '+421' });
+    const [selectedDialCode, setSelectedDialCode] = React.useState({
+        name: 'Slovenská republika',
+        code: 'SK',
+        dialCode: '+421'
+    });
     const [tshirtSizes, setTshirtSizes] = React.useState([]);
     const [isSizesLoading, setIsSizesLoading] = React.useState(true);
     const [isAuthReady, setIsAuthReady] = React.useState(false);
@@ -190,8 +202,6 @@ const App = () => {
     const [showConfirmPassword, setShowConfirmPassword] = React.useState(false);
     const [isRecaptchaReady, setIsRecaptchaReady] = React.useState(false);
     const [dataEditDeadline, setDataEditDeadline] = React.useState(null);
-
-    // Načítanie reCAPTCHA
     React.useEffect(() => {
         const checkRecaptcha = () => {
             if (window.grecaptcha && window.grecaptcha.ready) {
@@ -206,12 +216,9 @@ const App = () => {
                 setTimeout(checkRecaptcha, 100);
             }
         };
-        
-        // Skontrolujeme, či je reCAPTCHA script načítaný
         if (document.querySelector('script[src*="recaptcha/api.js"]')) {
             checkRecaptcha();
         } else {
-            // Dynamické načítanie scriptu
             const script = document.createElement('script');
             script.src = `https://www.google.com/recaptcha/api.js?render=${RECAPTCHA_SITE_KEY}`;
             script.async = true;
@@ -226,8 +233,6 @@ const App = () => {
             document.head.appendChild(script);
         }
     }, []);
-
-    // Načítanie veľkostí tričiek
     React.useEffect(() => {
         const waitForAuth = () => {
             if (window.isGlobalAuthReady) {
@@ -264,9 +269,7 @@ const App = () => {
         return () => {
             if (timeoutId) clearTimeout(timeoutId);
         };
-    }, []);    
-
-    // Načítanie dátumov z Firestore
+    }, []);
     React.useEffect(() => {
         const fetchTournamentDates = () => {
             const db = window.db;
@@ -296,86 +299,89 @@ const App = () => {
         };
         fetchTournamentDates();
     }, []);
-
-    // Funkcia na spracovanie zmien v checkboxoch pre dátumy
     const handleDateSelection = (date) => {
         const dateString = date.toISOString().split('T')[0];
         setFormData(prev => {
-            const newDates = prev.selectedDates.includes(dateString)
-                ? prev.selectedDates.filter(d => d !== dateString)
-                : [...prev.selectedDates, dateString];
-            return { ...prev, selectedDates: newDates };
+            const newDates = prev.selectedDates.includes(dateString) ?
+                prev.selectedDates.filter(d => d !== dateString) :
+                [...prev.selectedDates, dateString];
+            return {
+                ...prev,
+                selectedDates: newDates
+            };
         });
     };
-
-    // Funkcia na spracovanie zmien v inputoch
     const handleInputChange = (e) => {
-        const { name, value, type, checked } = e.target;
+        const {
+            name,
+            value,
+            type,
+            checked
+        } = e.target;
         setFormData(prev => ({
             ...prev,
             [name]: type === 'checkbox' ? checked : value,
         }));
     };
-
-    // Funkcia na spracovanie zmien v checkboxoch pre dobrovoľnícke roly
     const handleVolunteerRoleChange = (e) => {
-        const { value, checked } = e.target;
+        const {
+            value,
+            checked
+        } = e.target;
         setFormData(prev => {
-            const newRoles = checked
-                ? [...prev.volunteerRoles, value]
-                : prev.volunteerRoles.filter(role => role !== value);
-            return { ...prev, volunteerRoles: newRoles };
+            const newRoles = checked ?
+                [...prev.volunteerRoles, value] :
+                prev.volunteerRoles.filter(role => role !== value);
+            return {
+                ...prev,
+                volunteerRoles: newRoles
+            };
         });
     };
-
-    // Funkcia na spracovanie zmien v telefónnom čísle
     const handlePhoneChange = (e) => {
         const input = e.target;
-        const { value, selectionStart } = input;
+        const {
+            value,
+            selectionStart
+        } = input;
         const cleanedValue = value.replace(/\D/g, '');
         const formattedValue = cleanedValue.replace(/(\d{3})(?=\d)/g, '$1 ');
         const spacesBefore = (value.slice(0, selectionStart).match(/\s/g) || []).length;
         const spacesAfter = (formattedValue.slice(0, selectionStart).match(/\s/g) || []).length;
         const spaceDiff = spacesAfter - spacesBefore;
-        setFormData(prev => ({ ...prev, phone: formattedValue }));
+        setFormData(prev => ({
+            ...prev,
+            phone: formattedValue
+        }));
         setTimeout(() => {
             input.selectionStart = selectionStart + spaceDiff;
             input.selectionEnd = selectionStart + spaceDiff;
         }, 0);
     };
-
-    // Funkcia na spracovanie zmien v PSČ
     const handlePostalCodeChange = (e) => {
         const formattedValue = formatPostalCode(e.target.value);
-        setFormData(prev => ({ ...prev, postalCode: formattedValue }));
+        setFormData(prev => ({
+            ...prev,
+            postalCode: formattedValue
+        }));
     };
-
-    // Funkcia na spracovanie výberu predvoľby
     const handleDialCodeSelect = (code) => {
         setSelectedDialCode(code);
     };
-
-    // Funkcia na odoslanie formulára
     const handleSubmit = async (e) => {
         e.preventDefault();
         setAuthError(null);
-        
-        // Kontrola reCAPTCHA
         if (!isRecaptchaReady) {
             setAuthError("reCAPTCHA sa ešte nenačítala. Skúste to prosím znova.");
             return;
         }
-        
         setIsSubmitting(true);
-        
-        // Získanie reCAPTCHA tokenu
         const recaptchaToken = await getRecaptchaToken('volunteer_register');
         if (!recaptchaToken) {
             setAuthError("Overenie reCAPTCHA zlyhalo. Skúste to prosím znova.");
             setIsSubmitting(false);
             return;
         }
-        
         const contactPhoneNumber = `${selectedDialCode.dialCode}${formData.phone.replace(/\s/g, '')}`;
         try {
             const auth = window.auth;
@@ -383,8 +389,6 @@ const App = () => {
             const authResult = await createUserWithEmailAndPassword(auth, formData.email, formData.password);
             const user = authResult.user;
             console.log("Používateľ úspešne vytvorený:", user.uid);
-            
-            // VYTVORENIE DÁT PRE KOLEKCIU 'users' - BEZ ADRESY A BEZ DÁTUMU NARODENIA
             const userData = {
                 firstName: formData.firstName,
                 lastName: formData.lastName,
@@ -399,14 +403,11 @@ const App = () => {
                 recaptchaToken: recaptchaToken,
                 dataEditDeadline: dataEditDeadline ? Timestamp.fromDate(dataEditDeadline) : null,
             };
-            
-            // VYTVORENIE DÁT PRE KOLEKCIU 'usersprivate' - IBA ADRESA A DÁTUM NARODENIA
             const privateData = {
                 role: 'volunteer',
                 approved: true,
                 email: formData.email,
                 contactPhoneNumber: contactPhoneNumber,
-                // Adresa používateľa
                 address: {
                     street: formData.street || '',
                     houseNumber: formData.houseNumber || '',
@@ -414,20 +415,13 @@ const App = () => {
                     postalCode: formData.postalCode || '',
                     country: formData.country || ''
                 },
-                // Dátum narodenia
                 birthDate: formData.birthDate || '',
-                // Môžeme pridať aj ďalšie polia, ktoré by mali byť v private
                 registrationDate: serverTimestamp(),
             };
-            
-            // ZÁPIS DO KOLEKCIE 'users' - VŠETKO OKREM ADRESY A DÁTUMU NARODENIA
             await setDoc(doc(db, `users/${user.uid}`), userData);
             console.log("Zápis do 'users' dokončený.");
-            
-            // ZÁPIS DO KOLEKCIE 'usersprivate' - LEN ADRESA A DÁTUM NARODENIA
             await setDoc(doc(db, `usersprivate/${user.uid}`), privateData);
             console.log("Zápis do 'usersprivate' dokončený.");
-            
             setSuccess(true);
             setFormData({
                 firstName: '',
@@ -449,7 +443,6 @@ const App = () => {
                 selectedDates: [],
                 note: '',
             });
-            
             await callGoogleAppsScript({
                 firstName: formData.firstName,
                 lastName: formData.lastName,
@@ -480,8 +473,6 @@ const App = () => {
             setIsSubmitting(false);
         }
     };
-
-    // Validácia formulára
     const passwordChecks = passwordStrengthCheck(formData.password);
     const isPasswordValid = Object.values(passwordChecks).every(Boolean) && formData.password === formData.confirmPassword;
     const isFormValid =
@@ -501,12 +492,9 @@ const App = () => {
         formData.acceptTerms &&
         formData.volunteerRoles.length > 0 &&
         formData.selectedDates.length > 0;
-
     const unlockedButtonColor = 'bg-blue-600 hover:bg-blue-700 text-white';
     const lockedButtonColor = 'bg-white text-blue-600 border border-blue-600 cursor-not-allowed';
     const buttonClasses = `mt-6 font-bold py-2 px-4 rounded-full focus:outline-none focus:shadow-outline transition-all duration-300 ${isFormValid && isRecaptchaReady ? unlockedButtonColor : lockedButtonColor}`;
-
-    // Zistenie správneho popisu na základe pohlavia
     const getVolunteerLabel = () => {
         if (formData.gender === 'female') {
             return 'Môžem byť nápomocná';
@@ -516,10 +504,7 @@ const App = () => {
             return 'Môžem byť nápomocný/-á';
         }
     };
-
     const volunteerLabel = getVolunteerLabel();
-
-    // Možnosti pre dobrovoľnícke role
     const volunteerOptions = [
         'Registrácia',
         'Organizácia v hale',
@@ -528,34 +513,35 @@ const App = () => {
         'Stolík/zápisy stretnutí',
         'Občerstvenie pre deti'
     ];
-
-    // Renderovanie
     if (success) {
         return React.createElement(
-            'div',
-            { className: 'bg-green-500 text-white p-8 rounded-lg shadow-lg w-full max-w-xl mx-auto flex items-center justify-center h-96' },
+            'div', {
+                className: 'bg-green-500 text-white p-8 rounded-lg shadow-lg w-full max-w-xl mx-auto flex items-center justify-center h-96'
+            },
             React.createElement(
-                'p',
-                { className: 'text-2xl font-bold text-center' },
+                'p', {
+                    className: 'text-2xl font-bold text-center'
+                },
                 'Ďakujeme za vyplnenie prihlášky dobrovoľníka. Na zadanú e-mailovú adresu bola odoslaná kópia údajov poskytnutých v registračnom formulári. V prípade potreby vás budeme pred turnajom kontaktovať.'
             )
         );
     }
-
     return React.createElement(
-        'form',
-        {
+        'form', {
             className: 'bg-white p-8 rounded-lg w-full max-w-xl mx-auto',
             onSubmit: handleSubmit,
         },
-        // Nadpis
-        React.createElement('h2', { className: 'text-2xl font-bold mb-6 text-center text-gray-800' }, 'Registrácia dobrovoľníka'),
-
-        // Meno
+        React.createElement('h2', {
+            className: 'text-2xl font-bold mb-6 text-center text-gray-800'
+        }, 'Registrácia dobrovoľníka'),
         React.createElement(
-            'div',
-            { className: 'mb-4' },
-            React.createElement('label', { className: 'block text-gray-700 text-sm font-bold mb-2', htmlFor: 'firstName' }, 'Meno'),
+            'div', {
+                className: 'mb-4'
+            },
+            React.createElement('label', {
+                className: 'block text-gray-700 text-sm font-bold mb-2',
+                htmlFor: 'firstName'
+            }, 'Meno'),
             React.createElement('input', {
                 className: 'shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline',
                 id: 'firstName',
@@ -566,12 +552,14 @@ const App = () => {
                 onChange: handleInputChange,
             }),
         ),
-
-        // Priezvisko
         React.createElement(
-            'div',
-            { className: 'mb-4' },
-            React.createElement('label', { className: 'block text-gray-700 text-sm font-bold mb-2', htmlFor: 'lastName' }, 'Priezvisko'),
+            'div', {
+                className: 'mb-4'
+            },
+            React.createElement('label', {
+                className: 'block text-gray-700 text-sm font-bold mb-2',
+                htmlFor: 'lastName'
+            }, 'Priezvisko'),
             React.createElement('input', {
                 className: 'shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline',
                 id: 'lastName',
@@ -582,12 +570,14 @@ const App = () => {
                 onChange: handleInputChange,
             }),
         ),
-
-        // E-mail
         React.createElement(
-            'div',
-            { className: 'mb-4' },
-            React.createElement('label', { className: 'block text-gray-700 text-sm font-bold mb-2', htmlFor: 'email' }, 'E-mailová adresa'),
+            'div', {
+                className: 'mb-4'
+            },
+            React.createElement('label', {
+                className: 'block text-gray-700 text-sm font-bold mb-2',
+                htmlFor: 'email'
+            }, 'E-mailová adresa'),
             React.createElement('input', {
                 className: `shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline ${isValidEmail(formData.email) || formData.email === '' ? '' : 'border-red-500'}`,
                 id: 'email',
@@ -598,25 +588,30 @@ const App = () => {
                 onChange: handleInputChange,
             }),
             (!isValidEmail(formData.email) && formData.email !== '') && React.createElement(
-                'p',
-                { className: 'text-red-500 text-xs italic mt-1' },
+                'p', {
+                    className: 'text-red-500 text-xs italic mt-1'
+                },
                 'Prosím, zadajte platnú e-mailovú adresu.'
             ),
             React.createElement(
-                'p',
-                { className: 'text-xs text-gray-500 mt-1' },
+                'p', {
+                    className: 'text-xs text-gray-500 mt-1'
+                },
                 'E-mailová adresa a heslo budú potrebné na prípadnú neskoršiu úpravu údajov poskytnutých v tomto registračnom formulári.'
             )
         ),
-
-        // Heslo
         React.createElement(
-            'div',
-            { className: 'mb-4' },
-            React.createElement('label', { className: 'block text-gray-700 text-sm font-bold mb-2', htmlFor: 'password' }, 'Heslo'),
+            'div', {
+                className: 'mb-4'
+            },
+            React.createElement('label', {
+                className: 'block text-gray-700 text-sm font-bold mb-2',
+                htmlFor: 'password'
+            }, 'Heslo'),
             React.createElement(
-                'div',
-                { className: 'relative' },
+                'div', {
+                    className: 'relative'
+                },
                 React.createElement('input', {
                     className: `shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline pr-10`,
                     id: 'password',
@@ -627,55 +622,110 @@ const App = () => {
                     onChange: handleInputChange,
                 }),
                 React.createElement(
-                    'div',
-                    {
+                    'div', {
                         className: 'absolute inset-y-0 right-0 pr-3 flex items-center cursor-pointer',
                         onClick: () => setShowPassword(!showPassword)
                     },
                     showPassword ?
-                        React.createElement(
-                            'svg',
-                            { className: 'h-5 w-5 text-gray-500', fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor' },
-                                React.createElement('path', { strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z' }),
-                                React.createElement('path', { strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', d: 'M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z' })
-                              )
-                        :
-                        React.createElement(
-                            'svg',
-                                { className: 'h-5 w-5 text-gray-500', fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor' },
-                                React.createElement('path', { fill: 'currentColor', stroke: 'none', d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z' }),
-                                React.createElement('path', { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', d: 'M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z' }),
-                                React.createElement('line', { x1: '21', y1: '3', x2: '3', y2: '21', stroke: 'currentColor', strokeWidth: '2' })
-                        )
+                    React.createElement(
+                        'svg', {
+                            className: 'h-5 w-5 text-gray-500',
+                            fill: 'none',
+                            viewBox: '0 0 24 24',
+                            stroke: 'currentColor'
+                        },
+                        React.createElement('path', {
+                            strokeLinecap: 'round',
+                            strokeLinejoin: 'round',
+                            strokeWidth: '2',
+                            d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z'
+                        }),
+                        React.createElement('path', {
+                            strokeLinecap: 'round',
+                            strokeLinejoin: 'round',
+                            strokeWidth: '2',
+                            d: 'M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z'
+                        })
+                    ) :
+                    React.createElement(
+                        'svg', {
+                            className: 'h-5 w-5 text-gray-500',
+                            fill: 'none',
+                            viewBox: '0 0 24 24',
+                            stroke: 'currentColor'
+                        },
+                        React.createElement('path', {
+                            fill: 'currentColor',
+                            stroke: 'none',
+                            d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z'
+                        }),
+                        React.createElement('path', {
+                            fill: 'none',
+                            strokeLinecap: 'round',
+                            strokeLinejoin: 'round',
+                            strokeWidth: '2',
+                            d: 'M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z'
+                        }),
+                        React.createElement('line', {
+                            x1: '21',
+                            y1: '3',
+                            x2: '3',
+                            y2: '21',
+                            stroke: 'currentColor',
+                            strokeWidth: '2'
+                        })
+                    )
                 )
             ),
             React.createElement(
-                'div',
-                { className: 'mt-2 text-xs text-gray-600 italic' },
-                React.createElement('p', { className: 'text-gray-900' }, 'Heslo musí obsahovať:'),
-                React.createElement('p', { className: `flex items-center ${passwordChecks.length ? 'text-green-500' : 'text-gray-500'}` },
-                    React.createElement('span', { className: 'mr-1' }, passwordChecks.length ? '✔' : '•'), ' aspoň 10 znakov,'
+                'div', {
+                    className: 'mt-2 text-xs text-gray-600 italic'
+                },
+                React.createElement('p', {
+                    className: 'text-gray-900'
+                }, 'Heslo musí obsahovať:'),
+                React.createElement('p', {
+                        className: `flex items-center ${passwordChecks.length ? 'text-green-500' : 'text-gray-500'}`
+                    },
+                    React.createElement('span', {
+                        className: 'mr-1'
+                    }, passwordChecks.length ? '✔' : '•'), ' aspoň 10 znakov,'
                 ),
-                React.createElement('p', { className: `flex items-center ${passwordChecks.lowercase ? 'text-green-500' : 'text-gray-500'}` },
-                    React.createElement('span', { className: 'mr-1' }, passwordChecks.lowercase ? '✔' : '•'), ' aspoň jedno veľké písmeno,'
+                React.createElement('p', {
+                        className: `flex items-center ${passwordChecks.lowercase ? 'text-green-500' : 'text-gray-500'}`
+                    },
+                    React.createElement('span', {
+                        className: 'mr-1'
+                    }, passwordChecks.lowercase ? '✔' : '•'), ' aspoň jedno veľké písmeno,'
                 ),
-                React.createElement('p', { className: `flex items-center ${passwordChecks.uppercase ? 'text-green-500' : 'text-gray-500'}` },
-                    React.createElement('span', { className: 'mr-1' }, passwordChecks.uppercase ? '✔' : '•'), ' aspoň jedno malé písmeno,'
+                React.createElement('p', {
+                        className: `flex items-center ${passwordChecks.uppercase ? 'text-green-500' : 'text-gray-500'}`
+                    },
+                    React.createElement('span', {
+                        className: 'mr-1'
+                    }, passwordChecks.uppercase ? '✔' : '•'), ' aspoň jedno malé písmeno,'
                 ),
-                React.createElement('p', { className: `flex items-center ${passwordChecks.number ? 'text-green-500' : 'text-gray-500'}` },
-                    React.createElement('span', { className: 'mr-1' }, passwordChecks.number ? '✔' : '•'), ' aspoň jednu číslicu.'
+                React.createElement('p', {
+                        className: `flex items-center ${passwordChecks.number ? 'text-green-500' : 'text-gray-500'}`
+                    },
+                    React.createElement('span', {
+                        className: 'mr-1'
+                    }, passwordChecks.number ? '✔' : '•'), ' aspoň jednu číslicu.'
                 )
             )
         ),
-
-        // Potvrdenie hesla
         React.createElement(
-            'div',
-            { className: 'mb-4' },
-            React.createElement('label', { className: 'block text-gray-700 text-sm font-bold mb-2', htmlFor: 'confirmPassword' }, 'Potvrdiť heslo'),
+            'div', {
+                className: 'mb-4'
+            },
+            React.createElement('label', {
+                className: 'block text-gray-700 text-sm font-bold mb-2',
+                htmlFor: 'confirmPassword'
+            }, 'Potvrdiť heslo'),
             React.createElement(
-                'div',
-                { className: 'relative' },
+                'div', {
+                    className: 'relative'
+                },
                 React.createElement('input', {
                     className: `shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline pr-10 ${formData.confirmPassword !== '' && formData.password !== formData.confirmPassword ? 'border-red-500' : ''}`,
                     id: 'confirmPassword',
@@ -686,47 +736,84 @@ const App = () => {
                     onChange: handleInputChange,
                 }),
                 React.createElement(
-                    'div',
-                    {
+                    'div', {
                         className: 'absolute inset-y-0 right-0 pr-3 flex items-center cursor-pointer',
                         onClick: () => setShowConfirmPassword(!showConfirmPassword)
                     },
                     showConfirmPassword ?
-                        React.createElement(
-                            'svg',
-                            { className: 'h-5 w-5 text-gray-500', fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor' },
-                                React.createElement('path', { strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z' }),
-                                React.createElement('path', { strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', d: 'M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z' })
-                            )
-                        :
-                        React.createElement(
-                            'svg',
-                            { className: 'h-5 w-5 text-gray-500', fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor' },
-                                React.createElement('path', { fill: 'currentColor', stroke: 'none', d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z' }),
-                                React.createElement('path', { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', d: 'M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z' }),
-                                React.createElement('line', { x1: '21', y1: '3', x2: '3', y2: '21', stroke: 'currentColor', strokeWidth: '2' })
-                        )
+                    React.createElement(
+                        'svg', {
+                            className: 'h-5 w-5 text-gray-500',
+                            fill: 'none',
+                            viewBox: '0 0 24 24',
+                            stroke: 'currentColor'
+                        },
+                        React.createElement('path', {
+                            strokeLinecap: 'round',
+                            strokeLinejoin: 'round',
+                            strokeWidth: '2',
+                            d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z'
+                        }),
+                        React.createElement('path', {
+                            strokeLinecap: 'round',
+                            strokeLinejoin: 'round',
+                            strokeWidth: '2',
+                            d: 'M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z'
+                        })
+                    ) :
+                    React.createElement(
+                        'svg', {
+                            className: 'h-5 w-5 text-gray-500',
+                            fill: 'none',
+                            viewBox: '0 0 24 24',
+                            stroke: 'currentColor'
+                        },
+                        React.createElement('path', {
+                            fill: 'currentColor',
+                            stroke: 'none',
+                            d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z'
+                        }),
+                        React.createElement('path', {
+                            fill: 'none',
+                            strokeLinecap: 'round',
+                            strokeLinejoin: 'round',
+                            strokeWidth: '2',
+                            d: 'M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z'
+                        }),
+                        React.createElement('line', {
+                            x1: '21',
+                            y1: '3',
+                            x2: '3',
+                            y2: '21',
+                            stroke: 'currentColor',
+                            strokeWidth: '2'
+                        })
+                    )
                 )
             ),
             (formData.confirmPassword !== '' && formData.password !== formData.confirmPassword) && React.createElement(
-                'p',
-                { className: 'text-red-500 text-xs italic mt-1' },
+                'p', {
+                    className: 'text-red-500 text-xs italic mt-1'
+                },
                 'Heslá sa nezhodujú.'
             )
         ),
-
-        // Adresa trvalého bydliska
         React.createElement(
-            'div',
-            { className: 'mb-4' },
-            React.createElement('h3', { className: 'block text-gray-700 text-lg font-bold mb-2' }, 'Adresa trvalého bydliska'),
+            'div', {
+                className: 'mb-4'
+            },
+            React.createElement('h3', {
+                className: 'block text-gray-700 text-lg font-bold mb-2'
+            }, 'Adresa trvalého bydliska'),
         ),
-
-        // Ulica
         React.createElement(
-            'div',
-            { className: 'mb-4' },
-            React.createElement('label', { className: 'block text-gray-700 text-sm font-bold mb-2', htmlFor: 'street' }, 'Ulica'),
+            'div', {
+                className: 'mb-4'
+            },
+            React.createElement('label', {
+                className: 'block text-gray-700 text-sm font-bold mb-2',
+                htmlFor: 'street'
+            }, 'Ulica'),
             React.createElement('input', {
                 className: 'shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline',
                 id: 'street',
@@ -737,12 +824,14 @@ const App = () => {
                 onChange: handleInputChange,
             }),
         ),
-
-        // Popisné číslo
         React.createElement(
-            'div',
-            { className: 'mb-4' },
-            React.createElement('label', { className: 'block text-gray-700 text-sm font-bold mb-2', htmlFor: 'houseNumber' }, 'Popisné číslo'),
+            'div', {
+                className: 'mb-4'
+            },
+            React.createElement('label', {
+                className: 'block text-gray-700 text-sm font-bold mb-2',
+                htmlFor: 'houseNumber'
+            }, 'Popisné číslo'),
             React.createElement('input', {
                 className: 'shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline',
                 id: 'houseNumber',
@@ -753,12 +842,14 @@ const App = () => {
                 onChange: handleInputChange,
             }),
         ),
-
-        // Mesto/obec
         React.createElement(
-            'div',
-            { className: 'mb-4' },
-            React.createElement('label', { className: 'block text-gray-700 text-sm font-bold mb-2', htmlFor: 'city' }, 'Mesto/obec'),
+            'div', {
+                className: 'mb-4'
+            },
+            React.createElement('label', {
+                className: 'block text-gray-700 text-sm font-bold mb-2',
+                htmlFor: 'city'
+            }, 'Mesto/obec'),
             React.createElement('input', {
                 className: 'shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline',
                 id: 'city',
@@ -769,12 +860,14 @@ const App = () => {
                 onChange: handleInputChange,
             }),
         ),
-
-        // PSČ
         React.createElement(
-            'div',
-            { className: 'mb-4' },
-            React.createElement('label', { className: 'block text-gray-700 text-sm font-bold mb-2', htmlFor: 'postalCode' }, 'PSČ'),
+            'div', {
+                className: 'mb-4'
+            },
+            React.createElement('label', {
+                className: 'block text-gray-700 text-sm font-bold mb-2',
+                htmlFor: 'postalCode'
+            }, 'PSČ'),
             React.createElement('input', {
                 className: 'shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline',
                 id: 'postalCode',
@@ -785,12 +878,14 @@ const App = () => {
                 onChange: handlePostalCodeChange,
             }),
         ),
-
-        // Krajina
         React.createElement(
-            'div',
-            { className: 'mb-4' },
-            React.createElement('label', { className: 'block text-gray-700 text-sm font-bold mb-2', htmlFor: 'country' }, 'Krajina'),
+            'div', {
+                className: 'mb-4'
+            },
+            React.createElement('label', {
+                className: 'block text-gray-700 text-sm font-bold mb-2',
+                htmlFor: 'country'
+            }, 'Krajina'),
             React.createElement('input', {
                 className: 'shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline',
                 id: 'country',
@@ -801,33 +896,45 @@ const App = () => {
                 onChange: handleInputChange,
             }),
         ),
-
-        // Pohlavie a Dátum narodenia
         React.createElement(
-            'div',
-            { className: 'flex space-x-4 mb-4' },
+            'div', {
+                className: 'flex space-x-4 mb-4'
+            },
             React.createElement(
-                'div',
-                { className: 'w-1/2' },
-                React.createElement('label', { className: 'block text-gray-700 text-sm font-bold mb-2', htmlFor: 'gender' }, 'Pohlavie'),
+                'div', {
+                    className: 'w-1/2'
+                },
+                React.createElement('label', {
+                    className: 'block text-gray-700 text-sm font-bold mb-2',
+                    htmlFor: 'gender'
+                }, 'Pohlavie'),
                 React.createElement(
-                    'select',
-                    {
+                    'select', {
                         className: 'shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline',
                         id: 'gender',
                         name: 'gender',
                         value: formData.gender,
                         onChange: handleInputChange,
                     },
-                    React.createElement('option', { value: '' }, 'Vyberte...'),
-                    React.createElement('option', { value: 'male' }, 'Muž'),
-                    React.createElement('option', { value: 'female' }, 'Žena'),
+                    React.createElement('option', {
+                        value: ''
+                    }, 'Vyberte...'),
+                    React.createElement('option', {
+                        value: 'male'
+                    }, 'Muž'),
+                    React.createElement('option', {
+                        value: 'female'
+                    }, 'Žena'),
                 )
             ),
             React.createElement(
-                'div',
-                { className: 'w-1/2' },
-                React.createElement('label', { className: 'block text-gray-700 text-sm font-bold mb-2', htmlFor: 'birthDate' }, 'Dátum narodenia'),
+                'div', {
+                    className: 'w-1/2'
+                },
+                React.createElement('label', {
+                    className: 'block text-gray-700 text-sm font-bold mb-2',
+                    htmlFor: 'birthDate'
+                }, 'Dátum narodenia'),
                 React.createElement('input', {
                     className: 'shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline',
                     id: 'birthDate',
@@ -838,20 +945,21 @@ const App = () => {
                 }),
             )
         ),
-
-        // Dobrovoľnícke role
         React.createElement(
-            'div',
-            { className: 'mb-4' },
-            React.createElement('label', { className: 'block text-gray-700 text-sm font-bold mb-2' }, volunteerLabel),
+            'div', {
+                className: 'mb-4'
+            },
+            React.createElement('label', {
+                className: 'block text-gray-700 text-sm font-bold mb-2'
+            }, volunteerLabel),
             React.createElement(
-                'div',
-                { className: 'grid grid-cols-1 sm:grid-cols-2 gap-2' },
+                'div', {
+                    className: 'grid grid-cols-1 sm:grid-cols-2 gap-2'
+                },
                 volunteerOptions.map(option => {
                     const isSelected = formData.volunteerRoles.includes(option);
                     return React.createElement(
-                        'label',
-                        {
+                        'label', {
                             key: option,
                             className: `flex items-center bg-gray-100 p-2 rounded-lg cursor-pointer hover:bg-gray-200 transition-colors duration-200 ${isSelected ? 'bg-blue-200' : ''}`
                         },
@@ -863,26 +971,29 @@ const App = () => {
                             onChange: handleVolunteerRoleChange,
                             className: 'form-checkbox h-4 w-4 text-blue-600'
                         }),
-                        React.createElement('span', { className: 'ml-2 text-gray-700 text-sm' }, option)
+                        React.createElement('span', {
+                            className: 'ml-2 text-gray-700 text-sm'
+                        }, option)
                     );
                 })
             )
         ),
-
-        // Výber dátumov
         React.createElement(
-            'div',
-            { className: 'mb-4' },
-            React.createElement('label', { className: 'block text-gray-700 text-sm font-bold mb-2' }, 'Vyberte dátumy, kedy môžete pomôcť'),
+            'div', {
+                className: 'mb-4'
+            },
+            React.createElement('label', {
+                className: 'block text-gray-700 text-sm font-bold mb-2'
+            }, 'Vyberte dátumy, kedy môžete pomôcť'),
             React.createElement(
-                'div',
-                { className: 'grid grid-cols-1 sm:grid-cols-2 gap-2' },
+                'div', {
+                    className: 'grid grid-cols-1 sm:grid-cols-2 gap-2'
+                },
                 availableDates.map((date, index) => {
                     const dateString = date.toISOString().split('T')[0];
                     const isSelected = formData.selectedDates.includes(dateString);
                     return React.createElement(
-                        'label',
-                        {
+                        'label', {
                             key: index,
                             className: `flex items-center bg-gray-100 p-2 rounded-lg cursor-pointer hover:bg-gray-200 transition-colors duration-200 ${isSelected ? 'bg-blue-200' : ''}`
                         },
@@ -893,23 +1004,25 @@ const App = () => {
                             className: 'form-checkbox h-4 w-4 text-blue-600'
                         }),
                         React.createElement(
-                            'span',
-                            { className: 'ml-2 text-gray-700 text-sm' },
+                            'span', {
+                                className: 'ml-2 text-gray-700 text-sm'
+                            },
                             date.toLocaleDateString('sk-SK')
                         )
                     );
                 })
             )
         ),
-
-        // Veľkosť trička
         React.createElement(
-            'div',
-            { className: 'mb-4' },
-            React.createElement('label', { className: 'block text-gray-700 text-sm font-bold mb-2', htmlFor: 'tshirtSize' }, 'Veľkosť trička'),
+            'div', {
+                className: 'mb-4'
+            },
+            React.createElement('label', {
+                className: 'block text-gray-700 text-sm font-bold mb-2',
+                htmlFor: 'tshirtSize'
+            }, 'Veľkosť trička'),
             React.createElement(
-                'select',
-                {
+                'select', {
                     className: 'shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline',
                     id: 'tshirtSize',
                     name: 'tshirtSize',
@@ -917,37 +1030,46 @@ const App = () => {
                     onChange: handleInputChange,
                     disabled: isSizesLoading,
                 },
-                isSizesLoading
-                    ? React.createElement('option', { value: '' }, 'Načítavam veľkosti...')
-                    : React.createElement('option', { value: '' }, 'Vyberte veľkosť...'),
+                isSizesLoading ?
+                React.createElement('option', {
+                    value: ''
+                }, 'Načítavam veľkosti...') :
+                React.createElement('option', {
+                    value: ''
+                }, 'Vyberte veľkosť...'),
                 tshirtSizes.map(size =>
-                    React.createElement('option', { key: size, value: size }, size)
+                    React.createElement('option', {
+                        key: size,
+                        value: size
+                    }, size)
                 )
             )
         ),
-
-        // Telefónne číslo
         React.createElement(
-            'div',
-            { className: 'mb-4' },
-            React.createElement('label', { className: 'block text-gray-700 text-sm font-bold mb-2', htmlFor: 'phone' }, 'Telefónne číslo'),
+            'div', {
+                className: 'mb-4'
+            },
+            React.createElement('label', {
+                className: 'block text-gray-700 text-sm font-bold mb-2',
+                htmlFor: 'phone'
+            }, 'Telefónne číslo'),
             React.createElement(
-                'div',
-                { className: 'flex' },
+                'div', {
+                    className: 'flex'
+                },
                 React.createElement(
-                    'button',
-                    {
+                    'button', {
                         type: 'button',
                         onClick: () => setIsModalOpen(true),
                         className: 'bg-white hover:bg-gray-100 text-gray-700 font-semibold py-2 px-3 rounded-l-lg border-t border-b border-l border-gray-300 focus:outline-none transition-all duration-300 flex items-center justify-between gap-2'
                     },
                     React.createElement('span', null, selectedDialCode.dialCode),
                     React.createElement('svg', {
-                        xmlns: "http://www.w3.org/2000/svg",
-                        className: "h-4 w-4 text-gray-500",
-                        viewBox: "0 0 20 20",
-                        fill: "currentColor"
-                    },
+                            xmlns: "http://www.w3.org/2000/svg",
+                            className: "h-4 w-4 text-gray-500",
+                            viewBox: "0 0 20 20",
+                            fill: "currentColor"
+                        },
                         React.createElement('path', {
                             fillRule: "evenodd",
                             d: "M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z",
@@ -966,11 +1088,10 @@ const App = () => {
                 }),
             ),
         ),
-
-        // Poznámka
         React.createElement(
-            'div',
-            { className: 'mb-4' },
+            'div', {
+                className: 'mb-4'
+            },
             React.createElement('label', {
                 className: 'block text-gray-700 text-sm font-bold mb-2',
                 htmlFor: 'note'
@@ -980,16 +1101,17 @@ const App = () => {
                 id: 'note',
                 name: 'note',
                 placeholder: 'Sem môžete napísať dodatočné informácie...',
-                style: { resize: 'vertical' },
+                style: {
+                    resize: 'vertical'
+                },
                 value: formData.note || '',
                 onChange: handleInputChange,
             })
         ),
-
-        // Súhlas so spracovaním údajov
         React.createElement(
-            'div',
-            { className: 'mb-6 flex items-center' },
+            'div', {
+                className: 'mb-6 flex items-center'
+            },
             React.createElement('input', {
                 type: 'checkbox',
                 id: 'acceptTerms',
@@ -998,26 +1120,29 @@ const App = () => {
                 onChange: handleInputChange,
                 className: 'form-checkbox h-4 w-4 text-blue-600 transition duration-150 ease-in-out'
             }),
-            React.createElement('label', { className: 'ml-2 block text-gray-900 text-sm', htmlFor: 'acceptTerms' },
+            React.createElement('label', {
+                    className: 'ml-2 block text-gray-900 text-sm',
+                    htmlFor: 'acceptTerms'
+                },
                 'Súhlasím so spracovaním osobných údajov na účely prípravy dobrovoľníckej zmluvy.'
             )
         ),
-
-        // Zobrazenie chybových hlášok
         authError && React.createElement(
-            'div',
-            { className: 'bg-red-100 border-l-4 border-red-500 text-red-700 p-4 mb-4 rounded-lg', role: 'alert' },
-            React.createElement('p', { className: 'font-bold' }, 'Chyba'),
+            'div', {
+                className: 'bg-red-100 border-l-4 border-red-500 text-red-700 p-4 mb-4 rounded-lg',
+                role: 'alert'
+            },
+            React.createElement('p', {
+                className: 'font-bold'
+            }, 'Chyba'),
             React.createElement('p', null, authError)
         ),
-
-        // Tlačidlo na odoslanie
         React.createElement(
-            'div',
-            { className: 'flex justify-center' },
+            'div', {
+                className: 'flex justify-center'
+            },
             React.createElement(
-                'button',
-                {
+                'button', {
                     type: 'submit',
                     className: buttonClasses,
                     disabled: isSubmitting || !isFormValid || !isAuthReady || !isRecaptchaReady,
@@ -1025,8 +1150,6 @@ const App = () => {
                 isSubmitting ? 'Registrujem...' : 'Registrovať sa'
             ),
         ),
-
-        // Modálne okno pre výber predvoľby
         React.createElement(DialCodeModal, {
             isOpen: isModalOpen,
             onClose: () => setIsModalOpen(false),
@@ -1036,6 +1159,4 @@ const App = () => {
         })
     );
 };
-
-// Export hlavného komponentu
 window.App = App;
