@@ -1,16 +1,28 @@
-// logged-in-spider.js (upravený - symetrické rozloženie s osemfinále a šestnásťfinále)
-import { doc, getDoc, getDocs, setDoc, onSnapshot, updateDoc, addDoc, deleteDoc, collection, Timestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
-const { createPortal } = ReactDOM;
-const { useState, useEffect } = React;
-
+// logged-in-spider.js 
+import {
+    doc,
+    getDoc,
+    getDocs,
+    setDoc,
+    onSnapshot,
+    updateDoc,
+    addDoc,
+    deleteDoc,
+    collection,
+    Timestamp
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+const {
+    createPortal
+} = ReactDOM;
+const {
+    useState,
+    useEffect
+} = React;
 const faCSS = document.createElement('link');
 faCSS.rel = 'stylesheet';
-faCSS.href = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css';document.head.appendChild(faCSS);
-
-// GLOBÁLNY SYSTÉM NOTIFIKÁCIÍ
+faCSS.href = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css';
+document.head.appendChild(faCSS);
 if (!window.notificationContainer) {
-    // Vytvorenie kontajnera pre notifikácie
     const container = document.createElement('div');
     container.id = 'global-notification-container';
     container.style.cssText = `
@@ -28,8 +40,6 @@ if (!window.notificationContainer) {
     document.body.appendChild(container);
     window.notificationContainer = container;
 }
-
-// Pridanie CSS pre čiary v pavúkovom zobrazení
 if (!document.getElementById('spider-line-styles')) {
     const style = document.createElement('style');
     style.id = 'spider-line-styles';
@@ -82,13 +92,9 @@ if (!document.getElementById('spider-line-styles')) {
     `;
     document.head.appendChild(style);
 }
-
-// Funkcia na zobrazenie globálnej notifikácie
 window.showGlobalNotification = function(message, type = 'info', duration = 3000) {
     const container = window.notificationContainer;
     if (!container) return;
-    
-    // Vytvorenie notifikácie
     const notification = document.createElement('div');
     notification.style.cssText = `
         background-color: ${type === 'success' ? '#4CAF50' : type === 'error' ? '#f44336' : type === 'warning' ? '#ff9800' : '#2196F3'};
@@ -107,11 +113,8 @@ window.showGlobalNotification = function(message, type = 'info', duration = 3000
         border: 1px solid rgba(255,255,255,0.2);
         text-shadow: 0 1px 2px rgba(0,0,0,0.2);
     `;
-    
     notification.textContent = message;
     container.appendChild(notification);
-    
-    // Automatické odstránenie po čase
     setTimeout(() => {
         notification.style.animation = 'slideOut 0.3s ease';
         setTimeout(() => {
@@ -120,21 +123,16 @@ window.showGlobalNotification = function(message, type = 'info', duration = 3000
             }
         }, 300);
     }, duration);
-    
     return notification;
 };
-
-// ===== DEFINÍCIE POUŽÍVANÉ V PAVÚKOVOM ZOBRAZENÍ (TERAZ GLOBÁLNE) =====
 const ELIMINATION_COLORS = {
     backgroundColor: '#F3E8FF',
     textColor: '#6B21A5'
 };
-
 const getDayName = (date) => {
     const days = ['Nedeľa', 'Pondelok', 'Utorok', 'Streda', 'Štvrtok', 'Piatok', 'Sobota'];
     return days[date.getDay()];
 };
-
 const formatDateWithDay = (date) => {
     const dayName = getDayName(date);
     const formattedDate = date.toLocaleDateString('sk-SK', {
@@ -144,15 +142,11 @@ const formatDateWithDay = (date) => {
     });
     return `${dayName} ${formattedDate}`;
 };
-
-// (voliteľne) ak potrebuješ getHallNameById, definuj ju tiež
 const getHallNameById = (hallId) => {
     if (!hallId) return '';
     const hall = (window.hallNames || {})[hallId];
     return hall || '';
 };
-
-// Pridanie CSS animácií
 if (!document.getElementById('notification-styles')) {
     const style = document.createElement('style');
     style.id = 'notification-styles';
@@ -181,8 +175,6 @@ if (!document.getElementById('notification-styles')) {
     `;
     document.head.appendChild(style);
 }
-
-// Pomocná funkcia pre skloňovanie pri mazaní
 const getDeletionMessage = (count) => {
     if (count === 1) {
         return `Zmazaný ${count} pavúkový zápas`;
@@ -192,58 +184,43 @@ const getDeletionMessage = (count) => {
         return `Zmazaných ${count} pavúkových zápasov`;
     }
 };
-
-// Stav pre aktuálny režim zobrazenia (globálny)
 window.currentViewMode = window.currentViewMode || 'matches';
-
-// Pomocná funkcia na aktualizáciu URL s hash parametrom (názov kategórie)
 const updateUrlWithCategoryName = (categoryName) => {
     if (categoryName) {
-        // Odstránime diakritiku a nahradíme medzery pomlčkami pre URL
         const urlFriendlyName = categoryName
             .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '') // odstráni diakritiku
-            .replace(/\s+/g, '-') // nahradí medzery pomlčkami
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/\s+/g, '-')
             .toLowerCase();
-        
         window.location.hash = urlFriendlyName;
     } else {
         window.location.hash = '';
     }
 };
-
-// Pomocná funkcia na získanie názvu kategórie z URL hash
 const getCategoryNameFromUrl = () => {
-    const hash = window.location.hash.substring(1); // odstráni #
+    const hash = window.location.hash.substring(1);
     if (!hash) return '';
-    
-    // Konvertujeme späť z URL-friendly formátu (pomlčky na medzery)
     return hash.replace(/-/g, ' ');
 };
-
-// Funkcia na nájdenie ID kategórie podľa názvu
 const findCategoryIdByName = (categories, categoryName) => {
     if (!categoryName || !categories.length) return '';
-    
-    const category = categories.find(c => 
+    const category = categories.find(c =>
         c.name.toLowerCase() === categoryName.toLowerCase()
     );
-    
     return category ? category.id : '';
 };
-
 const renderLevel1 = (spiderData, userProfileData, generationInProgress, generateSingleMatch, deleteSingleMatch, handleTeamClick, removeTeamAssignment, isFilterActive, allMatches, hasCompletedMatch) => {
     return React.createElement(
         React.Fragment,
         null,
-        
-        // PRVÝ RIADOK - Finále (zabezpečený horizontálne) - so zvislou čiarou nadol
         React.createElement(
-            'tr',
-            { style: { height: '150px' } },
+            'tr', {
+                style: {
+                    height: '150px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     colSpan: 2,
                     className: 'spider-cell',
                     style: {
@@ -255,10 +232,15 @@ const renderLevel1 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.final, 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.final,
                         title: 'Finále',
                         matchType: 'finále',
                         userProfileData: userProfileData,
@@ -272,8 +254,7 @@ const renderLevel1 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Zvislá čiara od stredu bunky do spodného okraja
-                React.createElement('div', { 
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -288,14 +269,14 @@ const renderLevel1 = (spiderData, userProfileData, generationInProgress, generat
                 })
             )
         ),
-        
-        // DRUHÝ RIADOK - Semifinále
         React.createElement(
-            'tr',
-            { style: { height: '150px' } },
+            'tr', {
+                style: {
+                    height: '150px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -303,15 +284,20 @@ const renderLevel1 = (spiderData, userProfileData, generationInProgress, generat
                         padding: '10px',
                         width: '50%',
                         border: '0px solid #d1d5db',
-                        borderRight: '2px solid #9ca3af', // Zvislé orámovanie medzi bunkami
+                        borderRight: '2px solid #9ca3af',
                         position: 'relative'
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.semiFinals[0], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.semiFinals[0],
                         title: 'Semifinále 1',
                         matchType: 'semifinále 1',
                         userProfileData: userProfileData,
@@ -325,12 +311,12 @@ const renderLevel1 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara z ľavej bunky doprava (od stredu)
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-right' })
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-right'
+                })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -342,10 +328,15 @@ const renderLevel1 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.semiFinals[1], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.semiFinals[1],
                         title: 'Semifinále 2',
                         matchType: 'semifinále 2',
                         userProfileData: userProfileData,
@@ -359,18 +350,19 @@ const renderLevel1 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara z pravej bunky doľava (od stredu)
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-left' })
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-left'
+                })
             )
         ),
-        
-        // TRETÍ RIADOK - O 3. miesto (zabezpečený horizontálne) - so zvislou čiarou nahor
         React.createElement(
-            'tr',
-            { style: { height: '150px' } },
+            'tr', {
+                style: {
+                    height: '150px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     colSpan: 2,
                     className: 'spider-cell',
                     style: {
@@ -382,10 +374,15 @@ const renderLevel1 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.thirdPlace, 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.thirdPlace,
                         title: 'O 3. miesto',
                         matchType: 'o 3. miesto',
                         userProfileData: userProfileData,
@@ -399,26 +396,25 @@ const renderLevel1 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Zvislá čiara od stredu bunky do horného okraja
-                React.createElement('div', { className: 'spider-line-vertical spider-line-vertical-top' })
+                React.createElement('div', {
+                    className: 'spider-line-vertical spider-line-vertical-top'
+                })
             )
         )
     );
 };
-
-// Funkcia pre vykreslenie úrovne 2 (so štvrťfinále)
 const renderLevel2 = (spiderData, userProfileData, generationInProgress, generateSingleMatch, deleteSingleMatch, handleTeamClick, removeTeamAssignment, isFilterActive, allMatches, hasCompletedMatch) => {
     return React.createElement(
         React.Fragment,
         null,
-        
-        // PRVÝ RIADOK - QF1, Finále, QF3
         React.createElement(
-            'tr',
-            { style: { height: '150px' } },
+            'tr', {
+                style: {
+                    height: '150px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -430,10 +426,15 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.quarterFinals[0], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.quarterFinals[0],
                         title: 'Štvrťfinále 1',
                         matchType: 'štvrťfinále 1',
                         userProfileData: userProfileData,
@@ -447,11 +448,10 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // V ľavej hornej bunke vodorovná čiara od stredu doprava
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-right' }),
-                
-                // Pravé orámovanie od stredu výšky po pravý dolný roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-right'
+                }),
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -465,8 +465,7 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                 })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -478,10 +477,15 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.final, 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.final,
                         title: 'Finále',
                         matchType: 'finále',
                         userProfileData: userProfileData,
@@ -495,8 +499,7 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // V hornej prostrednej bunke zvislá čiara od stredu po spodný okraj
-                React.createElement('div', { 
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -511,8 +514,7 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                 })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -524,10 +526,15 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.quarterFinals[2], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.quarterFinals[2],
                         title: 'Štvrťfinále 3',
                         matchType: 'štvrťfinále 3',
                         userProfileData: userProfileData,
@@ -541,11 +548,10 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // V pravej hornej bunke vodorovná čiara od stredu doľava
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-left' }),
-                
-                // Ľavé orámovanie od stredu výšky po ľavý dolný roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-left'
+                }),
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -559,14 +565,14 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                 })
             )
         ),
-        
-        // DRUHÝ RIADOK - VŠETKY TRI STĹPCE ZLÚČENÉ a rozdelené na dva rovnaké
         React.createElement(
-            'tr',
-            { style: { height: '150px' } },
+            'tr', {
+                style: {
+                    height: '150px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     colSpan: 3,
                     className: 'spider-cell',
                     style: {
@@ -578,9 +584,8 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { 
-                        style: { 
+                    'div', {
+                        style: {
                             display: 'flex',
                             justifyContent: 'center',
                             alignItems: 'center',
@@ -590,8 +595,8 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                             zIndex: 10
                         }
                     },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.semiFinals[0], 
+                    React.createElement(MatchCell, {
+                        match: spiderData.semiFinals[0],
                         title: 'Semifinále 1',
                         matchType: 'semifinále 1',
                         userProfileData: userProfileData,
@@ -604,8 +609,8 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                         allMatches: allMatches,
                         hasCompletedMatch: hasCompletedMatch
                     }),
-                    React.createElement(MatchCell, { 
-                        match: spiderData.semiFinals[1], 
+                    React.createElement(MatchCell, {
+                        match: spiderData.semiFinals[1],
                         title: 'Semifinále 2',
                         matchType: 'semifinále 2',
                         userProfileData: userProfileData,
@@ -619,42 +624,34 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                
-                // Zvislá čiara v strede na celú výšku bunky
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '50%',
                         height: '100%',
                         top: 0,
                         transform: 'translateX(-50%)'
                     }
                 }),
-                
-                // Zvislá čiara na 1/3 od ľavého okraja (33.333%)
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '33.33333%',
                         height: '100%',
                         top: 0,
                         transform: 'translateX(-50%) translateX(-1px)'
                     }
                 }),
-                
-                // Zvislá čiara na 1/3 od pravého okraja (66.66667% od ľavého okraja)
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '66.66667%',
                         height: '100%',
                         top: 0,
                         transform: 'translateX(-50%) translateX(1px)'
                     }
                 }),
-                
-                // Vodorovná čiara v strede od 33.33% do 66.67%
-                React.createElement('div', { 
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         height: '2px',
@@ -667,9 +664,7 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                         pointerEvents: 'none'
                     }
                 }),
-                
-                // Zvislé čiary od 1/3 do 2/3 (iba v hornej a dolnej polovici)
-                React.createElement('div', { 
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -682,7 +677,7 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                         pointerEvents: 'none'
                     }
                 }),
-                React.createElement('div', { 
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -697,14 +692,14 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                 })
             )
         ),
-        
-        // TRETÍ RIADOK - QF2, O 3. miesto, QF4
         React.createElement(
-            'tr',
-            { style: { height: '150px' } },
+            'tr', {
+                style: {
+                    height: '150px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -716,10 +711,15 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.quarterFinals[1], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.quarterFinals[1],
                         title: 'Štvrťfinále 2',
                         matchType: 'štvrťfinále 2',
                         userProfileData: userProfileData,
@@ -733,11 +733,10 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // V ľavej dolnej bunke vodorovná čiara od stredu doprava
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-right' }),
-                
-                // Pravé orámovanie od stredu výšky po pravý horný roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-right'
+                }),
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -751,8 +750,7 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                 })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -764,10 +762,15 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.thirdPlace, 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.thirdPlace,
                         title: 'O 3. miesto',
                         matchType: 'o 3. miesto',
                         userProfileData: userProfileData,
@@ -781,12 +784,12 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // V spodnej prostrednej bunke zvislá čiara od stredu po horný okraj
-                React.createElement('div', { className: 'spider-line-vertical spider-line-vertical-top' })
+                React.createElement('div', {
+                    className: 'spider-line-vertical spider-line-vertical-top'
+                })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -798,10 +801,15 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.quarterFinals[3], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.quarterFinals[3],
                         title: 'Štvrťfinále 4',
                         matchType: 'štvrťfinále 4',
                         userProfileData: userProfileData,
@@ -815,11 +823,10 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // V pravej dolnej bunke vodorovná čiara od stredu doľava
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-left' }),
-                
-                // Ľavé orámovanie od stredu výšky po ľavý horný roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-left'
+                }),
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -835,20 +842,18 @@ const renderLevel2 = (spiderData, userProfileData, generationInProgress, generat
         )
     );
 };
-
-// Funkcia pre vykreslenie úrovne 3 (s osemfinále)
 const renderLevel3 = (spiderData, userProfileData, generationInProgress, generateSingleMatch, deleteSingleMatch, handleTeamClick, removeTeamAssignment, isFilterActive, allMatches, hasCompletedMatch) => {
     return React.createElement(
         React.Fragment,
         null,
-        
-        // RIADOK 1 - Osemfinále 1, prázdno, prázdno, prázdno, Osemfinále 5
         React.createElement(
-            'tr',
-            { style: { height: '150px' } },
+            'tr', {
+                style: {
+                    height: '150px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -860,10 +865,15 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.eightFinals[0], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.eightFinals[0],
                         title: 'Osemfinále 1',
                         matchType: 'osemfinále 1',
                         userProfileData: userProfileData,
@@ -877,11 +887,10 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu bunky po pravý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-right' }),
-                
-                // Pravé orámovanie bunky od stredu pravej strany po spodný pravý roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-right'
+                }),
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -895,8 +904,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -907,8 +915,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 }
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -919,8 +926,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 }
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -931,8 +937,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 }
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -944,10 +949,15 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.eightFinals[4], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.eightFinals[4],
                         title: 'Osemfinále 5',
                         matchType: 'osemfinále 5',
                         userProfileData: userProfileData,
@@ -961,11 +971,10 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu bunky po ľavý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-left' }),
-                
-                // Ľavé orámovanie bunky od stredu ľavej strany po spodný ľavý roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-left'
+                }),
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -979,14 +988,14 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 })
             )
         ),
-        
-        // RIADOK 2 - Štvrťfinále 1 (colspan=2), prázdno, Štvrťfinále 3 (colspan=2)
         React.createElement(
-            'tr',
-            { style: { height: '150px' } },
+            'tr', {
+                style: {
+                    height: '150px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     colSpan: 2,
                     style: {
@@ -996,12 +1005,18 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         width: '40%',
                         border: '0px solid #d1d5db',
                         position: 'relative'
-                    }        },
+                    }
+                },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.quarterFinals[0], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.quarterFinals[0],
                         title: 'Štvrťfinále 1',
                         matchType: 'štvrťfinále 1',
                         userProfileData: userProfileData,
@@ -1015,11 +1030,10 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Zvislá čiara presne doprostred na celú výšku bunky
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                
-                // Vodorovná čiara od stredu bunky po jej 3/4 šírky (od 50% do 75%)
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         height: '2px',
@@ -1032,9 +1046,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         pointerEvents: 'none'
                     }
                 }),
-                
-                // Zvislá čiara od stredu výšky bunky po jej spodný okraj vo vzdialenosti 3/4 od ľavého okraja
-                React.createElement('div', { 
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -1049,8 +1061,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -1061,8 +1072,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 }
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     colSpan: 2,
                     style: {
@@ -1075,10 +1085,15 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.quarterFinals[2], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.quarterFinals[2],
                         title: 'Štvrťfinále 3',
                         matchType: 'štvrťfinále 3',
                         userProfileData: userProfileData,
@@ -1092,11 +1107,10 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Zvislá čiara presne doprostred na celú výšku bunky
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                
-                // Vodorovná čiara od 1/4 šírky po stred bunky (od 25% do 50%)
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         height: '2px',
@@ -1109,9 +1123,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         pointerEvents: 'none'
                     }
                 }),
-                
-                // Zvislá čiara od stredu výšky bunky po jej spodný okraj vo vzdialenosti 1/4 od ľavého okraja
-                React.createElement('div', { 
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -1126,14 +1138,14 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 })
             )
         ),
-        
-        // RIADOK 3 - Osemfinále 2, prázdno, Finále, prázdno, Osemfinále 6
         React.createElement(
-            'tr',
-            { style: { height: '150px' } },
+            'tr', {
+                style: {
+                    height: '150px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -1145,10 +1157,15 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.eightFinals[1], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.eightFinals[1],
                         title: 'Osemfinále 2',
                         matchType: 'osemfinále 2',
                         userProfileData: userProfileData,
@@ -1162,11 +1179,10 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu bunky po pravý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-right' }),
-                
-                // Pravé orámovanie bunky od stredu pravej strany po horný pravý roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-right'
+                }),
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -1180,8 +1196,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -1193,12 +1208,12 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 null,
-                // Zvislá čiara presne doprostred na celú výšku bunky
-                React.createElement('div', { className: 'spider-line-vertical' })
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -1210,10 +1225,13 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block' } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.final, 
+                    'div', {
+                        style: {
+                            display: 'inline-block'
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.final,
                         title: 'Finále',
                         matchType: 'finále',
                         userProfileData: userProfileData,
@@ -1227,18 +1245,16 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Zvislá čiara od stredu bunky po jej spodný okraj (pridanie)
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         height: '50%',
                         top: '50%'
                     }
                 })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -1250,12 +1266,12 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 null,
-                // Zvislá čiara presne doprostred na celú výšku bunky
-                React.createElement('div', { className: 'spider-line-vertical' })
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -1267,10 +1283,15 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.eightFinals[5], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.eightFinals[5],
                         title: 'Osemfinále 6',
                         matchType: 'osemfinále 6',
                         userProfileData: userProfileData,
@@ -1284,11 +1305,10 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu bunky po ľavý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-left' }),
-                
-                // Ľavé orámovanie bunky od stredu ľavej strany po horný ľavý roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-left'
+                }),
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -1302,14 +1322,14 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 })
             )
         ),
-        
-        // RIADOK 4 - prázdno, Semifinále 1, prázdno, Semifinále 2, prázdno
         React.createElement(
-            'tr',
-            { style: { height: '150px' } },
+            'tr', {
+                style: {
+                    height: '150px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -1320,8 +1340,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 }
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -1333,10 +1352,13 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block' } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.semiFinals[0], 
+                    'div', {
+                        style: {
+                            display: 'inline-block'
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.semiFinals[0],
                         title: 'Semifinále 1',
                         matchType: 'semifinále 1',
                         userProfileData: userProfileData,
@@ -1350,21 +1372,19 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu bunky po pravý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-right' }),
-                
-                // Zvislá čiara od horného okraja po spodný okraj v strede bunky
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-right'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         height: '100%',
                         top: 0
                     }
                 })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -1376,10 +1396,10 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 null,
-                // Zvislá čiara presne doprostred na celú výšku bunky
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                // Vodorovná čiara presne doprostred na celú šírku bunky
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         height: '2px',
@@ -1394,8 +1414,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -1407,10 +1426,13 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block' } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.semiFinals[1], 
+                    'div', {
+                        style: {
+                            display: 'inline-block'
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.semiFinals[1],
                         title: 'Semifinále 2',
                         matchType: 'semifinále 2',
                         userProfileData: userProfileData,
@@ -1424,21 +1446,19 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu bunky po ľavý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-left' }),
-                
-                // Zvislá čiara od horného okraja po spodný okraj v strede bunky
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-left'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         height: '100%',
                         top: 0
                     }
                 })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -1449,14 +1469,14 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 }
             )
         ),
-        
-        // RIADOK 5 - Osemfinále 3, prázdno, O 3. miesto, prázdno, Osemfinále 7
         React.createElement(
-            'tr',
-            { style: { height: '150px' } },
+            'tr', {
+                style: {
+                    height: '150px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -1468,10 +1488,15 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.eightFinals[2], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.eightFinals[2],
                         title: 'Osemfinále 3',
                         matchType: 'osemfinále 3',
                         userProfileData: userProfileData,
@@ -1485,11 +1510,10 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu bunky po pravý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-right' }),
-                
-                // Pravé orámovanie bunky od stredu pravej strany po dolný pravý roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-right'
+                }),
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -1503,8 +1527,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -1516,12 +1539,12 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 null,
-                // Zvislá čiara presne doprostred na celú výšku bunky
-                React.createElement('div', { className: 'spider-line-vertical' })
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -1533,10 +1556,13 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block' } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.thirdPlace, 
+                    'div', {
+                        style: {
+                            display: 'inline-block'
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.thirdPlace,
                         title: 'O 3. miesto',
                         matchType: 'o 3. miesto',
                         userProfileData: userProfileData,
@@ -1550,18 +1576,16 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Zvislá čiara od stredu bunky po jej horný okraj (pridanie)
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         height: '50%',
                         top: 0
                     }
                 })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -1573,12 +1597,12 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 null,
-                // Zvislá čiara presne doprostred na celú výšku bunky
-                React.createElement('div', { className: 'spider-line-vertical' })
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -1590,10 +1614,15 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.eightFinals[6], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.eightFinals[6],
                         title: 'Osemfinále 7',
                         matchType: 'osemfinále 7',
                         userProfileData: userProfileData,
@@ -1607,11 +1636,10 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu bunky po ľavý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-left' }),
-                
-                // Ľavé orámovanie bunky od stredu ľavej strany po dolný ľavý roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-left'
+                }),
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -1625,14 +1653,14 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 })
             )
         ),
-        
-        // RIADOK 6 - Štvrťfinále 2 (colspan=2), prázdno, Štvrťfinále 4 (colspan=2)
         React.createElement(
-            'tr',
-            { style: { height: '150px' } },
+            'tr', {
+                style: {
+                    height: '150px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     colSpan: 2,
                     style: {
@@ -1645,10 +1673,15 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.quarterFinals[1], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.quarterFinals[1],
                         title: 'Štvrťfinále 2',
                         matchType: 'štvrťfinále 2',
                         userProfileData: userProfileData,
@@ -1662,11 +1695,10 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Zvislá čiara presne doprostred na celú výšku bunky
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                
-                // Vodorovná čiara od stredu bunky po jej 3/4 šírky (od 50% do 75%)
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         height: '2px',
@@ -1679,9 +1711,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         pointerEvents: 'none'
                     }
                 }),
-                
-                // Zvislá čiara od stredu výšky bunky po jej horný okraj vo vzdialenosti 3/4 od ľavého okraja
-                React.createElement('div', { 
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -1696,8 +1726,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -1708,8 +1737,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 }
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     colSpan: 2,
                     style: {
@@ -1722,10 +1750,15 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.quarterFinals[3], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.quarterFinals[3],
                         title: 'Štvrťfinále 4',
                         matchType: 'štvrťfinále 4',
                         userProfileData: userProfileData,
@@ -1739,11 +1772,10 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Zvislá čiara presne doprostred na celú výšku bunky
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                
-                // Vodorovná čiara od 1/4 šírky po stred bunky (od 25% do 50%)
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         height: '2px',
@@ -1756,9 +1788,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         pointerEvents: 'none'
                     }
                 }),
-                
-                // Zvislá čiara od stredu výšky bunky po jej horný okraj vo vzdialenosti 1/4 od ľavého okraja
-                React.createElement('div', { 
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -1773,14 +1803,14 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 })
             )
         ),
-        
-        // RIADOK 7 - Osemfinále 4, prázdno, prázdno, prázdno, Osemfinále 8
         React.createElement(
-            'tr',
-            { style: { height: '150px' } },
+            'tr', {
+                style: {
+                    height: '150px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -1792,10 +1822,15 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.eightFinals[3], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.eightFinals[3],
                         title: 'Osemfinále 4',
                         matchType: 'osemfinále 4',
                         userProfileData: userProfileData,
@@ -1809,11 +1844,10 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu bunky po pravý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-right' }),
-                
-                // Ľavé orámovanie bunky od stredu pravej strany po horný pravý roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-right'
+                }),
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -1827,8 +1861,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 })
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -1839,8 +1872,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 }
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -1851,8 +1883,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 }
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -1863,8 +1894,7 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                 }
             ),
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -1876,10 +1906,15 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.eightFinals[7], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.eightFinals[7],
                         title: 'Osemfinále 8',
                         matchType: 'osemfinále 8',
                         userProfileData: userProfileData,
@@ -1893,11 +1928,10 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu bunky po ľavý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-left' }),
-                
-                // Ľavé orámovanie bunky od stredu ľavej strany po horný ľavý roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-left'
+                }),
+                React.createElement('div', {
                     style: {
                         position: 'absolute',
                         width: '2px',
@@ -1913,21 +1947,18 @@ const renderLevel3 = (spiderData, userProfileData, generationInProgress, generat
         )
     );
 };
-
-// Funkcia pre vykreslenie úrovne 4 (so šestnásťfinále)
 const renderLevel4 = (spiderData, userProfileData, generationInProgress, generateSingleMatch, deleteSingleMatch, handleTeamClick, removeTeamAssignment, isFilterActive, allMatches, hasCompletedMatch) => {
     return React.createElement(
         React.Fragment,
         null,
-        
-        // RIADOK 1: 16F1, prázdno, prázdno, prázdno, prázdno, prázdno, 16F9
         React.createElement(
-            'tr',
-            { style: { height: '120px' } },
-            // 16F1
+            'tr', {
+                style: {
+                    height: '120px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -1939,10 +1970,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.sixteenFinals[0], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.sixteenFinals[0],
                         title: '16-finále 1',
                         matchType: 'šestnásťfinále 1',
                         userProfileData: userProfileData,
@@ -1956,21 +1992,20 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu po pravý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-right' }),
-                // Zvislá čiara od stredu na pravej strane po spodný pravý roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-right'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '100%',
                         height: '50%',
                         top: '50%'
                     }
                 })
             ),
-            // 5 prázdnych buniek
-            ...Array(5).fill(null).map((_, i) => 
-                React.createElement('td', { 
+            ...Array(5).fill(null).map((_, i) =>
+                React.createElement('td', {
                     key: `empty-1a-${i}`,
                     style: {
                         textAlign: 'center',
@@ -1981,10 +2016,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 })
             ),
-            // 16F9
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -1996,10 +2029,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.sixteenFinals[8], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.sixteenFinals[8],
                         title: '16-finále 9',
                         matchType: 'šestnásťfinále 9',
                         userProfileData: userProfileData,
@@ -2013,12 +2051,12 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu po ľavý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-left' }),
-                // Zvislá čiara od stredu na ľavej strane po spodný ľavý roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-left'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: 0,
                         height: '50%',
                         top: '50%'
@@ -2026,15 +2064,14 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                 })
             )
         ),
-        
-        // RIADOK 2: Osemfinále 1 (colspan=2), prázdno, prázdno, prázdno, Osemfinále 5 (colspan=2)
         React.createElement(
-            'tr',
-            { style: { height: '120px' } },
-            // Osemfinále 1 (colspan=2)
+            'tr', {
+                style: {
+                    height: '120px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     colSpan: 2,
                     style: {
@@ -2047,10 +2084,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.eightFinals[0], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.eightFinals[0],
                         title: 'Osemfinále 1',
                         matchType: 'osemfinále 1',
                         userProfileData: userProfileData,
@@ -2064,29 +2106,27 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Zvislá čiara v strede
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                // Vodorovná čiara od stredu po 3/4 šírky smerom doprava
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-horizontal',
-                    style: { 
+                    style: {
                         left: '50%',
-                        width: '25%' // 1/4 z celkovej šírky bunky = od 1/2 do 3/4
+                        width: '25%'
                     }
                 }),
-                // Zvislá čiara na úrovni 3/4 šírky od stredu bunky po jej spodný okraj
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '75%',
                         height: '50%',
                         top: '50%'
                     }
                 })
             ),
-            // 3 prázdne bunky
-            ...Array(3).fill(null).map((_, i) => 
-                React.createElement('td', { 
+            ...Array(3).fill(null).map((_, i) =>
+                React.createElement('td', {
                     key: `empty-2a-${i}`,
                     style: {
                         textAlign: 'center',
@@ -2097,10 +2137,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 })
             ),
-            // Osemfinále 5 (colspan=2)
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     colSpan: 2,
                     style: {
@@ -2113,10 +2151,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.eightFinals[4], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.eightFinals[4],
                         title: 'Osemfinále 5',
                         matchType: 'osemfinále 5',
                         userProfileData: userProfileData,
@@ -2130,20 +2173,19 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Zvislá čiara v strede
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                // Vodorovná čiara od stredu po 1/4 šírky smerom doľava
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-horizontal',
-                    style: { 
-                        left: '25%', // 1/4 od ľavého okraja
-                        width: '25%' // od 1/4 do 1/2
+                    style: {
+                        left: '25%',
+                        width: '25%'
                     }
                 }),
-                // Zvislá čiara na úrovni 1/4 šírky od stredu bunky po jej spodný okraj
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '25%',
                         height: '50%',
                         top: '50%'
@@ -2151,15 +2193,14 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                 })
             )
         ),
-        
-        // RIADOK 3: 16F2, prázdno, prázdno, prázdno, prázdno, prázdno, 16F10
         React.createElement(
-            'tr',
-            { style: { height: '120px' } },
-            // 16F2 (stlpec 1)
+            'tr', {
+                style: {
+                    height: '120px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -2171,10 +2212,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.sixteenFinals[1], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.sixteenFinals[1],
                         title: '16-finále 2',
                         matchType: 'šestnásťfinále 2',
                         userProfileData: userProfileData,
@@ -2188,22 +2234,20 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu po pravý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-right' }),
-                // Zvislá čiara od stredu na pravej strane po horný pravý roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-right'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '100%',
                         height: '50%',
                         top: 0
                     }
                 })
             ),
-            // Prázdna bunka - stlpec 2
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -2213,13 +2257,12 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         position: 'relative'
                     }
                 },
-                // Zvislá čiara uprostred na celú výšku bunky
-                React.createElement('div', { className: 'spider-line-vertical' })
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                })
             ),
-            // Prázdna bunka - stlpec 3
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -2229,10 +2272,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 }
             ),
-            // Prázdna bunka - stlpec 4
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -2242,10 +2283,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 }
             ),
-            // Prázdna bunka - stlpec 5
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -2255,10 +2294,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 }
             ),
-            // Prázdna bunka - stlpec 6 - s čiarou
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -2268,13 +2305,12 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         position: 'relative'
                     }
                 },
-                // Zvislá čiara uprostred na celú výšku bunky
-                React.createElement('div', { className: 'spider-line-vertical' })
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                })
             ),
-            // 16F10 (stlpec 7)
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -2286,10 +2322,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.sixteenFinals[9], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.sixteenFinals[9],
                         title: '16-finále 10',
                         matchType: 'šestnásťfinále 10',
                         userProfileData: userProfileData,
@@ -2303,12 +2344,12 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu po ľavý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-left' }),
-                // Zvislá čiara od stredu na ľavej strane po horný ľavý roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-left'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: 0,
                         height: '50%',
                         top: 0
@@ -2316,15 +2357,14 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                 })
             )
         ),
-        
-        // RIADOK 4: prázdno, Štvrťfinále 1, prázdno, prázdno, prázdno, Štvrťfinále 3, prázdno
         React.createElement(
-            'tr',
-            { style: { height: '120px' } },
-            // prázdno (stlpec 1)
+            'tr', {
+                style: {
+                    height: '120px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -2334,10 +2374,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 }
             ),
-            // Štvrťfinále 1 (stlpec 2)
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -2349,10 +2387,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.quarterFinals[0], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.quarterFinals[0],
                         title: 'Štvrťfinále 1',
                         matchType: 'štvrťfinále 1',
                         userProfileData: userProfileData,
@@ -2366,23 +2409,23 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu po pravý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-right' }),
-                // Zvislá čiara v strede
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                // Zvislá čiara od stredu na pravej strane po spodný pravý roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-right'
+                }),
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '100%',
                         height: '50%',
                         top: '50%'
                     }
                 })
             ),
-            // 3 prázdne bunky (stlpce 3-5)
-            ...Array(3).fill(null).map((_, i) => 
-                React.createElement('td', { 
+            ...Array(3).fill(null).map((_, i) =>
+                React.createElement('td', {
                     key: `empty-4a-${i}`,
                     style: {
                         textAlign: 'center',
@@ -2393,10 +2436,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 })
             ),
-            // Štvrťfinále 3 (stlpec 6)
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -2408,10 +2449,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.quarterFinals[2], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.quarterFinals[2],
                         title: 'Štvrťfinále 3',
                         matchType: 'štvrťfinále 3',
                         userProfileData: userProfileData,
@@ -2425,24 +2471,23 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu po ľavý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-left' }),
-                // Zvislá čiara v strede
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                // Zvislá čiara od stredu na ľavej strane po spodný ľavý roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-left'
+                }),
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: 0,
                         height: '50%',
                         top: '50%'
                     }
                 })
             ),
-            // prázdno (stlpec 7)
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -2453,15 +2498,14 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                 }
             )
         ),
-        
-        // RIADOK 5: 16F3, prázdno, prázdno, prázdno, prázdno, prázdno, 16F11
         React.createElement(
-            'tr',
-            { style: { height: '120px' } },
-            // 16F3
+            'tr', {
+                style: {
+                    height: '120px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -2473,10 +2517,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.sixteenFinals[2], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.sixteenFinals[2],
                         title: '16-finále 3',
                         matchType: 'šestnásťfinále 3',
                         userProfileData: userProfileData,
@@ -2490,22 +2539,20 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu po pravý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-right' }),
-                // Zvislá čiara od stredu na pravej strane po spodný pravý roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-right'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '100%',
                         height: '50%',
                         top: '50%'
                     }
                 })
             ),
-            // Prázdna bunka - stlpec 2
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -2515,21 +2562,20 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         position: 'relative'
                     }
                 },
-                // Zvislá čiara uprostred na celú výšku bunky
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                // Pravé orámovanie pomocou spider-line-vertical (nie borderRight)
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '100%',
                         height: '100%',
                         top: 0
                     }
                 })
             ),
-            // 3 prázdne bunky (stlpce 3-5)
-            ...Array(3).fill(null).map((_, i) => 
-                React.createElement('td', { 
+            ...Array(3).fill(null).map((_, i) =>
+                React.createElement('td', {
                     key: `empty-5a-${i}`,
                     style: {
                         textAlign: 'center',
@@ -2540,10 +2586,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 })
             ),
-            // Prázdna bunka - stlpec 6
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -2553,22 +2597,20 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         position: 'relative'
                     }
                 },
-                // Zvislá čiara uprostred na celú výšku bunky
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                // Ľavé orámovanie pomocou spider-line-vertical (nie borderLeft)
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: 0,
                         height: '100%',
                         top: 0
                     }
                 })
             ),
-            // 16F11
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -2580,10 +2622,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.sixteenFinals[10], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.sixteenFinals[10],
                         title: '16-finále 11',
                         matchType: 'šestnásťfinále 11',
                         userProfileData: userProfileData,
@@ -2597,12 +2644,12 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu po ľavý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-left' }),
-                // Zvislá čiara od stredu na ľavej strane po spodný ľavý roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-left'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: 0,
                         height: '50%',
                         top: '50%'
@@ -2610,15 +2657,14 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                 })
             )
         ),
-        
-        // RIADOK 6: Osemfinále 2 (colspan=2), prázdno, prázdno, prázdno, Osemfinále 6 (colspan=2)
         React.createElement(
-            'tr',
-            { style: { height: '120px' } },
-            // Osemfinále 2 (colspan=2)
+            'tr', {
+                style: {
+                    height: '120px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     colSpan: 2,
                     style: {
@@ -2631,10 +2677,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.eightFinals[1], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.eightFinals[1],
                         title: 'Osemfinále 2',
                         matchType: 'osemfinále 2',
                         userProfileData: userProfileData,
@@ -2648,38 +2699,35 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Zvislá čiara v strede
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                // Vodorovná čiara výškovo uprostred od stredu po 3/4 šírky
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-horizontal',
-                    style: { 
+                    style: {
                         left: '50%',
-                        width: '25%' // od 1/2 do 3/4
+                        width: '25%'
                     }
                 }),
-                // Zvislá čiara na úrovni 3/4 šírky od horného okraja do stredu
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '75%',
                         height: '50%',
                         top: 0
                     }
                 }),
-                // Pravé orámovanie (namiesto borderRight) - celá výška od horného okraja po spodný okraj
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '100%',
                         height: '100%',
                         top: 0
                     }
                 })
             ),
-            // 3 prázdne bunky
-            ...Array(3).fill(null).map((_, i) => 
-                React.createElement('td', { 
+            ...Array(3).fill(null).map((_, i) =>
+                React.createElement('td', {
                     key: `empty-6a-${i}`,
                     style: {
                         textAlign: 'center',
@@ -2690,10 +2738,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 })
             ),
-            // Osemfinále 6 (colspan=2)
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     colSpan: 2,
                     style: {
@@ -2706,10 +2752,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.eightFinals[5], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.eightFinals[5],
                         title: 'Osemfinále 6',
                         matchType: 'osemfinále 6',
                         userProfileData: userProfileData,
@@ -2723,29 +2774,27 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Zvislá čiara v strede
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                // Zvislá čiara na úrovni 1/4 šírky od horného okraja do stredu
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '25%',
                         height: '50%',
                         top: 0
                     }
                 }),
-                // Vodorovná čiara výškovo uprostred od stredu po 1/4 šírky
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-horizontal',
-                    style: { 
+                    style: {
                         left: '25%',
-                        width: '25%' // od 1/4 do 1/2
+                        width: '25%'
                     }
                 }),
-                // Ľavé orámovanie (namiesto borderLeft) - celá výška od horného okraja po spodný okraj
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: 0,
                         height: '100%',
                         top: 0
@@ -2753,15 +2802,14 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                 })
             )
         ),
-        
-        // RIADOK 7: 16F4, prázdno, prázdno, Finále, prázdno, prázdno, 16F12
         React.createElement(
-            'tr',
-            { style: { height: '120px' } },
-            // 16F4 (stlpec 1)
+            'tr', {
+                style: {
+                    height: '120px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -2773,10 +2821,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.sixteenFinals[3], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.sixteenFinals[3],
                         title: '16-finále 4',
                         matchType: 'šestnásťfinále 4',
                         userProfileData: userProfileData,
@@ -2790,22 +2843,20 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu po pravý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-right' }),
-                // Pravé orámovanie od stredu po horný pravý roh (opravené)
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-right'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '100%',
                         height: '50%',
                         top: 0
                     }
                 })
             ),
-            // Prázdna bunka - stlpec 2
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -2815,20 +2866,17 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         position: 'relative'
                     }
                 },
-                // Pravé orámovanie na celú výšku bunky (namiesto borderRight)
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '100%',
                         height: '100%',
                         top: 0
                     }
                 })
             ),
-            // Prázdna bunka - stlpec 3
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -2838,10 +2886,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 }
             ),
-            // Finále (stlpec 4)
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -2853,10 +2899,13 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block' } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.final, 
+                    'div', {
+                        style: {
+                            display: 'inline-block'
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.final,
                         title: 'Finále',
                         matchType: 'finále',
                         userProfileData: userProfileData,
@@ -2870,19 +2919,16 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Zvislá čiara od stredu po spodný okraj
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         height: '50%',
                         top: '50%'
                     }
                 })
             ),
-            // Prázdna bunka - stlpec 5
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -2892,10 +2938,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 }
             ),
-            // Prázdna bunka - stlpec 6
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -2905,20 +2949,17 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         position: 'relative'
                     }
                 },
-                // Ľavé orámovanie na celú výšku bunky (namiesto borderLeft)
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: 0,
                         height: '100%',
                         top: 0
                     }
                 })
             ),
-            // 16F12 (stlpec 7)
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -2930,10 +2971,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.sixteenFinals[11], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.sixteenFinals[11],
                         title: '16-finále 12',
                         matchType: 'šestnásťfinále 12',
                         userProfileData: userProfileData,
@@ -2947,12 +2993,12 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu po ľavý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-left' }),
-                // Ľavé orámovanie od stredu po horný ľavý roh (opravené)
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-left'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: 0,
                         height: '50%',
                         top: 0
@@ -2960,15 +3006,14 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                 })
             )
         ),
-        
-        // RIADOK 8: prázdno, Semifinále 1 (colspan=2), prázdno, Semifinále 2 (colspan=2), prázdno
         React.createElement(
-            'tr',
-            { style: { height: '120px' } },
-            // prázdno (stlpec 1)
+            'tr', {
+                style: {
+                    height: '120px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -2978,10 +3023,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 }
             ),
-            // Semifinále 1 (colspan=2) - stlpce 2-3
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     colSpan: 2,
                     style: {
@@ -2994,10 +3037,13 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block' } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.semiFinals[0], 
+                    'div', {
+                        style: {
+                            display: 'inline-block'
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.semiFinals[0],
                         title: 'Semifinále 1',
                         matchType: 'semifinále 1',
                         userProfileData: userProfileData,
@@ -3011,21 +3057,19 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Zvislá čiara v strede
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                // Vodorovná čiara od 1/2 šírky po pravý okraj výškovo uprostred
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-horizontal',
-                    style: { 
+                    style: {
                         left: '50%',
                         width: '50%'
                     }
                 })
             ),
-            // prázdno - stlpec 4
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -3035,28 +3079,24 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         position: 'relative'
                     }
                 },
-                // Vodorovná čiara na celú šírku bunky výškovo uprostred
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-horizontal',
-                    style: { 
+                    style: {
                         left: 0,
                         width: '100%'
                     }
                 }),
-                // Zvislá čiara na 50% šírky bunky (v strede) na celú výšku
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '50%',
                         height: '100%',
                         top: 0
                     }
                 })
             ),
-            // Semifinále 2 (colspan=2) - stlpce 5-6
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     colSpan: 2,
                     style: {
@@ -3069,10 +3109,13 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block' } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.semiFinals[1], 
+                    'div', {
+                        style: {
+                            display: 'inline-block'
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.semiFinals[1],
                         title: 'Semifinále 2',
                         matchType: 'semifinále 2',
                         userProfileData: userProfileData,
@@ -3086,21 +3129,19 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Zvislá čiara v strede
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                // Vodorovná čiara od 1/2 šírky po ľavý okraj výškovo uprostred
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-horizontal',
-                    style: { 
+                    style: {
                         left: 0,
                         width: '50%'
                     }
                 })
             ),
-            // prázdno (stlpec 7)
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -3111,15 +3152,14 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                 }
             )
         ),
-        
-        // RIADOK 9: 16F5, prázdno, prázdno, o 3. miesto, prázdno, prázdno, 16F13
         React.createElement(
-            'tr',
-            { style: { height: '120px' } },
-            // 16F5 (stlpec 1)
+            'tr', {
+                style: {
+                    height: '120px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -3131,10 +3171,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.sixteenFinals[4], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.sixteenFinals[4],
                         title: '16-finále 5',
                         matchType: 'šestnásťfinále 5',
                         userProfileData: userProfileData,
@@ -3148,22 +3193,20 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu po pravý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-right' }),
-                // Zvislá čiara od stredu na pravej strane po spodný pravý roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-right'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '100%',
                         height: '50%',
                         top: '50%'
                     }
                 })
             ),
-            // Prázdna bunka - stlpec 2
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -3173,20 +3216,17 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         position: 'relative'
                     }
                 },
-                // Zvislá čiara na pravom okraji
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '100%',
                         height: '100%',
                         top: 0
                     }
                 })
             ),
-            // Prázdna bunka - stlpec 3
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -3196,12 +3236,9 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         position: 'relative'
                     }
                 }
-                // Zvislá čiara odstránená
             ),
-            // o 3. miesto (stlpec 4)
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -3213,10 +3250,13 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block' } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.thirdPlace, 
+                    'div', {
+                        style: {
+                            display: 'inline-block'
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.thirdPlace,
                         title: 'O 3. miesto',
                         matchType: 'o 3. miesto',
                         userProfileData: userProfileData,
@@ -3230,19 +3270,16 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Zvislá čiara od stredu po horný okraj (ponechaná, lebo má height: '50%')
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         height: '50%',
                         top: 0
                     }
                 })
             ),
-            // Prázdna bunka - stlpec 5
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -3252,10 +3289,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 }
             ),
-            // Prázdna bunka - stlpec 6
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -3265,20 +3300,17 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         position: 'relative'
                     }
                 },
-                // Zvislá čiara na ľavom okraji
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: 0,
                         height: '100%',
                         top: 0
                     }
                 })
             ),
-            // 16F13 (stlpec 7)
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -3290,10 +3322,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.sixteenFinals[12], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.sixteenFinals[12],
                         title: '16-finále 13',
                         matchType: 'šestnásťfinále 13',
                         userProfileData: userProfileData,
@@ -3307,12 +3344,12 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu po ľavý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-left' }),
-                // Zvislá čiara od polovice po ľavý spodný roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-left'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: 0,
                         height: '50%',
                         top: '50%'
@@ -3320,15 +3357,14 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                 })
             )
         ),
-        
-        // RIADOK 10: Osemfinále 3 (colspan=2), prázdno, prázdno, prázdno, Osemfinále 7 (colspan=2)
         React.createElement(
-            'tr',
-            { style: { height: '120px' } },
-            // Osemfinále 3 (colspan=2)
+            'tr', {
+                style: {
+                    height: '120px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     colSpan: 2,
                     style: {
@@ -3341,10 +3377,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.eightFinals[2], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.eightFinals[2],
                         title: 'Osemfinále 3',
                         matchType: 'osemfinále 3',
                         userProfileData: userProfileData,
@@ -3358,38 +3399,35 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Zvislá čiara v strede
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                // Vodorovná čiara výškovo uprostred od stredu po 3/4 šírky
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-horizontal',
-                    style: { 
+                    style: {
                         left: '50%',
-                        width: '25%' // od 1/2 do 3/4
+                        width: '25%'
                     }
                 }),
-                // Zvislá čiara na úrovni 3/4 šírky od stredu po spodný okraj
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '75%',
                         height: '50%',
                         top: '50%'
                     }
                 }),
-                // Pravé orámovanie na celú výšku
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '100%',
                         height: '100%',
                         top: 0
                     }
                 })
             ),
-            // 3 prázdne bunky
-            ...Array(3).fill(null).map((_, i) => 
-                React.createElement('td', { 
+            ...Array(3).fill(null).map((_, i) =>
+                React.createElement('td', {
                     key: `empty-10a-${i}`,
                     style: {
                         textAlign: 'center',
@@ -3400,10 +3438,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 })
             ),
-            // Osemfinále 7 (colspan=2)
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     colSpan: 2,
                     style: {
@@ -3416,10 +3452,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.eightFinals[6], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.eightFinals[6],
                         title: 'Osemfinále 7',
                         matchType: 'osemfinále 7',
                         userProfileData: userProfileData,
@@ -3433,29 +3474,27 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Zvislá čiara v strede
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                // Zvislá čiara na úrovni 1/4 šírky od stredu po spodný okraj
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '25%',
                         height: '50%',
                         top: '50%'
                     }
                 }),
-                // Vodorovná čiara výškovo uprostred od stredu po 1/4 šírky
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-horizontal',
-                    style: { 
+                    style: {
                         left: '25%',
-                        width: '25%' // od 1/4 do 1/2
+                        width: '25%'
                     }
                 }),
-                // Ľavé orámovanie na celú výšku
-                React.createElement('div', { 
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: 0,
                         height: '100%',
                         top: 0
@@ -3463,15 +3502,14 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                 })
             )
         ),
-        
-        // RIADOK 11: 16F6, prázdno, prázdno, prázdno, prázdno, prázdno, 16F14
         React.createElement(
-            'tr',
-            { style: { height: '120px' } },
-            // 16F6 (stlpec 1)
+            'tr', {
+                style: {
+                    height: '120px'
+                }
+            },
             React.createElement(
-                'td',
-                {
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -3483,8 +3521,13 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
                     React.createElement(MatchCell, {
                         match: spiderData.sixteenFinals[5],
                         title: '16-finále 6',
@@ -3495,9 +3538,9 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         onDelete: deleteSingleMatch
                     })
                 ),
-                // Vodorovná čiara od stredu po pravý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-right' }),
-                // Zvislá čiara od stredu na pravej strane po horný okraj
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-right'
+                }),
                 React.createElement('div', {
                     className: 'spider-line-vertical',
                     style: {
@@ -3507,10 +3550,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 })
             ),
-            // Prázdna bunka - stlpec 2
             React.createElement(
-                'td',
-                {
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -3520,9 +3561,9 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         position: 'relative'
                     }
                 },
-                // Zvislá čiara uprostred na celú výšku bunky
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                // Zvislá čiara na pravej strane na celú výšku bunky
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
                 React.createElement('div', {
                     className: 'spider-line-vertical',
                     style: {
@@ -3532,10 +3573,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 })
             ),
-            // Prázdna bunka - stlpec 3
             React.createElement(
-                'td',
-                {
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -3545,10 +3584,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 }
             ),
-            // Prázdna bunka - stlpec 4
             React.createElement(
-                'td',
-                {
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -3558,24 +3595,19 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 }
             ),
-            // Prázdna bunka - stlpec 5 (čiaru sme odstránili)
             React.createElement(
-                'td',
-                {
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
                         padding: '8px',
                         width: '14.28%',
                         border: '0px solid #d1d5db'
-                        // position: 'relative' odstránené, lebo už nemáme čiaru
                     }
                 }
             ),
-            // Prázdna bunka - stlpec 6 - s čiarami (v strede a na ľavej strane)
             React.createElement(
-                'td',
-                {
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -3585,9 +3617,9 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         position: 'relative'
                     }
                 },
-                // Zvislá čiara uprostred na celú výšku bunky
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                // Zvislá čiara na ľavej strane na celú výšku bunky
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
                 React.createElement('div', {
                     className: 'spider-line-vertical',
                     style: {
@@ -3597,10 +3629,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 })
             ),
-            // 16F14 (stlpec 7)
             React.createElement(
-                'td',
-                {
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -3612,8 +3642,13 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
                     React.createElement(MatchCell, {
                         match: spiderData.sixteenFinals[13],
                         title: '16-finále 14',
@@ -3624,9 +3659,9 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         onDelete: deleteSingleMatch
                     })
                 ),
-                // Vodorovná čiara od stredu po ľavý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-left' }),
-                // Zvislá čiara od stredu na ľavej strane po horný okraj
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-left'
+                }),
                 React.createElement('div', {
                     className: 'spider-line-vertical',
                     style: {
@@ -3637,15 +3672,14 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                 })
             )
         ),
-        
-        // RIADOK 12: prázdno, Štvrťfinále 2, prázdno, prázdno, prázdno, Štvrťfinále 4, prázdno
         React.createElement(
-            'tr',
-            { style: { height: '120px' } },
-            // prázdno (stlpec 1)
+            'tr', {
+                style: {
+                    height: '120px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -3655,10 +3689,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 }
             ),
-            // Štvrťfinále 2 (stlpec 2)
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -3670,10 +3702,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.quarterFinals[1], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.quarterFinals[1],
                         title: 'Štvrťfinále 2',
                         matchType: 'štvrťfinále 2',
                         userProfileData: userProfileData,
@@ -3687,23 +3724,23 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu po pravý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-right' }),
-                // Zvislá čiara v strede
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                // Zvislá čiara od stredu na pravej strane po horný pravý roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-right'
+                }),
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '100%',
                         height: '50%',
                         top: 0
                     }
                 })
             ),
-            // 3 prázdne bunky (stlpce 3-5)
-            ...Array(3).fill(null).map((_, i) => 
-                React.createElement('td', { 
+            ...Array(3).fill(null).map((_, i) =>
+                React.createElement('td', {
                     key: `empty-12a-${i}`,
                     style: {
                         textAlign: 'center',
@@ -3714,10 +3751,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 })
             ),
-            // Štvrťfinále 4 (stlpec 6)
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -3729,10 +3764,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.quarterFinals[3], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.quarterFinals[3],
                         title: 'Štvrťfinále 4',
                         matchType: 'štvrťfinále 4',
                         userProfileData: userProfileData,
@@ -3746,24 +3786,23 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu po ľavý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-left' }),
-                // Zvislá čiara v strede
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                // Zvislá čiara od stredu na ľavej strane po horný ľavý roh
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-left'
+                }),
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: 0,
                         height: '50%',
                         top: 0
                     }
                 })
             ),
-            // prázdno (stlpec 7)
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -3774,15 +3813,14 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                 }
             )
         ),
-        
-        // RIADOK 13: 16F7, prázdno, prázdno, prázdno, prázdno, prázdno, 16F15
         React.createElement(
-            'tr',
-            { style: { height: '120px' } },
-            // 16F7 (stlpec 1)
+            'tr', {
+                style: {
+                    height: '120px'
+                }
+            },
             React.createElement(
-                'td',
-                {
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -3794,8 +3832,13 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
                     React.createElement(MatchCell, {
                         match: spiderData.sixteenFinals[6],
                         title: '16-finále 7',
@@ -3806,22 +3849,20 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         onDelete: deleteSingleMatch
                     })
                 ),
-                // Vodorovná čiara od stredu po pravý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-right' }),
-                // Zvislá čiara od stredu na pravej strane po dolný okraj (zmena top: '50%')
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-right'
+                }),
                 React.createElement('div', {
                     className: 'spider-line-vertical',
                     style: {
                         left: '100%',
                         height: '50%',
-                        top: '50%'  // začína v strede, ide dole
+                        top: '50%'
                     }
                 })
             ),
-            // Prázdna bunka - stlpec 2
             React.createElement(
-                'td',
-                {
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -3831,13 +3872,12 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         position: 'relative'
                     }
                 },
-                // Zvislá čiara uprostred na celú výšku bunky
-                React.createElement('div', { className: 'spider-line-vertical' })
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                })
             ),
-            // Prázdna bunka - stlpec 3
             React.createElement(
-                'td',
-                {
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -3847,10 +3887,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 }
             ),
-            // Prázdna bunka - stlpec 4
             React.createElement(
-                'td',
-                {
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -3860,10 +3898,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 }
             ),
-            // Prázdna bunka - stlpec 5
             React.createElement(
-                'td',
-                {
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -3873,10 +3909,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 }
             ),
-            // Prázdna bunka - stlpec 6 - s čiarou
             React.createElement(
-                'td',
-                {
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -3886,13 +3920,12 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         position: 'relative'
                     }
                 },
-                // Zvislá čiara uprostred na celú výšku bunky
-                React.createElement('div', { className: 'spider-line-vertical' })
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                })
             ),
-            // 16F15 (stlpec 7)
             React.createElement(
-                'td',
-                {
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -3904,8 +3937,13 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
                     React.createElement(MatchCell, {
                         match: spiderData.sixteenFinals[14],
                         title: '16-finále 15',
@@ -3933,15 +3971,14 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                 })
             )
         ),
-        
-        // RIADOK 14: Osemfinále 4 (colspan=2), prázdno, prázdno, prázdno, Osemfinále 8 (colspan=2)
         React.createElement(
-            'tr',
-            { style: { height: '120px' } },
-            // Osemfinále 4 (colspan=2)
+            'tr', {
+                style: {
+                    height: '120px'
+                }
+            },
             React.createElement(
-                'td',
-                {
+                'td', {
                     className: 'spider-cell',
                     colSpan: 2,
                     style: {
@@ -3954,8 +3991,13 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
                     React.createElement(MatchCell, {
                         match: spiderData.eightFinals[3],
                         title: 'Osemfinále 4',
@@ -3966,17 +4008,16 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         onDelete: deleteSingleMatch
                     })
                 ),
-                React.createElement('div', { className: 'spider-line-vertical' }),
-                
-                // Vodorovná čiara výškovo uprostred od stredu po 3/4 šírky
+                React.createElement('div', {
+                    className: 'spider-line-vertical'
+                }),
                 React.createElement('div', {
                     className: 'spider-line-horizontal',
                     style: {
                         left: '50%',
-                        width: '25%' // od 1/2 do 3/4
+                        width: '25%'
                     }
                 }),
-                // Zvislá čiara na úrovni 3/4 šírky od stredu po horný okraj (height: 50%)
                 React.createElement('div', {
                     className: 'spider-line-vertical',
                     style: {
@@ -3986,8 +4027,7 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 }),
             ),
-            // 3 prázdne bunky
-            ...Array(3).fill(null).map((_, i) => 
+            ...Array(3).fill(null).map((_, i) =>
                 React.createElement('td', {
                     key: `empty-14a-${i}`,
                     style: {
@@ -3999,10 +4039,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 })
             ),
-            // Osemfinále 8 (colspan=2) - ZRKADLOVO SYMETRICKY K ĽAVEJ BUNKE
             React.createElement(
-                'td',
-                {
+                'td', {
                     className: 'spider-cell',
                     colSpan: 2,
                     style: {
@@ -4015,8 +4053,13 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
                     React.createElement(MatchCell, {
                         match: spiderData.eightFinals[7],
                         title: 'Osemfinále 8',
@@ -4026,19 +4069,19 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         onGenerate: generateSingleMatch,
                         onDelete: deleteSingleMatch
                     })
-                ),                                           
+                ),
                 React.createElement('div', {
                     className: 'spider-line-vertical',
                     style: {
-                        left: '25%', 
+                        left: '25%',
                         height: '50%',
                         top: 0
                     }
-                }),                                            
+                }),
                 React.createElement('div', {
                     className: 'spider-line-vertical',
                     style: {
-                        left: '50%', 
+                        left: '50%',
                         height: '100%',
                         top: 0
                     }
@@ -4053,15 +4096,14 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                 })
             )
         ),
-        
-        // RIADOK 15: 16F8, prázdno, prázdno, prázdno, prázdno, prázdno, 16F16
         React.createElement(
-            'tr',
-            { style: { height: '120px' } },
-            // 16F8 (stlpec 1)
+            'tr', {
+                style: {
+                    height: '120px'
+                }
+            },
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -4073,10 +4115,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.sixteenFinals[7], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.sixteenFinals[7],
                         title: '16-finále 8',
                         matchType: 'šestnásťfinále 8',
                         userProfileData: userProfileData,
@@ -4090,22 +4137,20 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu po pravý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-right' }),
-                // Zvislá čiara od stredu na pravej strane po spodný pravý roh (height: 50% - PONECHÁVAM)
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-right'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: '100%',
                         height: '50%',
                         top: 0
                     }
                 })
             ),
-            // Prázdna bunka - stlpec 2
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -4115,13 +4160,9 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         position: 'relative'
                     }
                 }
-                // Zvislá čiara uprostred na celú výšku bunky - OSTRÁNENÁ (height: 100%)
-                // Pravé orámovanie na celú výšku - OSTRÁNENÉ (height: 100%)
             ),
-            // Prázdna bunka - stlpec 3
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -4131,10 +4172,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 }
             ),
-            // Prázdna bunka - stlpec 4
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -4144,10 +4183,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 }
             ),
-            // Prázdna bunka - stlpec 5
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -4157,10 +4194,8 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 }
             ),
-            // Prázdna bunka - stlpec 6
             React.createElement(
-                'td',
-                { 
+                'td', {
                     style: {
                         textAlign: 'center',
                         verticalAlign: 'middle',
@@ -4170,13 +4205,9 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         position: 'relative'
                     }
                 }
-                // Zvislá čiara uprostred na celú výšku bunky - OSTRÁNENÁ (height: 100%)
-                // Ľavé orámovanie na celú výšku - OSTRÁNENÉ (height: 100%)
             ),
-            // 16F16 (stlpec 7)
             React.createElement(
-                'td',
-                { 
+                'td', {
                     className: 'spider-cell',
                     style: {
                         textAlign: 'center',
@@ -4188,10 +4219,15 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                     }
                 },
                 React.createElement(
-                    'div',
-                    { style: { display: 'inline-block', position: 'relative', zIndex: 10 } },
-                    React.createElement(MatchCell, { 
-                        match: spiderData.sixteenFinals[15], 
+                    'div', {
+                        style: {
+                            display: 'inline-block',
+                            position: 'relative',
+                            zIndex: 10
+                        }
+                    },
+                    React.createElement(MatchCell, {
+                        match: spiderData.sixteenFinals[15],
                         title: '16-finále 16',
                         matchType: 'šestnásťfinále 16',
                         userProfileData: userProfileData,
@@ -4205,12 +4241,12 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
                         hasCompletedMatch: hasCompletedMatch
                     })
                 ),
-                // Vodorovná čiara od stredu po ľavý okraj
-                React.createElement('div', { className: 'spider-line-horizontal spider-line-left' }),
-                // Zvislá čiara od stredu na ľavej strane po spodný ľavý roh (height: 50% - PONECHÁVAM)
-                React.createElement('div', { 
+                React.createElement('div', {
+                    className: 'spider-line-horizontal spider-line-left'
+                }),
+                React.createElement('div', {
                     className: 'spider-line-vertical',
-                    style: { 
+                    style: {
                         left: 0,
                         height: '50%',
                         top: 0
@@ -4220,17 +4256,25 @@ const renderLevel4 = (spiderData, userProfileData, generationInProgress, generat
         )
     );
 };
-
-// UPRAVENÝ MatchCell KOMPONENT - PRIDANÁ PODPORA PRE STATUS 'completed'
-const MatchCell = ({ match, title = '', matchType, userProfileData, generationInProgress, onGenerate, onDelete, onTeamClick, onRemoveTeam, isFilterActive, allMatches, hasCompletedMatch }) => {
+const MatchCell = ({
+    match,
+    title = '',
+    matchType,
+    userProfileData,
+    generationInProgress,
+    onGenerate,
+    onDelete,
+    onTeamClick,
+    onRemoveTeam,
+    isFilterActive,
+    allMatches,
+    hasCompletedMatch
+}) => {
     const [isHovered, setIsHovered] = useState(false);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [teamToRemove, setTeamToRemove] = useState(null);
-
-    // ZMENA: Získanie aktuálneho stavu zápasu z allMatches
     const currentMatch = allMatches?.find(m => m.id === match.id);
     const isMatchCompleted = currentMatch?.status === 'completed';
-
     const isMatchReference = (teamName) => {
         if (teamName === '---') return false;
         const matchRefPatterns = [
@@ -4238,35 +4282,30 @@ const MatchCell = ({ match, title = '', matchType, userProfileData, generationIn
         ];
         return matchRefPatterns.some(pattern => teamName.includes(pattern));
     };
-
     const handleTeamClick = (teamName, position) => {
-        // Povoliť kliknutie len pre adminov, len pre tímy, ktoré nie sú odkazmi na zápasy a zápas NIE JE ukončený
         if (userProfileData?.role === 'admin' && !isMatchReference(teamName) && !isMatchCompleted) {
             onTeamClick(match, position);
         }
     };
-
     const handleRemoveTeamClick = (e, teamName, position) => {
         e.stopPropagation();
-        // Povoliť odstránenie len pre adminov, ak tím nie je '---', nie je odkaz na zápas a zápas NIE JE ukončený
         if (userProfileData?.role === 'admin' && teamName !== '---' && !isMatchReference(teamName) && !isMatchCompleted) {
-            setTeamToRemove({ position, teamName });
+            setTeamToRemove({
+                position,
+                teamName
+            });
         }
     };
-
-    // Kontrola, či zápas existuje v databáze
     if (!match.exists) {
-        // Chýbajúci zápas - sivý čiarkovaný box s možnosťou generovania
         return React.createElement(
-            'div',
-            { 
+            'div', {
                 className: `border-2 border-dashed border-gray-400 rounded-lg p-3 min-w-[200px] transition-all duration-200 ${
                     isHovered && userProfileData?.role === 'admin' && !generationInProgress && isFilterActive
                         ? 'bg-green-50 border-green-500' 
                         : 'bg-gray-100'
                 }`,
-                style: { 
-                    zIndex: 10, 
+                style: {
+                    zIndex: 10,
                     position: 'relative',
                     minHeight: '140px',
                     display: 'flex',
@@ -4288,42 +4327,49 @@ const MatchCell = ({ match, title = '', matchType, userProfileData, generationIn
                 }
             },
             title && React.createElement(
-                'div',
-                { className: `text-sm font-semibold mb-2 pb-1 border-b border-dashed text-center ${
+                'div', {
+                    className: `text-sm font-semibold mb-2 pb-1 border-b border-dashed text-center ${
                     isHovered && userProfileData?.role === 'admin' && !generationInProgress && isFilterActive
                         ? 'text-green-700 border-green-300' 
                         : 'text-gray-500 border-gray-300'
-                }` },
+                }`
+                },
                 title
             ),
             React.createElement(
-                'div',
-                { 
+                'div', {
                     className: 'flex-grow flex items-center justify-center',
-                    style: { minHeight: title ? '80px' : '120px' }
+                    style: {
+                        minHeight: title ? '80px' : '120px'
+                    }
                 },
                 isHovered && userProfileData?.role === 'admin' && !generationInProgress && isFilterActive ? (
                     React.createElement(
-                        'div',
-                        { 
+                        'div', {
                             className: 'w-12 h-12 rounded-full bg-green-500 flex items-center justify-center shadow-lg transform transition-transform hover:scale-110',
-                            style: { animation: 'pulse 2s infinite' }
+                            style: {
+                                animation: 'pulse 2s infinite'
+                            }
                         },
                         React.createElement(
-                            'span',
-                            { 
+                            'span', {
                                 className: 'text-white text-3xl font-bold',
-                                style: { marginTop: '-4px' } 
+                                style: {
+                                    marginTop: '-4px'
+                                }
                             },
                             '+'
                         )
                     )
                 ) : (
                     React.createElement(
-                        'span',
-                        { 
+                        'span', {
                             className: 'text-gray-400',
-                            style: { fontSize: '72px', fontWeight: '300', lineHeight: 1 }
+                            style: {
+                                fontSize: '72px',
+                                fontWeight: '300',
+                                lineHeight: 1
+                            }
                         },
                         '?'
                     )
@@ -4331,8 +4377,6 @@ const MatchCell = ({ match, title = '', matchType, userProfileData, generationIn
             )
         );
     }
-
-    // Existujúci zápas - normálne zobrazenie
     const matchDate = match.scheduledTime ? match.scheduledTime.toDate() : null;
     const formattedDate = matchDate ? formatDateWithDay(matchDate) : '';
     const matchTime = matchDate ? `${matchDate.getHours().toString().padStart(2, '0')}:${matchDate.getMinutes().toString().padStart(2, '0')}` : '';
@@ -4342,16 +4386,14 @@ const MatchCell = ({ match, title = '', matchType, userProfileData, generationIn
     const homeScore = match.homeScore !== undefined ? match.homeScore : '';
     const awayScore = match.awayScore !== undefined ? match.awayScore : '';
     const matchDisplayName = `${title} - ${homeTeam} vs ${awayTeam}`;
-
     return React.createElement(
         React.Fragment,
         null,
         React.createElement(
-            'div',
-            { 
+            'div', {
                 className: `border-2 border-gray-300 rounded-lg p-3 min-w-[200px] bg-white shadow-sm group relative`,
                 'data-match-id': match.id,
-                style: { 
+                style: {
                     zIndex: isDeleteModalOpen || teamToRemove ? 1 : 10,
                     position: 'relative',
                     backgroundColor: 'white'
@@ -4359,292 +4401,329 @@ const MatchCell = ({ match, title = '', matchType, userProfileData, generationIn
                 onMouseEnter: () => setIsHovered(true),
                 onMouseLeave: () => setIsHovered(false)
             },
-            // Ikona koša pre adminov pre celý zápas - NEBUDE SA ZOBRAZOVAŤ PRE UKONČENÝ ZÁPAS ALEBO AK EXISTUJE AKÝKOĽVEK UKONČENÝ ZÁPAS V SYSTÉME
             userProfileData?.role === 'admin' && match.exists && isFilterActive && !hasCompletedMatch && !isMatchCompleted && React.createElement(
-                'div',
-                { 
+                'div', {
                     className: `absolute -top-2 -right-2 transition-all duration-200 ${
                         isHovered ? 'opacity-100 scale-100' : 'opacity-0 scale-90'
                     }`,
-                    style: { zIndex: 20 }
+                    style: {
+                        zIndex: 20
+                    }
                 },
                 React.createElement(
-                    'button',
-                    {
+                    'button', {
                         onClick: (e) => {
                             e.stopPropagation();
                             setIsDeleteModalOpen(true);
                         },
                         className: 'w-8 h-8 bg-red-500 hover:bg-red-600 rounded-full flex items-center justify-center shadow-md hover:shadow-lg transform hover:scale-110 transition-all duration-200',
-                        style: { color: 'white' },
+                        style: {
+                            color: 'white'
+                        },
                         title: 'Odstrániť celý zápas'
                     },
-                    React.createElement('i', { 
+                    React.createElement('i', {
                         className: 'fa-solid fa-trash-can text-sm',
-                        style: { color: 'white' }
+                        style: {
+                            color: 'white'
+                        }
                     })
                 )
             ),
             title && React.createElement(
-                'div',
-                { className: 'text-sm font-semibold text-center mb-2 pb-1 border-b border-gray-200' },
+                'div', {
+                    className: 'text-sm font-semibold text-center mb-2 pb-1 border-b border-gray-200'
+                },
                 title
             ),
-            // Domáci tím - s ikonami pre úpravu a odstránenie (NEBUDE SA ZOBRAZOVAŤ PRE UKONČENÝ ZÁPAS ALEBO AK EXISTUJE AKÝKOĽVEK UKONČENÝ ZÁPAS V SYSTÉME)
             React.createElement(
-                'div',
-                { 
+                'div', {
                     className: `flex justify-between items-center py-2 border-b border-gray-100 group/team`,
-                    style: { position: 'relative' }
+                    style: {
+                        position: 'relative'
+                    }
                 },
                 React.createElement(
-                    'div',
-                    { 
+                    'div', {
                         className: `flex-grow flex justify-between items-center`,
-                        style: { padding: '2px 0', cursor: 'default' }
+                        style: {
+                            padding: '2px 0',
+                            cursor: 'default'
+                        }
                     },
-                    React.createElement('span', { 
+                    React.createElement('span', {
                         className: 'text-sm font-medium',
-                        title: isMatchReference(homeTeam) ? 'Toto je odkaz na víťaza iného zápasu, nedá sa priamo zmeniť' : 
-                               (homeTeam === '---' ? 'Pre priradenie tímu kliknite na modrú ikonu' : 'Pre zmenu tímu kliknite na modrú ikonu')
+                        title: isMatchReference(homeTeam) ? 'Toto je odkaz na víťaza iného zápasu, nedá sa priamo zmeniť' : (homeTeam === '---' ? 'Pre priradenie tímu kliknite na modrú ikonu' : 'Pre zmenu tímu kliknite na modrú ikonu')
                     }, homeTeam),
-//                    homeScore !== '' && React.createElement('span', { className: 'font-mono font-bold text-lg' }, homeScore)
                 ),
-                // Ikony pre adminov - NEBUDÚ SA ZOBRAZOVAŤ PRE UKONČENÝ ZÁPAS ALEBO AK EXISTUJE AKÝKOĽVEK UKONČENÝ ZÁPAS V SYSTÉME
                 userProfileData?.role === 'admin' && isFilterActive && !hasCompletedMatch && !isMatchCompleted && React.createElement(
-                    'div',
-                    { 
+                    'div', {
                         className: `flex items-center gap-1 transition-all duration-200 ${
                             isHovered ? 'opacity-100 scale-100' : 'opacity-0 scale-90'
                         }`,
-                        style: { marginLeft: '4px' }
+                        style: {
+                            marginLeft: '4px'
+                        }
                     },
                     homeTeam === '---' && !isMatchReference(homeTeam) && React.createElement(
-                        'button',
-                        {
+                        'button', {
                             onClick: (e) => {
                                 e.stopPropagation();
                                 handleTeamClick(homeTeam, 'home');
                             },
                             className: 'w-6 h-6 bg-blue-500 hover:bg-blue-600 rounded-full flex items-center justify-center shadow-sm hover:shadow-md transform hover:scale-110 transition-all duration-200',
-                            style: { color: 'white' },
+                            style: {
+                                color: 'white'
+                            },
                             title: 'Priradiť tím'
                         },
-                        React.createElement('i', { 
+                        React.createElement('i', {
                             className: 'fa-solid fa-pencil text-xs',
-                            style: { color: 'white' }
+                            style: {
+                                color: 'white'
+                            }
                         })
                     ),
                     homeTeam !== '---' && !isMatchReference(homeTeam) && React.createElement(
-                        'button',
-                        {
+                        'button', {
                             onClick: (e) => handleRemoveTeamClick(e, homeTeam, 'home'),
                             className: 'w-6 h-6 bg-red-500 hover:bg-red-600 rounded-full flex items-center justify-center shadow-sm hover:shadow-md transform hover:scale-110 transition-all duration-200',
-                            style: { color: 'white' },
+                            style: {
+                                color: 'white'
+                            },
                             title: 'Odstrániť priradenie tímu'
                         },
-                        React.createElement('i', { 
+                        React.createElement('i', {
                             className: 'fa-solid fa-trash-can text-xs',
-                            style: { color: 'white' }
+                            style: {
+                                color: 'white'
+                            }
                         })
                     ),
                     homeTeam !== '---' && !isMatchReference(homeTeam) && React.createElement(
-                        'button',
-                        {
+                        'button', {
                             onClick: (e) => {
                                 e.stopPropagation();
                                 handleTeamClick(homeTeam, 'home');
                             },
                             className: 'w-6 h-6 bg-blue-500 hover:bg-blue-600 rounded-full flex items-center justify-center shadow-sm hover:shadow-md transform hover:scale-110 transition-all duration-200',
-                            style: { color: 'white' },
+                            style: {
+                                color: 'white'
+                            },
                             title: 'Zmeniť tím'
                         },
-                        React.createElement('i', { 
+                        React.createElement('i', {
                             className: 'fa-solid fa-pencil text-xs',
-                            style: { color: 'white' }
+                            style: {
+                                color: 'white'
+                            }
                         })
                     )
                 )
             ),
-            
-            // Hosťovský tím - s ikonami pre úpravu a odstránenie (NEBUDE SA ZOBRAZOVAŤ PRE UKONČENÝ ZÁPAS ALEBO AK EXISTUJE AKÝKOĽVEK UKONČENÝ ZÁPAS V SYSTÉME)
             React.createElement(
-                'div',
-                { 
+                'div', {
                     className: `flex justify-between items-center py-2 border-b border-gray-100 group/team`,
-                    style: { position: 'relative' }
+                    style: {
+                        position: 'relative'
+                    }
                 },
                 React.createElement(
-                    'div',
-                    { 
+                    'div', {
                         className: `flex-grow flex justify-between items-center`,
-                        style: { padding: '2px 0', cursor: 'default' }
+                        style: {
+                            padding: '2px 0',
+                            cursor: 'default'
+                        }
                     },
-                    React.createElement('span', { 
+                    React.createElement('span', {
                         className: 'text-sm font-medium',
-                        title: isMatchReference(awayTeam) ? 'Toto je odkaz na víťaza iného zápasu, nedá sa priamo zmeniť' : 
-                               (awayTeam === '---' ? 'Pre priradenie tímu kliknite na modrú ikonu' : 'Pre zmenu tímu kliknite na modrú ikonu')
+                        title: isMatchReference(awayTeam) ? 'Toto je odkaz na víťaza iného zápasu, nedá sa priamo zmeniť' : (awayTeam === '---' ? 'Pre priradenie tímu kliknite na modrú ikonu' : 'Pre zmenu tímu kliknite na modrú ikonu')
                     }, awayTeam),
-//                    awayScore !== '' && React.createElement('span', { className: 'font-mono font-bold text-lg' }, awayScore)
                 ),
                 userProfileData?.role === 'admin' && isFilterActive && !hasCompletedMatch && !isMatchCompleted && React.createElement(
-                    'div',
-                    { 
+                    'div', {
                         className: `flex items-center gap-1 transition-all duration-200 ${
                             isHovered ? 'opacity-100 scale-100' : 'opacity-0 scale-90'
                         }`,
-                        style: { marginLeft: '4px' }
+                        style: {
+                            marginLeft: '4px'
+                        }
                     },
                     awayTeam === '---' && !isMatchReference(awayTeam) && React.createElement(
-                        'button',
-                        {
+                        'button', {
                             onClick: (e) => {
                                 e.stopPropagation();
                                 handleTeamClick(awayTeam, 'away');
                             },
                             className: 'w-6 h-6 bg-blue-500 hover:bg-blue-600 rounded-full flex items-center justify-center shadow-sm hover:shadow-md transform hover:scale-110 transition-all duration-200',
-                            style: { color: 'white' },
+                            style: {
+                                color: 'white'
+                            },
                             title: 'Priradiť tím'
                         },
-                        React.createElement('i', { 
+                        React.createElement('i', {
                             className: 'fa-solid fa-pencil text-xs',
-                            style: { color: 'white' }
+                            style: {
+                                color: 'white'
+                            }
                         })
                     ),
                     awayTeam !== '---' && !isMatchReference(awayTeam) && React.createElement(
-                        'button',
-                        {
+                        'button', {
                             onClick: (e) => handleRemoveTeamClick(e, awayTeam, 'away'),
                             className: 'w-6 h-6 bg-red-500 hover:bg-red-600 rounded-full flex items-center justify-center shadow-sm hover:shadow-md transform hover:scale-110 transition-all duration-200',
-                            style: { color: 'white' },
+                            style: {
+                                color: 'white'
+                            },
                             title: 'Odstrániť priradenie tímu'
                         },
-                        React.createElement('i', { 
+                        React.createElement('i', {
                             className: 'fa-solid fa-trash-can text-xs',
-                            style: { color: 'white' }
+                            style: {
+                                color: 'white'
+                            }
                         })
                     ),
                     awayTeam !== '---' && !isMatchReference(awayTeam) && React.createElement(
-                        'button',
-                        {
+                        'button', {
                             onClick: (e) => {
                                 e.stopPropagation();
                                 handleTeamClick(awayTeam, 'away');
                             },
                             className: 'w-6 h-6 bg-blue-500 hover:bg-blue-600 rounded-full flex items-center justify-center shadow-sm hover:shadow-md transform hover:scale-110 transition-all duration-200',
-                            style: { color: 'white' },
+                            style: {
+                                color: 'white'
+                            },
                             title: 'Zmeniť tím'
                         },
-                        React.createElement('i', { 
+                        React.createElement('i', {
                             className: 'fa-solid fa-pencil text-xs',
-                            style: { color: 'white' }
+                            style: {
+                                color: 'white'
+                            }
                         })
                     )
                 )
             ),
-            
             (formattedDate || matchTime || hallName) && React.createElement(
-                'div',
-                { className: 'flex flex-col gap-1 mt-2 pt-2 border-t border-gray-200 text-xs text-gray-600' },
+                'div', {
+                    className: 'flex flex-col gap-1 mt-2 pt-2 border-t border-gray-200 text-xs text-gray-600'
+                },
                 formattedDate && React.createElement(
-                    'div',
-                    { className: 'flex items-center gap-1' },
-                    React.createElement('i', { className: 'fa-regular fa-calendar text-gray-400 text-xs' }),
+                    'div', {
+                        className: 'flex items-center gap-1'
+                    },
+                    React.createElement('i', {
+                        className: 'fa-regular fa-calendar text-gray-400 text-xs'
+                    }),
                     React.createElement('span', null, formattedDate)
                 ),
                 matchTime && React.createElement(
-                    'div',
-                    { className: 'flex items-center gap-1' },
-                    React.createElement('i', { className: 'fa-regular fa-clock text-gray-400 text-xs' }),
+                    'div', {
+                        className: 'flex items-center gap-1'
+                    },
+                    React.createElement('i', {
+                        className: 'fa-regular fa-clock text-gray-400 text-xs'
+                    }),
                     React.createElement('span', null, matchTime + ' hod.')
                 ),
                 hallName && React.createElement(
-                    'div',
-                    { className: 'flex items-center gap-1' },
-                    React.createElement('i', { className: 'fa-solid fa-location-dot text-gray-400 text-xs' }),
-                    React.createElement('span', { className: 'truncate', title: hallName }, hallName)
+                    'div', {
+                        className: 'flex items-center gap-1'
+                    },
+                    React.createElement('i', {
+                        className: 'fa-solid fa-location-dot text-gray-400 text-xs'
+                    }),
+                    React.createElement('span', {
+                        className: 'truncate',
+                        title: hallName
+                    }, hallName)
                 )
             )
         ),
-        
-        // Modálne okno pre potvrdenie zmazania celého zápasu
         isDeleteModalOpen && createPortal(
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'fixed inset-0 bg-black bg-opacity-50 z-[9999] flex items-center justify-center',
                     onClick: () => setIsDeleteModalOpen(false),
-                    style: { backdropFilter: 'blur(4px)' }
+                    style: {
+                        backdropFilter: 'blur(4px)'
+                    }
                 },
                 React.createElement(
-                    'div',
-                    {
+                    'div', {
                         className: 'bg-white rounded-xl p-6 w-full max-w-md shadow-2xl',
                         onClick: (e) => e.stopPropagation()
                     },
                     React.createElement(
-                        'div',
-                        { className: 'flex justify-between items-center mb-4' },
+                        'div', {
+                            className: 'flex justify-between items-center mb-4'
+                        },
                         React.createElement(
-                            'h3',
-                            { className: 'text-xl font-semibold text-gray-800' },
+                            'h3', {
+                                className: 'text-xl font-semibold text-gray-800'
+                            },
                             'Potvrdenie zmazania zápasu'
                         ),
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: () => setIsDeleteModalOpen(false),
                                 className: 'text-gray-400 hover:text-gray-600 transition-colors'
                             },
-                            React.createElement('i', { className: 'fa-solid fa-times text-2xl' })
+                            React.createElement('i', {
+                                className: 'fa-solid fa-times text-2xl'
+                            })
                         )
                     ),
-                    
                     React.createElement(
-                        'p',
-                        { className: 'text-gray-600 mb-2' },
+                        'p', {
+                            className: 'text-gray-600 mb-2'
+                        },
                         'Naozaj chcete zmazať tento zápas?'
                     ),
-                    
                     React.createElement(
-                        'div',
-                        { className: 'bg-gray-50 p-4 rounded-lg mb-6 border border-gray-200' },
+                        'div', {
+                            className: 'bg-gray-50 p-4 rounded-lg mb-6 border border-gray-200'
+                        },
                         React.createElement(
-                            'p',
-                            { className: 'font-medium text-gray-800 mb-1' },
+                            'p', {
+                                className: 'font-medium text-gray-800 mb-1'
+                            },
                             matchDisplayName
                         ),
                         React.createElement(
-                            'p',
-                            { className: 'text-sm text-gray-500' },
+                            'p', {
+                                className: 'text-sm text-gray-500'
+                            },
                             `Typ: ${matchType}`
                         ),
                         formattedDate && React.createElement(
-                            'p',
-                            { className: 'text-sm text-gray-500' },
+                            'p', {
+                                className: 'text-sm text-gray-500'
+                            },
                             `Dátum: ${formattedDate} ${matchTime ? 'v ' + matchTime : ''}`
                         ),
                         hallName && React.createElement(
-                            'p',
-                            { className: 'text-sm text-gray-500' },
+                            'p', {
+                                className: 'text-sm text-gray-500'
+                            },
                             `Miesto: ${hallName}`
                         )
                     ),
-                    
                     React.createElement(
-                        'div',
-                        { className: 'flex justify-end gap-2' },
+                        'div', {
+                            className: 'flex justify-end gap-2'
+                        },
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: () => setIsDeleteModalOpen(false),
                                 className: 'px-4 py-2 text-sm bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-lg transition-colors'
                             },
                             'Zrušiť'
                         ),
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: () => {
                                     onDelete(match.id, matchType);
                                     setIsDeleteModalOpen(false);
@@ -4663,75 +4742,76 @@ const MatchCell = ({ match, title = '', matchType, userProfileData, generationIn
             ),
             document.body
         ),
-
-        // Modálne okno pre potvrdenie odstránenia priradenia tímu
         teamToRemove && createPortal(
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'fixed inset-0 bg-black bg-opacity-50 z-[9999] flex items-center justify-center',
                     onClick: () => setTeamToRemove(null),
-                    style: { backdropFilter: 'blur(4px)' }
+                    style: {
+                        backdropFilter: 'blur(4px)'
+                    }
                 },
                 React.createElement(
-                    'div',
-                    {
+                    'div', {
                         className: 'bg-white rounded-xl p-6 w-full max-w-md shadow-2xl',
                         onClick: (e) => e.stopPropagation()
                     },
                     React.createElement(
-                        'div',
-                        { className: 'flex justify-between items-center mb-4' },
+                        'div', {
+                            className: 'flex justify-between items-center mb-4'
+                        },
                         React.createElement(
-                            'h3',
-                            { className: 'text-xl font-semibold text-gray-800' },
+                            'h3', {
+                                className: 'text-xl font-semibold text-gray-800'
+                            },
                             'Potvrdenie odstránenia tímu'
                         ),
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: () => setTeamToRemove(null),
                                 className: 'text-gray-400 hover:text-gray-600 transition-colors'
                             },
-                            React.createElement('i', { className: 'fa-solid fa-times text-2xl' })
+                            React.createElement('i', {
+                                className: 'fa-solid fa-times text-2xl'
+                            })
                         )
                     ),
-                    
                     React.createElement(
-                        'p',
-                        { className: 'text-gray-600 mb-4' },
+                        'p', {
+                            className: 'text-gray-600 mb-4'
+                        },
                         `Naozaj chcete odstrániť tím "${teamToRemove.teamName}" z pozície ${teamToRemove.position === 'home' ? 'domáci' : 'hostia'}?`
                     ),
-                    
                     React.createElement(
-                        'div',
-                        { className: 'bg-gray-50 p-4 rounded-lg mb-6 border border-gray-200' },
+                        'div', {
+                            className: 'bg-gray-50 p-4 rounded-lg mb-6 border border-gray-200'
+                        },
                         React.createElement(
-                            'p',
-                            { className: 'font-medium text-gray-800 mb-1' },
+                            'p', {
+                                className: 'font-medium text-gray-800 mb-1'
+                            },
                             matchDisplayName
                         ),
                         React.createElement(
-                            'p',
-                            { className: 'text-sm text-gray-500' },
+                            'p', {
+                                className: 'text-sm text-gray-500'
+                            },
                             `Tím bude nahradený "---"`
                         )
                     ),
-                    
                     React.createElement(
-                        'div',
-                        { className: 'flex justify-end gap-2' },
+                        'div', {
+                            className: 'flex justify-end gap-2'
+                        },
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: () => setTeamToRemove(null),
                                 className: 'px-4 py-2 text-sm bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-lg transition-colors'
                             },
                             'Zrušiť'
                         ),
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: async () => {
                                     await onRemoveTeam(match.id, teamToRemove.position);
                                     setTeamToRemove(null);
@@ -4752,86 +4832,65 @@ const MatchCell = ({ match, title = '', matchType, userProfileData, generationIn
         )
     );
 };
-
-// =====================================================
-// HLAVNÝ KOMPONENT SPIDERAPP
-// =====================================================
-const SpiderApp = ({ userProfileData }) => {
-    
+const SpiderApp = ({
+    userProfileData
+}) => {
     const [categories, setCategories] = useState([]);
     const [selectedCategory, setSelectedCategory] = useState('');
     const [loading, setLoading] = useState(true);
     const [spiderData, setSpiderData] = useState(null);
-    const [allMatches, setAllMatches] = useState([]); // Všetky zápasy z databázy (aj bežné, aj pavúkové)
-    const [sportHalls, setSportHalls] = useState([]); // NOVÝ STAV: Zoznam športových hál
+    const [allMatches, setAllMatches] = useState([]);
+    const [sportHalls, setSportHalls] = useState([]);
     const [isSelectOpen, setIsSelectOpen] = useState(false);
     const [generationInProgress, setGenerationInProgress] = useState(false);
     const [isDeleteMatchesModalOpen, setIsDeleteMatchesModalOpen] = useState(false);
     const [hasSpiderMatches, setHasSpiderMatches] = useState(false);
     const [hoveredMissingMatch, setHoveredMissingMatch] = useState(null);
-    const [spiderLevel, setSpiderLevel] = useState(1); // 1 = semifinále+, 2 = štvrťfinále+, 3 = osemfinále+, 4 = šestnásťfinále+
-    
-    // NOVÉ STAVY PRE MODÁLNE OKNO S VÝBEROM TÍMU
+    const [spiderLevel, setSpiderLevel] = useState(1);
     const [isTeamSelectionModalOpen, setIsTeamSelectionModalOpen] = useState(false);
     const [selectedMatchForTeam, setSelectedMatchForTeam] = useState(null);
-    const [selectedTeamPosition, setSelectedTeamPosition] = useState(null); // 'home' alebo 'away'
+    const [selectedTeamPosition, setSelectedTeamPosition] = useState(null);
     const [availableGroups, setAvailableGroups] = useState([]);
     const [selectedGroup, setSelectedGroup] = useState('');
     const [teamsInSelectedGroup, setTeamsInSelectedGroup] = useState([]);
-    const [selectedOrder, setSelectedOrder] = useState(null); // Zmenené z selectedTeam na selectedOrder
-    const [maxOrderInGroup, setMaxOrderInGroup] = useState(0); // Nový stav pre maximálne order
+    const [selectedOrder, setSelectedOrder] = useState(null);
+    const [maxOrderInGroup, setMaxOrderInGroup] = useState(0);
     const [isAssigningTeam, setIsAssigningTeam] = useState(false);
     const [isTeamIdentifierDuplicate, setIsTeamIdentifierDuplicate] = useState(false);
     const [duplicateMatchInfo, setDuplicateMatchInfo] = useState(null);
     const [isSelfMatchConflict, setIsSelfMatchConflict] = useState(false);
-    
-    // NOVÝ STAV: Dáta tímov pre debug a výber
     const [teamsData, setTeamsData] = useState({
         userTeams: [],
         superstructureTeams: [],
         allTeams: []
     });
-
-    // NOVÝ STAV: Dáta skupín
     const [groupsData, setGroupsData] = useState({});
-
-    // NOVÝ STAV: Existencia ukončeného zápasu v systéme
     const [hasCompletedMatch, setHasCompletedMatch] = useState(false);
-
-    // Definícia isFilterActive - filter je aktívny, ak je vybratá nejaká kategória
     const isFilterActive = selectedCategory !== '';
-
-    // NOVÁ FUNKCIA: Získanie názvu haly podľa ID
     const getHallNameById = (hallId) => {
         if (!hallId) return '';
         const hall = sportHalls.find(h => h.id === hallId);
         return hall ? hall.name : '';
     };
-
-    // Načítanie kategórií a všetkých zápasov
     useEffect(() => {
         if (!window.db) {
             console.error("Firestore databáza nie je inicializovaná");
             setLoading(false);
             return;
         }
-
         const loadCategorySettings = async () => {
             try {
                 const catRef = doc(window.db, 'settings', 'categories');
                 const catSnap = await getDoc(catRef);
-                
                 if (catSnap.exists()) {
                     const data = catSnap.data() || {};
                     const categoriesList = [];
-                    
                     Object.entries(data).forEach(([id, obj]) => {
                         categoriesList.push({
                             id: id,
                             name: obj.name || `Kategória ${id}`,
                         });
                     });
-                    
                     setCategories(categoriesList);
                 }
                 setLoading(false);
@@ -4840,17 +4899,13 @@ const SpiderApp = ({ userProfileData }) => {
                 setLoading(false);
             }
         };
-
-        // NOVÉ: Načítanie športových hál z kolekcie 'places'
         const loadSportHalls = () => {
             const placesRef = collection(window.db, 'places');
-            
             const unsubscribe = onSnapshot(placesRef, (snapshot) => {
                 const loadedHalls = [];
                 snapshot.forEach((docSnap) => {
                     const data = docSnap.data();
                     const loc = data.location;
-                    
                     loadedHalls.push({
                         id: docSnap.id,
                         name: data.name,
@@ -4859,26 +4914,23 @@ const SpiderApp = ({ userProfileData }) => {
                         lng: loc?.longitude ?? data.lng,
                     });
                 });
-                
-                // Filtrujeme len športové haly
                 const filteredHalls = loadedHalls.filter(place => place.type === 'sportova_hala');
-                setSportHalls(filteredHalls);                
+                setSportHalls(filteredHalls);
             }, (error) => {
                 console.error("SpiderApp: Chyba pri načítaní miest:", error);
             });
-
             return unsubscribe;
         };
-
-        // Načítanie VŠETKÝCH zápasov z Firebase (kolekcia 'matches')
         const loadAllMatches = () => {
             const matchesRef = collection(window.db, 'matches');
-            
             const unsubscribe = onSnapshot(matchesRef, (snapshot) => {
                 const loadedMatches = [];
                 let completedExists = false;
                 snapshot.forEach((doc) => {
-                    const matchData = { id: doc.id, ...doc.data() };
+                    const matchData = {
+                        id: doc.id,
+                        ...doc.data()
+                    };
                     loadedMatches.push(matchData);
                     if (matchData.status === 'completed') {
                         completedExists = true;
@@ -4889,17 +4941,12 @@ const SpiderApp = ({ userProfileData }) => {
             }, (error) => {
                 console.error('Chyba pri načítaní zápasov:', error);
             });
-
             return unsubscribe;
         };
-
-        // NOVÁ FUNKCIA: Načítanie tímov z databázy
         const loadTeamsData = async () => {
             try {
-                // Načítanie používateľských tímov
                 const usersSnapshot = await getDocs(collection(window.db, 'users'));
                 const userTeams = [];
-                
                 usersSnapshot.forEach((doc) => {
                     const userData = doc.data();
                     if (userData && userData.teams) {
@@ -4922,12 +4969,9 @@ const SpiderApp = ({ userProfileData }) => {
                         });
                     }
                 });
-                
-                // Načítanie superštruktúrnych tímov
                 const SUPERSTRUCTURE_TEAMS_DOC_PATH = 'settings/superstructureGroups';
                 const superstructureDoc = await getDoc(doc(window.db, ...SUPERSTRUCTURE_TEAMS_DOC_PATH.split('/')));
                 const superstructureTeams = [];
-                
                 if (superstructureDoc.exists()) {
                     const data = superstructureDoc.data() || {};
                     Object.entries(data).forEach(([categoryName, teamArray]) => {
@@ -4946,24 +4990,19 @@ const SpiderApp = ({ userProfileData }) => {
                         }
                     });
                 }
-                
                 setTeamsData({
                     userTeams,
                     superstructureTeams,
                     allTeams: [...userTeams, ...superstructureTeams]
                 });
-                
             } catch (error) {
                 console.error('Chyba pri načítaní tímov:', error);
             }
         };
-
-        // NOVÁ FUNKCIA: Načítanie skupín
         const loadGroupsData = async () => {
             try {
                 const groupsRef = doc(window.db, 'settings', 'groups');
                 const groupsSnap = await getDoc(groupsRef);
-                
                 if (groupsSnap.exists()) {
                     setGroupsData(groupsSnap.data() || {});
                 }
@@ -4971,20 +5010,16 @@ const SpiderApp = ({ userProfileData }) => {
                 console.error('Chyba pri načítaní skupín:', error);
             }
         };
-
         loadCategorySettings();
         const unsubscribeMatches = loadAllMatches();
-        const unsubscribeHalls = loadSportHalls(); // NOVÉ: Načítanie hál
+        const unsubscribeHalls = loadSportHalls();
         loadTeamsData();
         loadGroupsData();
-
         return () => {
             if (unsubscribeMatches) unsubscribeMatches();
-            if (unsubscribeHalls) unsubscribeHalls(); // NOVÉ: Odhlásenie odberu hál
+            if (unsubscribeHalls) unsubscribeHalls();
         };
     }, []);
-
-    // Načítanie kategórie z URL hash po načítaní kategórií
     useEffect(() => {
         if (categories.length > 0) {
             const categoryNameFromUrl = getCategoryNameFromUrl();
@@ -4996,11 +5031,8 @@ const SpiderApp = ({ userProfileData }) => {
             }
         }
     }, [categories]);
-
-    // Efekt pre načítanie skupín pri zmene kategórie
     useEffect(() => {
         if (selectedCategory && groupsData[selectedCategory]) {
-            // Získame skupiny pre vybranú kategóriu
             const groups = groupsData[selectedCategory] || [];
             setAvailableGroups(groups);
         } else {
@@ -5008,40 +5040,29 @@ const SpiderApp = ({ userProfileData }) => {
         }
         setSelectedGroup('');
         setTeamsInSelectedGroup([]);
-        setSelectedOrder(null); 
+        setSelectedOrder(null);
         setMaxOrderInGroup(0);
     }, [selectedCategory, groupsData]);
-
-    // V modálnom okne pre výber tímu - upravený useEffect pre predvyplnenie
     useEffect(() => {
         if (selectedGroup && selectedCategory) {
             const category = categories.find(c => c.id === selectedCategory);
             const categoryName = category ? category.name : '';
-            
             if (categoryName) {
-                // Filtrujeme tímy v danej skupine a kategórii
-                const teamsInGroup = teamsData.allTeams.filter(team => 
-                    team.category === categoryName && 
+                const teamsInGroup = teamsData.allTeams.filter(team =>
+                    team.category === categoryName &&
                     team.groupName === selectedGroup
                 );
-                
-                // Zoradíme podľa order
                 const sortedTeams = [...teamsInGroup].sort((a, b) => {
                     const oa = typeof a.order === 'number' ? a.order : Infinity;
                     const ob = typeof b.order === 'number' ? b.order : Infinity;
                     return oa - ob;
                 });
-                
-                // Zistíme maximálnu hodnotu order v skupine
                 const maxOrder = sortedTeams.reduce((max, team) => {
                     const order = typeof team.order === 'number' ? team.order : 0;
                     return order > max ? order : max;
                 }, 0);
-                
                 setTeamsInSelectedGroup(sortedTeams);
                 setMaxOrderInGroup(maxOrder);
-                
-                // Ak už máme selectedOrder a je väčší ako nové maxOrder, vynulujeme ho
                 if (selectedOrder && selectedOrder > maxOrder) {
                     setSelectedOrder(null);
                 }
@@ -5052,42 +5073,28 @@ const SpiderApp = ({ userProfileData }) => {
             setSelectedOrder(null);
         }
     }, [selectedGroup, selectedCategory, categories, teamsData.allTeams]);
-
-    // NOVÝ EFEKT: Kontrola duplicity v inom zápase + kontrola self-match v tomto zápase
     useEffect(() => {
-        // Reset
         setIsTeamIdentifierDuplicate(false);
         setDuplicateMatchInfo(null);
         setIsSelfMatchConflict(false);
-    
-        // Ak nemáme všetky potrebné údaje, nemá zmysel kontrolovať
         if (!selectedGroup || !selectedOrder || !selectedCategory || !selectedMatchForTeam) {
             return;
         }
-    
         const category = categories.find(c => c.id === selectedCategory);
         const categoryName = category ? category.name : '';
         if (!categoryName) return;
-    
-        // Vytvoríme identifikátor presne tak, ako sa bude ukladať
         const categoryWithoutDiacritics = categoryName
             .normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '');
-    
         const lastChar = selectedGroup.slice(-1);
         const teamIdentifier = `${categoryWithoutDiacritics} ${selectedOrder}${lastChar}`;
-    
-        // 1) KONTROLA SELF-MATCH: je už ten istý identifikátor na opačnej strane TOHTO zápasu?
-        const oppositeTeamIdentifier = selectedTeamPosition === 'home'
-            ? (selectedMatchForTeam.awayTeamIdentifier || selectedMatchForTeam.awayTeam || '---')
-            : (selectedMatchForTeam.homeTeamIdentifier || selectedMatchForTeam.homeTeam || '---');
-    
+        const oppositeTeamIdentifier = selectedTeamPosition === 'home' ?
+            (selectedMatchForTeam.awayTeamIdentifier || selectedMatchForTeam.awayTeam || '---') :
+            (selectedMatchForTeam.homeTeamIdentifier || selectedMatchForTeam.homeTeam || '---');
         if (oppositeTeamIdentifier === teamIdentifier) {
             setIsSelfMatchConflict(true);
-            return; // self-match je vážnejší, ďalej netreba hľadať
+            return;
         }
-    
-        // 2) KONTROLA DUPLICITY V INÝCH ZÁPASOCH
         const spiderMatchTypes = [
             'finále', 'semifinále 1', 'semifinále 2', 'o 3. miesto',
             'štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4',
@@ -5098,7 +5105,6 @@ const SpiderApp = ({ userProfileData }) => {
             'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
             'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'
         ];
-    
         const conflict = allMatches.find(m =>
             m.categoryId === selectedCategory &&
             m.matchType &&
@@ -5106,7 +5112,6 @@ const SpiderApp = ({ userProfileData }) => {
             m.id !== selectedMatchForTeam.id &&
             (m.homeTeamIdentifier === teamIdentifier || m.awayTeamIdentifier === teamIdentifier)
         );
-    
         if (conflict) {
             setIsTeamIdentifierDuplicate(true);
             setDuplicateMatchInfo({
@@ -5124,19 +5129,15 @@ const SpiderApp = ({ userProfileData }) => {
         categories,
         allMatches
     ]);
-
     const assignTeamToMatch = async () => {
         if (!selectedMatchForTeam || !selectedTeamPosition || !selectedGroup || !selectedOrder) {
             window.showGlobalNotification('Nie sú vybraté všetky potrebné údaje', 'error');
             return;
         }
-
         if (userProfileData?.role !== 'admin') {
             window.showGlobalNotification('Na priradenie tímu potrebujete administrátorské práva', 'error');
             return;
         }
-
-        // NOVÁ KONTROLA: Blokovať duplicitný identifikátor tímu
         if (isTeamIdentifierDuplicate) {
             window.showGlobalNotification(
                 `Tím ${selectedOrder}${selectedGroup.slice(-1)} je už priradený v zápase ${duplicateMatchInfo?.matchType}.`,
@@ -5144,8 +5145,6 @@ const SpiderApp = ({ userProfileData }) => {
             );
             return;
         }
-
-        // NOVÁ KONTROLA: Blokovať, aby tím hral sám proti sebe
         if (isSelfMatchConflict) {
             window.showGlobalNotification(
                 `Tím ${selectedOrder}${selectedGroup.slice(-1)} už je priradený na opačnej strane tohto zápasu. Tím nemôže hrať sám proti sebe.`,
@@ -5153,45 +5152,28 @@ const SpiderApp = ({ userProfileData }) => {
             );
             return;
         }
-    
-        // Skontrolujeme, či zadané order nie je väčšie ako maximálne
         if (selectedOrder > maxOrderInGroup) {
             window.showGlobalNotification(`Maximálne povolené poradie v tejto skupine je ${maxOrderInGroup}`, 'error');
             return;
         }
-    
         setIsAssigningTeam(true);
-    
         try {
             const category = categories.find(c => c.id === selectedCategory);
             const categoryName = category ? category.name : '';
-            
-            // Odstránenie diakritiky z názvu kategórie
             const categoryWithoutDiacritics = categoryName
                 .normalize('NFD')
                 .replace(/[\u0300-\u036f]/g, '');
-            
-            // Získanie posledného znaku názvu skupiny
             const lastChar = selectedGroup.slice(-1);
-            
-            // Vytvorenie ID tímu v požadovanom formáte: "kategoria orderskupina" (bez medzery medzi order a skupina)
             const teamIdentifier = `${categoryWithoutDiacritics} ${selectedOrder}${lastChar}`;
-            
-            // Aktualizácia zápasu v databáze
             const matchRef = doc(window.db, 'matches', selectedMatchForTeam.id);
             const updateData = {};
-            
             if (selectedTeamPosition === 'home') {
                 updateData.homeTeamIdentifier = teamIdentifier;
             } else {
                 updateData.awayTeamIdentifier = teamIdentifier;
             }
-            
             await updateDoc(matchRef, updateData);
-            
             window.showGlobalNotification(`Tím ${teamIdentifier} bol úspešne priradený`, 'success');
-            
-            // Zatvorenie modálneho okna
             setIsTeamSelectionModalOpen(false);
             setSelectedMatchForTeam(null);
             setSelectedTeamPosition(null);
@@ -5200,8 +5182,7 @@ const SpiderApp = ({ userProfileData }) => {
             setMaxOrderInGroup(0);
             setIsTeamIdentifierDuplicate(false);
             setDuplicateMatchInfo(null);
-            setIsSelfMatchConflict(false); 
-            
+            setIsSelfMatchConflict(false);
         } catch (error) {
             console.error('Chyba pri priraďovaní tímu:', error);
             window.showGlobalNotification('Chyba pri priraďovaní tímu: ' + error.message, 'error');
@@ -5209,33 +5190,20 @@ const SpiderApp = ({ userProfileData }) => {
             setIsAssigningTeam(false);
         }
     };
-    
-    // Handler pre otvorenie modálneho okna s výberom tímu - UPRAVENÝ PRE VŠETKY TÍMY OKREM ODKAZOV
     const handleTeamClick = (match, position) => {
-        // Ak je používateľ admin, otvoríme modálne okno
         if (userProfileData?.role === 'admin') {
             const teamValue = position === 'home' ? match.homeTeam : match.awayTeam;
-            
             setSelectedMatchForTeam(match);
             setSelectedTeamPosition(position);
             setIsTeamSelectionModalOpen(true);
-            
-            // Ak už je tím priradený a nie je to odkaz na zápas, pokúsime sa načítať jeho skupinu a order pre predvyplnenie
             if (teamValue !== '---') {
-                // Skontrolujeme, či to nie je odkaz na zápas
                 const matchRefPatterns = ['WSF', 'LSF', 'WQF', 'W8F', 'W16F'];
                 const isMatchReference = matchRefPatterns.some(pattern => teamValue.includes(pattern));
-                
                 if (!isMatchReference) {
-                    // Formát teamIdentifier: "Kategoria orderSkupina" (napr. "Starší žiaci 3A")
-                    // Skúsime extrahovať order a skupinu
-                    const match = teamValue.match(/\s(\d+)([A-Z])$/); // Hľadá číslo a písmeno na konci
-                    
+                    const match = teamValue.match(/\s(\d+)([A-Z])$/);
                     if (match) {
                         const order = parseInt(match[1], 10);
                         const groupLetter = match[2];
-                        
-                        // Nájdeme skupinu končiacu na toto písmeno
                         if (availableGroups.length > 0) {
                             const group = availableGroups.find(g => g.name.endsWith(groupLetter));
                             if (group) {
@@ -5248,36 +5216,31 @@ const SpiderApp = ({ userProfileData }) => {
             }
         }
     };
-
-    // Načítanie pavúka pre vybranú kategóriu
     useEffect(() => {
         if (selectedCategory) {
-            // Filtrujeme LEN pavúkové zápasy pre vybranú kategóriu (podľa matchType)
-            const spiderMatches = allMatches.filter(m => 
-                m.categoryId === selectedCategory && 
-                m.matchType && // Iba zápasy, ktoré majú matchType
-                ['finále', 'semifinále 1', 'semifinále 2', 'o 3. miesto', 
-                 'štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4',
-                 'osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
-                 'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8',
-                 'šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
-                 'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
-                 'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
-                 'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'].includes(m.matchType)
-            );            
-            
-            // Zistíme, či existujú nejaké pavúkové zápasy a aká je úroveň
+            const spiderMatches = allMatches.filter(m =>
+                m.categoryId === selectedCategory &&
+                m.matchType && ['finále', 'semifinále 1', 'semifinále 2', 'o 3. miesto',
+                    'štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4',
+                    'osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
+                    'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8',
+                    'šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
+                    'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
+                    'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
+                    'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'
+                ].includes(m.matchType)
+            );
             const hasSemifinalMatches = spiderMatches.some(m => ['semifinále 1', 'semifinále 2'].includes(m.matchType));
             const hasQuarterfinalMatches = spiderMatches.some(m => ['štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4'].includes(m.matchType));
             const hasEightfinalMatches = spiderMatches.some(m => ['osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
-                                                                  'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8'].includes(m.matchType));
+                'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8'
+            ].includes(m.matchType));
             const hasSixteenfinalMatches = spiderMatches.some(m => ['šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
-                                                                    'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
-                                                                    'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
-                                                                    'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'].includes(m.matchType));
-            
+                'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
+                'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
+                'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'
+            ].includes(m.matchType));
             setHasSpiderMatches(spiderMatches.length > 0);
-            
             if (hasSixteenfinalMatches) {
                 setSpiderLevel(4);
             } else if (hasEightfinalMatches) {
@@ -5287,309 +5250,305 @@ const SpiderApp = ({ userProfileData }) => {
             } else if (hasSemifinalMatches) {
                 setSpiderLevel(1);
             }
-            
             if (spiderMatches.length > 0) {
-                // Vytvoríme štruktúru z existujúcich zápasov
                 const spiderStructure = {
-                    final: spiderMatches.find(m => m.matchType === 'finále') || { 
-                        id: 'final', 
-                        homeTeam: '---', 
-                        awayTeam: '---', 
-                        homeScore: '', 
-                        awayScore: '', 
+                    final: spiderMatches.find(m => m.matchType === 'finále') || {
+                        id: 'final',
+                        homeTeam: '---',
+                        awayTeam: '---',
+                        homeScore: '',
+                        awayScore: '',
                         date: null,
                         exists: false
                     },
                     semiFinals: [
-                        spiderMatches.find(m => m.matchType === 'semifinále 1') || { 
-                            id: 'sf1', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'semifinále 1') || {
+                            id: 'sf1',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'semifinále 2') || { 
-                            id: 'sf2', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'semifinále 2') || {
+                            id: 'sf2',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         }
                     ],
                     quarterFinals: [
-                        spiderMatches.find(m => m.matchType === 'štvrťfinále 1') || { 
-                            id: 'qf1', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'štvrťfinále 1') || {
+                            id: 'qf1',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'štvrťfinále 2') || { 
-                            id: 'qf2', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'štvrťfinále 2') || {
+                            id: 'qf2',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'štvrťfinále 3') || { 
-                            id: 'qf3', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'štvrťfinále 3') || {
+                            id: 'qf3',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'štvrťfinále 4') || { 
-                            id: 'qf4', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'štvrťfinále 4') || {
+                            id: 'qf4',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         }
                     ],
                     eightFinals: [
-                        spiderMatches.find(m => m.matchType === 'osemfinále 1') || { 
-                            id: 'ef1', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'osemfinále 1') || {
+                            id: 'ef1',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'osemfinále 2') || { 
-                            id: 'ef2', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'osemfinále 2') || {
+                            id: 'ef2',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'osemfinále 3') || { 
-                            id: 'ef3', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'osemfinále 3') || {
+                            id: 'ef3',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'osemfinále 4') || { 
-                            id: 'ef4', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'osemfinále 4') || {
+                            id: 'ef4',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'osemfinále 5') || { 
-                            id: 'ef5', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'osemfinále 5') || {
+                            id: 'ef5',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'osemfinále 6') || { 
-                            id: 'ef6', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'osemfinále 6') || {
+                            id: 'ef6',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'osemfinále 7') || { 
-                            id: 'ef7', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'osemfinále 7') || {
+                            id: 'ef7',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'osemfinále 8') || { 
-                            id: 'ef8', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'osemfinále 8') || {
+                            id: 'ef8',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         }
                     ],
                     sixteenFinals: [
-                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 1') || { 
-                            id: 'sf1', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 1') || {
+                            id: 'sf1',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 2') || { 
-                            id: 'sf2', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 2') || {
+                            id: 'sf2',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 3') || { 
-                            id: 'sf3', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 3') || {
+                            id: 'sf3',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 4') || { 
-                            id: 'sf4', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 4') || {
+                            id: 'sf4',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 5') || { 
-                            id: 'sf5', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 5') || {
+                            id: 'sf5',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 6') || { 
-                            id: 'sf6', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 6') || {
+                            id: 'sf6',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 7') || { 
-                            id: 'sf7', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 7') || {
+                            id: 'sf7',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 8') || { 
-                            id: 'sf8', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 8') || {
+                            id: 'sf8',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 9') || { 
-                            id: 'sf9', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 9') || {
+                            id: 'sf9',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 10') || { 
-                            id: 'sf10', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 10') || {
+                            id: 'sf10',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 11') || { 
-                            id: 'sf11', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 11') || {
+                            id: 'sf11',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 12') || { 
-                            id: 'sf12', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 12') || {
+                            id: 'sf12',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 13') || { 
-                            id: 'sf13', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 13') || {
+                            id: 'sf13',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 14') || { 
-                            id: 'sf14', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 14') || {
+                            id: 'sf14',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 15') || { 
-                            id: 'sf15', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 15') || {
+                            id: 'sf15',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         },
-                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 16') || { 
-                            id: 'sf16', 
-                            homeTeam: '---', 
-                            awayTeam: '---', 
-                            homeScore: '', 
-                            awayScore: '', 
+                        spiderMatches.find(m => m.matchType === 'šestnásťfinále 16') || {
+                            id: 'sf16',
+                            homeTeam: '---',
+                            awayTeam: '---',
+                            homeScore: '',
+                            awayScore: '',
                             date: null,
                             exists: false
                         }
                     ],
-                    thirdPlace: spiderMatches.find(m => m.matchType === 'o 3. miesto') || { 
-                        id: 'third', 
-                        homeTeam: '---', 
-                        awayTeam: '---', 
-                        homeScore: '', 
-                        awayScore: '', 
+                    thirdPlace: spiderMatches.find(m => m.matchType === 'o 3. miesto') || {
+                        id: 'third',
+                        homeTeam: '---',
+                        awayTeam: '---',
+                        homeScore: '',
+                        awayScore: '',
                         date: null,
                         exists: false
                     }
                 };
-                
-                // Označíme existujúce zápasy a naplníme ich dátami
                 spiderMatches.forEach(match => {
                     if (match.matchType === 'finále') {
                         spiderStructure.final.exists = true;
@@ -5679,94 +5638,70 @@ const SpiderApp = ({ userProfileData }) => {
                         }
                     }
                 });
-                
                 setSpiderData(spiderStructure);
             } else {
-                // Žiadne pavúkové zápasy - nezobrazujeme boxy
                 setSpiderData(null);
             }
         } else {
-            // Žiadna vybratá kategória
             setSpiderData(null);
             setHasSpiderMatches(false);
         }
     }, [selectedCategory, allMatches]);
-
-    // Funkcia na vymazanie jednotlivého pavúkového zápasu a všetkých podradených zápasov
     const deleteSingleMatch = async (matchId, matchType) => {
         if (!window.db) {
             window.showGlobalNotification('Databáza nie je inicializovaná', 'error');
             return;
         }
-    
         if (userProfileData?.role !== 'admin') {
             window.showGlobalNotification('Na mazanie zápasov potrebujete administrátorské práva', 'error');
             return;
         }
-    
         setGenerationInProgress(true);
-        
         try {
-            // Najprv získame dáta zápasu, ktorý mažeme
             const matchToDelete = allMatches.find(m => m.id === matchId);
-            
             if (!matchToDelete) {
                 window.showGlobalNotification('Zápas sa nenašiel', 'error');
                 return;
             }
-    
-            // Funkcia na rekurzívne zmazanie všetkých podradených zápasov
             const deleteChildMatches = async (parentMatchType) => {
                 let childMatchesToDelete = [];
-                
-                // Ak mažeme finále, mažeme všetky pavúkové zápasy v kategórii
                 if (parentMatchType === 'finále') {
-                    childMatchesToDelete = allMatches.filter(m => 
-                        m.categoryId === selectedCategory && 
-                        m.matchType && 
-                        ['semifinále 1', 'semifinále 2', 'o 3. miesto', 
-                         'štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4',
-                         'osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
-                         'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8',
-                         'šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
-                         'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
-                         'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
-                         'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'].includes(m.matchType)
+                    childMatchesToDelete = allMatches.filter(m =>
+                        m.categoryId === selectedCategory &&
+                        m.matchType && ['semifinále 1', 'semifinále 2', 'o 3. miesto',
+                            'štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4',
+                            'osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
+                            'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8',
+                            'šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
+                            'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
+                            'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
+                            'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'
+                        ].includes(m.matchType)
                     );
-                }
-                // Ak mažeme semifinále 1, mažeme všetky zápasy v jeho vetve
-                else if (parentMatchType === 'semifinále 1') {
-                    childMatchesToDelete = allMatches.filter(m => 
-                        m.categoryId === selectedCategory && 
-                        m.matchType && 
-                        ['štvrťfinále 1', 'štvrťfinále 2', 
-                         'osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
-                         'šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
-                         'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8'].includes(m.matchType)
+                } else if (parentMatchType === 'semifinále 1') {
+                    childMatchesToDelete = allMatches.filter(m =>
+                        m.categoryId === selectedCategory &&
+                        m.matchType && ['štvrťfinále 1', 'štvrťfinále 2',
+                            'osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
+                            'šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
+                            'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8'
+                        ].includes(m.matchType)
                     );
-                }
-                // Ak mažeme semifinále 2, mažeme všetky zápasy v jeho vetve
-                else if (parentMatchType === 'semifinále 2') {
-                    childMatchesToDelete = allMatches.filter(m => 
-                        m.categoryId === selectedCategory && 
-                        m.matchType && 
-                        ['štvrťfinále 3', 'štvrťfinále 4',
-                         'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8',
-                         'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
-                         'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'].includes(m.matchType)
+                } else if (parentMatchType === 'semifinále 2') {
+                    childMatchesToDelete = allMatches.filter(m =>
+                        m.categoryId === selectedCategory &&
+                        m.matchType && ['štvrťfinále 3', 'štvrťfinále 4',
+                            'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8',
+                            'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
+                            'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'
+                        ].includes(m.matchType)
                     );
-                }
-                // Ak mažeme o 3. miesto, NEMAŽEME žiadne podradené zápasy - IBA TENTO JEDEN ZÁPAS
-                else if (parentMatchType === 'o 3. miesto') {
-                    childMatchesToDelete = []; // Žiadne podradené zápasy
-                }
-                // Ak mažeme štvrťfinále, mažeme všetky zápasy pod ním
-                else if (parentMatchType.startsWith('štvrťfinále')) {
+                } else if (parentMatchType === 'o 3. miesto') {
+                    childMatchesToDelete = [];
+                } else if (parentMatchType.startsWith('štvrťfinále')) {
                     const qfNumber = parseInt(parentMatchType.split(' ')[1]);
-                    
                     let eightfinalNumbers = [];
                     let sixteenfinalNumbers = [];
-                    
                     if (qfNumber === 1) {
                         eightfinalNumbers = [1, 2];
                         sixteenfinalNumbers = [1, 2, 3, 4];
@@ -5780,19 +5715,15 @@ const SpiderApp = ({ userProfileData }) => {
                         eightfinalNumbers = [7, 8];
                         sixteenfinalNumbers = [13, 14, 15, 16];
                     }
-                    
-                    childMatchesToDelete = allMatches.filter(m => 
-                        m.categoryId === selectedCategory && 
+                    childMatchesToDelete = allMatches.filter(m =>
+                        m.categoryId === selectedCategory &&
                         m.matchType && (
                             eightfinalNumbers.some(num => m.matchType === `osemfinále ${num}`) ||
                             sixteenfinalNumbers.some(num => m.matchType === `šestnásťfinále ${num}`)
                         )
                     );
-                }
-                // Ak mažeme osemfinále, mažeme všetky zápasy pod ním
-                else if (parentMatchType.startsWith('osemfinále')) {
+                } else if (parentMatchType.startsWith('osemfinále')) {
                     const efNumber = parseInt(parentMatchType.split(' ')[1]);
-                    
                     let sixteenfinalNumbers = [];
                     if (efNumber === 1) sixteenfinalNumbers = [1, 2];
                     else if (efNumber === 2) sixteenfinalNumbers = [3, 4];
@@ -5802,41 +5733,28 @@ const SpiderApp = ({ userProfileData }) => {
                     else if (efNumber === 6) sixteenfinalNumbers = [11, 12];
                     else if (efNumber === 7) sixteenfinalNumbers = [13, 14];
                     else if (efNumber === 8) sixteenfinalNumbers = [15, 16];
-                    
-                    childMatchesToDelete = allMatches.filter(m => 
-                        m.categoryId === selectedCategory && 
-                        m.matchType && 
+                    childMatchesToDelete = allMatches.filter(m =>
+                        m.categoryId === selectedCategory &&
+                        m.matchType &&
                         sixteenfinalNumbers.some(num => m.matchType === `šestnásťfinále ${num}`)
                     );
                 }
-                
                 return childMatchesToDelete;
             };
-    
-            // Získame všetky podradené zápasy, ktoré treba zmazať
             const childMatches = await deleteChildMatches(matchType);
-            
-            // Vytvoríme pole všetkých zápasov na zmazanie (vrátane aktuálneho)
             const allMatchesToDelete = [matchToDelete, ...childMatches];
-            
-            // Odstránime duplicity (ak nejaký zápas patrí do viacerých kategórií)
-            const uniqueMatchesToDelete = allMatchesToDelete.filter((match, index, self) => 
+            const uniqueMatchesToDelete = allMatchesToDelete.filter((match, index, self) =>
                 index === self.findIndex(m => m.id === match.id)
             );
-    
-            // Pre každý zápas, ktorý mažeme, aktualizujeme nadradené zápasy (LEN AK TO NIE JE O 3. MIEST0)
             for (const match of uniqueMatchesToDelete) {
-                // Ak mažeme šestnásťfinálový zápas, aktualizujeme príslušný osemfinálový zápas
                 if (match.matchType.startsWith('šestnásťfinále')) {
                     const matchNumber = parseInt(match.matchType.split(' ')[1]);
                     const eightfinalNumber = Math.ceil(matchNumber / 2);
                     const position = matchNumber % 2 === 1 ? 'home' : 'away';
-                    
-                    const eightfinalMatch = allMatches.find(m => 
-                        m.categoryId === selectedCategory && 
+                    const eightfinalMatch = allMatches.find(m =>
+                        m.categoryId === selectedCategory &&
                         m.matchType === `osemfinále ${eightfinalNumber}`
                     );
-                    
                     if (eightfinalMatch && !uniqueMatchesToDelete.some(m => m.id === eightfinalMatch.id)) {
                         const updateData = {};
                         if (position === 'home') {
@@ -5846,15 +5764,10 @@ const SpiderApp = ({ userProfileData }) => {
                         }
                         await updateDoc(doc(window.db, 'matches', eightfinalMatch.id), updateData);
                     }
-                }
-                
-                // Ak mažeme osemfinálový zápas, aktualizujeme príslušný štvrťfinálový zápas
-                else if (match.matchType.startsWith('osemfinále')) {
+                } else if (match.matchType.startsWith('osemfinále')) {
                     const matchNumber = parseInt(match.matchType.split(' ')[1]);
-                    
                     let quarterfinalMatchType = '';
                     let position = '';
-                    
                     if (matchNumber === 1 || matchNumber === 2) {
                         quarterfinalMatchType = 'štvrťfinále 1';
                         position = matchNumber === 1 ? 'home' : 'away';
@@ -5868,12 +5781,10 @@ const SpiderApp = ({ userProfileData }) => {
                         quarterfinalMatchType = 'štvrťfinále 4';
                         position = matchNumber === 7 ? 'home' : 'away';
                     }
-                    
-                    const quarterfinalMatch = allMatches.find(m => 
-                        m.categoryId === selectedCategory && 
+                    const quarterfinalMatch = allMatches.find(m =>
+                        m.categoryId === selectedCategory &&
                         m.matchType === quarterfinalMatchType
                     );
-                    
                     if (quarterfinalMatch && !uniqueMatchesToDelete.some(m => m.id === quarterfinalMatch.id)) {
                         const updateData = {};
                         if (position === 'home') {
@@ -5883,15 +5794,10 @@ const SpiderApp = ({ userProfileData }) => {
                         }
                         await updateDoc(doc(window.db, 'matches', quarterfinalMatch.id), updateData);
                     }
-                }
-                
-                // Ak mažeme štvrťfinálový zápas, aktualizujeme príslušný semifinálový zápas
-                else if (match.matchType.startsWith('štvrťfinále')) {
+                } else if (match.matchType.startsWith('štvrťfinále')) {
                     const matchNumber = parseInt(match.matchType.split(' ')[1]);
-                    
                     let semifinalMatchType = '';
                     let position = '';
-                    
                     if (matchNumber === 1 || matchNumber === 2) {
                         semifinalMatchType = 'semifinále 1';
                         position = matchNumber === 1 ? 'home' : 'away';
@@ -5899,12 +5805,10 @@ const SpiderApp = ({ userProfileData }) => {
                         semifinalMatchType = 'semifinále 2';
                         position = matchNumber === 3 ? 'home' : 'away';
                     }
-                    
-                    const semifinalMatch = allMatches.find(m => 
-                        m.categoryId === selectedCategory && 
+                    const semifinalMatch = allMatches.find(m =>
+                        m.categoryId === selectedCategory &&
                         m.matchType === semifinalMatchType
                     );
-                    
                     if (semifinalMatch && !uniqueMatchesToDelete.some(m => m.id === semifinalMatch.id)) {
                         const updateData = {};
                         if (position === 'home') {
@@ -5914,22 +5818,16 @@ const SpiderApp = ({ userProfileData }) => {
                         }
                         await updateDoc(doc(window.db, 'matches', semifinalMatch.id), updateData);
                     }
-                }
-                
-                // Ak mažeme semifinálový zápas, aktualizujeme finále a o 3. miesto
-                else if (match.matchType.startsWith('semifinále')) {
+                } else if (match.matchType.startsWith('semifinále')) {
                     const matchNumber = parseInt(match.matchType.split(' ')[1]);
-                    
-                    const finalMatch = allMatches.find(m => 
-                        m.categoryId === selectedCategory && 
+                    const finalMatch = allMatches.find(m =>
+                        m.categoryId === selectedCategory &&
                         m.matchType === 'finále'
                     );
-                    
-                    const thirdPlaceMatch = allMatches.find(m => 
-                        m.categoryId === selectedCategory && 
+                    const thirdPlaceMatch = allMatches.find(m =>
+                        m.categoryId === selectedCategory &&
                         m.matchType === 'o 3. miesto'
                     );
-                    
                     if (finalMatch && !uniqueMatchesToDelete.some(m => m.id === finalMatch.id)) {
                         if (matchNumber === 1) {
                             await updateDoc(doc(window.db, 'matches', finalMatch.id), {
@@ -5941,7 +5839,6 @@ const SpiderApp = ({ userProfileData }) => {
                             });
                         }
                     }
-                    
                     if (thirdPlaceMatch && !uniqueMatchesToDelete.some(m => m.id === thirdPlaceMatch.id)) {
                         if (matchNumber === 1) {
                             await updateDoc(doc(window.db, 'matches', thirdPlaceMatch.id), {
@@ -5954,25 +5851,17 @@ const SpiderApp = ({ userProfileData }) => {
                         }
                     }
                 }
-                
-                // Pre zápas o 3. miesto NEROBÍME ŽIADNE AKTUALIZÁCIE nadradených zápasov
             }
-    
-            // Vymažeme všetky zápasy
             for (const match of uniqueMatchesToDelete) {
                 await deleteDoc(doc(window.db, 'matches', match.id));
             }
-            
-            // Zostavíme správu o počte zmazaných zápasov
             let message;
             if (uniqueMatchesToDelete.length === 1) {
                 message = `Zápas ${matchType} bol zmazaný`;
             } else {
                 message = `Zmazaných ${uniqueMatchesToDelete.length} zápasov (${matchType} a všetky podradené zápasy)`;
             }
-            
             window.showGlobalNotification(message, 'success');
-    
         } catch (error) {
             console.error('Chyba pri mazaní zápasu:', error);
             window.showGlobalNotification('Chyba pri mazaní zápasu: ' + error.message, 'error');
@@ -5980,75 +5869,57 @@ const SpiderApp = ({ userProfileData }) => {
             setGenerationInProgress(false);
         }
     };
-
-    // Funkcia na vytvorenie štruktúry pavúka a uloženie do databázy (do kolekcie 'matches')
     const generateSpider = async () => {
         const categoryId = selectedCategory;
-        
         if (!categoryId) {
             window.showGlobalNotification('Vyberte kategóriu', 'error');
             return;
         }
-    
         if (!window.db) {
             window.showGlobalNotification('Databáza nie je inicializovaná', 'error');
             return;
         }
-    
         if (userProfileData?.role !== 'admin') {
             window.showGlobalNotification('Na generovanie pavúka potrebujete administrátorské práva', 'error');
             return;
         }
-    
         setGenerationInProgress(true);
-        
         try {
-            // Zistíme, či už existujú pavúkové zápasy pre túto kategóriu
-            const existingSpiderMatches = allMatches.filter(m => 
-                m.categoryId === categoryId && 
-                m.matchType && 
-                ['finále', 'semifinále 1', 'semifinále 2', 'o 3. miesto', 
-                 'štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4',
-                 'osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
-                 'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8',
-                 'šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
-                 'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
-                 'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
-                 'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'].includes(m.matchType)
+            const existingSpiderMatches = allMatches.filter(m =>
+                m.categoryId === categoryId &&
+                m.matchType && ['finále', 'semifinále 1', 'semifinále 2', 'o 3. miesto',
+                    'štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4',
+                    'osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
+                    'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8',
+                    'šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
+                    'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
+                    'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
+                    'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'
+                ].includes(m.matchType)
             );
-            
             const hasSemifinals = existingSpiderMatches.some(m => ['semifinále 1', 'semifinále 2'].includes(m.matchType));
             const hasQuarterfinals = existingSpiderMatches.some(m => ['štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4'].includes(m.matchType));
             const hasEightfinals = existingSpiderMatches.some(m => ['osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
-                                                                     'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8'].includes(m.matchType));
+                'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8'
+            ].includes(m.matchType));
             const hasSixteenfinals = existingSpiderMatches.some(m => ['šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
-                                                                      'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
-                                                                      'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
-                                                                      'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'].includes(m.matchType));
-            
-            // Ak už existujú šestnásťfinále, nebudeme generovať nič
+                'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
+                'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
+                'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'
+            ].includes(m.matchType));
             if (hasSixteenfinals) {
                 window.showGlobalNotification('Pavúk už má šestnásťfinále. Ďalšia úroveň zatiaľ nie je implementovaná.', 'warning');
                 setGenerationInProgress(false);
                 return;
             }
-            
-            // Získanie názvu kategórie
             const category = categories.find(c => c.id === categoryId);
             const categoryName = category ? category.name : `Kategória ${categoryId}`;
-            
-            // Odstránenie diakritiky z názvu kategórie pre identifikátory
             const categoryWithoutDiacritics = categoryName
                 .normalize('NFD')
-                .replace(/[\u0300-\u036f]/g, ''); // odstráni diakritiku, ale zachová medzery
-            
+                .replace(/[\u0300-\u036f]/g, '');
             let matchesToSave = [];
-            
             if (!hasSemifinals) {
-                // Prvé generovanie - semifinále, finále, o 3. miesto
-                matchesToSave = [
-                    // Semifinále 1
-                    {
+                matchesToSave = [{
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---',
                         time: '--:--',
@@ -6062,7 +5933,6 @@ const SpiderApp = ({ userProfileData }) => {
                         createdBy: userProfileData?.email || 'unknown',
                         createdByUid: userProfileData?.uid || null
                     },
-                    // Semifinále 2
                     {
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---',
@@ -6077,7 +5947,6 @@ const SpiderApp = ({ userProfileData }) => {
                         createdBy: userProfileData?.email || 'unknown',
                         createdByUid: userProfileData?.uid || null
                     },
-                    // Finále
                     {
                         homeTeamIdentifier: `${categoryWithoutDiacritics} WSF01`,
                         awayTeamIdentifier: `${categoryWithoutDiacritics} WSF02`,
@@ -6092,7 +5961,6 @@ const SpiderApp = ({ userProfileData }) => {
                         createdBy: userProfileData?.email || 'unknown',
                         createdByUid: userProfileData?.uid || null
                     },
-                    // o 3. miesto
                     {
                         homeTeamIdentifier: `${categoryWithoutDiacritics} LSF01`,
                         awayTeamIdentifier: `${categoryWithoutDiacritics} LSF02`,
@@ -6108,13 +5976,9 @@ const SpiderApp = ({ userProfileData }) => {
                         createdByUid: userProfileData?.uid || null
                     }
                 ];
-                
                 setSpiderLevel(1);
             } else if (!hasQuarterfinals) {
-                // Druhé generovanie - štvrťfinále (4 zápasy)
-                matchesToSave = [
-                    // Štvrťfinále 1
-                    {
+                matchesToSave = [{
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---',
                         time: '--:--',
@@ -6128,7 +5992,6 @@ const SpiderApp = ({ userProfileData }) => {
                         createdBy: userProfileData?.email || 'unknown',
                         createdByUid: userProfileData?.uid || null
                     },
-                    // Štvrťfinále 2
                     {
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---',
@@ -6143,7 +6006,6 @@ const SpiderApp = ({ userProfileData }) => {
                         createdBy: userProfileData?.email || 'unknown',
                         createdByUid: userProfileData?.uid || null
                     },
-                    // Štvrťfinále 3
                     {
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---',
@@ -6158,7 +6020,6 @@ const SpiderApp = ({ userProfileData }) => {
                         createdBy: userProfileData?.email || 'unknown',
                         createdByUid: userProfileData?.uid || null
                     },
-                    // Štvrťfinále 4
                     {
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---',
@@ -6174,31 +6035,23 @@ const SpiderApp = ({ userProfileData }) => {
                         createdByUid: userProfileData?.uid || null
                     }
                 ];
-
-                // Nájdeme existujúce semifinálové zápasy a aktualizujeme ich identifikátory
                 const semifinal1 = existingSpiderMatches.find(m => m.matchType === 'semifinále 1');
                 const semifinal2 = existingSpiderMatches.find(m => m.matchType === 'semifinále 2');
-
                 if (semifinal1) {
                     await updateDoc(doc(window.db, 'matches', semifinal1.id), {
                         homeTeamIdentifier: `${categoryWithoutDiacritics} WQF01`,
                         awayTeamIdentifier: `${categoryWithoutDiacritics} WQF02`
                     });
                 }
-
                 if (semifinal2) {
                     await updateDoc(doc(window.db, 'matches', semifinal2.id), {
                         homeTeamIdentifier: `${categoryWithoutDiacritics} WQF03`,
                         awayTeamIdentifier: `${categoryWithoutDiacritics} WQF04`
                     });
                 }
-                
                 setSpiderLevel(2);
             } else if (!hasEightfinals) {
-                // Tretie generovanie - osemfinále (8 zápasov)
-                matchesToSave = [
-                    // Osemfinále 1
-                    {
+                matchesToSave = [{
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---',
                         time: '--:--',
@@ -6212,7 +6065,6 @@ const SpiderApp = ({ userProfileData }) => {
                         createdBy: userProfileData?.email || 'unknown',
                         createdByUid: userProfileData?.uid || null
                     },
-                    // Osemfinále 2
                     {
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---',
@@ -6227,7 +6079,6 @@ const SpiderApp = ({ userProfileData }) => {
                         createdBy: userProfileData?.email || 'unknown',
                         createdByUid: userProfileData?.uid || null
                     },
-                    // Osemfinále 3
                     {
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---',
@@ -6242,7 +6093,6 @@ const SpiderApp = ({ userProfileData }) => {
                         createdBy: userProfileData?.email || 'unknown',
                         createdByUid: userProfileData?.uid || null
                     },
-                    // Osemfinále 4
                     {
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---',
@@ -6257,7 +6107,6 @@ const SpiderApp = ({ userProfileData }) => {
                         createdBy: userProfileData?.email || 'unknown',
                         createdByUid: userProfileData?.uid || null
                     },
-                    // Osemfinále 5
                     {
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---',
@@ -6272,7 +6121,6 @@ const SpiderApp = ({ userProfileData }) => {
                         createdBy: userProfileData?.email || 'unknown',
                         createdByUid: userProfileData?.uid || null
                     },
-                    // Osemfinále 6
                     {
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---',
@@ -6287,7 +6135,6 @@ const SpiderApp = ({ userProfileData }) => {
                         createdBy: userProfileData?.email || 'unknown',
                         createdByUid: userProfileData?.uid || null
                     },
-                    // Osemfinále 7
                     {
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---',
@@ -6302,7 +6149,6 @@ const SpiderApp = ({ userProfileData }) => {
                         createdBy: userProfileData?.email || 'unknown',
                         createdByUid: userProfileData?.uid || null
                     },
-                    // Osemfinále 8
                     {
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---',
@@ -6318,47 +6164,37 @@ const SpiderApp = ({ userProfileData }) => {
                         createdByUid: userProfileData?.uid || null
                     }
                 ];
-
-                // Nájdeme existujúce štvrťfinálové zápasy a aktualizujeme ich identifikátory
                 const quarterfinal1 = existingSpiderMatches.find(m => m.matchType === 'štvrťfinále 1');
                 const quarterfinal2 = existingSpiderMatches.find(m => m.matchType === 'štvrťfinále 2');
                 const quarterfinal3 = existingSpiderMatches.find(m => m.matchType === 'štvrťfinále 3');
                 const quarterfinal4 = existingSpiderMatches.find(m => m.matchType === 'štvrťfinále 4');
-
                 if (quarterfinal1) {
                     await updateDoc(doc(window.db, 'matches', quarterfinal1.id), {
                         homeTeamIdentifier: `${categoryWithoutDiacritics} W8F01`,
                         awayTeamIdentifier: `${categoryWithoutDiacritics} W8F02`
                     });
                 }
-
                 if (quarterfinal2) {
                     await updateDoc(doc(window.db, 'matches', quarterfinal2.id), {
                         homeTeamIdentifier: `${categoryWithoutDiacritics} W8F03`,
                         awayTeamIdentifier: `${categoryWithoutDiacritics} W8F04`
                     });
                 }
-
                 if (quarterfinal3) {
                     await updateDoc(doc(window.db, 'matches', quarterfinal3.id), {
                         homeTeamIdentifier: `${categoryWithoutDiacritics} W8F05`,
                         awayTeamIdentifier: `${categoryWithoutDiacritics} W8F06`
                     });
                 }
-
                 if (quarterfinal4) {
                     await updateDoc(doc(window.db, 'matches', quarterfinal4.id), {
                         homeTeamIdentifier: `${categoryWithoutDiacritics} W8F07`,
                         awayTeamIdentifier: `${categoryWithoutDiacritics} W8F08`
                     });
                 }
-                
                 setSpiderLevel(3);
             } else {
-                // Štvrté generovanie - šestnásťfinále (16 zápasov)
                 matchesToSave = [];
-                
-                // Vytvoríme 16 šestnásťfinálových zápasov
                 for (let i = 1; i <= 16; i++) {
                     matchesToSave.push({
                         homeTeamIdentifier: '---',
@@ -6375,28 +6211,20 @@ const SpiderApp = ({ userProfileData }) => {
                         createdByUid: userProfileData?.uid || null
                     });
                 }
-
-                // Nájdeme existujúce osemfinálové zápasy a aktualizujeme ich identifikátory
                 for (let i = 1; i <= 8; i++) {
                     const eightfinalMatch = existingSpiderMatches.find(m => m.matchType === `osemfinále ${i}`);
-                    
                     if (eightfinalMatch) {
                         const homeIdentifier = `W16F${(i * 2) - 1}`;
                         const awayIdentifier = `W16F${i * 2}`;
-                        
                         await updateDoc(doc(window.db, 'matches', eightfinalMatch.id), {
                             homeTeamIdentifier: `${categoryWithoutDiacritics} ${homeIdentifier}`,
                             awayTeamIdentifier: `${categoryWithoutDiacritics} ${awayIdentifier}`
                         });
                     }
                 }
-                
                 setSpiderLevel(4);
             }
-    
-            // Uložíme zápasy do Firebase
             const matchesRef = collection(window.db, 'matches');
-            
             const savedMatches = [];
             for (const match of matchesToSave) {
                 const docRef = await addDoc(matchesRef, match);
@@ -6406,12 +6234,9 @@ const SpiderApp = ({ userProfileData }) => {
                     exists: true
                 });
             }
-    
-            // Počkáme chvíľu, aby sa dáta stihli načítať
             setTimeout(() => {
                 setGenerationInProgress(false);
             }, 1000);
-            
             let message;
             if (!hasSemifinals) {
                 message = `Pavúk bol vygenerovaný a uložených ${savedMatches.length} zápasov do databázy`;
@@ -6422,59 +6247,42 @@ const SpiderApp = ({ userProfileData }) => {
             } else {
                 message = `Šestnásťfinále bolo vygenerované (${savedMatches.length} zápasov)`;
             }
-            
             window.showGlobalNotification(message, 'success');
-    
         } catch (error) {
             console.error('Chyba pri generovaní pavúka:', error);
             window.showGlobalNotification('Chyba pri generovaní pavúka: ' + error.message, 'error');
             setGenerationInProgress(false);
         }
     };
-
-    // Funkcia na vytvorenie jednotlivého chýbajúceho zápasu
     const generateSingleMatch = async (matchType) => {
         const categoryId = selectedCategory;
-        
         if (!categoryId) {
             window.showGlobalNotification('Vyberte kategóriu', 'error');
             return;
         }
-    
         if (!window.db) {
             window.showGlobalNotification('Databáza nie je inicializovaná', 'error');
             return;
         }
-    
         if (userProfileData?.role !== 'admin') {
             window.showGlobalNotification('Na generovanie zápasu potrebujete administrátorské práva', 'error');
             return;
         }
-    
         setGenerationInProgress(true);
-        
         try {
-            // Skontrolujeme, či už zápas neexistuje
-            const existingMatch = allMatches.find(m => 
-                m.categoryId === categoryId && 
+            const existingMatch = allMatches.find(m =>
+                m.categoryId === categoryId &&
                 m.matchType === matchType
             );
-            
             if (existingMatch) {
                 window.showGlobalNotification('Tento zápas už existuje', 'warning');
                 return;
             }
-    
-            // Získanie názvu kategórie
             const category = categories.find(c => c.id === categoryId);
             const categoryName = category ? category.name : `Kategória ${categoryId}`;
-            
-            // Odstránenie diakritiky z názvu kategórie pre identifikátory
             const categoryWithoutDiacritics = categoryName
                 .normalize('NFD')
                 .replace(/[\u0300-\u036f]/g, '');
-            
-            // Príprava dát pre zápas podľa typu
             let matchData = {
                 homeTeamIdentifier: '---',
                 awayTeamIdentifier: '---',
@@ -6489,50 +6297,28 @@ const SpiderApp = ({ userProfileData }) => {
                 createdBy: userProfileData?.email || 'unknown',
                 createdByUid: userProfileData?.uid || null
             };
-            
-            // Pre šestnásťfinálový zápas - nastavíme identifikátory podľa toho, či existujú podradené zápasy
-            if (matchType.startsWith('šestnásťfinále')) {
-                // Šestnásťfinále nemá podradené zápasy, takže identifikátory zostávajú '---'
-            }
-            
-            // Pre osemfinálový zápas - nastavíme identifikátory podľa existujúcich šestnásťfinálových zápasov
-            else if (matchType.startsWith('osemfinále')) {
+            if (matchType.startsWith('šestnásťfinále')) {} else if (matchType.startsWith('osemfinále')) {
                 const matchNumber = parseInt(matchType.split(' ')[1]);
-                
-                // Zistíme, ktoré šestnásťfinálové zápasy patria pod tento osemfinálový zápas
                 const sixteenfinal1Number = (matchNumber * 2) - 1;
                 const sixteenfinal2Number = matchNumber * 2;
-                
-                // Skontrolujeme, či existujú príslušné šestnásťfinálové zápasy
-                const sixteenfinal1Exists = allMatches.some(m => 
-                    m.categoryId === selectedCategory && 
+                const sixteenfinal1Exists = allMatches.some(m =>
+                    m.categoryId === selectedCategory &&
                     m.matchType === `šestnásťfinále ${sixteenfinal1Number}`
                 );
-                
-                const sixteenfinal2Exists = allMatches.some(m => 
-                    m.categoryId === selectedCategory && 
+                const sixteenfinal2Exists = allMatches.some(m =>
+                    m.categoryId === selectedCategory &&
                     m.matchType === `šestnásťfinále ${sixteenfinal2Number}`
                 );
-                
-                // Ak existuje šestnásťfinále 1, nastavíme homeTeamIdentifier, inak necháme '---'
                 if (sixteenfinal1Exists) {
                     matchData.homeTeamIdentifier = `${categoryWithoutDiacritics} W16F${sixteenfinal1Number}`;
                 }
-                
-                // Ak existuje šestnásťfinále 2, nastavíme awayTeamIdentifier, inak necháme '---'
                 if (sixteenfinal2Exists) {
                     matchData.awayTeamIdentifier = `${categoryWithoutDiacritics} W16F${sixteenfinal2Number}`;
                 }
-            }
-            
-            // Pre štvrťfinálový zápas - nastavíme identifikátory podľa existujúcich osemfinálových zápasov
-            else if (matchType.startsWith('štvrťfinále')) {
+            } else if (matchType.startsWith('štvrťfinále')) {
                 const matchNumber = parseInt(matchType.split(' ')[1]);
-                
-                // Zistíme, ktoré osemfinálové zápasy patria pod tento štvrťfinálový zápas
                 let eightfinal1Number, eightfinal2Number;
                 let homeIdentifier, awayIdentifier;
-                
                 if (matchNumber === 1) {
                     eightfinal1Number = 1;
                     eightfinal2Number = 2;
@@ -6554,36 +6340,24 @@ const SpiderApp = ({ userProfileData }) => {
                     homeIdentifier = 'W8F07';
                     awayIdentifier = 'W8F08';
                 }
-                
-                // Skontrolujeme, či existujú príslušné osemfinálové zápasy
-                const eightfinal1Exists = allMatches.some(m => 
-                    m.categoryId === selectedCategory && 
+                const eightfinal1Exists = allMatches.some(m =>
+                    m.categoryId === selectedCategory &&
                     m.matchType === `osemfinále ${eightfinal1Number}`
                 );
-                
-                const eightfinal2Exists = allMatches.some(m => 
-                    m.categoryId === selectedCategory && 
+                const eightfinal2Exists = allMatches.some(m =>
+                    m.categoryId === selectedCategory &&
                     m.matchType === `osemfinále ${eightfinal2Number}`
                 );
-                
-                // Ak existuje osemfinále 1, nastavíme homeTeamIdentifier, inak necháme '---'
                 if (eightfinal1Exists) {
                     matchData.homeTeamIdentifier = `${categoryWithoutDiacritics} ${homeIdentifier}`;
                 }
-                
-                // Ak existuje osemfinále 2, nastavíme awayTeamIdentifier, inak necháme '---'
                 if (eightfinal2Exists) {
                     matchData.awayTeamIdentifier = `${categoryWithoutDiacritics} ${awayIdentifier}`;
                 }
-            }
-            
-            // Pre semifinálový zápas - nastavíme identifikátory podľa existujúcich štvrťfinálových zápasov
-            else if (matchType.startsWith('semifinále')) {
-                const matchNumber = parseInt(matchType.split(' ')[1]); // 1 alebo 2
-                
+            } else if (matchType.startsWith('semifinále')) {
+                const matchNumber = parseInt(matchType.split(' ')[1]);
                 let quarterfinal1Number, quarterfinal2Number;
                 let homeIdentifier, awayIdentifier;
-                
                 if (matchNumber === 1) {
                     quarterfinal1Number = 1;
                     quarterfinal2Number = 2;
@@ -6595,124 +6369,77 @@ const SpiderApp = ({ userProfileData }) => {
                     homeIdentifier = 'WQF03';
                     awayIdentifier = 'WQF04';
                 }
-                
-                // Skontrolujeme, či existujú príslušné štvrťfinálové zápasy
-                const quarterfinal1Exists = allMatches.some(m => 
-                    m.categoryId === selectedCategory && 
+                const quarterfinal1Exists = allMatches.some(m =>
+                    m.categoryId === selectedCategory &&
                     m.matchType === `štvrťfinále ${quarterfinal1Number}`
                 );
-                
-                const quarterfinal2Exists = allMatches.some(m => 
-                    m.categoryId === selectedCategory && 
+                const quarterfinal2Exists = allMatches.some(m =>
+                    m.categoryId === selectedCategory &&
                     m.matchType === `štvrťfinále ${quarterfinal2Number}`
                 );
-                
-                // Ak existuje štvrťfinále 1, nastavíme homeTeamIdentifier, inak necháme '---'
                 if (quarterfinal1Exists) {
                     matchData.homeTeamIdentifier = `${categoryWithoutDiacritics} ${homeIdentifier}`;
                 }
-                
-                // Ak existuje štvrťfinále 2, nastavíme awayTeamIdentifier, inak necháme '---'
                 if (quarterfinal2Exists) {
                     matchData.awayTeamIdentifier = `${categoryWithoutDiacritics} ${awayIdentifier}`;
                 }
-            }
-            
-            // Pre finále - nastavíme identifikátory podľa existujúcich semifinálových zápasov
-            else if (matchType === 'finále') {
-                // Skontrolujeme, či existujú semifinálové zápasy
-                const semifinal1Exists = allMatches.some(m => 
-                    m.categoryId === selectedCategory && 
+            } else if (matchType === 'finále') {
+                const semifinal1Exists = allMatches.some(m =>
+                    m.categoryId === selectedCategory &&
                     m.matchType === 'semifinále 1'
                 );
-                
-                const semifinal2Exists = allMatches.some(m => 
-                    m.categoryId === selectedCategory && 
+                const semifinal2Exists = allMatches.some(m =>
+                    m.categoryId === selectedCategory &&
                     m.matchType === 'semifinále 2'
                 );
-                
-                // Ak existuje semifinále 1, nastavíme homeTeamIdentifier, inak necháme '---'
                 if (semifinal1Exists) {
                     matchData.homeTeamIdentifier = `${categoryWithoutDiacritics} WSF01`;
                 }
-                
-                // Ak existuje semifinále 2, nastavíme awayTeamIdentifier, inak necháme '---'
                 if (semifinal2Exists) {
                     matchData.awayTeamIdentifier = `${categoryWithoutDiacritics} WSF02`;
                 }
-            }
-            
-            // Pre o 3. miesto - nastavíme identifikátory podľa existujúcich semifinálových zápasov
-            else if (matchType === 'o 3. miesto') {
-                // Skontrolujeme, či existujú semifinálové zápasy
-                const semifinal1Exists = allMatches.some(m => 
-                    m.categoryId === selectedCategory && 
+            } else if (matchType === 'o 3. miesto') {
+                const semifinal1Exists = allMatches.some(m =>
+                    m.categoryId === selectedCategory &&
                     m.matchType === 'semifinále 1'
                 );
-                
-                const semifinal2Exists = allMatches.some(m => 
-                    m.categoryId === selectedCategory && 
+                const semifinal2Exists = allMatches.some(m =>
+                    m.categoryId === selectedCategory &&
                     m.matchType === 'semifinále 2'
                 );
-                
-                // Ak existuje semifinále 1, nastavíme homeTeamIdentifier, inak necháme '---'
                 if (semifinal1Exists) {
                     matchData.homeTeamIdentifier = `${categoryWithoutDiacritics} LSF01`;
                 }
-                
-                // Ak existuje semifinále 2, nastavíme awayTeamIdentifier, inak necháme '---'
                 if (semifinal2Exists) {
                     matchData.awayTeamIdentifier = `${categoryWithoutDiacritics} LSF02`;
                 }
             }
-            
-            // Uložíme zápas do Firebase
             const matchesRef = collection(window.db, 'matches');
             const docRef = await addDoc(matchesRef, matchData);
-            
-            // Po úspešnom vytvorení zápasu aktualizujeme nadväzujúce zápasy (o úroveň vyššie)
             const newMatchId = docRef.id;
-            
-            // Ak sme vytvorili šestnásťfinálový zápas, aktualizujeme príslušný osemfinálový zápas
             if (matchType.startsWith('šestnásťfinále')) {
-                // Získame číslo šestnásťfinále (1-16)
                 const matchNumber = parseInt(matchType.split(' ')[1]);
-                
-                // Určíme, ktorý osemfinálový zápas a ktorú pozíciu (domáci/hosť) treba aktualizovať
                 const eightfinalNumber = Math.ceil(matchNumber / 2);
                 const position = matchNumber % 2 === 1 ? 'home' : 'away';
                 const identifierSuffix = `W16F${matchNumber}`;
-                
-                // Nájdeme príslušný osemfinálový zápas
-                const eightfinalMatch = allMatches.find(m => 
-                    m.categoryId === selectedCategory && 
+                const eightfinalMatch = allMatches.find(m =>
+                    m.categoryId === selectedCategory &&
                     m.matchType === `osemfinále ${eightfinalNumber}`
                 );
-                
                 if (eightfinalMatch) {
-                    // Aktualizujeme príslušný identifikátor
                     const updateData = {};
                     if (position === 'home') {
                         updateData.homeTeamIdentifier = `${categoryWithoutDiacritics} ${identifierSuffix}`;
                     } else {
                         updateData.awayTeamIdentifier = `${categoryWithoutDiacritics} ${identifierSuffix}`;
                     }
-                    
                     await updateDoc(doc(window.db, 'matches', eightfinalMatch.id), updateData);
                 }
-            }
-            
-            // Ak sme vytvorili osemfinálový zápas, aktualizujeme príslušný štvrťfinálový zápas
-            else if (matchType.startsWith('osemfinále')) {
-                // Získame číslo osemfinále (1-8)
+            } else if (matchType.startsWith('osemfinále')) {
                 const matchNumber = parseInt(matchType.split(' ')[1]);
-                
-                // Určíme, ktorý štvrťfinálový zápas a ktorú pozíciu (domáci/hosť) treba aktualizovať
                 let quarterfinalMatchType = '';
-                let position = ''; // 'home' alebo 'away'
+                let position = '';
                 let identifierSuffix = '';
-                
-                // Mapovanie osemfinále na štvrťfinále
                 if (matchNumber === 1 || matchNumber === 2) {
                     quarterfinalMatchType = 'štvrťfinále 1';
                     position = matchNumber === 1 ? 'home' : 'away';
@@ -6730,37 +6457,24 @@ const SpiderApp = ({ userProfileData }) => {
                     position = matchNumber === 7 ? 'home' : 'away';
                     identifierSuffix = matchNumber === 7 ? 'W8F07' : 'W8F08';
                 }
-                
-                // Nájdeme príslušný štvrťfinálový zápas
-                const quarterfinalMatch = allMatches.find(m => 
-                    m.categoryId === selectedCategory && 
+                const quarterfinalMatch = allMatches.find(m =>
+                    m.categoryId === selectedCategory &&
                     m.matchType === quarterfinalMatchType
                 );
-                
                 if (quarterfinalMatch) {
-                    // Aktualizujeme príslušný identifikátor
                     const updateData = {};
                     if (position === 'home') {
                         updateData.homeTeamIdentifier = `${categoryWithoutDiacritics} ${identifierSuffix}`;
                     } else {
                         updateData.awayTeamIdentifier = `${categoryWithoutDiacritics} ${identifierSuffix}`;
                     }
-                    
                     await updateDoc(doc(window.db, 'matches', quarterfinalMatch.id), updateData);
                 }
-            }
-            
-            // Ak sme vytvorili štvrťfinálový zápas, aktualizujeme príslušný semifinálový zápas
-            else if (matchType.startsWith('štvrťfinále')) {
-                // Získame číslo štvrťfinále (1-4)
+            } else if (matchType.startsWith('štvrťfinále')) {
                 const matchNumber = parseInt(matchType.split(' ')[1]);
-                
-                // Určíme, ktorý semifinálový zápas a ktorú pozíciu treba aktualizovať
                 let semifinalMatchType = '';
                 let position = '';
                 let identifierSuffix = '';
-                
-                // Mapovanie štvrťfinále na semifinále
                 if (matchNumber === 1 || matchNumber === 2) {
                     semifinalMatchType = 'semifinále 1';
                     position = matchNumber === 1 ? 'home' : 'away';
@@ -6770,75 +6484,53 @@ const SpiderApp = ({ userProfileData }) => {
                     position = matchNumber === 3 ? 'home' : 'away';
                     identifierSuffix = matchNumber === 3 ? 'WQF03' : 'WQF04';
                 }
-                
-                // Nájdeme príslušný semifinálový zápas
-                const semifinalMatch = allMatches.find(m => 
-                    m.categoryId === selectedCategory && 
+                const semifinalMatch = allMatches.find(m =>
+                    m.categoryId === selectedCategory &&
                     m.matchType === semifinalMatchType
                 );
-                
                 if (semifinalMatch) {
-                    // Aktualizujeme príslušný identifikátor
                     const updateData = {};
                     if (position === 'home') {
                         updateData.homeTeamIdentifier = `${categoryWithoutDiacritics} ${identifierSuffix}`;
                     } else {
                         updateData.awayTeamIdentifier = `${categoryWithoutDiacritics} ${identifierSuffix}`;
                     }
-                    
                     await updateDoc(doc(window.db, 'matches', semifinalMatch.id), updateData);
                 }
-            }
-            
-            // Ak sme vytvorili semifinálový zápas, aktualizujeme finále a o 3. miesto
-            else if (matchType.startsWith('semifinále')) {
-                const matchNumber = parseInt(matchType.split(' ')[1]); // 1 alebo 2
-                
-                // Nájdeme finálový zápas
-                const finalMatch = allMatches.find(m => 
-                    m.categoryId === selectedCategory && 
+            } else if (matchType.startsWith('semifinále')) {
+                const matchNumber = parseInt(matchType.split(' ')[1]);
+                const finalMatch = allMatches.find(m =>
+                    m.categoryId === selectedCategory &&
                     m.matchType === 'finále'
                 );
-                
-                // Nájdeme zápas o 3. miesto
-                const thirdPlaceMatch = allMatches.find(m => 
-                    m.categoryId === selectedCategory && 
+                const thirdPlaceMatch = allMatches.find(m =>
+                    m.categoryId === selectedCategory &&
                     m.matchType === 'o 3. miesto'
                 );
-                
-                // Aktualizujeme finále
                 if (finalMatch) {
                     if (matchNumber === 1) {
-                        // Semifinále 1 ovplyvňuje domáci tím vo finále (WSF01)
                         await updateDoc(doc(window.db, 'matches', finalMatch.id), {
                             homeTeamIdentifier: `${categoryWithoutDiacritics} WSF01`
                         });
                     } else if (matchNumber === 2) {
-                        // Semifinále 2 ovplyvňuje hosťovský tím vo finále (WSF02)
                         await updateDoc(doc(window.db, 'matches', finalMatch.id), {
                             awayTeamIdentifier: `${categoryWithoutDiacritics} WSF02`
                         });
                     }
                 }
-                
-                // Aktualizujeme zápas o 3. miesto
                 if (thirdPlaceMatch) {
                     if (matchNumber === 1) {
-                        // Semifinále 1 ovplyvňuje domáci tím o 3. miesto (LSF01)
                         await updateDoc(doc(window.db, 'matches', thirdPlaceMatch.id), {
                             homeTeamIdentifier: `${categoryWithoutDiacritics} LSF01`
                         });
                     } else if (matchNumber === 2) {
-                        // Semifinále 2 ovplyvňuje hosťovský tím o 3. miesto (LSF02)
                         await updateDoc(doc(window.db, 'matches', thirdPlaceMatch.id), {
                             awayTeamIdentifier: `${categoryWithoutDiacritics} LSF02`
                         });
                     }
                 }
             }
-            
             window.showGlobalNotification(`Zápas ${matchType} bol vygenerovaný`, 'success');
-    
         } catch (error) {
             console.error('Chyba pri generovaní zápasu:', error);
             window.showGlobalNotification('Chyba pri generovaní zápasu: ' + error.message, 'error');
@@ -6846,73 +6538,57 @@ const SpiderApp = ({ userProfileData }) => {
             setGenerationInProgress(false);
         }
     };
-
-    // Funkcia na vymazanie pavúkových zápasov pre vybranú kategóriu (po úrovniach)
     const deleteSpiderMatches = async () => {
         const categoryId = selectedCategory;
-        
         if (!categoryId) {
             window.showGlobalNotification('Vyberte kategóriu', 'error');
             return;
         }
-    
         if (!window.db) {
             window.showGlobalNotification('Databáza nie je inicializovaná', 'error');
             return;
         }
-    
         if (userProfileData?.role !== 'admin') {
             window.showGlobalNotification('Na mazanie pavúka potrebujete administrátorské práva', 'error');
             return;
         }
-    
         setGenerationInProgress(true);
-        
         try {
-            // Nájdeme existujúce pavúkové zápasy pre túto kategóriu
-            const existingSpiderMatches = allMatches.filter(m => 
-                m.categoryId === categoryId && 
-                m.matchType && 
-                ['finále', 'semifinále 1', 'semifinále 2', 'o 3. miesto', 
-                 'štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4',
-                 'osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
-                 'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8',
-                 'šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
-                 'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
-                 'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
-                 'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'].includes(m.matchType)
+            const existingSpiderMatches = allMatches.filter(m =>
+                m.categoryId === categoryId &&
+                m.matchType && ['finále', 'semifinále 1', 'semifinále 2', 'o 3. miesto',
+                    'štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4',
+                    'osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
+                    'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8',
+                    'šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
+                    'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
+                    'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
+                    'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'
+                ].includes(m.matchType)
             );
-            
             if (existingSpiderMatches.length === 0) {
                 window.showGlobalNotification('Pre túto kategóriu neexistujú žiadne pavúkové zápasy', 'info');
                 return;
             }
-    
-            // Zistíme, aká je najvyššia úroveň
             const hasSixteenfinals = existingSpiderMatches.some(m => ['šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
-                                                                      'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
-                                                                      'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
-                                                                      'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'].includes(m.matchType));
+                'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
+                'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
+                'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'
+            ].includes(m.matchType));
             const hasEightfinals = existingSpiderMatches.some(m => ['osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
-                                                                     'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8'].includes(m.matchType));
+                'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8'
+            ].includes(m.matchType));
             const hasQuarterfinals = existingSpiderMatches.some(m => ['štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4'].includes(m.matchType));
-            
             let matchesToDelete = [];
             let message = '';
-            
             if (hasSixteenfinals) {
-                // Ak existujú šestnásťfinále, zmažeme len ich
-                matchesToDelete = existingSpiderMatches.filter(m => 
-                    ['šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
-                     'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
-                     'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
-                     'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'].includes(m.matchType)
-                );
-                
-                // Aktualizujeme identifikátory osemfinálových zápasov späť na '---'
+                matchesToDelete = existingSpiderMatches.filter(m => ['šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
+                    'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
+                    'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
+                    'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'
+                ].includes(m.matchType));
                 for (let i = 1; i <= 8; i++) {
                     const eightfinalMatch = existingSpiderMatches.find(m => m.matchType === `osemfinále ${i}`);
-                    
                     if (eightfinalMatch) {
                         await updateDoc(doc(window.db, 'matches', eightfinalMatch.id), {
                             homeTeamIdentifier: '---',
@@ -6920,99 +6596,70 @@ const SpiderApp = ({ userProfileData }) => {
                         });
                     }
                 }
-                
                 setSpiderLevel(3);
                 message = `Zmazané šestnásťfinále (${matchesToDelete.length} zápasov)`;
-                
             } else if (hasEightfinals) {
-                // Ak existujú osemfinále (ale nie šestnásťfinále), zmažeme ich
-                matchesToDelete = existingSpiderMatches.filter(m => 
-                    ['osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
-                     'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8'].includes(m.matchType)
-                );
-                
-                // Aktualizujeme identifikátory štvrťfinálových zápasov späť na '---'
+                matchesToDelete = existingSpiderMatches.filter(m => ['osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
+                    'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8'
+                ].includes(m.matchType));
                 const quarterfinal1 = existingSpiderMatches.find(m => m.matchType === 'štvrťfinále 1');
                 const quarterfinal2 = existingSpiderMatches.find(m => m.matchType === 'štvrťfinále 2');
                 const quarterfinal3 = existingSpiderMatches.find(m => m.matchType === 'štvrťfinále 3');
                 const quarterfinal4 = existingSpiderMatches.find(m => m.matchType === 'štvrťfinále 4');
-    
                 if (quarterfinal1) {
                     await updateDoc(doc(window.db, 'matches', quarterfinal1.id), {
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---'
                     });
                 }
-    
                 if (quarterfinal2) {
                     await updateDoc(doc(window.db, 'matches', quarterfinal2.id), {
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---'
                     });
                 }
-    
                 if (quarterfinal3) {
                     await updateDoc(doc(window.db, 'matches', quarterfinal3.id), {
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---'
                     });
                 }
-    
                 if (quarterfinal4) {
                     await updateDoc(doc(window.db, 'matches', quarterfinal4.id), {
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---'
                     });
                 }
-                
                 setSpiderLevel(2);
                 message = `Zmazané osemfinále (${matchesToDelete.length} zápasov)`;
-                
             } else if (hasQuarterfinals) {
-                // Ak existujú štvrťfinále (ale nie osemfinále), zmažeme ich
-                matchesToDelete = existingSpiderMatches.filter(m => 
-                    ['štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4'].includes(m.matchType)
-                );
-                
-                // Aktualizujeme identifikátory semifinálových zápasov späť na '---'
+                matchesToDelete = existingSpiderMatches.filter(m => ['štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4'].includes(m.matchType));
                 const semifinal1 = existingSpiderMatches.find(m => m.matchType === 'semifinále 1');
                 const semifinal2 = existingSpiderMatches.find(m => m.matchType === 'semifinále 2');
-    
                 if (semifinal1) {
                     await updateDoc(doc(window.db, 'matches', semifinal1.id), {
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---'
                     });
                 }
-    
                 if (semifinal2) {
                     await updateDoc(doc(window.db, 'matches', semifinal2.id), {
                         homeTeamIdentifier: '---',
                         awayTeamIdentifier: '---'
                     });
                 }
-                
                 setSpiderLevel(1);
                 message = `Zmazané štvrťfinále (${matchesToDelete.length} zápasov)`;
-                
             } else {
-                // Inak zmažeme všetky pavúkové zápasy (semifinále, finále, o 3. miesto)
-                matchesToDelete = existingSpiderMatches.filter(m => 
-                    ['finále', 'semifinále 1', 'semifinále 2', 'o 3. miesto'].includes(m.matchType)
-                );
-                
+                matchesToDelete = existingSpiderMatches.filter(m => ['finále', 'semifinále 1', 'semifinále 2', 'o 3. miesto'].includes(m.matchType));
                 setSpiderLevel(0);
                 setHasSpiderMatches(false);
                 message = `Zmazaný celý pavúk (${matchesToDelete.length} zápasov)`;
             }
-            
-            // Vymažeme vybrané zápasy
             for (const match of matchesToDelete) {
                 await deleteDoc(doc(window.db, 'matches', match.id));
             }
-    
             window.showGlobalNotification(message, 'success');
-    
         } catch (error) {
             console.error('Chyba pri mazaní pavúka:', error);
             window.showGlobalNotification('Chyba pri mazaní pavúka: ' + error.message, 'error');
@@ -7021,27 +6668,17 @@ const SpiderApp = ({ userProfileData }) => {
             setIsDeleteMatchesModalOpen(false);
         }
     };
-
-    // Funkcia na kontrolu, či máme skryť panel
     const shouldHidePanel = () => {
-        // Ak je selectbox rozbalený, panel neskrývame
         if (isSelectOpen) {
             return false;
         }
-        
-        // Ináč použijeme štandardnú kontrolu hoveru
         const hoveredElement = document.querySelector(':hover');
         const panel = document.querySelector('[style*="pointer-events: auto"]');
-        
         return !(hoveredElement !== null && panel && (hoveredElement === panel || panel.contains(hoveredElement)));
     };
-
-    // Handler pre zmenu kategórie - aktualizuje URL hash a stav
     const handleCategoryChange = (e) => {
         const newCategoryId = e.target.value;
         setSelectedCategory(newCategoryId);
-        
-        // Aktualizujeme URL hash podľa názvu kategórie
         if (newCategoryId) {
             const category = categories.find(c => c.id === newCategoryId);
             if (category) {
@@ -7050,15 +6687,12 @@ const SpiderApp = ({ userProfileData }) => {
         } else {
             updateUrlWithCategoryName('');
         }
-        
         e.target.blur();
-        
         const panel = e.currentTarget.closest('[style*="pointer-events: auto"]');
         if (panel) {
             if (window.spiderPanelTimeout) {
                 clearTimeout(window.spiderPanelTimeout);
             }
-
             window.spiderPanelTimeout = setTimeout(() => {
                 if (shouldHidePanel()) {
                     panel.style.opacity = '0';
@@ -7067,65 +6701,54 @@ const SpiderApp = ({ userProfileData }) => {
             }, 750);
         }
     };
-
-    // Funkcia na odstránenie priradenia tímu (nastavenie na "---")
     const removeTeamAssignment = async (matchId, position) => {
         if (!window.db) {
             window.showGlobalNotification('Databáza nie je inicializovaná', 'error');
             return;
         }
-
         if (userProfileData?.role !== 'admin') {
             window.showGlobalNotification('Na odstránenie tímu potrebujete administrátorské práva', 'error');
             return;
         }
-    
         try {
             const matchRef = doc(window.db, 'matches', matchId);
             const updateData = {};
-            
             if (position === 'home') {
                 updateData.homeTeamIdentifier = '---';
             } else {
                 updateData.awayTeamIdentifier = '---';
             }
-        
             await updateDoc(matchRef, updateData);
-            
             window.showGlobalNotification('Priradenie tímu bolo odstránené', 'success');
-            
         } catch (error) {
             console.error('Chyba pri odstraňovaní tímu:', error);
             window.showGlobalNotification('Chyba pri odstraňovaní tímu: ' + error.message, 'error');
         }
     };
-
     const sortedCategories = React.useMemo(() => {
         return [...categories].sort((a, b) => a.name.localeCompare(b.name));
     }, [categories]);
-
     return React.createElement(
         React.Fragment,
         null,
-        // Hlavička s ovládacími prvkami - opravená pre hover
         React.createElement(
-            'div',
-            { 
+            'div', {
                 className: 'fixed top-12 left-0 right-0 z-40 flex flex-col items-center pt-4',
-                style: { pointerEvents: 'none' }
+                style: {
+                    pointerEvents: 'none'
+                }
             },
             React.createElement(
-                'div',
-                { 
+                'div', {
                     className: 'group relative',
-                    style: { pointerEvents: 'auto' }
+                    style: {
+                        pointerEvents: 'auto'
+                    }
                 },
-                // Hlavný panel s ovládacími prvkami
                 React.createElement(
-                    'div',
-                    { 
+                    'div', {
                         className: `transition-opacity duration-300 ease-in-out opacity-0 group-hover:opacity-100 group-focus-within:opacity-100`,
-                        style: { 
+                        style: {
                             pointerEvents: 'auto',
                             transition: 'opacity 300ms ease-in-out'
                         },
@@ -7135,7 +6758,6 @@ const SpiderApp = ({ userProfileData }) => {
                                 if (window.spiderPanelTimeout) {
                                     clearTimeout(window.spiderPanelTimeout);
                                 }
-                                
                                 window.spiderPanelTimeout = setTimeout(() => {
                                     if (shouldHidePanel()) {
                                         panel.style.opacity = '0';
@@ -7153,16 +6775,18 @@ const SpiderApp = ({ userProfileData }) => {
                         }
                     },
                     React.createElement(
-                        'div',
-                        { className: 'flex flex-wrap items-center justify-center gap-2 bg-white/95 backdrop-blur-sm p-3 rounded-xl shadow-lg border border-gray-200' },
-                        
+                        'div', {
+                            className: 'flex flex-wrap items-center justify-center gap-2 bg-white/95 backdrop-blur-sm p-3 rounded-xl shadow-lg border border-gray-200'
+                        },
                         React.createElement(
-                            'div',
-                            { className: 'flex items-center gap-1' },
-                            React.createElement('label', { className: 'text-sm font-medium text-gray-700 whitespace-nowrap' }, 'Kategória:'),
+                            'div', {
+                                className: 'flex items-center gap-1'
+                            },
+                            React.createElement('label', {
+                                className: 'text-sm font-medium text-gray-700 whitespace-nowrap'
+                            }, 'Kategória:'),
                             React.createElement(
-                                'select',
-                                {
+                                'select', {
                                     value: selectedCategory,
                                     onChange: handleCategoryChange,
                                     onMouseEnter: (e) => {
@@ -7170,7 +6794,6 @@ const SpiderApp = ({ userProfileData }) => {
                                             clearTimeout(window.spiderPanelTimeout);
                                             window.spiderPanelTimeout = null;
                                         }
-                                        
                                         const panel = e.currentTarget.closest('[style*="pointer-events: auto"]');
                                         if (panel) {
                                             panel.style.opacity = '1';
@@ -7182,7 +6805,6 @@ const SpiderApp = ({ userProfileData }) => {
                                             if (window.spiderPanelTimeout) {
                                                 clearTimeout(window.spiderPanelTimeout);
                                             }
-                                            
                                             window.spiderPanelTimeout = setTimeout(() => {
                                                 if (shouldHidePanel()) {
                                                     panel.style.opacity = '0';
@@ -7196,34 +6818,32 @@ const SpiderApp = ({ userProfileData }) => {
                                     onMouseDown: () => setIsSelectOpen(true),
                                     className: 'px-2 py-1 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 text-black min-w-[180px]'
                                 },
-                                React.createElement('option', { value: '' }, '-- Vyberte kategóriu --'),
+                                React.createElement('option', {
+                                    value: ''
+                                }, '-- Vyberte kategóriu --'),
                                 sortedCategories.map(cat => {
-                                    const spiderMatches = allMatches.filter(m => 
-                                        m.categoryId === cat.id && 
-                                        m.matchType && 
-                                        ['finále', 'semifinále 1', 'semifinále 2', 'o 3. miesto', 
-                                         'štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4',
-                                         'osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
-                                         'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8',
-                                         'šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
-                                         'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
-                                         'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
-                                         'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'].includes(m.matchType)
+                                    const spiderMatches = allMatches.filter(m =>
+                                        m.categoryId === cat.id &&
+                                        m.matchType && ['finále', 'semifinále 1', 'semifinále 2', 'o 3. miesto',
+                                            'štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4',
+                                            'osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
+                                            'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8',
+                                            'šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
+                                            'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
+                                            'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
+                                            'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'
+                                        ].includes(m.matchType)
                                     ).length;
-                                    
                                     const level = spiderMatches >= 28 ? 4 : (spiderMatches >= 12 ? 3 : (spiderMatches >= 8 ? 2 : (spiderMatches >= 4 ? 1 : 0)));
-                                    
-                                    return React.createElement('option', { 
-                                        key: cat.id, 
-                                        value: cat.id 
+                                    return React.createElement('option', {
+                                        key: cat.id,
+                                        value: cat.id
                                     }, `${cat.name} (úroveň ${level})`);
                                 })
                             )
                         ),
-                        
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: () => {
                                     const url = new URL(window.location.href);
                                     url.searchParams.set('view', 'matches');
@@ -7234,7 +6854,6 @@ const SpiderApp = ({ userProfileData }) => {
                                         clearTimeout(window.spiderPanelTimeout);
                                         window.spiderPanelTimeout = null;
                                     }
-                                    
                                     const panel = e.currentTarget.closest('[style*="pointer-events: auto"]');
                                     if (panel) {
                                         panel.style.opacity = '1';
@@ -7246,7 +6865,6 @@ const SpiderApp = ({ userProfileData }) => {
                                         if (window.spiderPanelTimeout) {
                                             clearTimeout(window.spiderPanelTimeout);
                                         }
-        
                                         window.spiderPanelTimeout = setTimeout(() => {
                                             if (shouldHidePanel()) {
                                                 panel.style.opacity = '0';
@@ -7264,36 +6882,27 @@ const SpiderApp = ({ userProfileData }) => {
                 )
             )
         ),
-                
-                // NOVÉ: Rozdelené kruhové tlačidlo v pravom dolnom rohu - TEXT V POLOVICIACH
         React.createElement(
-            'div',
-            { 
+            'div', {
                 className: 'fixed bottom-8 right-8 z-50',
-                style: { 
+                style: {
                     filter: 'drop-shadow(0 10px 15px rgba(0,0,0,0.2))',
                     width: '64px',
                     height: '64px'
                 }
             },
-            // Hlavný kruhový kontajner
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'relative w-full h-full rounded-full overflow-hidden',
                 },
-                // Zistenie, či je tlačidlo zablokované
                 (() => {
                     const isDisabled = generationInProgress || !selectedCategory || hasCompletedMatch;
-                    // Layout pre zablokovaný stav (biely podklad, farebné okraje a čiara)
                     if (isDisabled) {
                         return React.createElement(
                             React.Fragment,
                             null,
-                            // Zelená polovica (Generovať) - zablokovaná
                             React.createElement(
-                                'div',
-                                {
+                                'div', {
                                     className: 'absolute rounded-full overflow-hidden',
                                     style: {
                                         width: '64px',
@@ -7306,14 +6915,14 @@ const SpiderApp = ({ userProfileData }) => {
                                     }
                                 },
                                 React.createElement(
-                                    'div',
-                                    { 
+                                    'div', {
                                         className: 'w-full h-full bg-white cursor-not-allowed',
-                                        style: { opacity: 1 }
+                                        style: {
+                                            opacity: 1
+                                        }
                                     },
                                     React.createElement(
-                                        'div',
-                                        {
+                                        'div', {
                                             style: {
                                                 display: 'flex',
                                                 alignItems: 'center',
@@ -7324,8 +6933,7 @@ const SpiderApp = ({ userProfileData }) => {
                                             }
                                         },
                                         React.createElement(
-                                            'i', 
-                                            { 
+                                            'i', {
                                                 className: 'fa-solid fa-plus text-2xl text-green-600',
                                                 style: {
                                                     position: 'absolute',
@@ -7338,10 +6946,8 @@ const SpiderApp = ({ userProfileData }) => {
                                     )
                                 )
                             ),
-                            // Červená polovica (Zmazať) - zablokovaná
                             React.createElement(
-                                'div',
-                                {
+                                'div', {
                                     className: 'absolute rounded-full overflow-hidden',
                                     style: {
                                         width: '64px',
@@ -7354,14 +6960,14 @@ const SpiderApp = ({ userProfileData }) => {
                                     }
                                 },
                                 React.createElement(
-                                    'div',
-                                    { 
+                                    'div', {
                                         className: 'w-full h-full bg-white cursor-not-allowed',
-                                        style: { opacity: 1 }
+                                        style: {
+                                            opacity: 1
+                                        }
                                     },
                                     React.createElement(
-                                        'div',
-                                        {
+                                        'div', {
                                             style: {
                                                 display: 'flex',
                                                 alignItems: 'center',
@@ -7372,8 +6978,7 @@ const SpiderApp = ({ userProfileData }) => {
                                             }
                                         },
                                         React.createElement(
-                                            'i', 
-                                            { 
+                                            'i', {
                                                 className: 'fa-solid fa-minus text-2xl text-red-600',
                                                 style: {
                                                     position: 'absolute',
@@ -7386,10 +6991,8 @@ const SpiderApp = ({ userProfileData }) => {
                                     )
                                 )
                             ),
-                            // Diagonálne čiary (prekríženie)
                             React.createElement(
-                                'div',
-                                {
+                                'div', {
                                     style: {
                                         position: 'absolute',
                                         top: '10px',
@@ -7428,30 +7031,24 @@ const SpiderApp = ({ userProfileData }) => {
                                 })
                             )
                         );
-                    }
-                    // Layout pre aktívny stav (farebné gradienty)
-                    else {
+                    } else {
                         return React.createElement(
                             React.Fragment,
                             null,
-                            // Zelená polovica (Generovať) - aktívna
                             React.createElement(
-                                'button',
-                                { 
+                                'button', {
                                     className: 'absolute inset-0 transition-all duration-200 outline-none ring-0 focus:outline-none focus:ring-0 bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 cursor-pointer',
-                                    style: { 
+                                    style: {
                                         clipPath: 'polygon(0 0, 100% 0, 0 100%)',
                                     },
                                     onClick: generateSpider,
                                     disabled: false,
-                                    title: spiderLevel === 1 ? 'Generovať štvrťfinále' : 
-                                           (spiderLevel === 2 ? 'Generovať osemfinále' : 
-                                            (spiderLevel === 3 ? 'Generovať šestnásťfinále' : 
-                                             'Generovať pavúka'))
+                                    title: spiderLevel === 1 ? 'Generovať štvrťfinále' : (spiderLevel === 2 ? 'Generovať osemfinále' :
+                                        (spiderLevel === 3 ? 'Generovať šestnásťfinále' :
+                                            'Generovať pavúka'))
                                 },
                                 React.createElement(
-                                    'span',
-                                    {
+                                    'span', {
                                         style: {
                                             position: 'absolute',
                                             top: '6px',
@@ -7465,12 +7062,10 @@ const SpiderApp = ({ userProfileData }) => {
                                     '+'
                                 )
                             ),
-                            // Červená polovica (Zmazať) - aktívna
                             React.createElement(
-                                'button',
-                                { 
+                                'button', {
                                     className: 'absolute inset-0 transition-all duration-200 outline-none ring-0 focus:outline-none focus:ring-0 bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 cursor-pointer',
-                                    style: { 
+                                    style: {
                                         clipPath: 'polygon(100% 0, 100% 100%, 0 100%)',
                                     },
                                     onClick: () => setIsDeleteMatchesModalOpen(true),
@@ -7478,8 +7073,7 @@ const SpiderApp = ({ userProfileData }) => {
                                     title: 'Zmazať pavúka'
                                 },
                                 React.createElement(
-                                    'span',
-                                    {
+                                    'span', {
                                         style: {
                                             position: 'absolute',
                                             bottom: '10px',
@@ -7498,11 +7092,9 @@ const SpiderApp = ({ userProfileData }) => {
                 })()
             )
         ),
-
         isTeamSelectionModalOpen && createPortal(
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'fixed inset-0 bg-black bg-opacity-50 z-[9999] flex items-center justify-center',
                     onClick: () => {
                         setIsTeamSelectionModalOpen(false);
@@ -7515,25 +7107,27 @@ const SpiderApp = ({ userProfileData }) => {
                         setDuplicateMatchInfo(null);
                         setIsSelfMatchConflict(false);
                     },
-                    style: { backdropFilter: 'blur(4px)' }
+                    style: {
+                        backdropFilter: 'blur(4px)'
+                    }
                 },
                 React.createElement(
-                    'div',
-                    {
+                    'div', {
                         className: 'bg-white rounded-xl p-6 w-full max-w-2xl shadow-2xl',
                         onClick: (e) => e.stopPropagation()
                     },
                     React.createElement(
-                        'div',
-                        { className: 'flex justify-between items-center mb-4' },
+                        'div', {
+                            className: 'flex justify-between items-center mb-4'
+                        },
                         React.createElement(
-                            'h3',
-                            { className: 'text-xl font-semibold text-gray-800' },
+                            'h3', {
+                                className: 'text-xl font-semibold text-gray-800'
+                            },
                             `Priradenie tímu - ${selectedMatchForTeam?.matchType || ''} (${selectedTeamPosition === 'home' ? 'domáci' : 'hostia'})`
                         ),
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: () => {
                                     setIsTeamSelectionModalOpen(false);
                                     setSelectedMatchForTeam(null);
@@ -7547,41 +7141,50 @@ const SpiderApp = ({ userProfileData }) => {
                                 },
                                 className: 'text-gray-400 hover:text-gray-600 transition-colors'
                             },
-                            React.createElement('i', { className: 'fa-solid fa-times text-2xl' })
+                            React.createElement('i', {
+                                className: 'fa-solid fa-times text-2xl'
+                            })
                         )
                     ),
-    
-                    // Výber skupiny
                     React.createElement(
-                        'div',
-                        { className: 'mb-4' },
-                        React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1' }, 'Vyberte skupinu:'),
+                        'div', {
+                            className: 'mb-4'
+                        },
+                        React.createElement('label', {
+                            className: 'block text-sm font-medium text-gray-700 mb-1'
+                        }, 'Vyberte skupinu:'),
                         React.createElement(
-                            'select',
-                            {
+                            'select', {
                                 className: 'w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500',
                                 value: selectedGroup,
                                 onChange: (e) => setSelectedGroup(e.target.value)
                             },
-                            React.createElement('option', { value: '' }, '-- Vyberte skupinu --'),
+                            React.createElement('option', {
+                                value: ''
+                            }, '-- Vyberte skupinu --'),
                             [...availableGroups]
-                                .sort((a, b) => a.name.localeCompare(b.name))
-                                .map((group, index) => 
-                                    React.createElement('option', { key: index, value: group.name }, `${group.name} (${group.type || 'skupina'})`)
-                                )
+                            .sort((a, b) => a.name.localeCompare(b.name))
+                            .map((group, index) =>
+                                React.createElement('option', {
+                                    key: index,
+                                    value: group.name
+                                }, `${group.name} (${group.type || 'skupina'})`)
+                            )
                         )
                     ),
-    
-                    // Input pre zadanie čísla (order)
                     selectedGroup && React.createElement(
-                        'div',
-                        { className: 'mb-6' },
-                        React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-2' }, 
+                        'div', {
+                            className: 'mb-6'
+                        },
+                        React.createElement('label', {
+                                className: 'block text-sm font-medium text-gray-700 mb-2'
+                            },
                             `Zadajte poradové číslo tímu (1 - ${maxOrderInGroup}):`
                         ),
                         React.createElement(
-                            'div',
-                            { className: 'flex items-center gap-2' },
+                            'div', {
+                                className: 'flex items-center gap-2'
+                            },
                             React.createElement('input', {
                                 type: 'number',
                                 min: '1',
@@ -7600,19 +7203,23 @@ const SpiderApp = ({ userProfileData }) => {
                             })
                         ),
                         React.createElement(
-                            'p',
-                            { className: 'text-xs text-gray-500 mt-1' },
+                            'p', {
+                                className: 'text-xs text-gray-500 mt-1'
+                            },
                             'Zadajte poradové číslo tímu v tejto skupine'
                         )
                     ),
-    
                     selectedGroup && selectedOrder && React.createElement(
-                        'div',
-                        { className: 'mb-6 p-4 rounded-lg ' + ((isTeamIdentifierDuplicate || isSelfMatchConflict) ? 'bg-red-50 border border-red-300' : 'bg-gray-50') },
-                        React.createElement('p', { className: 'text-sm text-gray-600 mb-1' }, 'Výsledné ID tímu:'),
+                        'div', {
+                            className: 'mb-6 p-4 rounded-lg ' + ((isTeamIdentifierDuplicate || isSelfMatchConflict) ? 'bg-red-50 border border-red-300' : 'bg-gray-50')
+                        },
+                        React.createElement('p', {
+                            className: 'text-sm text-gray-600 mb-1'
+                        }, 'Výsledné ID tímu:'),
                         React.createElement(
-                            'p',
-                            { className: 'text-lg font-mono font-bold ' + ((isTeamIdentifierDuplicate || isSelfMatchConflict) ? 'text-red-600' : 'text-blue-600') },
+                            'p', {
+                                className: 'text-lg font-mono font-bold ' + ((isTeamIdentifierDuplicate || isSelfMatchConflict) ? 'text-red-600' : 'text-blue-600')
+                            },
                             (() => {
                                 const category = categories.find(c => c.id === selectedCategory);
                                 const categoryName = category ? category.name : '';
@@ -7624,26 +7231,30 @@ const SpiderApp = ({ userProfileData }) => {
                             })()
                         ),
                         isSelfMatchConflict && React.createElement(
-                            'p',
-                            { className: 'text-sm text-red-600 mt-2 flex items-center gap-1' },
-                            React.createElement('i', { className: 'fa-solid fa-triangle-exclamation' }),
+                            'p', {
+                                className: 'text-sm text-red-600 mt-2 flex items-center gap-1'
+                            },
+                            React.createElement('i', {
+                                className: 'fa-solid fa-triangle-exclamation'
+                            }),
                             'Tím nemôže hrať sám proti sebe.'
                         ),
                         !isSelfMatchConflict && isTeamIdentifierDuplicate && React.createElement(
-                            'p',
-                            { className: 'text-sm text-red-600 mt-2 flex items-center gap-1' },
-                            React.createElement('i', { className: 'fa-solid fa-triangle-exclamation' }),
+                            'p', {
+                                className: 'text-sm text-red-600 mt-2 flex items-center gap-1'
+                            },
+                            React.createElement('i', {
+                                className: 'fa-solid fa-triangle-exclamation'
+                            }),
                             `Tento tím je už priradený v zápase ${duplicateMatchInfo?.matchType} (${duplicateMatchInfo?.homeTeam} vs ${duplicateMatchInfo?.awayTeam}).`
                         )
                     ),
-    
-                    // Tlačidlá
                     React.createElement(
-                        'div',
-                        { className: 'flex justify-end gap-2' },
+                        'div', {
+                            className: 'flex justify-end gap-2'
+                        },
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: () => {
                                     setIsTeamSelectionModalOpen(false);
                                     setSelectedMatchForTeam(null);
@@ -7660,8 +7271,7 @@ const SpiderApp = ({ userProfileData }) => {
                             'Zrušiť'
                         ),
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: assignTeamToMatch,
                                 disabled: !selectedGroup || !selectedOrder || isAssigningTeam || isTeamIdentifierDuplicate || isSelfMatchConflict,
                                 className: `px-4 py-2 text-sm rounded-lg transition-colors border-2 ${
@@ -7669,7 +7279,9 @@ const SpiderApp = ({ userProfileData }) => {
                                         ? 'bg-white text-blue-600 border-blue-600 cursor-not-allowed opacity-60'
                                         : 'bg-blue-600 hover:bg-blue-700 text-white border-blue-600'
                                     }`,
-                                style: (isTeamIdentifierDuplicate || isSelfMatchConflict) ? { cursor: 'not-allowed' } : {}
+                                style: (isTeamIdentifierDuplicate || isSelfMatchConflict) ? {
+                                    cursor: 'not-allowed'
+                                } : {}
                             },
                             isAssigningTeam ? 'Priraďujem...' : 'Priradiť tím'
                         )
@@ -7678,118 +7290,102 @@ const SpiderApp = ({ userProfileData }) => {
             ),
             document.body
         ),
-
-        // Modálne okno pre potvrdenie mazania
         isDeleteMatchesModalOpen && React.createElement(
-            'div',
-            {
+            'div', {
                 className: 'fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center',
                 onClick: () => setIsDeleteMatchesModalOpen(false),
-                style: { backdropFilter: 'blur(4px)' }
+                style: {
+                    backdropFilter: 'blur(4px)'
+                }
             },
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'bg-white rounded-xl p-6 w-full max-w-md shadow-2xl',
                     onClick: (e) => e.stopPropagation()
                 },
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-between items-center mb-4' },
+                    'div', {
+                        className: 'flex justify-between items-center mb-4'
+                    },
                     React.createElement(
-                        'h3',
-                        { className: 'text-xl font-semibold text-gray-800' },
+                        'h3', {
+                            className: 'text-xl font-semibold text-gray-800'
+                        },
                         'Potvrdenie zmazania'
                     ),
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             onClick: () => setIsDeleteMatchesModalOpen(false),
                             className: 'text-gray-400 hover:text-gray-600 transition-colors'
                         },
-                        React.createElement('i', { className: 'fa-solid fa-times text-2xl' })
+                        React.createElement('i', {
+                            className: 'fa-solid fa-times text-2xl'
+                        })
                     )
                 ),
-                
-                // Zistenie aktuálnej úrovne pre zobrazenie konkrétnej správy
                 (() => {
-                    const existingSpiderMatches = allMatches.filter(m => 
-                        m.categoryId === selectedCategory && 
-                        m.matchType && 
-                        ['finále', 'semifinále 1', 'semifinále 2', 'o 3. miesto', 
-                         'štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4',
-                         'osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
-                         'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8',
-                         'šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
-                         'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
-                         'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
-                         'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'].includes(m.matchType)
+                    const existingSpiderMatches = allMatches.filter(m =>
+                        m.categoryId === selectedCategory &&
+                        m.matchType && ['finále', 'semifinále 1', 'semifinále 2', 'o 3. miesto',
+                            'štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4',
+                            'osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
+                            'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8',
+                            'šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
+                            'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
+                            'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
+                            'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'
+                        ].includes(m.matchType)
                     );
-                    
-                    const hasSixteenfinals = existingSpiderMatches.some(m => 
-                        ['šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
-                         'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
-                         'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
-                         'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'].includes(m.matchType)
-                    );
-                    const hasEightfinals = existingSpiderMatches.some(m => 
-                        ['osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
-                         'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8'].includes(m.matchType)
-                    );
-                    const hasQuarterfinals = existingSpiderMatches.some(m => 
-                        ['štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4'].includes(m.matchType)
-                    );
-                    
+                    const hasSixteenfinals = existingSpiderMatches.some(m => ['šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
+                        'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
+                        'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
+                        'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'
+                    ].includes(m.matchType));
+                    const hasEightfinals = existingSpiderMatches.some(m => ['osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
+                        'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8'
+                    ].includes(m.matchType));
+                    const hasQuarterfinals = existingSpiderMatches.some(m => ['štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4'].includes(m.matchType));
                     let deleteMessage = '';
                     let deleteCount = 0;
-                    
                     if (hasSixteenfinals) {
-                        deleteCount = existingSpiderMatches.filter(m => 
-                            ['šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
-                             'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
-                             'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
-                             'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'].includes(m.matchType)
-                        ).length;
+                        deleteCount = existingSpiderMatches.filter(m => ['šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
+                            'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
+                            'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
+                            'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'
+                        ].includes(m.matchType)).length;
                         deleteMessage = `Naozaj chcete zmazať všetky šestnásťfinálové zápasy (${deleteCount}) pre kategóriu "${categories.find(c => c.id === selectedCategory)?.name || selectedCategory}"?`;
                     } else if (hasEightfinals) {
-                        deleteCount = existingSpiderMatches.filter(m => 
-                            ['osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
-                             'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8'].includes(m.matchType)
-                        ).length;
+                        deleteCount = existingSpiderMatches.filter(m => ['osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
+                            'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8'
+                        ].includes(m.matchType)).length;
                         deleteMessage = `Naozaj chcete zmazať všetky osemfinálové zápasy (${deleteCount}) pre kategóriu "${categories.find(c => c.id === selectedCategory)?.name || selectedCategory}"?`;
                     } else if (hasQuarterfinals) {
-                        deleteCount = existingSpiderMatches.filter(m => 
-                            ['štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4'].includes(m.matchType)
-                        ).length;
+                        deleteCount = existingSpiderMatches.filter(m => ['štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4'].includes(m.matchType)).length;
                         deleteMessage = `Naozaj chcete zmazať všetky štvrťfinálové zápasy (${deleteCount}) pre kategóriu "${categories.find(c => c.id === selectedCategory)?.name || selectedCategory}"?`;
                     } else {
-                        deleteCount = existingSpiderMatches.filter(m => 
-                            ['finále', 'semifinále 1', 'semifinále 2', 'o 3. miesto'].includes(m.matchType)
-                        ).length;
+                        deleteCount = existingSpiderMatches.filter(m => ['finále', 'semifinále 1', 'semifinále 2', 'o 3. miesto'].includes(m.matchType)).length;
                         deleteMessage = `Naozaj chcete zmazať celý pavúk (${deleteCount} zápasov: finále, semifinále a o 3. miesto) pre kategóriu "${categories.find(c => c.id === selectedCategory)?.name || selectedCategory}"?`;
                     }
-                    
                     return React.createElement(
-                        'p',
-                        { className: 'text-gray-600 mb-6' },
+                        'p', {
+                            className: 'text-gray-600 mb-6'
+                        },
                         deleteMessage
                     );
                 })(),
-                
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-end gap-2' },
+                    'div', {
+                        className: 'flex justify-end gap-2'
+                    },
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             onClick: () => setIsDeleteMatchesModalOpen(false),
                             className: 'px-4 py-2 text-sm bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-lg transition-colors'
                         },
                         'Zrušiť'
                     ),
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             onClick: deleteSpiderMatches,
                             disabled: generationInProgress,
                             className: `px-4 py-2 text-sm rounded-lg transition-colors ${
@@ -7803,189 +7399,276 @@ const SpiderApp = ({ userProfileData }) => {
                 )
             )
         ),
-
-                // Obsah - pavúková tabuľka (s tabuľkou)
         React.createElement(
-            'div',
-            { className: 'flex-grow flex justify-center items-start w-full pt-24 pb-20' },
-            
+            'div', {
+                className: 'flex-grow flex justify-center items-start w-full pt-24 pb-20'
+            },
             !selectedCategory ? (
-                // ZOBRAZENIE VŠETKÝCH PAVÚKOV POD SEBOU
                 React.createElement(
-                    'div',
-                    { className: 'flex flex-col gap-12 w-full px-8' },
-                    
-                    // Ak nemáme žiadne kategórie s pavúkmi
+                    'div', {
+                        className: 'flex flex-col gap-12 w-full px-8'
+                    },
                     (() => {
-                        // Získanie všetkých kategórií, ktoré majú pavúkové zápasy
                         const categoriesWithSpider = categories.filter(category => {
-                            const spiderMatches = allMatches.filter(m => 
-                                m.categoryId === category.id && 
-                                m.matchType && 
-                                ['finále', 'semifinále 1', 'semifinále 2', 'o 3. miesto', 
-                                 'štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4',
-                                 'osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
-                                 'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8',
-                                 'šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
-                                 'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
-                                 'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
-                                 'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'].includes(m.matchType)
+                            const spiderMatches = allMatches.filter(m =>
+                                m.categoryId === category.id &&
+                                m.matchType && ['finále', 'semifinále 1', 'semifinále 2', 'o 3. miesto',
+                                    'štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4',
+                                    'osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
+                                    'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8',
+                                    'šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
+                                    'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
+                                    'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
+                                    'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'
+                                ].includes(m.matchType)
                             );
                             return spiderMatches.length > 0;
                         });
-
-                        const sortedCategoriesWithSpider = [...categoriesWithSpider].sort((a, b) => 
+                        const sortedCategoriesWithSpider = [...categoriesWithSpider].sort((a, b) =>
                             a.name.localeCompare(b.name)
                         );
-                        
                         if (sortedCategoriesWithSpider.length === 0) {
                             return React.createElement(
-                                'div',
-                                { className: 'text-center py-16 text-gray-500' },
-                                React.createElement('i', { className: 'fa-solid fa-sitemap text-6xl mb-4 opacity-30' }),
-                                React.createElement('h2', { className: 'text-2xl font-semibold mb-2' }, 'Pavúk play-off'),
-                                React.createElement('p', { className: 'text-lg' }, 'Vyberte kategóriu pre zobrazenie pavúka alebo vytvorte nový pavúk kliknutím na zelenú polovicu tlačidla "+"')
+                                'div', {
+                                    className: 'text-center py-16 text-gray-500'
+                                },
+                                React.createElement('i', {
+                                    className: 'fa-solid fa-sitemap text-6xl mb-4 opacity-30'
+                                }),
+                                React.createElement('h2', {
+                                    className: 'text-2xl font-semibold mb-2'
+                                }, 'Pavúk play-off'),
+                                React.createElement('p', {
+                                    className: 'text-lg'
+                                }, 'Vyberte kategóriu pre zobrazenie pavúka alebo vytvorte nový pavúk kliknutím na zelenú polovicu tlačidla "+"')
                             );
                         }
-                        
-                        // Pre každú kategóriu s pavúkom vykreslíme jej pavúka
                         return sortedCategoriesWithSpider.map(category => {
-                            // Filtrujeme pavúkové zápasy pre túto kategóriu
-                            const categorySpiderMatches = allMatches.filter(m => 
-                                m.categoryId === category.id && 
-                                m.matchType && 
-                                ['finále', 'semifinále 1', 'semifinále 2', 'o 3. miesto', 
-                                 'štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4',
-                                 'osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
-                                 'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8',
-                                 'šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
-                                 'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
-                                 'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
-                                 'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'].includes(m.matchType)
+                            const categorySpiderMatches = allMatches.filter(m =>
+                                m.categoryId === category.id &&
+                                m.matchType && ['finále', 'semifinále 1', 'semifinále 2', 'o 3. miesto',
+                                    'štvrťfinále 1', 'štvrťfinále 2', 'štvrťfinále 3', 'štvrťfinále 4',
+                                    'osemfinále 1', 'osemfinále 2', 'osemfinále 3', 'osemfinále 4',
+                                    'osemfinále 5', 'osemfinále 6', 'osemfinále 7', 'osemfinále 8',
+                                    'šestnásťfinále 1', 'šestnásťfinále 2', 'šestnásťfinále 3', 'šestnásťfinále 4',
+                                    'šestnásťfinále 5', 'šestnásťfinále 6', 'šestnásťfinále 7', 'šestnásťfinále 8',
+                                    'šestnásťfinále 9', 'šestnásťfinále 10', 'šestnásťfinále 11', 'šestnásťfinále 12',
+                                    'šestnásťfinále 13', 'šestnásťfinále 14', 'šestnásťfinále 15', 'šestnásťfinále 16'
+                                ].includes(m.matchType)
                             );
-                            
-                            // Zistenie úrovne pavúka pre túto kategóriu
                             const hasSixteenfinals = categorySpiderMatches.some(m => m.matchType.startsWith('šestnásťfinále'));
                             const hasEightfinals = categorySpiderMatches.some(m => m.matchType.startsWith('osemfinále'));
                             const hasQuarterfinals = categorySpiderMatches.some(m => m.matchType.startsWith('štvrťfinále'));
-                            
                             let categorySpiderLevel = 1;
                             if (hasSixteenfinals) categorySpiderLevel = 4;
                             else if (hasEightfinals) categorySpiderLevel = 3;
                             else if (hasQuarterfinals) categorySpiderLevel = 2;
-                            
-                            // Vytvorenie štruktúry pre túto kategóriu
                             const categorySpiderStructure = {
-                                final: categorySpiderMatches.find(m => m.matchType === 'finále') || { exists: false },
+                                final: categorySpiderMatches.find(m => m.matchType === 'finále') || {
+                                    exists: false
+                                },
                                 semiFinals: [
-                                    categorySpiderMatches.find(m => m.matchType === 'semifinále 1') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'semifinále 2') || { exists: false }
+                                    categorySpiderMatches.find(m => m.matchType === 'semifinále 1') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'semifinále 2') || {
+                                        exists: false
+                                    }
                                 ],
                                 quarterFinals: [
-                                    categorySpiderMatches.find(m => m.matchType === 'štvrťfinále 1') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'štvrťfinále 2') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'štvrťfinále 3') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'štvrťfinále 4') || { exists: false }
+                                    categorySpiderMatches.find(m => m.matchType === 'štvrťfinále 1') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'štvrťfinále 2') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'štvrťfinále 3') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'štvrťfinále 4') || {
+                                        exists: false
+                                    }
                                 ],
                                 eightFinals: [
-                                    categorySpiderMatches.find(m => m.matchType === 'osemfinále 1') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'osemfinále 2') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'osemfinále 3') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'osemfinále 4') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'osemfinále 5') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'osemfinále 6') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'osemfinále 7') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'osemfinále 8') || { exists: false }
+                                    categorySpiderMatches.find(m => m.matchType === 'osemfinále 1') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'osemfinále 2') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'osemfinále 3') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'osemfinále 4') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'osemfinále 5') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'osemfinále 6') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'osemfinále 7') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'osemfinále 8') || {
+                                        exists: false
+                                    }
                                 ],
                                 sixteenFinals: [
-                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 1') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 2') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 3') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 4') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 5') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 6') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 7') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 8') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 9') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 10') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 11') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 12') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 13') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 14') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 15') || { exists: false },
-                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 16') || { exists: false }
+                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 1') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 2') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 3') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 4') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 5') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 6') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 7') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 8') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 9') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 10') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 11') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 12') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 13') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 14') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 15') || {
+                                        exists: false
+                                    },
+                                    categorySpiderMatches.find(m => m.matchType === 'šestnásťfinále 16') || {
+                                        exists: false
+                                    }
                                 ],
-                                thirdPlace: categorySpiderMatches.find(m => m.matchType === 'o 3. miesto') || { exists: false }
+                                thirdPlace: categorySpiderMatches.find(m => m.matchType === 'o 3. miesto') || {
+                                    exists: false
+                                }
                             };
-                            
-                            // Naplnenie dátami
                             categorySpiderMatches.forEach(match => {
                                 if (match.matchType === 'finále') {
-                                    categorySpiderStructure.final = { ...categorySpiderStructure.final, ...match, exists: true };
+                                    categorySpiderStructure.final = {
+                                        ...categorySpiderStructure.final,
+                                        ...match,
+                                        exists: true
+                                    };
                                 } else if (match.matchType === 'semifinále 1') {
-                                    categorySpiderStructure.semiFinals[0] = { ...categorySpiderStructure.semiFinals[0], ...match, exists: true };
+                                    categorySpiderStructure.semiFinals[0] = {
+                                        ...categorySpiderStructure.semiFinals[0],
+                                        ...match,
+                                        exists: true
+                                    };
                                 } else if (match.matchType === 'semifinále 2') {
-                                    categorySpiderStructure.semiFinals[1] = { ...categorySpiderStructure.semiFinals[1], ...match, exists: true };
+                                    categorySpiderStructure.semiFinals[1] = {
+                                        ...categorySpiderStructure.semiFinals[1],
+                                        ...match,
+                                        exists: true
+                                    };
                                 } else if (match.matchType === 'o 3. miesto') {
-                                    categorySpiderStructure.thirdPlace = { ...categorySpiderStructure.thirdPlace, ...match, exists: true };
+                                    categorySpiderStructure.thirdPlace = {
+                                        ...categorySpiderStructure.thirdPlace,
+                                        ...match,
+                                        exists: true
+                                    };
                                 } else if (match.matchType === 'štvrťfinále 1') {
-                                    categorySpiderStructure.quarterFinals[0] = { ...categorySpiderStructure.quarterFinals[0], ...match, exists: true };
+                                    categorySpiderStructure.quarterFinals[0] = {
+                                        ...categorySpiderStructure.quarterFinals[0],
+                                        ...match,
+                                        exists: true
+                                    };
                                 } else if (match.matchType === 'štvrťfinále 2') {
-                                    categorySpiderStructure.quarterFinals[1] = { ...categorySpiderStructure.quarterFinals[1], ...match, exists: true };
+                                    categorySpiderStructure.quarterFinals[1] = {
+                                        ...categorySpiderStructure.quarterFinals[1],
+                                        ...match,
+                                        exists: true
+                                    };
                                 } else if (match.matchType === 'štvrťfinále 3') {
-                                    categorySpiderStructure.quarterFinals[2] = { ...categorySpiderStructure.quarterFinals[2], ...match, exists: true };
+                                    categorySpiderStructure.quarterFinals[2] = {
+                                        ...categorySpiderStructure.quarterFinals[2],
+                                        ...match,
+                                        exists: true
+                                    };
                                 } else if (match.matchType === 'štvrťfinále 4') {
-                                    categorySpiderStructure.quarterFinals[3] = { ...categorySpiderStructure.quarterFinals[3], ...match, exists: true };
+                                    categorySpiderStructure.quarterFinals[3] = {
+                                        ...categorySpiderStructure.quarterFinals[3],
+                                        ...match,
+                                        exists: true
+                                    };
                                 } else if (match.matchType.startsWith('osemfinále')) {
                                     const index = parseInt(match.matchType.split(' ')[1]) - 1;
                                     if (index >= 0 && index < 8) {
-                                        categorySpiderStructure.eightFinals[index] = { ...categorySpiderStructure.eightFinals[index], ...match, exists: true };
+                                        categorySpiderStructure.eightFinals[index] = {
+                                            ...categorySpiderStructure.eightFinals[index],
+                                            ...match,
+                                            exists: true
+                                        };
                                     }
                                 } else if (match.matchType.startsWith('šestnásťfinále')) {
                                     const index = parseInt(match.matchType.split(' ')[1]) - 1;
                                     if (index >= 0 && index < 16) {
-                                        categorySpiderStructure.sixteenFinals[index] = { ...categorySpiderStructure.sixteenFinals[index], ...match, exists: true };
+                                        categorySpiderStructure.sixteenFinals[index] = {
+                                            ...categorySpiderStructure.sixteenFinals[index],
+                                            ...match,
+                                            exists: true
+                                        };
                                     }
                                 }
                             });
-                            
-                            // Výber správnej renderovacej funkcie podľa úrovne
                             let renderFunction;
                             if (categorySpiderLevel === 4) renderFunction = renderLevel4;
                             else if (categorySpiderLevel === 3) renderFunction = renderLevel3;
                             else if (categorySpiderLevel === 2) renderFunction = renderLevel2;
                             else renderFunction = renderLevel1;
-                            
                             return React.createElement(
-                                'div',
-                                { 
+                                'div', {
                                     key: category.id,
                                     className: 'border border-gray-200 rounded-xl p-6 bg-gray-50 w-full',
-                                    style: { boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }
+                                    style: {
+                                        boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)'
+                                    }
                                 },
                                 React.createElement(
-                                    'h2',
-                                    { 
+                                    'h2', {
                                         className: 'text-2xl font-bold mb-6 text-gray-800 text-center border-b pb-3',
                                     },
                                     `${category.name} ${categorySpiderLevel === 4 ? '(šestnásťfinále)' : (categorySpiderLevel === 3 ? '(osemfinále)' : (categorySpiderLevel === 2 ? '(štvrťfinále)' : ''))}`
                                 ),
                                 React.createElement(
-                                    'div',
-                                    { 
+                                    'div', {
                                         className: 'overflow-x-auto',
-                                        style: { 
+                                        style: {
                                             width: '100%',
-                                            maxWidth: categorySpiderLevel === 4 ? `${7 * (220 + 24 + 4)}px` : 
-                                                        categorySpiderLevel === 3 ? `${5 * (220 + 24 + 4)}px` : 
-                                                          (categorySpiderLevel === 2 ? `${3 * (240 + 24 + 4)}px` : 
-                                                                            `${2 * (260 + 24 + 4)}px`),
+                                            maxWidth: categorySpiderLevel === 4 ? `${7 * (220 + 24 + 4)}px` : categorySpiderLevel === 3 ? `${5 * (220 + 24 + 4)}px` : (categorySpiderLevel === 2 ? `${3 * (240 + 24 + 4)}px` :
+                                                `${2 * (260 + 24 + 4)}px`),
                                             margin: '0 auto'
                                         }
                                     },
                                     React.createElement(
-                                        'table',
-                                        {
+                                        'table', {
                                             style: {
                                                 borderCollapse: 'collapse',
                                                 width: '100%',
@@ -8017,66 +7700,68 @@ const SpiderApp = ({ userProfileData }) => {
                 )
             ) : !hasSpiderMatches ? (
                 React.createElement(
-                    'div',
-                    { className: 'text-center py-16 text-gray-500' },
-                    React.createElement('i', { className: 'fa-solid fa-sitemap text-6xl mb-4 opacity-30' }),
-                    React.createElement('h2', { className: 'text-2xl font-semibold mb-2' }, 'Pavúk play-off'),
-                    React.createElement('p', { className: 'text-lg' }, 'Pre túto kategóriu neexistujú žiadne pavúkové zápasy. Kliknite na zelenú polovicu tlačidla "+" pre vygenerovanie pavúka.')
+                    'div', {
+                        className: 'text-center py-16 text-gray-500'
+                    },
+                    React.createElement('i', {
+                        className: 'fa-solid fa-sitemap text-6xl mb-4 opacity-30'
+                    }),
+                    React.createElement('h2', {
+                        className: 'text-2xl font-semibold mb-2'
+                    }, 'Pavúk play-off'),
+                    React.createElement('p', {
+                        className: 'text-lg'
+                    }, 'Pre túto kategóriu neexistujú žiadne pavúkové zápasy. Kliknite na zelenú polovicu tlačidla "+" pre vygenerovanie pavúka.')
                 )
             ) : !spiderData ? (
                 React.createElement(
-                    'div',
-                    { className: 'text-center py-16 text-gray-500' },
-                    React.createElement('i', { className: 'fa-solid fa-sitemap text-6xl mb-4 opacity-30' }),
-                    React.createElement('h2', { className: 'text-2xl font-semibold mb-2' }, 'Pavúk play-off'),
-                    React.createElement('p', { className: 'text-lg' }, 'Načítavam dáta...')
+                    'div', {
+                        className: 'text-center py-16 text-gray-500'
+                    },
+                    React.createElement('i', {
+                        className: 'fa-solid fa-sitemap text-6xl mb-4 opacity-30'
+                    }),
+                    React.createElement('h2', {
+                        className: 'text-2xl font-semibold mb-2'
+                    }, 'Pavúk play-off'),
+                    React.createElement('p', {
+                        className: 'text-lg'
+                    }, 'Načítavam dáta...')
                 )
             ) : (
                 React.createElement(
-                    'div',
-                    { 
+                    'div', {
                         className: 'flex flex-col items-center w-full',
-                        style: { 
+                        style: {
                             minHeight: '700px',
                             padding: '30px'
                         }
                     },
-                    
-                    // ROVNAKÝ BOX AKO PRI NEVYFILTROVANEJ KATEGÓRII
                     React.createElement(
-                        'div',
-                        { 
+                        'div', {
                             className: 'border border-gray-200 rounded-xl p-6 bg-gray-50 w-full',
-                            style: { 
+                            style: {
                                 boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)'
                             }
                         },
-                        // Nadpis
                         React.createElement(
-                            'h2',
-                            { 
+                            'h2', {
                                 className: 'text-2xl font-bold mb-6 text-gray-800 text-center border-b pb-3',
                             },
                             `${categories.find(c => c.id === selectedCategory)?.name || selectedCategory} ${spiderLevel === 4 ? '(šestnásťfinále)' : (spiderLevel === 3 ? '(osemfinále)' : (spiderLevel === 2 ? '(štvrťfinále)' : ''))}`
                         ),
-                        
-                        // Tabuľka pre pavúka - ROVNAKÁ ŠTRUKTÚRA AKO PRI NEVYFILTROVANÝCH PAVÚKOCH
                         React.createElement(
-                            'div',
-                            { 
+                            'div', {
                                 className: 'overflow-x-auto',
-                                style: { 
+                                style: {
                                     width: '100%',
-                                    maxWidth: spiderLevel === 4 ? `${7 * (220 + 24 + 4)}px` : 
-                                                spiderLevel === 3 ? `${5 * (220 + 24 + 4)}px` : 
-                                                  (spiderLevel === 2 ? `${3 * (240 + 24 + 4)}px` : 
-                                                                    `${2 * (260 + 24 + 4)}px`),
+                                    maxWidth: spiderLevel === 4 ? `${7 * (220 + 24 + 4)}px` : spiderLevel === 3 ? `${5 * (220 + 24 + 4)}px` : (spiderLevel === 2 ? `${3 * (240 + 24 + 4)}px` :
+                                        `${2 * (260 + 24 + 4)}px`),
                                     margin: '0 auto'
                                 }
                             },
                             React.createElement(
-                                'table',
-                                {
+                                'table', {
                                     style: {
                                         borderCollapse: 'collapse',
                                         width: '100%',
@@ -8084,62 +7769,52 @@ const SpiderApp = ({ userProfileData }) => {
                                         border: '0px solid #d1d5db'
                                     }
                                 },
-                                
-                                // Vytvorenie tela tabuľky - VOLÁME PRÍSLUŠNÚ FUNKCIU PODĽA ÚROVNE
                                 React.createElement(
                                     'tbody',
                                     null,
-                                    
-                                    // ===== ÚROVEŇ 1 (len semifinále a finále) =====
                                     spiderLevel === 1 && renderLevel1(
-                                        spiderData, 
-                                        userProfileData, 
-                                        generationInProgress, 
-                                        generateSingleMatch, 
-                                        deleteSingleMatch, 
-                                        handleTeamClick, 
+                                        spiderData,
+                                        userProfileData,
+                                        generationInProgress,
+                                        generateSingleMatch,
+                                        deleteSingleMatch,
+                                        handleTeamClick,
                                         removeTeamAssignment,
                                         isFilterActive,
                                         allMatches,
                                         hasCompletedMatch
                                     ),
-                                    
-                                    // ===== ÚROVEŇ 2 (so štvrťfinále) =====
                                     spiderLevel === 2 && renderLevel2(
-                                        spiderData, 
-                                        userProfileData, 
-                                        generationInProgress, 
-                                        generateSingleMatch, 
-                                        deleteSingleMatch, 
-                                        handleTeamClick, 
+                                        spiderData,
+                                        userProfileData,
+                                        generationInProgress,
+                                        generateSingleMatch,
+                                        deleteSingleMatch,
+                                        handleTeamClick,
                                         removeTeamAssignment,
                                         isFilterActive,
                                         allMatches,
                                         hasCompletedMatch
                                     ),
-                                    
-                                    // ===== ÚROVEŇ 3 (s osemfinále) =====
                                     spiderLevel === 3 && renderLevel3(
-                                        spiderData, 
-                                        userProfileData, 
-                                        generationInProgress, 
-                                        generateSingleMatch, 
-                                        deleteSingleMatch, 
-                                        handleTeamClick, 
+                                        spiderData,
+                                        userProfileData,
+                                        generationInProgress,
+                                        generateSingleMatch,
+                                        deleteSingleMatch,
+                                        handleTeamClick,
                                         removeTeamAssignment,
                                         isFilterActive,
                                         allMatches,
                                         hasCompletedMatch
                                     ),
-                                    
-                                    // ===== ÚROVEŇ 4 (so šestnásťfinále) =====
                                     spiderLevel === 4 && renderLevel4(
-                                        spiderData, 
-                                        userProfileData, 
-                                        generationInProgress, 
-                                        generateSingleMatch, 
-                                        deleteSingleMatch, 
-                                        handleTeamClick, 
+                                        spiderData,
+                                        userProfileData,
+                                        generationInProgress,
+                                        generateSingleMatch,
+                                        deleteSingleMatch,
+                                        handleTeamClick,
                                         removeTeamAssignment,
                                         isFilterActive,
                                         allMatches,
@@ -8154,36 +7829,38 @@ const SpiderApp = ({ userProfileData }) => {
         )
     );
 };
-
 const handleDataUpdateAndRender = (event) => {
     const userProfileData = event.detail;
     const rootElement = document.getElementById('root');
-
     if (userProfileData) {
         if (rootElement && typeof ReactDOM !== 'undefined' && typeof React !== 'undefined') {
             const root = ReactDOM.createRoot(rootElement);
-            root.render(React.createElement(SpiderApp, { userProfileData }));
+            root.render(React.createElement(SpiderApp, {
+                userProfileData
+            }));
         }
     } else {
         if (rootElement && typeof ReactDOM !== 'undefined' && typeof React !== 'undefined') {
             const root = ReactDOM.createRoot(rootElement);
             root.render(
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-center items-center h-full pt-16 w-full' },
-                    React.createElement('div', { className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500' })
+                    'div', {
+                        className: 'flex justify-center items-center h-full pt-16 w-full'
+                    },
+                    React.createElement('div', {
+                        className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500'
+                    })
                 )
             );
         }
     }
 };
-
 window.addEventListener('globalDataUpdated', handleDataUpdateAndRender);
- 
 if (window.globalUserProfileData) {
-   handleDataUpdateAndRender({ detail: window.globalUserProfileData });
+    handleDataUpdateAndRender({
+        detail: window.globalUserProfileData
+    });
 }
-
 export {
     renderLevel1,
     renderLevel2,
