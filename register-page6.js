@@ -40,7 +40,6 @@ const formatDateToDDMMYYYY = (dateString) => {
         const year = date.getFullYear();
         return `${day}. ${month}. ${year}`;
     } catch (e) {
-        console.error("Chyba pri formátovaní dátumu:", e);
         return dateString;
     }
 };
@@ -217,7 +216,6 @@ export function Page6Form({
                     };
                 });
             } else {
-                console.warn(`teamsDataFromPage4[${categoryName}] nie je pole. Nastavujem na prázdne pole.`);
                 initialDetails[categoryName] = [];
             }
         }
@@ -335,8 +333,6 @@ export function Page6Form({
                 categoryDateTo = new Date(categoryData.dateTo);
                 categoryDateTo.setUTCHours(0, 0, 0, 0);
             }
-        } else {
-            console.log(`[Validation Debug] Kategória '${categoryName}' nebola nájdená v availableCategoriesMap.`);
         }
         for (let i = 0; i < currentTeamPlayers.length; i++) {
             const player = currentTeamPlayers[i];
