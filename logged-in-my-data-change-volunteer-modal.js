@@ -158,7 +158,6 @@ const ChangeVolunteerModal = ({
                 }
                 setIsSizesLoading(false);
             }, (error) => {
-                console.error("Chyba pri načítavaní veľkostí tričiek:", error);
                 setIsSizesLoading(false);
             });
             return () => unsubscribe();
@@ -180,7 +179,6 @@ const ChangeVolunteerModal = ({
                 }
                 setIsDatesLoading(false);
             }, (error) => {
-                console.error("Chyba pri načítavaní dátumov:", error);
                 setIsDatesLoading(false);
             });
             return () => unsubscribe();
@@ -452,7 +450,6 @@ const ChangeVolunteerModal = ({
             window.showGlobalNotification('Dobrovoľnícke údaje boli úspešne aktualizované.', 'success');
             onClose();
         } catch (error) {
-            console.error("Chyba pri ukladaní:", error);
             setError("Nastala chyba pri ukladaní údajov. Skúste to prosím znova.");
             window.showGlobalNotification('Nastala chyba pri ukladaní údajov.', 'error');
         } finally {
