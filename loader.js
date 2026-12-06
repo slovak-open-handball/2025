@@ -1,10 +1,6 @@
 // loader.js
-// Tento súbor definuje globálne funkcie pre zobrazenie a skrytie načítavacieho prvku.
-
 let loaderElement = null;
 let loaderContentElement = null;
-
-// Funkcia na vytvorenie a zobrazenie načítavacieho prvku
 window.showGlobalLoader = () => {
   if (!loaderElement) {
     loaderElement = document.createElement('div');
@@ -28,13 +24,9 @@ window.showGlobalLoader = () => {
     loaderContentElement = document.getElementById('loader-content');
   }
   loaderElement.style.display = 'flex';
-  loaderElement.style.opacity = '1';
-  
-  // Zabraňujeme interakcii s obsahom stránky počas načítavania
+  loaderElement.style.opacity = '1';  
   loaderElement.style.pointerEvents = 'auto';
 };
-
-// Funkcia na skrytie načítavacieho prvku
 window.hideGlobalLoader = () => {
   if (loaderElement) {
     loaderElement.style.opacity = '0';
@@ -45,8 +37,6 @@ window.hideGlobalLoader = () => {
     }, 300);
   }
 };
-
-// Funkcia na zmenu textu načítavacieho prvku
 window.setLoaderText = (text) => {
   if (loaderContentElement) {
     const textElement = loaderContentElement.querySelector('div:nth-child(2)');
@@ -55,8 +45,6 @@ window.setLoaderText = (text) => {
     }
   }
 };
-
-// Funkcia na zmenu farby kolieska
 window.setLoaderColor = (color) => {
   if (loaderContentElement) {
     const spinnerElement = loaderContentElement.querySelector('.border-t-blue-500');
@@ -71,8 +59,6 @@ window.setLoaderColor = (color) => {
     }
   }
 };
-
-// Testovacie funkcie pre vývoj
 window.testLoader = () => {
   window.showGlobalLoader();
   setTimeout(() => {
@@ -87,11 +73,6 @@ window.testLoader = () => {
     window.hideGlobalLoader();
   }, 3000);
 };
-
-// Volanie funkcie na skrytie po načítaní DOM
 document.addEventListener('DOMContentLoaded', () => {
   window.hideGlobalLoader();
 });
-
-// Automatické zobrazenie pri spustení (voliteľné)
-// window.showGlobalLoader();
