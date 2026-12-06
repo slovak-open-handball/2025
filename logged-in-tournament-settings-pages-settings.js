@@ -111,8 +111,6 @@ function PagesSettings({
             } catch (error) {
                 if (showNotification) {
                     showNotification(`Chyba pri načítaní nastavení stránok: ${error.message}`, 'error');
-                } else {
-                    console.error('Chyba pri načítaní nastavení stránok:', error);
                 }
             } finally {
                 setLoading(false);
@@ -183,8 +181,6 @@ function PagesSettings({
             });
             if (showNotification) {
                 showNotification(`Chyba pri ukladaní nastavenia stránky: ${error.message}`, 'error');
-            } else {
-                console.error('Chyba pri ukladaní nastavenia stránky:', error);
             }
         } finally {
             setSaving(false);
