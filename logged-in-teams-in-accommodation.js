@@ -257,7 +257,7 @@ const TeamsAccommApp = ({
                 });
                 setAccommodations(places);
             },
-            (err) => console.error("[PLACES]", err)
+            (err) => {}
         );
         return () => unsubscribe();
     }, []);
@@ -313,7 +313,7 @@ const TeamsAccommApp = ({
                 });
                 setAllTeams(teams);
             },
-            (err) => console.error("[USERS]", err)
+            () => {}
         );
         return () => unsubscribe();
     }, []);
