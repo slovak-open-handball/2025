@@ -1,6 +1,14 @@
 // login.js
-import { onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { doc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import {
+    onAuthStateChanged,
+    signInWithEmailAndPassword,
+    sendPasswordResetEmail
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import {
+    doc,
+    onSnapshot,
+    updateDoc
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 if (window.parent && window.parent !== window) {
     const style = document.createElement('style');
     style.textContent = `
@@ -11,33 +19,86 @@ if (window.parent && window.parent !== window) {
 }
 const RECAPTCHA_SITE_KEY = "6LekXLgrAAAAAB6HYeGZG-tu_N42DER2fh1aVBjF";
 const EyeIcon = React.createElement(
-  'svg',
-  { className: 'h-5 w-5 text-gray-500', fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor' },
-  React.createElement('path', { strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z' }),
-  React.createElement('path', { strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', d: 'M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z' })
+    'svg', {
+        className: 'h-5 w-5 text-gray-500',
+        fill: 'none',
+        viewBox: '0 0 24 24',
+        stroke: 'currentColor'
+    },
+    React.createElement('path', {
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        strokeWidth: '2',
+        d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z'
+    }),
+    React.createElement('path', {
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        strokeWidth: '2',
+        d: 'M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z'
+    })
 );
 const EyeOffIcon = React.createElement(
-  'svg',
-  { className: 'h-5 w-5 text-gray-500', fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor' },
-  React.createElement('path', { fill: 'currentColor', stroke: 'none', d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z' }),
-  React.createElement('path', { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', d: 'M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z' }),
-  React.createElement('line', { x1: '21', y1: '3', x2: '3', y2: '21', stroke: 'currentColor', strokeWidth: '2' })
+    'svg', {
+        className: 'h-5 w-5 text-gray-500',
+        fill: 'none',
+        viewBox: '0 0 24 24',
+        stroke: 'currentColor'
+    },
+    React.createElement('path', {
+        fill: 'currentColor',
+        stroke: 'none',
+        d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z'
+    }),
+    React.createElement('path', {
+        fill: 'none',
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        strokeWidth: '2',
+        d: 'M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z'
+    }),
+    React.createElement('line', {
+        x1: '21',
+        y1: '3',
+        x2: '3',
+        y2: '21',
+        stroke: 'currentColor',
+        strokeWidth: '2'
+    })
 );
-function PasswordInput({ id, label, value, onChange, placeholder, autoComplete, showPassword, toggleShowPassword, onCopy, onPaste, onCut, disabled, description, tabIndex }) {
+function PasswordInput({
+    id,
+    label,
+    value,
+    onChange,
+    placeholder,
+    autoComplete,
+    showPassword,
+    toggleShowPassword,
+    onCopy,
+    onPaste,
+    onCut,
+    disabled,
+    description,
+    tabIndex
+}) {
     return React.createElement(
-        'div',
-        { className: 'mb-6' },
+        'div', {
+            className: 'mb-6'
+        },
         React.createElement(
-            'label',
-            { className: 'block text-gray-700 text-sm font-bold mb-2', htmlFor: id },
+            'label', {
+                className: 'block text-gray-700 text-sm font-bold mb-2',
+                htmlFor: id
+            },
             label
         ),
         React.createElement(
-            'div',
-            { className: 'relative' },
+            'div', {
+                className: 'relative'
+            },
             React.createElement(
-                'input',
-                {
+                'input', {
                     className: 'shadow appearance-none border rounded-lg w-full py-3 px-4 text-gray-700 leading-tight focus:outline-none focus:shadow-outline transition-colors duration-200',
                     id: id,
                     type: showPassword ? 'text' : 'password',
@@ -53,8 +114,7 @@ function PasswordInput({ id, label, value, onChange, placeholder, autoComplete, 
                 }
             ),
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'absolute inset-y-0 right-0 pr-3 flex items-center cursor-pointer',
                     onClick: toggleShowPassword
                 },
@@ -62,8 +122,9 @@ function PasswordInput({ id, label, value, onChange, placeholder, autoComplete, 
             )
         ),
         description && React.createElement(
-            'p',
-            { className: 'text-gray-600 text-xs mt-1' },
+            'p', {
+                className: 'text-gray-600 text-xs mt-1'
+            },
             description
         )
     );
@@ -72,7 +133,9 @@ const isEmailValid = (email) => {
     const re = /\S+@\S+\.\S{2,}/;
     return re.test(email);
 };
-const ResetPasswordForm = ({ onCancel }) => {
+const ResetPasswordForm = ({
+    onCancel
+}) => {
     const [email, setEmail] = React.useState('');
     const [message, setMessage] = React.useState('');
     const [loading, setLoading] = React.useState(false);
@@ -105,23 +168,29 @@ const ResetPasswordForm = ({ onCancel }) => {
     };
     const isSendButtonDisabled = loading || !isEmailValid(email);
     return React.createElement(
-        'div',
-        { className: 'bg-white shadow-md rounded-lg px-8 pt-6 pb-8 mb-4' },
-        React.createElement('h2', { className: 'text-2xl font-bold mb-4 text-center' }, 'Obnovenie hesla'),
+        'div', {
+            className: 'bg-white shadow-md rounded-lg px-8 pt-6 pb-8 mb-4'
+        },
+        React.createElement('h2', {
+            className: 'text-2xl font-bold mb-4 text-center'
+        }, 'Obnovenie hesla'),
         React.createElement(
-            'form',
-            { onSubmit: handleResetPassword },
+            'form', {
+                onSubmit: handleResetPassword
+            },
             React.createElement(
-                'div',
-                { className: 'mb-4' },
+                'div', {
+                    className: 'mb-4'
+                },
                 React.createElement(
-                    'label',
-                    { className: 'block text-gray-700 text-sm font-bold mb-2', htmlFor: 'email-reset' },
+                    'label', {
+                        className: 'block text-gray-700 text-sm font-bold mb-2',
+                        htmlFor: 'email-reset'
+                    },
                     'E-mailová adresa'
                 ),
                 React.createElement(
-                    'input',
-                    {
+                    'input', {
                         className: 'shadow appearance-none border rounded-lg w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline transition-colors duration-200',
                         id: 'email-reset',
                         type: 'email',
@@ -134,11 +203,11 @@ const ResetPasswordForm = ({ onCancel }) => {
                 )
             ),
             React.createElement(
-                'div',
-                { className: 'flex items-center justify-between' },
+                'div', {
+                    className: 'flex items-center justify-between'
+                },
                 React.createElement(
-                    'button',
-                    {
+                    'button', {
                         type: 'submit',
                         className: `font-bold py-2 px-4 rounded-lg shadow-lg transition duration-300 ease-in-out focus:outline-none focus:shadow-outline w-full
                           ${isSendButtonDisabled
@@ -152,8 +221,7 @@ const ResetPasswordForm = ({ onCancel }) => {
                 )
             ),
             React.createElement(
-                'button',
-                {
+                'button', {
                     type: 'button',
                     onClick: onCancel,
                     className: 'bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-lg focus:outline-none focus:shadow-outline transition-colors duration-200 w-full mt-4',
@@ -162,13 +230,15 @@ const ResetPasswordForm = ({ onCancel }) => {
                 'Zrušiť'
             ),
             message && React.createElement(
-                'p',
-                { className: 'text-sm mt-4 text-center text-green-600' },
+                'p', {
+                    className: 'text-sm mt-4 text-center text-green-600'
+                },
                 message
             ),
             error && React.createElement(
-                'p',
-                { className: 'text-sm mt-4 text-center text-red-600' },
+                'p', {
+                    className: 'text-sm mt-4 text-center text-red-600'
+                },
                 error
             )
         )
@@ -192,7 +262,7 @@ const App = () => {
         e.preventDefault();
         setLoading(true);
         setError('');
-        setUnapprovedAdminMessage(''); 
+        setUnapprovedAdminMessage('');
         try {
             if (!window.auth) {
                 throw new Error("Firebase Auth nie je inicializovaný.");
@@ -205,13 +275,12 @@ const App = () => {
                         lastLoginAt: new Date()
                     });
                 }
-            } catch (firestoreErr) {
-            }
-          // nové
+            } catch (firestoreErr) {}
             if (window.parent && window.parent !== window) {
-                window.parent.postMessage({ type: 'login-success' }, '*');
+                window.parent.postMessage({
+                    type: 'login-success'
+                }, '*');
             }
-          // zmaz
         } catch (err) {
             if (err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') {
                 setError('Nesprávny e-mail alebo heslo.');
@@ -229,9 +298,9 @@ const App = () => {
         const urlParams = new URLSearchParams(window.location.search);
         const status = urlParams.get('status');
         if (status === 'unapproved_admin') {
-            setUnapprovedAdminMessage("Váš účet bol zaregistrovaný ako administrátorský. Prosím, počkajte na schválenie. O stave vášho účtu vás budeme informovať.");            
+            setUnapprovedAdminMessage("Váš účet bol zaregistrovaný ako administrátorský. Prosím, počkajte na schválenie. O stave vášho účtu vás budeme informovať.");
             const timer = setTimeout(() => {
-                setUnapprovedAdminMessage(''); 
+                setUnapprovedAdminMessage('');
                 const newUrl = window.location.origin + window.location.pathname;
                 window.history.replaceState({}, document.title, newUrl);
             }, 10000);
@@ -244,48 +313,61 @@ const App = () => {
             header.classList.remove('invisible');
             header.classList.add('bg-blue-800');
         }
-    }, []); 
+    }, []);
     return React.createElement(
-        'div',
-        { className: 'w-full max-w-md' },
+        'div', {
+            className: 'w-full max-w-md'
+        },
         showResetPasswordForm ? (
-            React.createElement(ResetPasswordForm, { onCancel: () => setShowResetPasswordForm(false) })
+            React.createElement(ResetPasswordForm, {
+                onCancel: () => setShowResetPasswordForm(false)
+            })
         ) : (
             React.createElement(
-                'div',
-                { className: 'bg-white shadow-md rounded-lg px-8 pt-6 pb-8 mb-4' },
+                'div', {
+                    className: 'bg-white shadow-md rounded-lg px-8 pt-6 pb-8 mb-4'
+                },
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-center mb-6' },
+                    'div', {
+                        className: 'flex justify-center mb-6'
+                    },
                     React.createElement(
-                        'h1',
-                        { className: 'text-3xl font-bold text-gray-800' },
+                        'h1', {
+                            className: 'text-3xl font-bold text-gray-800'
+                        },
                         'Prihlásenie'
                     )
                 ),
                 unapprovedAdminMessage && React.createElement(
-                    'div',
-                    { className: 'bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-4 whitespace-pre-wrap', role: 'alert' },
+                    'div', {
+                        className: 'bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-4 whitespace-pre-wrap',
+                        role: 'alert'
+                    },
                     React.createElement(
-                        'span',
-                        { className: 'block sm:inline' },
+                        'span', {
+                            className: 'block sm:inline'
+                        },
                         unapprovedAdminMessage
                     )
                 ),
                 React.createElement(
-                    'form',
-                    { onSubmit: handleLogin, className: 'space-y-4' },
+                    'form', {
+                        onSubmit: handleLogin,
+                        className: 'space-y-4'
+                    },
                     React.createElement(
-                        'div',
-                        { className: 'mb-4' },
+                        'div', {
+                            className: 'mb-4'
+                        },
                         React.createElement(
-                            'label',
-                            { className: 'block text-gray-700 text-sm font-bold mb-2', htmlFor: 'email' },
+                            'label', {
+                                className: 'block text-gray-700 text-sm font-bold mb-2',
+                                htmlFor: 'email'
+                            },
                             'E-mailová adresa'
                         ),
                         React.createElement(
-                            'input',
-                            {
+                            'input', {
                                 className: 'shadow appearance-none border rounded-lg w-full py-3 px-4 text-gray-700 leading-tight focus:outline-none focus:shadow-outline transition-colors duration-200',
                                 id: 'email',
                                 type: 'email',
@@ -311,20 +393,23 @@ const App = () => {
                         tabIndex: 2
                     }),
                     error && React.createElement(
-                        'div',
-                        { className: 'bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative', role: 'alert' },
+                        'div', {
+                            className: 'bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative',
+                            role: 'alert'
+                        },
                         React.createElement(
-                            'span',
-                            { className: 'block sm:inline' },
+                            'span', {
+                                className: 'block sm:inline'
+                            },
                             error
                         )
                     ),
                     React.createElement(
-                        'div',
-                        { className: 'flex items-center justify-between flex-col' },
+                        'div', {
+                            className: 'flex items-center justify-between flex-col'
+                        },
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 type: 'submit',
                                 className: `font-bold py-2 px-4 rounded-lg shadow-lg transition duration-300 ease-in-out focus:outline-none focus:shadow-outline w-full
                                           ${isButtonDisabled
@@ -337,10 +422,12 @@ const App = () => {
                             loading ? 'Prihlasujem...' : 'Prihlásiť'
                         ),
                         React.createElement(
-                            'a',
-                            {
+                            'a', {
                                 href: '#',
-                                onClick: (e) => { e.preventDefault(); setShowResetPasswordForm(true); },
+                                onClick: (e) => {
+                                    e.preventDefault();
+                                    setShowResetPasswordForm(true);
+                                },
                                 className: 'inline-block align-baseline font-bold text-sm text-blue-600 hover:text-blue-800 transition-colors duration-200 mt-4',
                             },
                             'Zabudli ste heslo?'
@@ -355,8 +442,7 @@ const renderApp = () => {
     try {
         const root = ReactDOM.createRoot(document.getElementById('root'));
         root.render(React.createElement(App, null));
-    } catch (error) {
-    }
+    } catch (error) {}
 };
 if (window.isGlobalAuthReady) {
     renderApp();
