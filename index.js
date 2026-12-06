@@ -1,3 +1,4 @@
+// index.js
 import { doc, onSnapshot, getDoc, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 window.registrationDates = null;
 let timerId = null;
@@ -54,7 +55,6 @@ const getButtonColorByRole = (role) => {
             return '#1D4ED8';
     }
 };
-
 const getButtonHoverColorByRole = (role) => {
     const baseColor = getButtonColorByRole(role);
     let hex = baseColor.replace('#', '');
@@ -358,17 +358,13 @@ const renderPublicPageButtons = (pagesSnapshot) => {
         : null;
     const buttonColor = getButtonColorByRole(role);
     const hoverColor = getButtonHoverColorByRole(role);
-
     visiblePages.forEach(def => {
         const a = document.createElement('a');
         a.href = def.href;
         a.textContent = def.label;
-        // Tailwind triedy pre tvar/typografiu, farba sa nastaví cez inline style
         a.className = 'inline-block px-5 py-2 rounded-lg text-white font-semibold shadow transition-colors duration-200';
         a.style.backgroundColor = buttonColor;
         a.dataset.pageHref = def.href;
-
-        // Hover efekt – zosvetlená farba podľa roly (rovnaká logika ako v header.js)
         a.addEventListener('mouseenter', () => {
             a.style.backgroundColor = hoverColor;
             showPagePreviewTooltip(a, def.href);
@@ -606,7 +602,6 @@ const setupRegistrationDataListener = () => {
             updateRegistrationStatusAndButtons();
         }, (error) => {
             window.registrationDates = null;
-            console.error('Chyba pri načítaní settings/registration:', error);
             renderTournamentDates(null);
             updateRegistrationStatusAndButtons();
         });
@@ -624,13 +619,11 @@ const setupRegistrationDataListener = () => {
             renderPublicPageButtons(snapshot);
             updateRegistrationStatusAndButtons();
         }, (error) => {
-            console.error('Chyba pri načítaní kolekcie pages:', error);
             anyPagePublic = false;
             renderPublicPageButtons({ forEach: () => {} });
             updateRegistrationStatusAndButtons();
         });
     } catch (error) {
-        console.error('Chyba v setupRegistrationDataListener:', error);
     }
 };
 const updateRegistrationStatusAndButtons = () => {
