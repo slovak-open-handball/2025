@@ -1,6 +1,14 @@
 // logged-in-left-menu.js
-import { getFirestore, doc, updateDoc, setDoc, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
+import {
+    getFirestore,
+    doc,
+    updateDoc,
+    setDoc,
+    collection,
+    query,
+    where,
+    getDocs
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 const loadLeftMenu = async (userProfileData) => {
     if (userProfileData && userProfileData.id) {
         const menuPlaceholder = document.getElementById('menu-placeholder');
@@ -8,13 +16,11 @@ const loadLeftMenu = async (userProfileData) => {
         try {
             const response = await fetch('logged-in-left-menu');
             if (!response.ok) throw new Error(`HTTP chyba! Stav: ${response.status}`);
-         
             const menuHtml = await response.text();
             menuPlaceholder.innerHTML = menuHtml;
             const db = window.db;
             const userId = userProfileData.id;
             await setupMenuListeners(userProfileData, db, userId);
-            
             const leftMenuElement = document.getElementById('left-menu');
             if (leftMenuElement) leftMenuElement.classList.remove('hidden');
         } catch (error) {}
@@ -23,28 +29,22 @@ const loadLeftMenu = async (userProfileData) => {
         if (leftMenuElement) leftMenuElement.classList.add('hidden');
     }
 };
-
-// Nová funkcia na kontrolu viditeľnosti stránky
 const checkPageVisibility = async (db, pageId) => {
     try {
         const pageRef = doc(db, 'pages', pageId);
         const pageDoc = await getDocs(collection(db, 'pages'));
         let isVisible = false;
-        
         pageDoc.forEach(doc => {
             if (doc.id === pageId) {
                 const data = doc.data();
                 isVisible = data.visible === true;
             }
         });
-        
         return isVisible;
     } catch (error) {
-        console.error(`Chyba pri kontrole viditeľnosti stránky ${pageId}:`, error);
         return false;
     }
 };
-
 const setupMenuListeners = async (userProfileData, db, userId) => {
     const leftMenu = document.getElementById('left-menu');
     const menuToggleButton = document.getElementById('menu-toggle-button');
@@ -52,7 +52,6 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
     const menuIcon = document.querySelector('#menu-toggle-button svg');
     const menuText = document.querySelector('#menu-toggle-button .whitespace-nowrap');
     const menuSpacer = document.querySelector('#main-content-area > .flex-shrink-0');
-
     const addCategoriesLink = document.getElementById('add-categories-link');
     const addGroupsLink = document.getElementById('add-groups-link');
     const tournamentSettingsLink = document.getElementById('tournament-settings-link');
@@ -71,33 +70,24 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
     const teamsLink = document.getElementById('teams-link');
     const exportLink = document.getElementById('export-link');
     const transportLink = document.getElementById('transport-link');
-
     if (!leftMenu || !menuToggleButton || menuTexts.length === 0 || !menuSpacer) return;
-
     let isMenuToggled = userProfileData?.isMenuToggled || false;
-
-    // OPRAVENÁ funkcia na načítanie neprečítaných notifikácií
     const loadUnreadNotificationsCount = async () => {
         if (!userId) return;
-        
         try {
             const notificationsRef = collection(db, 'notifications');
             const querySnapshot = await getDocs(notificationsRef);
-            
             let unreadCount = 0;
             querySnapshot.forEach(doc => {
                 const data = doc.data();
                 const seenBy = data.seenBy || [];
                 const deletedBy = data.deletedBy || [];
-                
                 if (!seenBy.includes(userId) && !deletedBy.includes(userId)) {
                     unreadCount++;
                 }
             });
-        
             const badge = document.getElementById('notification-badge-count');
             const textWithCount = document.getElementById('notifications-text-with-count');
-        
             if (badge) {
                 if (unreadCount > 0) {
                     badge.textContent = unreadCount;
@@ -106,7 +96,6 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
                     badge.classList.add('hidden');
                 }
             }
-        
             if (textWithCount) {
                 textWithCount.textContent = unreadCount > 0 ? `Upozornenia (${unreadCount})` : 'Upozornenia';
             }
@@ -116,10 +105,8 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
                 const q = query(userNotificationsRef, where('read', '==', false));
                 const querySnapshot = await getDocs(q);
                 const unreadCount = querySnapshot.size;
-                
                 const badge = document.getElementById('notification-badge-count');
                 const textWithCount = document.getElementById('notifications-text-with-count');
-                
                 if (badge) {
                     if (unreadCount > 0) {
                         badge.textContent = unreadCount;
@@ -128,7 +115,6 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
                         badge.classList.add('hidden');
                     }
                 }
-                
                 if (textWithCount) {
                     textWithCount.textContent = unreadCount > 0 ? `Upozornenia (${unreadCount})` : 'Upozornenia';
                 }
@@ -138,7 +124,6 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
                         const unreadCount = window.notificationsData.filter(n => !n.read && !n.deletedByMe).length;
                         const badge = document.getElementById('notification-badge-count');
                         const textWithCount = document.getElementById('notifications-text-with-count');
-                        
                         if (badge) {
                             if (unreadCount > 0) {
                                 badge.textContent = unreadCount;
@@ -147,7 +132,6 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
                                 badge.classList.add('hidden');
                             }
                         }
-                        
                         if (textWithCount) {
                             textWithCount.textContent = unreadCount > 0 ? `Upozornenia (${unreadCount})` : 'Upozornenia';
                         }
@@ -156,19 +140,13 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
             }
         }
     };
-    
-    // Zavolajte funkciu po načítaní menu
     await loadUnreadNotificationsCount();
-
-    // ... zvyšok kódu zostáva rovnaký ...
     const highlightActiveMenuLinkGray = () => {
         const currentPath = window.location.pathname;
         const menuLinks = document.querySelectorAll('#left-menu a');
-   
         menuLinks.forEach(link => {
             const href = link.getAttribute('href');
             if (!href) return;
-
             link.classList.remove(
                 'bg-blue-100', 'dark:bg-blue-900', 'text-blue-600', 'dark:text-blue-300',
                 'bg-[#b06835]/20', 'dark:bg-[#b06835]/10', 'text-[#b06835]', 'dark:text-[#b06835]/80',
@@ -179,7 +157,6 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
                 'text-[#1F2937]', 'dark:text-[#1F2937]/90', 'text-white', 'dark:text-white',
                 'hover:text-white', 'hover:dark:text-white'
             );
-
             const isActive = currentPath.includes(href) ||
                 (href === 'logged-in-my-data' && currentPath.includes('my-data')) ||
                 (href === 'logged-in-rosters' && currentPath.includes('rosters')) ||
@@ -195,55 +172,57 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
                 (href === 'logged-in-export' && currentPath.includes('export')) ||
                 (href === 'logged-in-transport' && currentPath.includes('transport')) ||
                 (href === 'logged-in-teams' && currentPath.endsWith('logged-in-teams'));
-
             if (isActive) {
                 link.classList.add('bg-[#F9FAFB]', 'dark:bg-gray-800/30', 'text-[#1F2937]', 'dark:text-[#1F2937]/90');
             }
         });
     };
-
     const getColorForRole = (role) => {
         switch (role) {
-            case 'admin': return '#47b3ff';
-            case 'hall': return '#b06835';
-            case 'club': return '#9333EA';
-            case 'referee': return '#007800';
-            case 'volunteer': return '#FFAC1C';
-            default: return '#1D4ED8';
+            case 'admin':
+                return '#47b3ff';
+            case 'hall':
+                return '#b06835';
+            case 'club':
+                return '#9333EA';
+            case 'referee':
+                return '#007800';
+            case 'volunteer':
+                return '#FFAC1C';
+            default:
+                return '#1D4ED8';
         }
     };
-
     const applyMenuState = () => {
         const role = userProfileData?.role || 'default';
         const roleColor = getColorForRole(role);
         if (isMenuToggled) {
-            leftMenu.classList.remove('w-16'); leftMenu.classList.add('w-64');
-            menuSpacer.classList.remove('w-16'); menuSpacer.classList.add('w-64');
+            leftMenu.classList.remove('w-16');
+            leftMenu.classList.add('w-64');
+            menuSpacer.classList.remove('w-16');
+            menuSpacer.classList.add('w-64');
             if (menuIcon) menuIcon.style.color = roleColor;
             if (menuText) menuText.style.color = roleColor;
         } else {
-            leftMenu.classList.remove('w-64'); leftMenu.classList.add('w-16');
-            menuSpacer.classList.remove('w-64'); menuSpacer.classList.add('w-16');
+            leftMenu.classList.remove('w-64');
+            leftMenu.classList.add('w-16');
+            menuSpacer.classList.remove('w-64');
+            menuSpacer.classList.add('w-16');
             if (menuIcon) menuIcon.style.color = '';
             if (menuText) menuText.style.color = '';
         }
-        // Použijeme aktuálny zoznam .whitespace-nowrap (aby zahŕňal aj novo zobrazené odkazy)
         document.querySelectorAll('#left-menu .whitespace-nowrap').forEach(span => {
             span.classList.toggle('opacity-0', !isMenuToggled);
         });
     };
-
     const updateMenuText = () => {
         const myDataLinkSpan = document.querySelector('a[href="logged-in-my-data"] .whitespace-nowrap');
         if (myDataLinkSpan) {
             myDataLinkSpan.textContent = userProfileData.role === 'club' ? 'Kontaktná osoba' : 'Moje údaje';
         }
     };
-
-    // NOVÁ funkcia na kontrolu viditeľnosti stránky a zobrazenie linku
     const checkAndShowPageLink = async (linkElement, pageId) => {
         if (!linkElement) return false;
-        
         try {
             const isVisible = await checkPageVisibility(db, pageId);
             if (isVisible) {
@@ -254,14 +233,11 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
                 return false;
             }
         } catch (error) {
-            console.error(`Chyba pri kontrole viditeľnosti ${pageId}:`, error);
             linkElement.classList.add('hidden');
             return false;
         }
     };
-
     const showRoleBasedLinks = async () => {
-        // Najprv skryjeme všetky linky okrem "Moje údaje"
         addCategoriesLink?.classList.add('hidden');
         addGroupsLink?.classList.add('hidden');
         tournamentSettingsLink?.classList.add('hidden');
@@ -278,8 +254,6 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
         teamsLink?.classList.add('hidden');
         exportLink?.classList.add('hidden');
         transportLink?.classList.add('hidden');
-
-        // Zobrazíme linky podľa role
         if (userProfileData.role === 'admin') {
             addGroupsLink?.classList.remove('hidden');
             tournamentSettingsLink?.classList.remove('hidden');
@@ -295,24 +269,17 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
             cateringLink?.classList.remove('hidden');
             exportLink?.classList.remove('hidden');
             transportLink?.classList.remove('hidden');
-            
-            // Pre admina kontrolujeme viditeľnosť "Vytvorenie kategórií"
             await checkAndShowPageLink(addCategoriesLink, 'category-creation');
         } else if (userProfileData.role === 'club') {
-            // Pre club - zobrazíme len linky, ktoré majú byť viditeľné podľa nastavení
             const isCategoryVisible = await checkPageVisibility(db, 'category-creation');
             if (isCategoryVisible) {
                 addCategoriesLink?.classList.remove('hidden');
             }
-            
-            // Ostatné linky pre club
             teamRostersLink?.classList.remove('hidden');
-            teamsLink?.classList.remove('hidden'); // <-- TÍMY VIDITEĽNÉ LEN PRE CLUB
+            teamsLink?.classList.remove('hidden');
         } else if (userProfileData.role === 'hall') {
             matchesHallLink?.classList.remove('hidden');
         }
-        
-        // Pre všetky role okrem admina skryjeme admin linky
         if (userProfileData.role !== 'admin') {
             addGroupsLink?.classList.add('hidden');
             tournamentSettingsLink?.classList.add('hidden');
@@ -328,51 +295,51 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
             transportLink?.classList.add('hidden');
         }
     };
-
     const saveMenuState = async () => {
         if (!userId) return;
         const userDocRef = doc(db, 'users', userId);
         try {
-            await setDoc(userDocRef, { isMenuToggled }, { merge: true });
+            await setDoc(userDocRef, {
+                isMenuToggled
+            }, {
+                merge: true
+            });
         } catch (error) {
             window.showGlobalNotification?.('Nepodarilo sa uložiť nastavenia menu.', 'error');
         }
     };
-
-    // DÔLEŽITÉ: Najprv zobrazíme linky podľa role, POTOM aplikujeme stav menu
     updateMenuText();
     await showRoleBasedLinks();
     applyMenuState();
     setTimeout(highlightActiveMenuLinkGray, 100);
-
     menuToggleButton.addEventListener('click', () => {
         isMenuToggled = !isMenuToggled;
         applyMenuState();
         saveMenuState();
         setTimeout(highlightActiveMenuLinkGray, 300);
     });
-
     leftMenu.addEventListener('mouseenter', () => {
         if (!isMenuToggled) {
-            leftMenu.classList.remove('w-16'); leftMenu.classList.add('w-64');
-            menuSpacer.classList.remove('w-16'); menuSpacer.classList.add('w-64');
+            leftMenu.classList.remove('w-16');
+            leftMenu.classList.add('w-64');
+            menuSpacer.classList.remove('w-16');
+            menuSpacer.classList.add('w-64');
             document.querySelectorAll('#left-menu .whitespace-nowrap').forEach(span => span.classList.remove('opacity-0'));
             setTimeout(highlightActiveMenuLinkGray, 100);
         }
     });
-
     leftMenu.addEventListener('mouseleave', () => {
         if (!isMenuToggled) {
-            leftMenu.classList.remove('w-64'); leftMenu.classList.add('w-16');
-            menuSpacer.classList.remove('w-64'); menuSpacer.classList.add('w-16');
+            leftMenu.classList.remove('w-64');
+            leftMenu.classList.add('w-16');
+            menuSpacer.classList.remove('w-64');
+            menuSpacer.classList.add('w-16');
             document.querySelectorAll('#left-menu .whitespace-nowrap').forEach(span => span.classList.add('opacity-0'));
         }
     });
 };
-
 const addCustomStyles = () => {
     if (document.getElementById('left-menu-custom-styles')) return;
-
     const style = document.createElement('style');
     style.id = 'left-menu-custom-styles';
     style.textContent = `
@@ -382,13 +349,9 @@ const addCustomStyles = () => {
         #left-menu a svg {
             transition: color 200ms ease;
         }
-
-        /* Hover pre VŠETKY riadky (vrátane aktívnych) - najvyššia priorita */
         #left-menu a:hover {
             background-color: #374151 !important;
         }
-
-        /* Aktívny riadok bez hoveru */
         #left-menu a.bg-\\[\\#F9FAFB\\]:not(:hover),
         #left-menu a.dark\\:bg-gray-800\\/30:not(:hover) {
             background-color: #F9FAFB !important;
@@ -396,8 +359,6 @@ const addCustomStyles = () => {
         .dark #left-menu a.dark\\:bg-gray-800\\/30:not(:hover) {
             background-color: rgba(31, 41, 55, 0.3) !important;
         }
-
-        /* Zachovanie farby textu a ikony pri hover */
         #left-menu a:hover,
         #left-menu a:hover .whitespace-nowrap,
         #left-menu a:hover svg {
@@ -406,10 +367,7 @@ const addCustomStyles = () => {
     `;
     document.head.appendChild(style);
 };
-
 addCustomStyles();
-
-// Globálne volania
 window.addEventListener('globalDataUpdated', (event) => loadLeftMenu(event.detail));
 if (window.globalUserProfileData) {
     loadLeftMenu(window.globalUserProfileData);
