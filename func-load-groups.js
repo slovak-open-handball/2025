@@ -16,90 +16,89 @@
         }
     }
     const SUPERSTRUCTURE_TEAMS_DOC_PATH = 'settings/superstructureGroups';
-    const teamManagerListeners = new Set();    
+    const teamManagerListeners = new Set();
     function subscribeToTeams(callback) {
-        teamManagerListeners.add(callback);        
+        teamManagerListeners.add(callback);
         if (window.__teamManagerData) {
             setTimeout(() => {
                 try {
                     callback(window.__teamManagerData);
-                } catch (error) {
-                }
+                } catch (error) {}
             }, 0);
-        }        
+        }
         return () => teamManagerListeners.delete(callback);
-    }    
+    }
     function cleanGroupName(groupName) {
-        if (!groupName) return 'bez skupiny';        
+        if (!groupName) return 'bez skupiny';
         return groupName.replace(/^skupina\s+/i, '');
-    }    
+    }
     function createTeamDisplayId(team) {
         const kategoria = team.category || '';
         const skupina = team.groupName ? cleanGroupName(team.groupName) : '';
-        const poradie = team.order !== null && team.order !== undefined ? team.order : '';        
+        const poradie = team.order !== null && team.order !== undefined ? team.order : '';
         return `${kategoria} ${skupina}${poradie}`.trim();
-    }    
-    function printTeamsInFormat(teams) {        
+    }
+    function printTeamsInFormat(teams) {
         const sortedTeams = [...teams].sort((a, b) => {
-            if (a.category !== b.category) return a.category.localeCompare(b.category);            
+            if (a.category !== b.category) return a.category.localeCompare(b.category);
             const groupA = a.groupName ? cleanGroupName(a.groupName) : '';
             const groupB = b.groupName ? cleanGroupName(b.groupName) : '';
-            if (groupA !== groupB) return groupA.localeCompare(groupB);            
+            if (groupA !== groupB) return groupA.localeCompare(groupB);
             return (a.order || 999) - (b.order || 999);
         });
         sortedTeams.forEach(team => {
             const displayId = createTeamDisplayId(team);
-            const nazov = team.teamName || 'neznámy názov';            
-        });        
-    }    
+            const nazov = team.teamName || 'neznámy názov';
+        });
+    }
     function printTeamsInCategory(categoryName) {
         if (!window.__teamManagerData?.allTeams) {
             return;
-        }        
-        const teamsInCategory = window.__teamManagerData.allTeams.filter(team => 
+        }
+        const teamsInCategory = window.__teamManagerData.allTeams.filter(team =>
             team.category === categoryName
-        );        
+        );
         if (teamsInCategory.length === 0) {
             return;
-        }                
+        }
         const sortedTeams = [...teamsInCategory].sort((a, b) => {
             if (a.groupName !== b.groupName) {
                 return (a.groupName || '').localeCompare(b.groupName || '');
             }
             return (a.order || 999) - (b.order || 999);
-        });        
+        });
         sortedTeams.forEach((team, index) => {
             const displayId = createTeamDisplayId(team);
         });
-    }    
+    }
     function printTeamsInGroup(categoryName, groupName) {
         if (!window.__teamManagerData?.allTeams) {
             return;
-        }        
-        const cleanGroup = cleanGroupName(groupName);        
-        const teamsInGroup = window.__teamManagerData.allTeams.filter(team => 
-            team.category === categoryName && 
-            team.groupName && 
+        }
+        const cleanGroup = cleanGroupName(groupName);
+        const teamsInGroup = window.__teamManagerData.allTeams.filter(team =>
+            team.category === categoryName &&
+            team.groupName &&
             cleanGroupName(team.groupName) === cleanGroup
-        );        
+        );
         if (teamsInGroup.length === 0) {
             return;
-        }                
-        const sortedTeams = [...teamsInGroup].sort((a, b) => 
+        }
+        const sortedTeams = [...teamsInGroup].sort((a, b) =>
             (a.order || 999) - (b.order || 999)
-        );        
+        );
         sortedTeams.forEach((team, index) => {
             const displayId = createTeamDisplayId(team);
         });
-    }    
+    }
     function printAllCategories() {
         if (!window.__teamManagerData?.allTeams) {
             return;
-        }        
-        const categories = [...new Set(window.__teamManagerData.allTeams.map(t => t.category))].sort();                
+        }
+        const categories = [...new Set(window.__teamManagerData.allTeams.map(t => t.category))].sort();
         categories.forEach(category => {
-            const teamsInCategory = window.__teamManagerData.allTeams.filter(t => t.category === category);            
-            const groups = [...new Set(teamsInCategory.map(t => t.groupName).filter(g => g))].sort();            
+            const teamsInCategory = window.__teamManagerData.allTeams.filter(t => t.category === category);
+            const groups = [...new Set(teamsInCategory.map(t => t.groupName).filter(g => g))].sort();
             if (groups.length > 0) {
                 groups.forEach(group => {
                     const teamsInGroup = teamsInCategory.filter(t => t.groupName === group);
@@ -118,12 +117,12 @@
                 }
             }
         });
-    }    
+    }
     function notifyListeners(data) {
-        window.__teamManagerData = data; 
-        if (data.type === 'update' || data.type === 'initialLoad') {            
+        window.__teamManagerData = data;
+        if (data.type === 'update' || data.type === 'initialLoad') {
             printTeamsInFormat(data.allTeams);
-        }        
+        }
         if (data.type === 'groupsUpdate' || data.type === 'initialLoad') {
             const cleanedGroups = {};
             Object.entries(data.groupsByCategoryId || {}).forEach(([catId, groups]) => {
@@ -131,29 +130,28 @@
                     ...g,
                     cleanName: cleanGroupName(g.name)
                 }));
-            });            
+            });
             const totalGroups = Object.values(data.groupsByCategoryId || {})
                 .reduce((sum, arr) => sum + arr.length, 0);
-        }        
+        }
         teamManagerListeners.forEach(callback => {
             try {
                 callback(data);
-            } catch (error) {
-            }
-        });        
-        const event = new CustomEvent('teamManagerUpdate', { 
-            detail: data 
+            } catch (error) {}
+        });
+        const event = new CustomEvent('teamManagerUpdate', {
+            detail: data
         });
         window.dispatchEvent(event);
-    }    
-    async function initializeTeamManager() {        
-        if (!window.db) {            
+    }
+    async function initializeTeamManager() {
+        if (!window.db) {
             for (let i = 0; i < 50; i++) {
                 await new Promise(resolve => setTimeout(resolve, 100));
                 if (window.db) {
                     break;
                 }
-            }            
+            }
             if (!window.db) {
                 return;
             }
@@ -161,15 +159,22 @@
         const firebase = await loadFirebaseModules();
         if (!firebase) {
             return;
-        }        
-        const { doc, onSnapshot, collection, query, getDocs, getDoc } = firebase;
+        }
+        const {
+            doc,
+            onSnapshot,
+            collection,
+            query,
+            getDocs,
+            getDoc
+        } = firebase;
         let allTeams = [];
         let userTeams = [];
         let superstructureTeams = {};
         let categoryIdToNameMap = {};
-        let groupsByCategoryId = {};        
+        let groupsByCategoryId = {};
         const flattenSuperstructureTeams = (superstructureData) => {
-            const result = [];            
+            const result = [];
             Object.entries(superstructureData || {}).forEach(([categoryName, teamArray]) => {
                 (teamArray || []).forEach(team => {
                     result.push({
@@ -179,13 +184,13 @@
                         teamName: team.teamName,
                         groupName: team.groupName || null,
                         order: team.groupName ? (team.order ?? 0) : null,
-                        isSuperstructureTeam: true, 
+                        isSuperstructureTeam: true,
                         source: 'superstructure'
                     });
                 });
-            });            
+            });
             return result;
-        };        
+        };
         const unsubscribeUsers = onSnapshot(
             query(collection(window.db, 'users')),
             (querySnapshot) => {
@@ -198,14 +203,14 @@
                                 teamArray.forEach(team => {
                                     if (team.teamName) {
                                         newUserTeams.push({
-                                            uid: doc.id, 
+                                            uid: doc.id,
                                             category: categoryName,
                                             id: team.id,
                                             teamName: team.teamName,
                                             groupName: team.groupName || null,
                                             order: team.groupName ? (team.order ?? 0) : null,
                                             isSuperstructureTeam: false,
-                                            source: 'users' 
+                                            source: 'users'
                                         });
                                     }
                                 });
@@ -214,7 +219,7 @@
                     }
                 });
                 userTeams = newUserTeams;
-                allTeams = [...userTeams, ...flattenSuperstructureTeams(superstructureTeams)];                
+                allTeams = [...userTeams, ...flattenSuperstructureTeams(superstructureTeams)];
                 notifyListeners({
                     type: 'update',
                     allTeams,
@@ -223,16 +228,15 @@
                     categoryIdToNameMap,
                     groupsByCategoryId,
                     timestamp: new Date().toISOString()
-                });                
+                });
             },
-            (error) => {
-            }
-        );        
+            (error) => {}
+        );
         const unsubscribeSuperstructure = onSnapshot(
             doc(window.db, ...SUPERSTRUCTURE_TEAMS_DOC_PATH.split('/')),
             (docSnap) => {
                 superstructureTeams = docSnap.exists() ? docSnap.data() : {};
-                allTeams = [...userTeams, ...flattenSuperstructureTeams(superstructureTeams)];                
+                allTeams = [...userTeams, ...flattenSuperstructureTeams(superstructureTeams)];
                 notifyListeners({
                     type: 'update',
                     allTeams,
@@ -241,16 +245,15 @@
                     categoryIdToNameMap,
                     groupsByCategoryId,
                     timestamp: new Date().toISOString()
-                });                
+                });
                 const totalSuperTeams = flattenSuperstructureTeams(superstructureTeams).length;
             },
-            (error) => {
-            }
-        );        
+            (error) => {}
+        );
         const unsubscribeCategories = onSnapshot(
             doc(window.db, 'settings', 'categories'),
             (docSnap) => {
-                const newMap = {};                
+                const newMap = {};
                 if (docSnap.exists()) {
                     const categoryData = docSnap.data();
                     Object.entries(categoryData).forEach(([categoryId, categoryObject]) => {
@@ -258,22 +261,21 @@
                             newMap[categoryId] = categoryObject.name;
                         }
                     });
-                }                
-                categoryIdToNameMap = newMap;                
+                }
+                categoryIdToNameMap = newMap;
                 notifyListeners({
                     type: 'categoriesUpdate',
                     categoryIdToNameMap,
                     groupsByCategoryId,
                     timestamp: new Date().toISOString()
-                });                
+                });
             },
-            (error) => {
-            }
-        );        
+            (error) => {}
+        );
         const unsubscribeGroups = onSnapshot(
             doc(window.db, 'settings', 'groups'),
             (docSnap) => {
-                const newGroups = {};                
+                const newGroups = {};
                 if (docSnap.exists()) {
                     const groupData = docSnap.data();
                     Object.entries(groupData).forEach(([categoryId, groupArray]) => {
@@ -284,43 +286,41 @@
                             }));
                         }
                     });
-                }                
-                groupsByCategoryId = newGroups;                
+                }
+                groupsByCategoryId = newGroups;
                 notifyListeners({
                     type: 'groupsUpdate',
                     groupsByCategoryId,
                     categoryIdToNameMap,
                     timestamp: new Date().toISOString()
-                });                
+                });
                 const totalGroups = Object.values(newGroups).reduce((sum, arr) => sum + arr.length, 0);
             },
-            (error) => {
-            }
-        );        
+            (error) => {}
+        );
         try {
-            const initialData = await loadAllTeamsOnce(getDoc, getDocs, collection, doc);            
+            const initialData = await loadAllTeamsOnce(getDoc, getDocs, collection, doc);
             notifyListeners({
                 type: 'initialLoad',
                 ...initialData,
                 timestamp: new Date().toISOString()
             });
-        } catch (error) {
-        }        
+        } catch (error) {}
         window.__teamManagerCleanup = () => {
             unsubscribeUsers();
             unsubscribeSuperstructure();
             unsubscribeCategories();
             unsubscribeGroups();
             teamManagerListeners.clear();
-        };        
+        };
         return window.__teamManagerCleanup;
-    }    
-    async function loadAllTeamsOnce(getDoc, getDocs, collection, doc) {        
+    }
+    async function loadAllTeamsOnce(getDoc, getDocs, collection, doc) {
         if (!window.db) {
             throw new Error("[TeamManager] Firestore nie je inicializovaný!");
         }
         const usersSnapshot = await getDocs(collection(window.db, 'users'));
-        const userTeams = [];        
+        const userTeams = [];
         usersSnapshot.forEach((doc) => {
             const userData = doc.data();
             if (userData?.teams) {
@@ -378,9 +378,9 @@
             categoryIdToNameMap: categoryIdToName,
             groupsByCategoryId
         };
-    }    
+    }
     function flattenSuperstructureTeamsGlobal(superstructureData) {
-        const result = [];        
+        const result = [];
         Object.entries(superstructureData || {}).forEach(([categoryName, teamArray]) => {
             (teamArray || []).forEach(team => {
                 result.push({
@@ -394,32 +394,40 @@
                     source: 'superstructure'
                 });
             });
-        });        
+        });
         return result;
-    }    
+    }
     async function getAllTeams() {
         const firebase = await loadFirebaseModules();
-        if (!firebase) return [];        
-        const { getDoc, getDocs, collection, doc } = firebase;
+        if (!firebase) return [];
+        const {
+            getDoc,
+            getDocs,
+            collection,
+            doc
+        } = firebase;
         const data = await loadAllTeamsOnce(getDoc, getDocs, collection, doc);
         return data.allTeams;
-    }    
+    }
     async function getTeamsByCategory(categoryName) {
         const allTeams = await getAllTeams();
         return allTeams.filter(team => team.category === categoryName);
-    }    
+    }
     async function getTeamsByGroup(categoryName, groupName) {
         const allTeams = await getAllTeams();
-        return allTeams.filter(team => 
+        return allTeams.filter(team =>
             team.category === categoryName && team.groupName === groupName
         );
-    }    
+    }
     async function getCategoryMap() {
         const firebase = await loadFirebaseModules();
-        if (!firebase) return {};        
-        const { getDoc, doc } = firebase;
+        if (!firebase) return {};
+        const {
+            getDoc,
+            doc
+        } = firebase;
         const categoriesDoc = await getDoc(doc(window.db, 'settings', 'categories'));
-        const categoryIdToName = {};        
+        const categoryIdToName = {};
         if (categoriesDoc.exists()) {
             const categoryData = categoriesDoc.data();
             Object.entries(categoryData).forEach(([categoryId, categoryObject]) => {
@@ -427,14 +435,17 @@
                     categoryIdToName[categoryId] = categoryObject.name;
                 }
             });
-        }        
+        }
         return categoryIdToName;
-    }    
+    }
     async function getGroupsByCategory(categoryId) {
         const firebase = await loadFirebaseModules();
-        if (!firebase) return [];        
-        const { getDoc, doc } = firebase;
-        const groupsDoc = await getDoc(doc(window.db, 'settings', 'groups'));        
+        if (!firebase) return [];
+        const {
+            getDoc,
+            doc
+        } = firebase;
+        const groupsDoc = await getDoc(doc(window.db, 'settings', 'groups'));
         if (groupsDoc.exists()) {
             const groupData = groupsDoc.data();
             if (groupData[categoryId]) {
@@ -443,58 +454,57 @@
                     type: group.type
                 }));
             }
-        }        
+        }
         return [];
-    }    
+    }
     function getCleanGroupName(groupName) {
         return cleanGroupName(groupName);
-    }    
+    }
     async function getTeamNameById(teamId) {
-        if (!teamId) return null;        
+        if (!teamId) return null;
         const allTeams = await getAllTeams();
-        const team = allTeams.find(t => t.id === teamId);        
+        const team = allTeams.find(t => t.id === teamId);
         return team ? team.teamName : null;
-    }    
+    }
     function getTeamNameByIdSync(teamId) {
         if (!teamId || !window.__teamManagerData?.allTeams) return null;
-        
         const team = window.__teamManagerData.allTeams.find(t => t.id === teamId);
         return team ? team.teamName : null;
-    }    
+    }
     async function getTeamNameByDisplayId(displayId) {
-        if (!displayId) return null;        
-        const allTeams = await getAllTeams();        
+        if (!displayId) return null;
+        const allTeams = await getAllTeams();
         const team = allTeams.find(team => {
             const teamDisplayId = createTeamDisplayId(team);
             return teamDisplayId === displayId;
-        });        
+        });
         return team ? team.teamName : null;
-    }    
+    }
     function getTeamNameByDisplayIdSync(displayId) {
-        if (!displayId || !window.__teamManagerData?.allTeams) return null;        
+        if (!displayId || !window.__teamManagerData?.allTeams) return null;
         const team = window.__teamManagerData.allTeams.find(team => {
             const teamDisplayId = createTeamDisplayId(team);
             return teamDisplayId === displayId;
-        });        
+        });
         return team ? team.teamName : null;
-    }    
+    }
     async function getTeamByDisplayId(displayId) {
-        if (!displayId) return null;        
-        const allTeams = await getAllTeams();        
+        if (!displayId) return null;
+        const allTeams = await getAllTeams();
         const team = allTeams.find(team => {
             const teamDisplayId = createTeamDisplayId(team);
             return teamDisplayId === displayId;
-        });        
+        });
         return team || null;
-    }    
+    }
     function getTeamByDisplayIdSync(displayId) {
-        if (!displayId || !window.__teamManagerData?.allTeams) return null;        
+        if (!displayId || !window.__teamManagerData?.allTeams) return null;
         const team = window.__teamManagerData.allTeams.find(team => {
             const teamDisplayId = createTeamDisplayId(team);
             return teamDisplayId === displayId;
-        });        
+        });
         return team || null;
-    }    
+    }
     window.teamManager = {
         initialize: initializeTeamManager,
         subscribe: subscribeToTeams,
@@ -513,7 +523,7 @@
         printTeamsInCategory,
         printTeamsInGroup,
         printAllCategories
-    };    
+    };
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', () => {
             initializeTeamManager();
