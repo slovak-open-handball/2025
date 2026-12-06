@@ -7,15 +7,15 @@ window.showGlobalLoader = () => {
         loaderElement.id = 'global-loader';
         loaderElement.className = 'fixed inset-0 bg-white flex items-center justify-center z-[1000000000000] transition-opacity duration-300 ease-in-out';
         loaderElement.innerHTML = `
-      <div id="loader-content" class="flex flex-col items-center justify-center">
-        <div class="relative">
-          <div class="ease-linear rounded-full border-8 border-gray-200 h-24 w-24"></div>
-          <div class="ease-linear rounded-full border-8 border-t-8 border-t-blue-500 h-24 w-24 animate-spin absolute top-0 left-0"></div>
-          <div class="ease-linear rounded-full bg-blue-500 h-8 w-8 absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2"></div>
-        </div>
-        <div class="mt-6 text-gray-700 text-lg font-semibold">Načítava sa...</div>
-      </div>
-    `;
+          <div id="loader-content" class="flex flex-col items-center justify-center">
+            <div class="relative">
+              <div class="ease-linear rounded-full border-8 border-gray-200 h-24 w-24"></div>
+              <div class="ease-linear rounded-full border-8 border-t-8 border-t-blue-500 h-24 w-24 animate-spin absolute top-0 left-0"></div>
+              <div class="ease-linear rounded-full bg-blue-500 h-8 w-8 absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2"></div>
+            </div>
+            <div class="mt-6 text-gray-700 text-lg font-semibold">Načítava sa...</div>
+          </div>
+        `;
         document.body.appendChild(loaderElement);
         loaderContentElement = document.getElementById('loader-content');
     }
