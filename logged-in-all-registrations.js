@@ -1,3 +1,4 @@
+// logged-in-all-registrations.js
 import {
     collection,
     doc,
@@ -864,8 +865,7 @@ function TeamDetailsContent({
         });
     }
     const mealDates = (team.packageDetails && team.packageDetails.meals && typeof team.packageDetails.meals === 'object' ?
-            Object.keys(team.packageDetails.meals).sort() :
-            [])
+            Object.keys(team.packageDetails.meals).sort() : [])
         .filter(key => isDateKey(key));
     const mealTypes = ['breakfast', 'lunch', 'dinner', 'refreshment'];
     const mealTypeLabels = {
@@ -1258,8 +1258,7 @@ function TeamDetailsContent({
                                         onChange: (e) => handleAccommodationToggle(member, e.target.checked),
                                         className: 'form-checkbox h-4 w-4 text-blue-600',
                                         title: hasAccommodation ?
-                                            `Odstrániť ubytovanie (aktuálne: ${accommodationStatus})` :
-                                            `Priradiť tímové ubytovanie (${team.accommodation.type})`
+                                            `Odstrániť ubytovanie (aktuálne: ${accommodationStatus})` : `Priradiť tímové ubytovanie (${team.accommodation.type})`
                                     })
                                 ) : (
                                     React.createElement('span', {
@@ -1721,8 +1720,7 @@ function DataEditModal({
                     } else {
                         setCategories([]);
                     }
-                } catch (error) {
-                }
+                } catch (error) {}
                 try {
                     const accommodationDocRef = doc(db, 'settings', 'accommodation');
                     const docSnapshot = await getDoc(accommodationDocRef);
@@ -1739,8 +1737,7 @@ function DataEditModal({
                     } else {
                         setAccommodationTypes([]);
                     }
-                } catch (error) {
-                }
+                } catch (error) {}
                 try {
                     const packagesCollectionRef = collection(db, 'settings', 'packages', 'list');
                     const querySnapshot = await getDocs(packagesCollectionRef);
@@ -1767,8 +1764,7 @@ function DataEditModal({
                             setAvailableTshirtSizes(sizes);
                         }
                     }
-                } catch (error) {
-                }
+                } catch (error) {}
             }
         };
         fetchTeamDataForSelects();
@@ -1856,11 +1852,9 @@ function DataEditModal({
                                 return {
                                     ...player,
                                     dateOfBirth: hasPrivateData && privatePlayer.dateOfBirth ?
-                                        privatePlayer.dateOfBirth :
-                                        player.dateOfBirth || '',
+                                        privatePlayer.dateOfBirth : player.dateOfBirth || '',
                                     address: hasPrivateData && privatePlayer.address ?
-                                        privatePlayer.address :
-                                        player.address || {
+                                        privatePlayer.address : player.address || {
                                             street: '',
                                             houseNumber: '',
                                             city: '',
@@ -1878,11 +1872,9 @@ function DataEditModal({
                                 return {
                                     ...member,
                                     dateOfBirth: hasPrivateData && privateMember.dateOfBirth ?
-                                        privateMember.dateOfBirth :
-                                        member.dateOfBirth || '',
+                                        privateMember.dateOfBirth : member.dateOfBirth || '',
                                     address: hasPrivateData && privateMember.address ?
-                                        privateMember.address :
-                                        member.address || {
+                                        privateMember.address : member.address || {
                                             street: '',
                                             houseNumber: '',
                                             city: '',
@@ -1900,11 +1892,9 @@ function DataEditModal({
                                 return {
                                     ...member,
                                     dateOfBirth: hasPrivateData && privateMember.dateOfBirth ?
-                                        privateMember.dateOfBirth :
-                                        member.dateOfBirth || '',
+                                        privateMember.dateOfBirth : member.dateOfBirth || '',
                                     address: hasPrivateData && privateMember.address ?
-                                        privateMember.address :
-                                        member.address || {
+                                        privateMember.address : member.address || {
                                             street: '',
                                             houseNumber: '',
                                             city: '',
@@ -1922,11 +1912,9 @@ function DataEditModal({
                                 return {
                                     ...driver,
                                     dateOfBirth: hasPrivateData && privateDriver.dateOfBirth ?
-                                        privateDriver.dateOfBirth :
-                                        driver.dateOfBirth || '',
+                                        privateDriver.dateOfBirth : driver.dateOfBirth || '',
                                     address: hasPrivateData && privateDriver.address ?
-                                        privateDriver.address :
-                                        driver.address || {
+                                        privateDriver.address : driver.address || {
                                             street: '',
                                             houseNumber: '',
                                             city: '',
@@ -1944,11 +1932,9 @@ function DataEditModal({
                                 return {
                                     ...driver,
                                     dateOfBirth: hasPrivateData && privateDriver.dateOfBirth ?
-                                        privateDriver.dateOfBirth :
-                                        driver.dateOfBirth || '',
+                                        privateDriver.dateOfBirth : driver.dateOfBirth || '',
                                     address: hasPrivateData && privateDriver.address ?
-                                        privateDriver.address :
-                                        driver.address || {
+                                        privateDriver.address : driver.address || {
                                             street: '',
                                             houseNumber: '',
                                             city: '',
@@ -2128,8 +2114,7 @@ function DataEditModal({
     const handleTshirtEntryChange = (tempId, field, value) => {
         setTeamTshirts(prev =>
             prev.map(entry =>
-                entry.tempId === tempId ?
-                {
+                entry.tempId === tempId ? {
                     ...entry,
                     [field]: field === 'quantity' ? Math.max(0, parseInt(value, 10) || 0) : value
                 } :
@@ -2371,8 +2356,7 @@ function DataEditModal({
                                                     type: 'checkbox',
                                                     checked: isSelected,
                                                     onChange: (e) => {
-                                                        const newDates = e.target.checked ?
-                                                            [...selectedDatesArray, dateString] :
+                                                        const newDates = e.target.checked ? [...selectedDatesArray, dateString] :
                                                             selectedDatesArray.filter(d => d !== dateString);
                                                         handleChange(path, newDates);
                                                     },
@@ -2412,8 +2396,7 @@ function DataEditModal({
                                                 type: 'checkbox',
                                                 checked: isSelected,
                                                 onChange: (e) => {
-                                                    const newRoles = e.target.checked ?
-                                                        [...selectedRoles, option] :
+                                                    const newRoles = e.target.checked ? [...selectedRoles, option] :
                                                         selectedRoles.filter(r => r !== option);
                                                     handleChange(path, newRoles);
                                                 },
@@ -3920,11 +3903,9 @@ function AllRegistrationsApp() {
                             window.availableTournamentDates = dates;
                         }
                     }
-                }, (error) => {
-                });
+                }, (error) => {});
                 return () => unsubscribe();
-            } catch (error) {
-            }
+            } catch (error) {}
         };
         fetchTournamentDates();
     }, [db]);
@@ -3939,8 +3920,7 @@ function AllRegistrationsApp() {
                         window.availableTshirtSizes = data.sizes;
                     }
                 }
-            }, (error) => {
-            });
+            }, (error) => {});
             return () => unsubscribe();
         };
         fetchTshirtSizes();
