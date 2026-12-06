@@ -1797,7 +1797,7 @@ const useCateringConsoleLog = (
                 id: d.id,
                 ...(d.data() || {})
             }));
-            logCatering().catch((e) => console.error('useCateringConsoleLog: logCatering error', e));
+            logCatering().catch(() => {});
         }, () => {});
         const unsubPlaces = onSnapshot(collection(db, 'places'), (snap) => {
             const nextMap = new Map();
@@ -1808,7 +1808,7 @@ const useCateringConsoleLog = (
                 }
             });
             placesMap = nextMap;
-            logCatering().catch((e) => console.error('useCateringConsoleLog: logCatering error', e));
+            logCatering().catch(() => {});
         }, () => {});
         const unsubUsers = onSnapshot(collection(db, 'users'), (snap) => {
             const nextByKey = new Map();
@@ -1841,7 +1841,7 @@ const useCateringConsoleLog = (
             });
             usersByKey = nextByKey;
             usersByCategory = nextByCat;
-            logCatering().catch((e) => console.error('useCateringConsoleLog: logCatering error', e));
+            logCatering().catch(() => {});
         }, () => {});
         return () => {
             cancelled = true;
