@@ -4287,7 +4287,6 @@ const MatchDetailView = ({
                     }
                 }
             } catch (err) {
-                console.error('loadMemberDetails error:', err);
             }
             return {
                 name: 'Neznámy hráč',
