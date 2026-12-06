@@ -1,6 +1,16 @@
 // catering.js
-import { doc, getDoc, onSnapshot, collection, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-const { useState, useEffect, useRef } = React;
+import {
+    doc,
+    getDoc,
+    onSnapshot,
+    collection,
+    getDocs
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+const {
+    useState,
+    useEffect,
+    useRef
+} = React;
 window.showGlobalNotification = (message, type = 'success') => {
     let notificationElement = document.getElementById('global-notification');
     if (!notificationElement) {
@@ -12,15 +22,26 @@ window.showGlobalNotification = (message, type = 'success') => {
     const baseClasses = 'fixed top-4 left-1/2 -translate-x-1/2 px-6 py-3 rounded-lg shadow-xl z-[99999] transition-all duration-500 ease-in-out transform';
     let typeClasses = '';
     switch (type) {
-        case 'success': typeClasses = 'bg-green-500 text-white'; break;
-        case 'error': typeClasses = 'bg-red-500 text-white'; break;
-        case 'info': typeClasses = 'bg-blue-500 text-white'; break;
-        default: typeClasses = 'bg-gray-700 text-white';
+        case 'success':
+            typeClasses = 'bg-green-500 text-white';
+            break;
+        case 'error':
+            typeClasses = 'bg-red-500 text-white';
+            break;
+        case 'info':
+            typeClasses = 'bg-blue-500 text-white';
+            break;
+        default:
+            typeClasses = 'bg-gray-700 text-white';
     }
     notificationElement.className = `${baseClasses} ${typeClasses} opacity-0 scale-95`;
     notificationElement.textContent = message;
-    setTimeout(() => { notificationElement.className = `${baseClasses} ${typeClasses} opacity-100 scale-100`; }, 10);
-    setTimeout(() => { notificationElement.className = `${baseClasses} ${typeClasses} opacity-0 scale-95`; }, 5000);
+    setTimeout(() => {
+        notificationElement.className = `${baseClasses} ${typeClasses} opacity-100 scale-100`;
+    }, 10);
+    setTimeout(() => {
+        notificationElement.className = `${baseClasses} ${typeClasses} opacity-0 scale-95`;
+    }, 5000);
 };
 const buildTournamentDays = (arrivalDate, tournamentEnd) => {
     if (!arrivalDate || !tournamentEnd) return [];
@@ -38,9 +59,19 @@ const buildTournamentDays = (arrivalDate, tournamentEnd) => {
         const d = String(current.getDate()).padStart(2, '0');
         const key = `${y}-${m}-${d}`;
         days.push({
-            date: new Date(current), key,
-            label: current.toLocaleDateString('sk-SK', { weekday: 'short', day: 'numeric', month: 'numeric' }),
-            fullLabel: current.toLocaleDateString('sk-SK', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+            date: new Date(current),
+            key,
+            label: current.toLocaleDateString('sk-SK', {
+                weekday: 'short',
+                day: 'numeric',
+                month: 'numeric'
+            }),
+            fullLabel: current.toLocaleDateString('sk-SK', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric'
+            }),
             fullLabelNumeric: `${d}. ${m}. ${y}`,
         });
         current.setDate(current.getDate() + 1);
@@ -130,7 +161,10 @@ const getUnfinishedPriorityGroupsForDayMeal = (
                 const key = `${ssCategory}||${groupNameToCheck}`;
                 if (!seen.has(key)) {
                     seen.add(key);
-                    result.push({ categoryName: ssCategory, groupName: groupNameToCheck });
+                    result.push({
+                        categoryName: ssCategory,
+                        groupName: groupNameToCheck
+                    });
                 }
             }
         }
@@ -145,7 +179,10 @@ const memberHasMeal = (member, dayKey, mealType, teamPackageDetails) => {
     return true;
 };
 const countMembersWithMeal = (teamData, dayKey, mealType) => {
-    if (!teamData) return { players: 0, others: 0 };
+    if (!teamData) return {
+        players: 0,
+        others: 0
+    };
     const teamPackageDetails = teamData.packageDetails || null;
     const countInArray = (arr) => {
         if (!Array.isArray(arr)) return 0;
@@ -156,7 +193,10 @@ const countMembersWithMeal = (teamData, dayKey, mealType) => {
     const womenTeamMembers = countInArray(teamData.womenTeamMemberDetails);
     const menDrivers = countInArray(teamData.driverDetailsMale);
     const womenDrivers = countInArray(teamData.driverDetailsFemale);
-    return { players, others: menTeamMembers + womenTeamMembers + menDrivers + womenDrivers };
+    return {
+        players,
+        others: menTeamMembers + womenTeamMembers + menDrivers + womenDrivers
+    };
 };
 const loadUserTeams = async (db) => {
     if (!db) return [];
@@ -194,9 +234,13 @@ const loadUserTeams = async (db) => {
         });
     });
     teams.sort((a, b) => {
-        const catCompare = (a.category || '').localeCompare(b.category || '', 'sk', { sensitivity: 'base' });
+        const catCompare = (a.category || '').localeCompare(b.category || '', 'sk', {
+            sensitivity: 'base'
+        });
         if (catCompare !== 0) return catCompare;
-        return (a.teamName || '').localeCompare(b.teamName || '', 'sk', { sensitivity: 'base' });
+        return (a.teamName || '').localeCompare(b.teamName || '', 'sk', {
+            sensitivity: 'base'
+        });
     });
     return teams;
 };
@@ -238,7 +282,11 @@ const buildMealSlots = (from, to, unitMinutes) => {
     for (let i = 0; i < count; i++) {
         const slotFrom = fromMin + i * unit;
         const slotTo = slotFrom + unit;
-        slots.push({ from: minutesToTime(slotFrom), to: minutesToTime(slotTo), label: minutesToTime(slotFrom) });
+        slots.push({
+            from: minutesToTime(slotFrom),
+            to: minutesToTime(slotTo),
+            label: minutesToTime(slotFrom)
+        });
     }
     return slots;
 };
@@ -268,12 +316,14 @@ const getMappedNameForTeam = async (categoryName, teamName) => {
             try {
                 const mapped = await window.matchTracker.getTeamNameByDisplayId(key);
                 if (isValidMappedValue(mapped, key)) return mapped;
-            } catch (e) { }
+            } catch (e) {}
         }
     }
     return teamName;
 };
-const cateringApp = ({ userProfileData }) => {
+const cateringApp = ({
+    userProfileData
+}) => {
     const [tournamentDays, setTournamentDays] = useState([]);
     const [userTeams, setUserTeams] = useState([]);
     const [cateringTimes, setCateringTimes] = useState({});
@@ -292,10 +342,14 @@ const cateringApp = ({ userProfileData }) => {
     const [allMatchesList, setAllMatchesList] = useState([]);
     const [categoriesData, setCategoriesData] = useState({});
     const cateringAssignmentsRef = useRef([]);
-    useEffect(() => { cateringAssignmentsRef.current = cateringAssignments; }, [cateringAssignments]);
+    useEffect(() => {
+        cateringAssignmentsRef.current = cateringAssignments;
+    }, [cateringAssignments]);
     const availableCategories = React.useMemo(() => {
         return Array.from(new Set(userTeams.map((t) => t.category).filter(Boolean)))
-            .sort((a, b) => a.localeCompare(b, 'sk', { sensitivity: 'base' }));
+            .sort((a, b) => a.localeCompare(b, 'sk', {
+                sensitivity: 'base'
+            }));
     }, [userTeams]);
     const visibleDays = React.useMemo(() => {
         if (!tournamentDays || tournamentDays.length === 0) return [];
@@ -315,7 +369,12 @@ const cateringApp = ({ userProfileData }) => {
         const dayKey = params.get('day') || '';
         const mealType = params.get('mealType') || '';
         const sort = params.get('sort') || 'chronological';
-        return { category: categoryName, day: dayKey, mealType, sort };
+        return {
+            category: categoryName,
+            day: dayKey,
+            mealType,
+            sort
+        };
     };
     const updateURLWithFilters = (filters) => {
         const params = new URLSearchParams();
@@ -362,12 +421,20 @@ const cateringApp = ({ userProfileData }) => {
     useEffect(() => {
         if (availableCategories.length === 0 && tournamentDays.length === 0) return;
         const timeoutId = setTimeout(() => {
-            updateURLWithFilters({ category: filterCategory, day: filterDayKey, mealType: filterMealType, sort: sortMode });
+            updateURLWithFilters({
+                category: filterCategory,
+                day: filterDayKey,
+                mealType: filterMealType,
+                sort: sortMode
+            });
         }, 300);
         return () => clearTimeout(timeoutId);
     }, [filterCategory, filterDayKey, filterMealType, sortMode, availableCategories, tournamentDays]);
     useEffect(() => {
-        if (!window.db) { setLoading(false); return; }
+        if (!window.db) {
+            setLoading(false);
+            return;
+        }
         const settingsDocRef = doc(window.db, 'settings', 'registration');
         const unsubscribe = onSnapshot(settingsDocRef, (docSnapshot) => {
             if (docSnapshot.exists()) {
@@ -412,7 +479,7 @@ const cateringApp = ({ userProfileData }) => {
             } catch (err) {
                 window.showGlobalNotification('Nepodarilo sa načítať tímy.', 'error');
             }
-        }, (error) => { });
+        }, (error) => {});
         return () => unsubscribe();
     }, []);
     useEffect(() => {
@@ -430,9 +497,11 @@ const cateringApp = ({ userProfileData }) => {
                     capacity: data.capacity != null ? Number(data.capacity) : null,
                 });
             });
-            places.sort((a, b) => a.name.localeCompare(b.name, 'sk', { sensitivity: 'base' }));
+            places.sort((a, b) => a.name.localeCompare(b.name, 'sk', {
+                sensitivity: 'base'
+            }));
             setCateringPlaces(places);
-        }, (error) => { });
+        }, (error) => {});
         return () => unsubscribe();
     }, []);
     useEffect(() => {
@@ -455,7 +524,10 @@ const cateringApp = ({ userProfileData }) => {
         const matchesRef = collection(window.db, 'matches');
         const unsubscribe = onSnapshot(matchesRef, (snap) => {
             const allMatches = [];
-            snap.forEach((d) => allMatches.push({ id: d.id, ...d.data() }));
+            snap.forEach((d) => allMatches.push({
+                id: d.id,
+                ...d.data()
+            }));
             setAllMatchesList(allMatches);
         }, () => {});
         return () => unsubscribe();
@@ -476,7 +548,7 @@ const cateringApp = ({ userProfileData }) => {
                 });
             });
             setPackagesList(items);
-        }, (error) => { });
+        }, (error) => {});
         return () => unsubscribe();
     }, []);
     useEffect(() => {
@@ -485,10 +557,13 @@ const cateringApp = ({ userProfileData }) => {
             const items = [];
             snapshot.forEach((docSnap) => {
                 const data = docSnap.data();
-                items.push({ id: docSnap.id, ...data });
+                items.push({
+                    id: docSnap.id,
+                    ...data
+                });
             });
             setCateringAssignments(items);
-        }, (error) => { });
+        }, (error) => {});
         return () => unsubscribe();
     }, []);
     const getCategoryDrawColor = (categoryId) => {
@@ -516,7 +591,10 @@ const cateringApp = ({ userProfileData }) => {
             const tn = String(a.teamName || '').trim();
             if (!cat || !tn) return;
             const key = `${cat}||${tn}`;
-            if (!pairsMap.has(key)) pairsMap.set(key, { category: cat, teamName: tn });
+            if (!pairsMap.has(key)) pairsMap.set(key, {
+                category: cat,
+                teamName: tn
+            });
         });
         if (pairsMap.size === 0) return;
         const newMap = {};
@@ -524,21 +602,29 @@ const cateringApp = ({ userProfileData }) => {
             try {
                 const mapped = await getMappedNameForTeam(pair.category, pair.teamName);
                 if (mapped && mapped !== pair.teamName) newMap[key] = mapped;
-            } catch (e) { }
+            } catch (e) {}
         }
         if (Object.keys(newMap).length > 0) {
             setTeamNameMap((prev) => {
                 let changed = false;
                 for (const k of Object.keys(newMap)) {
-                    if (prev[k] !== newMap[k]) { changed = true; break; }
+                    if (prev[k] !== newMap[k]) {
+                        changed = true;
+                        break;
+                    }
                 }
                 if (!changed) return prev;
-                return { ...prev, ...newMap };
+                return {
+                    ...prev,
+                    ...newMap
+                };
             });
         }
     };
     useEffect(() => {
-        const runRemap = () => { triggerTeamNameRemap(); };
+        const runRemap = () => {
+            triggerTeamNameRemap();
+        };
         runRemap();
         const intervalId = setInterval(runRemap, 800);
         return () => clearInterval(intervalId);
@@ -558,11 +644,13 @@ const cateringApp = ({ userProfileData }) => {
                 prevMatchStatusesRef.current[matchId] = newStatus;
             });
             if (shouldRemap) triggerTeamNameRemap();
-        }, (error) => { });
+        }, (error) => {});
         return () => unsubscribe();
     }, []);
     useEffect(() => {
-        const handleMappingReady = () => { triggerTeamNameRemap(); };
+        const handleMappingReady = () => {
+            triggerTeamNameRemap();
+        };
         window.addEventListener('teamNameMappingReady', handleMappingReady);
         window.addEventListener('teamNamesReplaced', handleMappingReady);
         return () => {
@@ -602,13 +690,13 @@ const cateringApp = ({ userProfileData }) => {
         const teamCat = cleanCategory(team.category);
         return cateringAssignments.find(
             (a) =>
-                a.isSuperstructure === true &&
-                a.clickedTeamUid === team.uid &&
-                a.clickedTeamIndex === team.teamIndex &&
-                cleanCategory(a.clickedTeamCategory) === teamCat &&
-                a.dayKey === dayKey &&
-                a.mealType === mealType &&
-                a.slotFrom === slotFrom
+            a.isSuperstructure === true &&
+            a.clickedTeamUid === team.uid &&
+            a.clickedTeamIndex === team.teamIndex &&
+            cleanCategory(a.clickedTeamCategory) === teamCat &&
+            a.dayKey === dayKey &&
+            a.mealType === mealType &&
+            a.slotFrom === slotFrom
         );
     };
     const getMappedTeamName = (category, teamName) => {
@@ -624,9 +712,9 @@ const cateringApp = ({ userProfileData }) => {
         if (!filterMealType) return true;
         return filterMealType === mealType;
     };
-    const filteredTeams = filterCategory
-        ? userTeams.filter((t) => t.category === filterCategory)
-        : userTeams;
+    const filteredTeams = filterCategory ?
+        userTeams.filter((t) => t.category === filterCategory) :
+        userTeams;
     const findSsTeamInUserTeamsByName = (ssCategory, searchName) => {
         if (!ssCategory || !searchName) return null;
         const catClean = cleanCategory(ssCategory);
@@ -662,9 +750,9 @@ const cateringApp = ({ userProfileData }) => {
         const rows = [];
         const daysToUse = filterDayKey ? visibleDays.filter((d) => d.key === filterDayKey) : visibleDays;
         const blockedGroupDayMealKeys = new Set();
-        const daysToCheck = filterDayKey
-            ? visibleDays.filter((d) => d.key === filterDayKey)
-            : visibleDays;
+        const daysToCheck = filterDayKey ?
+            visibleDays.filter((d) => d.key === filterDayKey) :
+            visibleDays;
         daysToCheck.forEach((day) => {
             ['lunch', 'dinner'].forEach((mealType) => {
                 const blockedGroups = getUnfinishedPriorityGroupsForDayMeal(
@@ -675,7 +763,10 @@ const cateringApp = ({ userProfileData }) => {
                     groupsData,
                     allMatchesList
                 );
-                blockedGroups.forEach(({ categoryName, groupName }) => {
+                blockedGroups.forEach(({
+                    categoryName,
+                    groupName
+                }) => {
                     blockedGroupDayMealKeys.add(`${day.key}|${mealType}|${categoryName}|${groupName}`);
                 });
             });
@@ -772,7 +863,6 @@ const cateringApp = ({ userProfileData }) => {
                                     priorityGroupNames = (priorityGroups || []).map(g => String(g.name || '').trim());
                                 }
                                 priorityGroupNames = priorityGroupNames.filter(Boolean);
-
                                 const isBlocked = priorityGroupNames.some(gName =>
                                     blockedGroupDayMealKeys.has(
                                         `${day.key}|${mealType}|${ssCategoryClean}|${gName}`
@@ -818,9 +908,13 @@ const cateringApp = ({ userProfileData }) => {
         const dedupedRows = Array.from(dedupMap.values());
         if (sortMode === 'team') {
             dedupedRows.sort((a, b) => {
-                const catCmp = (a.category || '').localeCompare(b.category || '', 'sk', { sensitivity: 'base' });
+                const catCmp = (a.category || '').localeCompare(b.category || '', 'sk', {
+                    sensitivity: 'base'
+                });
                 if (catCmp !== 0) return catCmp;
-                const teamCmp = (a.teamName || '').localeCompare(b.teamName || '', 'sk', { sensitivity: 'base' });
+                const teamCmp = (a.teamName || '').localeCompare(b.teamName || '', 'sk', {
+                    sensitivity: 'base'
+                });
                 if (teamCmp !== 0) return teamCmp;
                 if (a.daySort !== b.daySort) return a.daySort - b.daySort;
                 const am = timeToMinutes(a.slotFrom);
@@ -835,9 +929,13 @@ const cateringApp = ({ userProfileData }) => {
                 const am = timeToMinutes(a.slotFrom);
                 const bm = timeToMinutes(b.slotFrom);
                 if (am != null && bm != null && am !== bm) return am - bm;
-                const catCmp = (a.category || '').localeCompare(b.category || '', 'sk', { sensitivity: 'base' });
+                const catCmp = (a.category || '').localeCompare(b.category || '', 'sk', {
+                    sensitivity: 'base'
+                });
                 if (catCmp !== 0) return catCmp;
-                return (a.teamName || '').localeCompare(b.teamName || '', 'sk', { sensitivity: 'base' });
+                return (a.teamName || '').localeCompare(b.teamName || '', 'sk', {
+                    sensitivity: 'base'
+                });
             });
         }
         return dedupedRows;
@@ -847,14 +945,26 @@ const cateringApp = ({ userProfileData }) => {
         groupsData, allMatchesList,
     ]);
     if (loading) {
-        return React.createElement('div', { className: 'flex justify-center items-center h-full pt-16' },
-            React.createElement('div', { className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500' }));
+        return React.createElement('div', {
+                className: 'flex justify-center items-center h-full pt-16'
+            },
+            React.createElement('div', {
+                className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500'
+            }));
     }
     if (tournamentDays.length === 0) {
-        return React.createElement('div', { className: 'flex-grow flex justify-center items-start p-6' },
-            React.createElement('div', { className: 'w-full max-w-7xl bg-white rounded-xl shadow-xl p-8' },
-                React.createElement('h2', { className: 'text-3xl font-bold tracking-tight text-center mb-6' }, 'Stravovanie'),
-                React.createElement('p', { className: 'text-center text-gray-500' },
+        return React.createElement('div', {
+                className: 'flex-grow flex justify-center items-start p-6'
+            },
+            React.createElement('div', {
+                    className: 'w-full max-w-7xl bg-white rounded-xl shadow-xl p-8'
+                },
+                React.createElement('h2', {
+                    className: 'text-3xl font-bold tracking-tight text-center mb-6'
+                }, 'Stravovanie'),
+                React.createElement('p', {
+                        className: 'text-center text-gray-500'
+                    },
                     'Nie sú dostupné žiadne dátumy turnaja. Nastavte prosím dátum príchodu a koniec turnaja.')));
     }
     const groupRowsByDay = (rows) => {
@@ -874,49 +984,85 @@ const cateringApp = ({ userProfileData }) => {
     };
     const groupedRows = groupRowsByDay(assignmentRows);
     return React.createElement(
-        'div',
-        { className: 'max-w-7xl mx-auto px-4 py-6' },
+        'div', {
+            className: 'max-w-7xl mx-auto px-4 py-6'
+        },
         React.createElement(
-            'div',
-            { className: 'mb-8 text-center' },
-            React.createElement('h1', { className: 'text-2xl font-bold text-gray-800' }, 'Stravovanie')
+            'div', {
+                className: 'mb-8 text-center'
+            },
+            React.createElement('h1', {
+                className: 'text-2xl font-bold text-gray-800'
+            }, 'Stravovanie')
         ),
         React.createElement(
-            'div',
-            { className: 'mb-3 flex flex-wrap gap-2 justify-center' },
-            React.createElement('div', { className: 'flex items-center gap-2' },
-                React.createElement('label', { className: 'text-sm font-medium text-gray-700' }, 'Kategória:'),
-                React.createElement('select', {
-                    value: filterCategory,
-                    onChange: (e) => setFilterCategory(e.target.value),
-                    className: 'px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition',
+            'div', {
+                className: 'mb-3 flex flex-wrap gap-2 justify-center'
+            },
+            React.createElement('div', {
+                    className: 'flex items-center gap-2'
                 },
-                React.createElement('option', { value: '' }, 'Všetky'),
-                    availableCategories.map((cat) => React.createElement('option', { key: cat, value: cat }, cat)))),
-            React.createElement('div', { className: 'flex items-center gap-2' },
-                React.createElement('label', { className: 'text-sm font-medium text-gray-700' }, 'Dátum:'),
+                React.createElement('label', {
+                    className: 'text-sm font-medium text-gray-700'
+                }, 'Kategória:'),
                 React.createElement('select', {
-                    value: filterDayKey,
-                    onChange: (e) => setFilterDayKey(e.target.value),
-                    className: 'px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition',
+                        value: filterCategory,
+                        onChange: (e) => setFilterCategory(e.target.value),
+                        className: 'px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition',
+                    },
+                    React.createElement('option', {
+                        value: ''
+                    }, 'Všetky'),
+                    availableCategories.map((cat) => React.createElement('option', {
+                        key: cat,
+                        value: cat
+                    }, cat)))),
+            React.createElement('div', {
+                    className: 'flex items-center gap-2'
                 },
-                React.createElement('option', { value: '' }, 'Všetky'),
-                    visibleDays.map((day) => React.createElement('option', { key: day.key, value: day.key }, day.label)))),
-            React.createElement('div', { className: 'flex items-center gap-2' },
-                React.createElement('label', { className: 'text-sm font-medium text-gray-700' }, 'Typ:'),
+                React.createElement('label', {
+                    className: 'text-sm font-medium text-gray-700'
+                }, 'Dátum:'),
                 React.createElement('select', {
-                    value: filterMealType,
-                    onChange: (e) => setFilterMealType(e.target.value),
-                    className: 'px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition',
+                        value: filterDayKey,
+                        onChange: (e) => setFilterDayKey(e.target.value),
+                        className: 'px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition',
+                    },
+                    React.createElement('option', {
+                        value: ''
+                    }, 'Všetky'),
+                    visibleDays.map((day) => React.createElement('option', {
+                        key: day.key,
+                        value: day.key
+                    }, day.label)))),
+            React.createElement('div', {
+                    className: 'flex items-center gap-2'
                 },
-                React.createElement('option', { value: '' }, 'Všetky'),
-                React.createElement('option', { value: 'lunch' }, 'Obed'),
-                React.createElement('option', { value: 'dinner' }, 'Večera')))
+                React.createElement('label', {
+                    className: 'text-sm font-medium text-gray-700'
+                }, 'Typ:'),
+                React.createElement('select', {
+                        value: filterMealType,
+                        onChange: (e) => setFilterMealType(e.target.value),
+                        className: 'px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition',
+                    },
+                    React.createElement('option', {
+                        value: ''
+                    }, 'Všetky'),
+                    React.createElement('option', {
+                        value: 'lunch'
+                    }, 'Obed'),
+                    React.createElement('option', {
+                        value: 'dinner'
+                    }, 'Večera')))
         ),
         React.createElement(
-            'div',
-            { className: 'mb-3 flex flex-wrap gap-2 justify-center border-t border-gray-200 pt-3' },
-            React.createElement('div', { className: 'flex items-center justify-center gap-1 bg-gray-100 rounded-lg p-1 w-fit mx-auto' },
+            'div', {
+                className: 'mb-3 flex flex-wrap gap-2 justify-center border-t border-gray-200 pt-3'
+            },
+            React.createElement('div', {
+                    className: 'flex items-center justify-center gap-1 bg-gray-100 rounded-lg p-1 w-fit mx-auto'
+                },
                 React.createElement('button', {
                     type: 'button',
                     onClick: () => setSortMode('chronological'),
@@ -930,149 +1076,195 @@ const cateringApp = ({ userProfileData }) => {
                         (sortMode === 'team' ? 'bg-white text-gray-900 shadow' : 'text-gray-600 hover:text-gray-900'),
                 }, 'Podľa názvu tímu'))
         ),
-        assignmentRows.length === 0
-            ? React.createElement(
-                'div',
-                { className: 'text-center py-12 bg-gray-50 rounded-xl border border-gray-200' },
-                React.createElement('i', { className: 'fa-solid fa-utensils text-4xl mb-4 text-gray-400' }),
-                React.createElement('p', { className: 'text-lg font-medium text-gray-700' }, 'Žiadne priradenia stravovania pre zvolené filtre.')
-            )
-            : React.createElement(
-                'div',
-                { className: 'overflow-x-auto border border-gray-200 rounded-lg bg-white' },
+        assignmentRows.length === 0 ?
+        React.createElement(
+            'div', {
+                className: 'text-center py-12 bg-gray-50 rounded-xl border border-gray-200'
+            },
+            React.createElement('i', {
+                className: 'fa-solid fa-utensils text-4xl mb-4 text-gray-400'
+            }),
+            React.createElement('p', {
+                className: 'text-lg font-medium text-gray-700'
+            }, 'Žiadne priradenia stravovania pre zvolené filtre.')
+        ) :
+        React.createElement(
+            'div', {
+                className: 'overflow-x-auto border border-gray-200 rounded-lg bg-white'
+            },
+            React.createElement(
+                'table', {
+                    className: 'min-w-full divide-y divide-gray-200'
+                },
                 React.createElement(
-                    'table',
-                    { className: 'min-w-full divide-y divide-gray-200' },
-
+                    'thead', {
+                        className: 'bg-gray-50'
+                    },
                     React.createElement(
-                        'thead',
-                        { className: 'bg-gray-50' },
-                        React.createElement(
-                            'tr',
-                            null,
-                            React.createElement('th', { className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-24' }, 'Čas'),
-                            React.createElement('th', { className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider' }, 'Tím'),
-                            React.createElement('th', { className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-32' }, 'Typ'),
-                            React.createElement('th', { className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-48' }, 'Miesto'),
-                            React.createElement('th', { className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-48' }, 'Info')
-                        )
-                    ),
-                    React.createElement(
-                        'tbody',
-                        { className: 'divide-y divide-gray-100' },
-                        groupedRows.map((dayGroup, dayIndex) => {
-                            const dayRows = [];
+                        'tr',
+                        null,
+                        React.createElement('th', {
+                            className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-24'
+                        }, 'Čas'),
+                        React.createElement('th', {
+                            className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'
+                        }, 'Tím'),
+                        React.createElement('th', {
+                            className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-32'
+                        }, 'Typ'),
+                        React.createElement('th', {
+                            className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-48'
+                        }, 'Miesto'),
+                        React.createElement('th', {
+                            className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-48'
+                        }, 'Info')
+                    )
+                ),
+                React.createElement(
+                    'tbody', {
+                        className: 'divide-y divide-gray-100'
+                    },
+                    groupedRows.map((dayGroup, dayIndex) => {
+                        const dayRows = [];
+                        dayRows.push(
+                            React.createElement(
+                                'tr', {
+                                    key: `day-${dayIndex}`,
+                                    className: 'bg-blue-50'
+                                },
+                                React.createElement(
+                                    'td', {
+                                        colSpan: 5,
+                                        className: 'px-4 py-4 text-left'
+                                    },
+                                    React.createElement(
+                                        'div', {
+                                            className: 'flex items-center gap-2'
+                                        },
+                                        React.createElement('i', {
+                                            className: 'fa-regular fa-calendar text-blue-500 text-lg'
+                                        }),
+                                        React.createElement('span', {
+                                            className: 'font-semibold text-gray-800 text-base'
+                                        }, dayGroup.dayLabel)
+                                    )
+                                )
+                            )
+                        );
+                        dayGroup.rows.forEach((row, rowIndex) => {
+                            const infoTags = [];
+                            if (row.category) {
+                                const categoryId = Object.keys(window.categoriesData || {}).find(
+                                    id => window.categoriesData[id] === row.category
+                                );
+                                const categoryColor = getCategoryDrawColor(categoryId);
+                                const lighterCategoryColor = getLighterColor(categoryColor);
+                                infoTags.push(
+                                    React.createElement('span', {
+                                        key: 'category',
+                                        className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                                        style: {
+                                            backgroundColor: lighterCategoryColor,
+                                            color: categoryColor,
+                                            fontWeight: '500'
+                                        }
+                                    }, row.category)
+                                );
+                            }
+                            if (row.isPriority === true) {
+                                infoTags.push(
+                                    React.createElement('span', {
+                                        key: 'priority',
+                                        className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                                        style: {
+                                            backgroundColor: '#FEF3C7',
+                                            color: '#92400E',
+                                            fontWeight: '500'
+                                        }
+                                    }, 'Priorita')
+                                );
+                            }
                             dayRows.push(
                                 React.createElement(
-                                    'tr',
-                                    { key: `day-${dayIndex}`, className: 'bg-blue-50' },
+                                    'tr', {
+                                        key: row.key,
+                                        className: 'hover:bg-gray-50 transition-colors'
+                                    },
                                     React.createElement(
-                                        'td',
-                                        { colSpan: 5, className: 'px-4 py-4 text-left' },
+                                        'td', {
+                                            className: 'px-4 py-3 whitespace-nowrap'
+                                        },
                                         React.createElement(
-                                            'div',
-                                            { className: 'flex items-center gap-2' },
-                                            React.createElement('i', { className: 'fa-regular fa-calendar text-blue-500 text-lg' }),
-                                            React.createElement('span', { className: 'font-semibold text-gray-800 text-base' }, dayGroup.dayLabel)
+                                            'div', {
+                                                className: 'flex items-center gap-1'
+                                            },
+                                            React.createElement('i', {
+                                                className: 'fa-regular fa-clock text-gray-400 text-xs'
+                                            }),
+                                            React.createElement('span', {
+                                                className: 'font-mono font-medium text-gray-700 text-sm'
+                                            }, `${row.slotFrom}`)
+                                        )
+                                    ),
+                                    React.createElement(
+                                        'td', {
+                                            className: 'px-4 py-3 whitespace-nowrap'
+                                        },
+                                        React.createElement('span', {
+                                            className: 'font-medium text-gray-800 text-sm'
+                                        }, row.teamName)
+                                    ),
+                                    React.createElement(
+                                        'td', {
+                                            className: 'px-4 py-3 whitespace-nowrap'
+                                        },
+                                        React.createElement(
+                                            'span', {
+                                                className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                                                style: {
+                                                    backgroundColor: '#E5E7EB',
+                                                    color: '#374151',
+                                                    fontWeight: '500'
+                                                }
+                                            },
+                                            row.mealTypeLabel
+                                        )
+                                    ),
+                                    React.createElement(
+                                        'td', {
+                                            className: 'px-4 py-3 whitespace-nowrap'
+                                        },
+                                        React.createElement(
+                                            'div', {
+                                                className: 'flex items-center gap-1'
+                                            },
+                                            React.createElement('i', {
+                                                className: 'fa-solid fa-location-dot text-blue-400 text-xs'
+                                            }),
+                                            React.createElement('span', {
+                                                className: 'text-gray-600 text-sm'
+                                            }, row.placeName || '–')
+                                        )
+                                    ),
+                                    React.createElement(
+                                        'td', {
+                                            className: 'px-4 py-3'
+                                        },
+                                        React.createElement(
+                                            'div', {
+                                                className: 'flex flex-col gap-1'
+                                            },
+                                            infoTags
                                         )
                                     )
                                 )
                             );
-                            dayGroup.rows.forEach((row, rowIndex) => {
-                                const infoTags = [];
-                                if (row.category) {
-                                    const categoryId = Object.keys(window.categoriesData || {}).find(
-                                        id => window.categoriesData[id] === row.category
-                                    );
-                                    const categoryColor = getCategoryDrawColor(categoryId);
-                                    const lighterCategoryColor = getLighterColor(categoryColor);                                    
-                                    infoTags.push(
-                                        React.createElement('span', {
-                                            key: 'category',
-                                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
-                                            style: {
-                                                backgroundColor: lighterCategoryColor,
-                                                color: categoryColor,
-                                                fontWeight: '500'
-                                            }
-                                        }, row.category)
-                                    );
-                                }
-                                if (row.isPriority === true) {
-                                    infoTags.push(
-                                        React.createElement('span', {
-                                            key: 'priority',
-                                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
-                                            style: {
-                                                backgroundColor: '#FEF3C7',
-                                                color: '#92400E',
-                                                fontWeight: '500'
-                                            }
-                                        }, 'Priorita')
-                                    );
-                                }
-                                dayRows.push(
-                                    React.createElement(
-                                        'tr',
-                                        { key: row.key, className: 'hover:bg-gray-50 transition-colors' },
-                                        React.createElement(
-                                            'td',
-                                            { className: 'px-4 py-3 whitespace-nowrap' },
-                                            React.createElement(
-                                                'div',
-                                                { className: 'flex items-center gap-1' },
-                                                React.createElement('i', { className: 'fa-regular fa-clock text-gray-400 text-xs' }),
-                                                React.createElement('span', { className: 'font-mono font-medium text-gray-700 text-sm' }, `${row.slotFrom}`)
-                                            )
-                                        ),
-                                        React.createElement(
-                                            'td',
-                                            { className: 'px-4 py-3 whitespace-nowrap' },
-                                            React.createElement('span', { className: 'font-medium text-gray-800 text-sm' }, row.teamName)
-                                        ),
-                                        React.createElement(
-                                            'td',
-                                            { className: 'px-4 py-3 whitespace-nowrap' },
-                                            React.createElement(
-                                                'span',
-                                                {
-                                                    className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
-                                                    style: {
-                                                        backgroundColor: '#E5E7EB',
-                                                        color: '#374151',
-                                                        fontWeight: '500'
-                                                    }
-                                                },
-                                                row.mealTypeLabel
-                                            )
-                                        ),
-                                        React.createElement(
-                                            'td',
-                                            { className: 'px-4 py-3 whitespace-nowrap' },
-                                            React.createElement(
-                                                'div',
-                                                { className: 'flex items-center gap-1' },
-                                                React.createElement('i', { className: 'fa-solid fa-location-dot text-blue-400 text-xs' }),
-                                                React.createElement('span', { className: 'text-gray-600 text-sm' }, row.placeName || '–')
-                                            )
-                                        ),
-                                        React.createElement(
-                                            'td',
-                                            { className: 'px-4 py-3' },
-                                            React.createElement(
-                                                'div',
-                                                { className: 'flex flex-col gap-1' },
-                                                infoTags
-                                            )
-                                        )
-                                    )
-                                );
-                            });
-                            return dayRows;
-                        }).flat()
-                    )
+                        });
+                        return dayRows;
+                    }).flat()
                 )
             )
+        )
     );
 };
 const renderCateringApp = () => {
@@ -1081,7 +1273,9 @@ const renderCateringApp = () => {
     if (typeof ReactDOM === 'undefined' || typeof React === 'undefined') return;
     const userProfileData = window.globalUserProfileData || null;
     const root = ReactDOM.createRoot(rootElement);
-    root.render(React.createElement(cateringApp, { userProfileData }));
+    root.render(React.createElement(cateringApp, {
+        userProfileData
+    }));
 };
 window.addEventListener('globalDataUpdated', renderCateringApp);
 renderCateringApp();
