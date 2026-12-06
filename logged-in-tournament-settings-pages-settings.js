@@ -12,13 +12,13 @@ function PagesSettings({ db, showNotification, sendAdminNotification }) {
 
   // Definícia všetkých dostupných stránok
   const PAGE_DEFINITIONS = [
-    { id: 'category-creation', label: 'Vytvorenie kategórií', defaultVisible: true }, 
-    { id: 'map', label: 'Mapa', defaultVisible: false },
-    { id: 'teams-in-groups', label: 'Rozlosovanie tímov do skupín', defaultVisible: false },
-    { id: 'matches', label: 'Zápasy', defaultVisible: false },
-    { id: 'catering', label: 'Stravovanie', defaultVisible: false },
-    { id: 'transport', label: 'Doprava', defaultVisible: false },
-    { id: 'rosters', label: 'Súpisky', defaultVisible: false },
+    { id: 'category-creation', label: 'Vytvorenie kategórií', defaultVisible: true, link: null },
+    { id: 'map', label: 'Mapa', defaultVisible: false, link: 'map' },
+    { id: 'teams-in-groups', label: 'Rozlosovanie tímov do skupín', defaultVisible: false, link: 'teams-in-groups' },
+    { id: 'matches', label: 'Zápasy', defaultVisible: false, link: 'matches' },
+    { id: 'catering', label: 'Stravovanie', defaultVisible: false, link: 'catering' },
+    { id: 'transport', label: 'Doprava', defaultVisible: false, link: 'transport' },
+    { id: 'rosters', label: 'Súpisky', defaultVisible: false, link: null },
   ];
 
   // Pomocná funkcia na zoradenie stránok podľa PAGE_DEFINITIONS
@@ -227,7 +227,20 @@ function PagesSettings({ db, showNotification, sendAdminNotification }) {
             React.createElement(
               'div',
               { className: 'flex items-center gap-4' },
-              React.createElement('span', { className: 'font-medium text-gray-800' }, page.label),
+              (() => {
+                const def = PAGE_DEFINITIONS.find(d => d.id === page.id);
+                const link = def ? def.link : null;
+                return link
+                  ? React.createElement(
+                      'a',
+                      {
+                        href: `#${link}`,
+                        className: 'font-medium text-blue-600 hover:text-blue-800 hover:underline'
+                      },
+                      page.label
+                    )
+                  : React.createElement('span', { className: 'font-medium text-gray-800' }, page.label);
+              })()
             ),
             React.createElement(
               'div',
