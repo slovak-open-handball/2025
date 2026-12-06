@@ -1769,7 +1769,6 @@ const TeamEventsList = ({
                 refCache.durationsById = byId;
                 refCache.durationsByName = byName;
             } catch (e) {
-                console.warn('[transports] categories duration load error:', e);
             }
         };
         const loadRegistration = async () => {
@@ -1793,7 +1792,6 @@ const TeamEventsList = ({
                 refCache.firstTournamentDayKey = firstTournamentDayKey;
                 refCache.lastTournamentDayKey = lastTournamentDayKey;
             } catch (e) {
-                console.warn('[transports] registration load error:', e);
             }
         };
         const loadPlacesAndBuses = async () => {
@@ -1807,7 +1805,6 @@ const TeamEventsList = ({
                 placesMap = mapP;
                 refCache.placesMap = mapP;
             } catch (e) {
-                console.warn('[transports] places load error:', e);
             }
             try {
                 const busesSnap = await getDocs(collection(window.db, 'transport'));
@@ -1822,7 +1819,6 @@ const TeamEventsList = ({
                 busesMap = mapB;
                 if (Object.keys(mapB).length > 0) refCache.busesMap = mapB;
             } catch (e) {
-                console.warn('[transports] buses load error:', e);
             }
         };
         const resolvePlaceNameById = (placeId) => {
@@ -1888,7 +1884,6 @@ const TeamEventsList = ({
                     }
                 }
             } catch (e) {
-                console.warn('[transports] accommodation load error:', e);
             }
             return '';
         };
@@ -2801,11 +2796,9 @@ const TeamEventsList = ({
                 const data = snap.data() || {};
                 processTransfers(data.transfers || {});
             }, (err) => {
-                console.warn('[transports] onSnapshot error:', err);
                 setTransportsLoading(false);
             });
         } catch (e) {
-            console.warn('[transports] init error:', e);
             setTransportsLoading(false);
         }
         timeoutId = setTimeout(() => {
