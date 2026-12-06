@@ -57,12 +57,11 @@ const getFirebaseConfig = () => {
     const decrypted = decryptConfig(ENCRYPTED_CONFIG);
     if (!decrypted) {
         throw new Error("Nepodarilo sa dešifrovať Firebase konfiguráciu");
-    }    
+    }
     try {
         const config = JSON.parse(decrypted);
         return config;
-    } catch (e) {
-    }
+    } catch (e) {}
 };
 const getAppCheckKey = () => {
     const decrypted = decryptConfig(ENCRYPTED_APP_CHECK_KEY);
@@ -87,8 +86,8 @@ const publicPages = [
     'register',
     'volunteer-register',
     'teams-in-groups',
-    'matches', 
-    'map', 
+    'matches',
+    'map',
     'tables',
     'teams',
     'statistics',
@@ -154,8 +153,7 @@ const recordLogout = async (user) => {
         await updateDoc(doc(db, 'users', user.uid), {
             lastLogoutAt: serverTimestamp()
         });
-    } catch (e) {
-    }
+    } catch (e) {}
 };
 const recordLogin = async (user) => {
     if (!user || !db) return;
@@ -163,8 +161,7 @@ const recordLogin = async (user) => {
         await updateDoc(doc(db, 'users', user.uid), {
             lastLoginAt: serverTimestamp()
         });
-    } catch (e) {
-    }
+    } catch (e) {}
 };
 const isAppCheckSupported = () => {
     try {
@@ -175,7 +172,7 @@ const isAppCheckSupported = () => {
 };
 const setupFirebase = () => {
     try {
-        const firebaseConfig = getFirebaseConfig();        
+        const firebaseConfig = getFirebaseConfig();
         app = initializeApp(firebaseConfig);
         db = getFirestore(app);
         auth = getAuth(app);
@@ -186,10 +183,8 @@ const setupFirebase = () => {
                     provider: new ReCaptchaEnterpriseProvider(appCheckKey),
                     isTokenAutoRefreshEnabled: true
                 });
-            } catch (e) {
-            }
-        } else {
-        }
+            } catch (e) {}
+        } else {}
         window.auth = auth;
         window.db = db;
         window.firebaseConfig = firebaseConfig;
@@ -197,30 +192,29 @@ const setupFirebase = () => {
         window.updateEmail = updateEmail;
         window.EmailAuthProvider = EmailAuthProvider;
         window.verifyBeforeUpdateEmail = verifyBeforeUpdateEmail;
-        window.appCheck = appCheck;        
+        window.appCheck = appCheck;
         window.applyActionCode = applyActionCode;
         window.checkActionCode = checkActionCode;
         window.verifyPasswordResetCode = verifyPasswordResetCode;
         window.confirmPasswordReset = confirmPasswordReset;
-        window.dispatchEvent(new CustomEvent('dbInitialized'));        
-    } catch (e) {
-    }
+        window.dispatchEvent(new CustomEvent('dbInitialized'));
+    } catch (e) {}
 };
 const loadPageVisibilitySettings = async () => {
-    if (!db) return null;    
+    if (!db) return null;
     const now = Date.now();
     if (pageVisibilityCache && pageVisibilityCacheTime && (now - pageVisibilityCacheTime) < PAGE_VISIBILITY_CACHE_TTL) {
         return pageVisibilityCache;
-    }    
+    }
     try {
         const pagesRef = collection(db, 'pages');
-        const pagesSnapshot = await getDocs(pagesRef);        
+        const pagesSnapshot = await getDocs(pagesRef);
         const visibilitySettings = {};
         let matchesVisible = true;
         let teamsInGroupsVisible = true;
         let rostersVisible = true;
         let cateringVisible = true;
-        let transportVisible = true;        
+        let transportVisible = true;
         pagesSnapshot.forEach(doc => {
             const data = doc.data();
             if (data.visible === false) {
@@ -258,14 +252,14 @@ const loadPageVisibilitySettings = async () => {
                     transportVisible = true;
                 }
             }
-        });        
-        visibilitySettings['tables'] = matchesVisible;        
-        visibilitySettings['teams'] = teamsInGroupsVisible;        
-        visibilitySettings['statistics'] = rostersVisible;        
+        });
+        visibilitySettings['tables'] = matchesVisible;
+        visibilitySettings['teams'] = teamsInGroupsVisible;
+        visibilitySettings['statistics'] = rostersVisible;
         visibilitySettings['catering'] = cateringVisible;
-        visibilitySettings['transport'] = transportVisible;        
+        visibilitySettings['transport'] = transportVisible;
         pageVisibilityCache = visibilitySettings;
-        pageVisibilityCacheTime = now;        
+        pageVisibilityCacheTime = now;
         return visibilitySettings;
     } catch (error) {
         return null;
@@ -274,20 +268,20 @@ const loadPageVisibilitySettings = async () => {
 const setupPageVisibilityListener = () => {
     if (!db) {
         return;
-    }    
+    }
     if (pageVisibilityUnsubscribe) {
         pageVisibilityUnsubscribe();
         pageVisibilityUnsubscribe = null;
         currentPageVisibilityListenerActive = false;
-    }    
-    const pagesRef = collection(db, 'pages');    
-    pageVisibilityUnsubscribe = onSnapshot(pagesRef, (snapshot) => {        
+    }
+    const pagesRef = collection(db, 'pages');
+    pageVisibilityUnsubscribe = onSnapshot(pagesRef, (snapshot) => {
         const visibilitySettings = {};
         let matchesVisible = true;
         let teamsInGroupsVisible = true;
         let rostersVisible = true;
         let cateringVisible = true;
-        let transportVisible = true;        
+        let transportVisible = true;
         snapshot.forEach(doc => {
             const data = doc.data();
             if (data.visible === false) {
@@ -325,63 +319,58 @@ const setupPageVisibilityListener = () => {
                     transportVisible = true;
                 }
             }
-        });        
-        visibilitySettings['tables'] = matchesVisible;        
-        visibilitySettings['teams'] = teamsInGroupsVisible;        
-        visibilitySettings['statistics'] = rostersVisible;        
+        });
+        visibilitySettings['tables'] = matchesVisible;
+        visibilitySettings['teams'] = teamsInGroupsVisible;
+        visibilitySettings['statistics'] = rostersVisible;
         visibilitySettings['catering'] = cateringVisible;
-        visibilitySettings['transport'] = transportVisible;        
+        visibilitySettings['transport'] = transportVisible;
         pageVisibilityCache = visibilitySettings;
-        pageVisibilityCacheTime = Date.now();               
-        checkCurrentPageVisibility();        
-    }, (error) => {
-    });    
+        pageVisibilityCacheTime = Date.now();
+        checkCurrentPageVisibility();
+    }, (error) => {});
     currentPageVisibilityListenerActive = true;
 };
 const checkCurrentPageVisibility = async () => {
     if (!isHtmlPage()) {
         return;
-    }    
+    }
     if (isReallyLoggedIn() && window.globalUserProfileData?.role === 'admin') {
         return;
     }
     const currentPath = window.location.pathname;
-    const fileName = getFileNameFromPath(currentPath);    
+    const fileName = getFileNameFromPath(currentPath);
     if (fileName === 'index') {
         return;
-    }    
+    }
     const allowedForLoggedIn = ['map', 'matches', 'teams-in-groups', 'tables', 'teams', 'statistics', 'catering', 'transport'];
     if (allowedForLoggedIn.includes(fileName)) {
         const isLoggedIn = isReallyLoggedIn();
         if (isLoggedIn) {
             const userProfileData = window.globalUserProfileData;
         }
-    }    
+    }
     const settings = await loadPageVisibilitySettings();
     if (!settings) {
         return;
-    }    
-    const pageId = fileName.replace('', '');    
+    }
+    const pageId = fileName.replace('', '');
     let isVisible;
     if (pageId === 'tables') {
         isVisible = settings['matches'] !== undefined ? settings['matches'] : true;
-    } 
-    else if (pageId === 'teams') {
+    } else if (pageId === 'teams') {
         isVisible = settings['teams-in-groups'] !== undefined ? settings['teams-in-groups'] : true;
-    }
-    else if (pageId === 'statistics') {
+    } else if (pageId === 'statistics') {
         isVisible = settings['rosters'] !== undefined ? settings['rosters'] : true;
-    }
-    else if (pageId === 'catering' || pageId === 'transport') {
+    } else if (pageId === 'catering' || pageId === 'transport') {
         isVisible = settings[pageId] !== undefined ? settings[pageId] : true;
-    }
-    else {
+    } else {
         if (settings[pageId] === undefined) {
             return;
         }
         isVisible = settings[pageId];
-    }    
-    if (!isVisible) {        
+    }
+    if (!isVisible) {
         const loginUrl = `${appBasePath}/login`;
         window.location.href = loginUrl;
         return;
@@ -394,22 +383,22 @@ const isPageVisibleInSettings = async (pageId) => {
     const settings = await loadPageVisibilitySettings();
     if (!settings) {
         return true;
-    }    
+    }
     if (pageId === 'tables') {
         return settings['matches'] !== undefined ? settings['matches'] : true;
-    }    
+    }
     if (pageId === 'teams') {
         return settings['teams-in-groups'] !== undefined ? settings['teams-in-groups'] : true;
-    }    
+    }
     if (pageId === 'statistics') {
         return settings['rosters'] !== undefined ? settings['rosters'] : true;
-    }    
+    }
     if (pageId === 'catering' || pageId === 'transport') {
         return settings[pageId] !== undefined ? settings[pageId] : true;
-    }    
+    }
     if (settings[pageId] === undefined) {
         return true;
-    }    
+    }
     const isVisible = settings[pageId];
     return isVisible;
 };
@@ -420,27 +409,23 @@ const checkPageVisibilityForUser = async (pageName, userProfileData) => {
     const settings = await loadPageVisibilitySettings();
     if (!settings) {
         return true;
-    }    
-    const pageId = pageName.replace('', '');    
+    }
+    const pageId = pageName.replace('', '');
     let isVisible;
     if (pageId === 'tables') {
         isVisible = settings['matches'] !== undefined ? settings['matches'] : true;
-    }
-    else if (pageId === 'teams') {
+    } else if (pageId === 'teams') {
         isVisible = settings['teams-in-groups'] !== undefined ? settings['teams-in-groups'] : true;
-    }
-    else if (pageId === 'statistics') {
+    } else if (pageId === 'statistics') {
         isVisible = settings['rosters'] !== undefined ? settings['rosters'] : true;
-    }
-    else if (pageId === 'catering' || pageId === 'transport') {
+    } else if (pageId === 'catering' || pageId === 'transport') {
         isVisible = settings[pageId] !== undefined ? settings[pageId] : true;
-    }
-    else {
+    } else {
         if (settings[pageId] === undefined) {
             return true;
         }
         isVisible = settings[pageId];
-    }    
+    }
     return isVisible;
 };
 const isHtmlPage = () => {
@@ -457,7 +442,7 @@ const getFileNameFromPath = (path) => {
 const isPublicPage = () => {
     if (!isHtmlPage()) {
         return true;
-    }    
+    }
     const currentPath = window.location.pathname;
     const fileName = getFileNameFromPath(currentPath);
     const result = publicPages.includes(fileName);
@@ -471,25 +456,25 @@ const isPageAccessibleForGuest = async () => {
         return true;
     }
     const currentPath = window.location.pathname;
-    const fileName = getFileNameFromPath(currentPath);    
+    const fileName = getFileNameFromPath(currentPath);
     if (fileName === 'map') {
         const isLoggedIn = isReallyLoggedIn();
         if (isLoggedIn) {
             return true;
         }
-    }    
+    }
     if (fileName === 'matches') {
         const isLoggedIn = isReallyLoggedIn();
         if (isLoggedIn) {
             return true;
         }
-    }    
+    }
     if (fileName === 'teams-in-groups') {
         const isLoggedIn = isReallyLoggedIn();
         if (isLoggedIn) {
             return true;
         }
-    }    
+    }
     if (fileName === 'tables') {
         const isLoggedIn = isReallyLoggedIn();
         if (isLoggedIn) {
@@ -497,7 +482,7 @@ const isPageAccessibleForGuest = async () => {
         }
         const isVisible = await isPageVisibleInSettings('tables');
         return isVisible;
-    }    
+    }
     if (fileName === 'catering') {
         const isLoggedIn = isReallyLoggedIn();
         if (isLoggedIn) {
@@ -505,7 +490,7 @@ const isPageAccessibleForGuest = async () => {
         }
         const isVisible = await isPageVisibleInSettings('catering');
         return isVisible;
-    }    
+    }
     if (fileName === 'transport') {
         const isLoggedIn = isReallyLoggedIn();
         if (isLoggedIn) {
@@ -513,24 +498,24 @@ const isPageAccessibleForGuest = async () => {
         }
         const isVisible = await isPageVisibleInSettings('transport');
         return isVisible;
-    }    
+    }
     if (!publicPages.includes(fileName)) {
         return false;
-    }    
+    }
     if (fileName === 'index') {
         return true;
-    }    
+    }
     const pageId = fileName.replace('', '');
-    const isVisible = await isPageVisibleInSettings(pageId);    
+    const isVisible = await isPageVisibleInSettings(pageId);
     if (!isVisible) {
         return false;
-    }    
+    }
     return true;
 };
 const isGuestOnlyPage = () => {
     if (!isHtmlPage()) {
         return false;
-    }    
+    }
     const currentPath = window.location.pathname;
     const fileName = getFileNameFromPath(currentPath);
     const result = guestOnlyPages.includes(fileName);
@@ -539,7 +524,7 @@ const isGuestOnlyPage = () => {
 const isOnLoginPage = () => {
     if (!isHtmlPage()) {
         return false;
-    }    
+    }
     const currentPath = window.location.pathname;
     const fileName = getFileNameFromPath(currentPath);
     const result = fileName === 'login';
@@ -548,7 +533,7 @@ const isOnLoginPage = () => {
 const isOnRegistrationPage = () => {
     if (!isHtmlPage()) {
         return false;
-    }    
+    }
     const currentPath = window.location.pathname;
     const fileName = getFileNameFromPath(currentPath);
     const registrationPages = ['register', 'admin-register', 'volunteer-register'];
@@ -559,12 +544,12 @@ const isPrivatePage = () => {
     return !isPublicPage();
 };
 const hasAccessToPage = (userRole, currentPage) => {
-    if (!userRole || !currentPage) return false;    
+    if (!userRole || !currentPage) return false;
     if (!roleAccess[userRole]) {
         return false;
-    }    
+    }
     const allowedPages = roleAccess[userRole];
-    const hasAccess = allowedPages.includes(currentPage);    
+    const hasAccess = allowedPages.includes(currentPage);
     return hasAccess;
 };
 let registrationLogoutTimeout = null;
@@ -572,13 +557,13 @@ const checkRegistrationTimer = (userProfileData) => {
     if (registrationLogoutTimeout) {
         clearTimeout(registrationLogoutTimeout);
         registrationLogoutTimeout = null;
-    }    
+    }
     if (!isOnRegistrationPage()) {
         return;
-    }    
+    }
     if (!userProfileData || !userProfileData.registrationDate) {
         return;
-    }    
+    }
     let registrationTimestamp;
     if (userProfileData.registrationDate.seconds) {
         registrationTimestamp = userProfileData.registrationDate.seconds * 1000;
@@ -586,7 +571,7 @@ const checkRegistrationTimer = (userProfileData) => {
         registrationTimestamp = userProfileData.registrationDate;
     } else {
         return;
-    }    
+    }
     const currentTime = Date.now();
     const expiryTime = registrationTimestamp + 20000;
     const timeUntilExpiry = expiryTime - currentTime;
@@ -594,16 +579,18 @@ const checkRegistrationTimer = (userProfileData) => {
         registrationLogoutTimeout = setTimeout(async () => {
             try {
                 const currentUser = auth.currentUser;
-                await recordLogout(currentUser);                
+                await recordLogout(currentUser);
                 await signOut(auth);
                 window.globalUserProfileData = null;
-                window.dispatchEvent(new CustomEvent('globalDataUpdated', { detail: null }));
+                window.dispatchEvent(new CustomEvent('globalDataUpdated', {
+                    detail: null
+                }));
                 window.location.href = `${appBasePath}/login?status=registration_expired`;
             } catch (error) {
                 window.location.href = `${appBasePath}/login`;
             }
         }, timeUntilExpiry);
-    } else {        
+    } else {
         if (isOnRegistrationPage()) {
             const targetPath = `${appBasePath}/logged-in-my-data`;
             window.location.href = targetPath;
@@ -615,64 +602,74 @@ const handleAuthState = async () => {
         window.isGlobalAuthReady = true;
         if (user) {
             await recordLogin(user);
-            const userDocRef = doc(db, `users/${user.uid}`);            
+            const userDocRef = doc(db, `users/${user.uid}`);
             const loadUserProfileData = async (retries = 0) => {
-                const MAX_RETRIES = 3; 
-                const RETRY_DELAY = 200;            
+                const MAX_RETRIES = 3;
+                const RETRY_DELAY = 200;
                 try {
-                    const docSnap = await getDoc(userDocRef);            
+                    const docSnap = await getDoc(userDocRef);
                     if (!docSnap.exists()) {
                         if (retries < MAX_RETRIES) {
                             await new Promise(resolve => setTimeout(resolve, RETRY_DELAY));
                             return loadUserProfileData(retries + 1);
-                        } else {                            
+                        } else {
                             try {
                                 await recordLogout(auth.currentUser);
                                 await signOut(auth);
                                 window.globalUserProfileData = null;
-                                window.dispatchEvent(new CustomEvent('globalDataUpdated', { detail: null }));
+                                window.dispatchEvent(new CustomEvent('globalDataUpdated', {
+                                    detail: null
+                                }));
                                 window.location.href = `${appBasePath}/login?status=profile_not_found`;
                             } catch (signOutError) {
                                 window.location.href = `${appBasePath}/login?status=error`;
                             }
                             return;
                         }
-                    }            
+                    }
                     if (window.unsubscribeUserDoc) {
                         window.unsubscribeUserDoc();
-                    }            
+                    }
                     window.unsubscribeUserDoc = onSnapshot(userDocRef, async (snapshot) => {
                         if (snapshot.exists()) {
-                            const userProfileData = { id: snapshot.id, ...snapshot.data() };                            
+                            const userProfileData = {
+                                id: snapshot.id,
+                                ...snapshot.data()
+                            };
                             if (window.isRegisteringAdmin && userProfileData.role === 'admin' && (userProfileData.approved === false || userProfileData.approved === true)) {
                                 window.globalUserProfileData = userProfileData;
-                                window.dispatchEvent(new CustomEvent('globalDataUpdated', { detail: userProfileData }));                                
+                                window.dispatchEvent(new CustomEvent('globalDataUpdated', {
+                                    detail: userProfileData
+                                }));
                                 checkRegistrationTimer(userProfileData);
                                 return;
-                            }                    
+                            }
                             if (userProfileData.role === 'admin' && userProfileData.approved === false) {
                                 recordLogout(auth.currentUser).finally(() => {
                                     signOut(auth).then(() => {
                                         window.globalUserProfileData = null;
-                                        window.dispatchEvent(new CustomEvent('globalDataUpdated', { detail: null }));
+                                        window.dispatchEvent(new CustomEvent('globalDataUpdated', {
+                                            detail: null
+                                        }));
                                         window.location.href = `${appBasePath}/login?status=unapproved_admin`;
                                     });
                                 });
                                 return;
-                            }                            
-                            else if (userProfileData.approved === true) {
+                            } else if (userProfileData.approved === true) {
                                 const targetPathMyData = `${appBasePath}/logged-in-my-data`;
                                 const currentPage = getFileNameFromPath(window.location.pathname);
                                 const userRole = userProfileData.role;
                                 const isCurrentPagePublic = isPublicPage();
                                 const isCurrentPageGuestOnly = isGuestOnlyPage();
-                                const isOnRegPage = isOnRegistrationPage();                                
-                                checkRegistrationTimer(userProfileData);                                
+                                const isOnRegPage = isOnRegistrationPage();
+                                checkRegistrationTimer(userProfileData);
                                 if (isOnRegPage) {
                                     window.globalUserProfileData = userProfileData;
-                                    window.dispatchEvent(new CustomEvent('globalDataUpdated', { detail: userProfileData }));
+                                    window.dispatchEvent(new CustomEvent('globalDataUpdated', {
+                                        detail: userProfileData
+                                    }));
                                     return;
-                                }            
+                                }
                                 if (isCurrentPageGuestOnly) {
                                     window.location.href = targetPathMyData;
                                     return;
@@ -686,7 +683,7 @@ const handleAuthState = async () => {
                                         window.location.href = targetPathMyData;
                                         return;
                                     }
-                                }                                
+                                }
                                 if (isCurrentPagePublic && publicPages.includes(currentPage)) {
                                     const isVisible = await checkPageVisibilityForUser(currentPage, userProfileData);
                                     if (!isVisible) {
@@ -694,44 +691,53 @@ const handleAuthState = async () => {
                                         return;
                                     }
                                 }
-                            }                    
+                            }
                             window.globalUserProfileData = userProfileData;
-                            window.dispatchEvent(new CustomEvent('globalDataUpdated', { detail: userProfileData }));
+                            window.dispatchEvent(new CustomEvent('globalDataUpdated', {
+                                detail: userProfileData
+                            }));
                         } else {
                             window.globalUserProfileData = null;
-                            window.dispatchEvent(new CustomEvent('globalDataUpdated', { detail: null }));
+                            window.dispatchEvent(new CustomEvent('globalDataUpdated', {
+                                detail: null
+                            }));
                         }
                     }, (error) => {
                         window.globalUserProfileData = null;
-                        window.dispatchEvent(new CustomEvent('globalDataUpdated', { detail: null }));
+                        window.dispatchEvent(new CustomEvent('globalDataUpdated', {
+                            detail: null
+                        }));
                     });
                 } catch (error) {
                     window.globalUserProfileData = null;
-                    window.dispatchEvent(new CustomEvent('globalDataUpdated', { detail: null }));
+                    window.dispatchEvent(new CustomEvent('globalDataUpdated', {
+                        detail: null
+                    }));
                 }
             };
             loadUserProfileData();
         } else {
             window.globalUserProfileData = null;
-            window.dispatchEvent(new CustomEvent('globalDataUpdated', { detail: null }));            
+            window.dispatchEvent(new CustomEvent('globalDataUpdated', {
+                detail: null
+            }));
             if (registrationLogoutTimeout) {
                 clearTimeout(registrationLogoutTimeout);
                 registrationLogoutTimeout = null;
-            }            
+            }
             if (!isHtmlPage()) {
                 return;
-            }            
-            const currentFileName = getFileNameFromPath(window.location.pathname);            
+            }
+            const currentFileName = getFileNameFromPath(window.location.pathname);
             const isAccessible = await isPageAccessibleForGuest();
-                        
             if (!isAccessible) {
                 const indexUrl = `${appBasePath}/index`;
                 window.location.href = indexUrl;
                 return;
-            }            
+            }
             if (isGuestOnlyPage()) {
                 return;
-            }            
+            }
         }
         window.addEventListener('beforeunload', () => {
             if (window.unsubscribeUserDoc) {
@@ -750,13 +756,13 @@ const handleAuthState = async () => {
 };
 window.addEventListener('DOMContentLoaded', async () => {
     setupFirebase();
-    handleAuthState();    
+    handleAuthState();
     const checkAndSetupListener = () => {
         if (db && auth) {
             setupPageVisibilityListener();
         } else {
             setTimeout(checkAndSetupListener, 500);
         }
-    };    
+    };
     setTimeout(checkAndSetupListener, 1000);
 });
