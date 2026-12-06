@@ -4874,7 +4874,6 @@ const SpiderApp = ({
     };
     useEffect(() => {
         if (!window.db) {
-            console.error("Firestore databáza nie je inicializovaná");
             setLoading(false);
             return;
         }
@@ -4895,7 +4894,6 @@ const SpiderApp = ({
                 }
                 setLoading(false);
             } catch (error) {
-                console.error("Chyba pri načítaní kategórií:", error);
                 setLoading(false);
             }
         };
@@ -4917,7 +4915,6 @@ const SpiderApp = ({
                 const filteredHalls = loadedHalls.filter(place => place.type === 'sportova_hala');
                 setSportHalls(filteredHalls);
             }, (error) => {
-                console.error("SpiderApp: Chyba pri načítaní miest:", error);
             });
             return unsubscribe;
         };
@@ -4939,7 +4936,6 @@ const SpiderApp = ({
                 setAllMatches(loadedMatches);
                 setHasCompletedMatch(completedExists);
             }, (error) => {
-                console.error('Chyba pri načítaní zápasov:', error);
             });
             return unsubscribe;
         };
@@ -4996,7 +4992,6 @@ const SpiderApp = ({
                     allTeams: [...userTeams, ...superstructureTeams]
                 });
             } catch (error) {
-                console.error('Chyba pri načítaní tímov:', error);
             }
         };
         const loadGroupsData = async () => {
@@ -5007,7 +5002,6 @@ const SpiderApp = ({
                     setGroupsData(groupsSnap.data() || {});
                 }
             } catch (error) {
-                console.error('Chyba pri načítaní skupín:', error);
             }
         };
         loadCategorySettings();
@@ -5184,7 +5178,6 @@ const SpiderApp = ({
             setDuplicateMatchInfo(null);
             setIsSelfMatchConflict(false);
         } catch (error) {
-            console.error('Chyba pri priraďovaní tímu:', error);
             window.showGlobalNotification('Chyba pri priraďovaní tímu: ' + error.message, 'error');
         } finally {
             setIsAssigningTeam(false);
@@ -5863,7 +5856,6 @@ const SpiderApp = ({
             }
             window.showGlobalNotification(message, 'success');
         } catch (error) {
-            console.error('Chyba pri mazaní zápasu:', error);
             window.showGlobalNotification('Chyba pri mazaní zápasu: ' + error.message, 'error');
         } finally {
             setGenerationInProgress(false);
@@ -6249,7 +6241,6 @@ const SpiderApp = ({
             }
             window.showGlobalNotification(message, 'success');
         } catch (error) {
-            console.error('Chyba pri generovaní pavúka:', error);
             window.showGlobalNotification('Chyba pri generovaní pavúka: ' + error.message, 'error');
             setGenerationInProgress(false);
         }
@@ -6532,7 +6523,6 @@ const SpiderApp = ({
             }
             window.showGlobalNotification(`Zápas ${matchType} bol vygenerovaný`, 'success');
         } catch (error) {
-            console.error('Chyba pri generovaní zápasu:', error);
             window.showGlobalNotification('Chyba pri generovaní zápasu: ' + error.message, 'error');
         } finally {
             setGenerationInProgress(false);
@@ -6661,7 +6651,6 @@ const SpiderApp = ({
             }
             window.showGlobalNotification(message, 'success');
         } catch (error) {
-            console.error('Chyba pri mazaní pavúka:', error);
             window.showGlobalNotification('Chyba pri mazaní pavúka: ' + error.message, 'error');
         } finally {
             setGenerationInProgress(false);
@@ -6721,7 +6710,6 @@ const SpiderApp = ({
             await updateDoc(matchRef, updateData);
             window.showGlobalNotification('Priradenie tímu bolo odstránené', 'success');
         } catch (error) {
-            console.error('Chyba pri odstraňovaní tímu:', error);
             window.showGlobalNotification('Chyba pri odstraňovaní tímu: ' + error.message, 'error');
         }
     };
