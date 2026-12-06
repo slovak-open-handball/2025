@@ -267,11 +267,9 @@ const cateringApp = ({
             const lunchTimes = t.lunch || null;
             const dinnerTimes = t.dinner || null;
             const lunchSlots = hasValidMealRange(lunchTimes, unitMinutes) ?
-                buildMealSlots(lunchTimes.from, lunchTimes.to, unitMinutes) :
-                [];
+                buildMealSlots(lunchTimes.from, lunchTimes.to, unitMinutes) : [];
             const dinnerSlots = hasValidMealRange(dinnerTimes, unitMinutes) ?
-                buildMealSlots(dinnerTimes.from, dinnerTimes.to, unitMinutes) :
-                [];
+                buildMealSlots(dinnerTimes.from, dinnerTimes.to, unitMinutes) : [];
             return lunchSlots.length + dinnerSlots.length > 0;
         });
     }, [tournamentDays, cateringTimes, unitMinutes]);
@@ -538,8 +536,7 @@ const cateringApp = ({
                     window.categoriesData = categoriesMap;
                     setCategories(categoriesList);
                 }
-            } catch (err) {
-            } finally {
+            } catch (err) {} finally {
                 setCategoriesReady(true);
             }
         };
@@ -711,8 +708,7 @@ const cateringApp = ({
                 });
                 setScheduledMatches(filteredScheduledMatches);
             },
-            (error) => {
-            }
+            (error) => {}
         );
         return () => unsubscribe();
     }, [categories, cateringTimes, unitMinutes, tournamentDays]);
@@ -736,11 +732,9 @@ const cateringApp = ({
             const dinnerTimes = t.dinner || null;
             result[day.key] = {
                 lunch: hasValidMealRange(lunchTimes, unitMinutes) ?
-                    buildMealSlots(lunchTimes.from, lunchTimes.to, unitMinutes) :
-                    [],
+                    buildMealSlots(lunchTimes.from, lunchTimes.to, unitMinutes) : [],
                 dinner: hasValidMealRange(dinnerTimes, unitMinutes) ?
-                    buildMealSlots(dinnerTimes.from, dinnerTimes.to, unitMinutes) :
-                    [],
+                    buildMealSlots(dinnerTimes.from, dinnerTimes.to, unitMinutes) : [],
             };
         });
         return result;
@@ -2253,27 +2247,20 @@ const cateringApp = ({
                                                     key: `cell-lunch-${rowIndex}-${dayIndex}-${i}`,
                                                     onClick: canClick ? () => openCateringModal(team, day, 'lunch', slot) : undefined,
                                                     className: cellClass,
-                                                    style: effectiveExisting && colors ?
-                                                        {
-                                                            backgroundColor: colors.bg,
-                                                            color: colors.text
-                                                        } :
-                                                        effectiveSuperstructure && superstructureColors ?
-                                                        {
-                                                            backgroundColor: superstructureColors.bg,
-                                                            color: superstructureIsPlaying ? '#dc2626' : superstructureColors.text,
-                                                            ...(superstructureIsPlaying ?
-                                                                {
-                                                                    fontWeight: 'bold'
-                                                                } :
-                                                                effectiveSuperstructure.isPriority ?
-                                                                {
-                                                                    border: '4px solid #000000',
-                                                                    fontWeight: 'bold'
-                                                                } :
-                                                                {}),
-                                                        } :
-                                                        {},
+                                                    style: effectiveExisting && colors ? {
+                                                        backgroundColor: colors.bg,
+                                                        color: colors.text
+                                                    } : effectiveSuperstructure && superstructureColors ? {
+                                                        backgroundColor: superstructureColors.bg,
+                                                        color: superstructureIsPlaying ? '#dc2626' : superstructureColors.text,
+                                                        ...(superstructureIsPlaying ? {
+                                                                fontWeight: 'bold'
+                                                            } :
+                                                            effectiveSuperstructure.isPriority ? {
+                                                                border: '4px solid #000000',
+                                                                fontWeight: 'bold'
+                                                            } : {}),
+                                                    } : {},
                                                     title: cellTitle,
                                                 },
                                                 cellContent
@@ -2364,27 +2351,20 @@ const cateringApp = ({
                                                     key: `cell-dinner-${rowIndex}-${dayIndex}-${i}`,
                                                     onClick: canClick ? () => openCateringModal(team, day, 'dinner', slot) : undefined,
                                                     className: cellClass,
-                                                    style: effectiveExisting && colors ?
-                                                        {
-                                                            backgroundColor: colors.bg,
-                                                            color: colors.text
-                                                        } :
-                                                        effectiveSuperstructure && superstructureColors ?
-                                                        {
-                                                            backgroundColor: superstructureColors.bg,
-                                                            color: superstructureIsPlaying ? '#dc2626' : superstructureColors.text,
-                                                            ...(superstructureIsPlaying ?
-                                                                {
-                                                                    fontWeight: 'bold'
-                                                                } :
-                                                                effectiveSuperstructure.isPriority ?
-                                                                {
-                                                                    border: '4px solid #000000',
-                                                                    fontWeight: 'bold'
-                                                                } :
-                                                                {}),
-                                                        } :
-                                                        {},
+                                                    style: effectiveExisting && colors ? {
+                                                        backgroundColor: colors.bg,
+                                                        color: colors.text
+                                                    } : effectiveSuperstructure && superstructureColors ? {
+                                                        backgroundColor: superstructureColors.bg,
+                                                        color: superstructureIsPlaying ? '#dc2626' : superstructureColors.text,
+                                                        ...(superstructureIsPlaying ? {
+                                                                fontWeight: 'bold'
+                                                            } :
+                                                            effectiveSuperstructure.isPriority ? {
+                                                                border: '4px solid #000000',
+                                                                fontWeight: 'bold'
+                                                            } : {}),
+                                                    } : {},
                                                     title: cellTitle,
                                                 },
                                                 cellContent
@@ -2459,12 +2439,10 @@ const cateringApp = ({
                                                 className: 'border border-gray-300 px-2 py-2 text-center text-xs font-semibold min-w-[70px]' +
                                                     (hasThickRight ? ' border-r-4 border-r-gray-500' : '') +
                                                     (overCapacity ? ' font-bold text-red-600' : ''),
-                                                style: count > 0 ?
-                                                    {
-                                                        backgroundColor: colors.bg,
-                                                        color: overCapacity ? '#dc2626' : colors.text
-                                                    } :
-                                                    {},
+                                                style: count > 0 ? {
+                                                    backgroundColor: colors.bg,
+                                                    color: overCapacity ? '#dc2626' : colors.text
+                                                } : {},
                                             },
                                             count > 0 ? count : ''
                                         ));
@@ -2475,12 +2453,10 @@ const cateringApp = ({
                                             'td', {
                                                 key: `summary-daily-${place.id}-lunch-${dayIndex}`,
                                                 className: 'border border-gray-300 px-2 py-2 text-center text-sm font-bold min-w-[70px] border-r-4 border-r-gray-500',
-                                                style: dailyLunchTotal > 0 ?
-                                                    {
-                                                        backgroundColor: colors.bg,
-                                                        color: colors.text
-                                                    } :
-                                                    {},
+                                                style: dailyLunchTotal > 0 ? {
+                                                    backgroundColor: colors.bg,
+                                                    color: colors.text
+                                                } : {},
                                                 title: `Denný súčet obeda pre ${place.name}: ${dailyLunchTotal}`,
                                             },
                                             dailyLunchTotal > 0 ? dailyLunchTotal : ''
@@ -2497,12 +2473,10 @@ const cateringApp = ({
                                                 className: 'border border-gray-300 px-2 py-2 text-center text-xs font-semibold min-w-[70px]' +
                                                     (hasThickRight ? ' border-r-4 border-r-gray-500' : '') +
                                                     (overCapacity ? ' font-bold text-red-600' : ''),
-                                                style: count > 0 ?
-                                                    {
-                                                        backgroundColor: colors.bg,
-                                                        color: overCapacity ? '#dc2626' : colors.text
-                                                    } :
-                                                    {},
+                                                style: count > 0 ? {
+                                                    backgroundColor: colors.bg,
+                                                    color: overCapacity ? '#dc2626' : colors.text
+                                                } : {},
                                             },
                                             count > 0 ? count : ''
                                         ));
@@ -2513,12 +2487,10 @@ const cateringApp = ({
                                             'td', {
                                                 key: `summary-daily-${place.id}-dinner-${dayIndex}`,
                                                 className: 'border border-gray-300 px-2 py-2 text-center text-sm font-bold min-w-[70px] border-r-4 border-r-gray-500',
-                                                style: dailyDinnerTotal > 0 ?
-                                                    {
-                                                        backgroundColor: colors.bg,
-                                                        color: colors.text
-                                                    } :
-                                                    {},
+                                                style: dailyDinnerTotal > 0 ? {
+                                                    backgroundColor: colors.bg,
+                                                    color: colors.text
+                                                } : {},
                                                 title: `Denný súčet večere pre ${place.name}: ${dailyDinnerTotal}`,
                                             },
                                             dailyDinnerTotal > 0 ? dailyDinnerTotal : ''
