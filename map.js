@@ -1136,23 +1136,23 @@ const MapApp = ({
                         color: '#6b7280'
                     };
                     const normalHtml = `
-              <div style="
-                background: white;
-                width: 38px;
-                height: 38px;
-                border-radius: 50%;
-                border: 3px solid ${typeConfig.color};
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                box-shadow: 0 3px 8px rgba(0,0,0,0.30);
-                color: ${typeConfig.color};
-                font-size: 18px;
-                transition: all 0.2s ease;
-              ">
-                <i class="fa-solid ${typeConfig.icon}"></i>
-              </div>
-            `;
+                          <div style="
+                            background: white;
+                            width: 38px;
+                            height: 38px;
+                            border-radius: 50%;
+                            border: 3px solid ${typeConfig.color};
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            box-shadow: 0 3px 8px rgba(0,0,0,0.30);
+                            color: ${typeConfig.color};
+                            font-size: 18px;
+                            transition: all 0.2s ease;
+                          ">
+                            <i class="fa-solid ${typeConfig.icon}"></i>
+                          </div>
+                        `;
                     const normalIcon = L.divIcon({
                         html: normalHtml,
                         className: 'custom-marker-no-border',
@@ -1160,23 +1160,23 @@ const MapApp = ({
                         iconAnchor: [19, 19]
                     });
                     const selectedHtml = `
-              <div style="
-                background: ${typeConfig.color};
-                width: 38px;
-                height: 38px;
-                border-radius: 50%;
-                border: 3px solid white;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                box-shadow: 0 3px 8px rgba(0,0,0,0.30);
-                color: white;
-                font-size: 18px;
-                transition: all 0.2s ease;
-              ">
-                <i class="fa-solid ${typeConfig.icon}"></i>
-              </div>
-            `;
+                          <div style="
+                            background: ${typeConfig.color};
+                            width: 38px;
+                            height: 38px;
+                            border-radius: 50%;
+                            border: 3px solid white;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            box-shadow: 0 3px 8px rgba(0,0,0,0.30);
+                            color: white;
+                            font-size: 18px;
+                            transition: all 0.2s ease;
+                          ">
+                            <i class="fa-solid ${typeConfig.icon}"></i>
+                          </div>
+                        `;
                     const selectedIcon = L.divIcon({
                         html: selectedHtml,
                         className: 'custom-marker-no-border',
@@ -1204,7 +1204,7 @@ const MapApp = ({
                         selectedMarker.marker.setZIndexOffset(1000);
                     }
                 }
-            }, err => console.error("onSnapshot error:", err));
+            }, () => {});
         }
         return () => {
             if (unsubscribePlaces) unsubscribePlaces();
@@ -1289,10 +1289,10 @@ const MapApp = ({
                                     window.goToDefaultView?.();
                                 },
                                 className: `p-3 rounded-lg border-2 transition-all duration-200 flex items-start shadow-sm h-18 ${
-                  activeFilter === 'sportova_hala'
-                    ? 'bg-red-50 border-red-300 scale-105'
-                    : 'bg-white border-gray-200 hover:bg-red-50 hover:border-red-200'
-                }`
+                                activeFilter === 'sportova_hala'
+                                    ? 'bg-red-50 border-red-300 scale-105'
+                                    : 'bg-white border-gray-200 hover:bg-red-50 hover:border-red-200'
+                                }`
                             },
                             React.createElement('div', {
                                     className: 'flex items-start w-full'
@@ -1314,8 +1314,8 @@ const MapApp = ({
                                     ),
                                     React.createElement('p', {
                                         className: `text-2xl font-medium mt-1 leading-tight ${
-                      activeFilter === 'sportova_hala' ? 'text-red-700' : 'text-gray-600'
-                    }`
+                                          activeFilter === 'sportova_hala' ? 'text-red-700' : 'text-gray-600'
+                                        }`
                                     }, 'Športové haly')
                                 )
                             )
@@ -1327,10 +1327,10 @@ const MapApp = ({
                             React.createElement('button', {
                                     onClick: handleAccommodationButtonClick,
                                     className: `p-3 rounded-lg border-2 transition-all duration-200 flex items-start shadow-sm h-18 w-full ${
-                          activeFilter === 'ubytovanie'
-                              ? 'bg-gray-50 border-gray-300 scale-105'
-                              : 'bg-white border-gray-200 hover:bg-gray-50 hover:border-gray-300'
-                      }`
+                                          activeFilter === 'ubytovanie'
+                                              ? 'bg-gray-50 border-gray-300 scale-105'
+                                              : 'bg-white border-gray-200 hover:bg-gray-50 hover:border-gray-300'
+                                      }`
                                 },
                                 React.createElement('div', {
                                         className: 'flex items-start w-full'
@@ -1357,8 +1357,8 @@ const MapApp = ({
                                             },
                                             React.createElement('p', {
                                                     className: `text-2xl font-medium mt-1 leading-tight ${
-                                      activeFilter === 'ubytovanie' ? 'text-gray-700' : 'text-gray-600'
-                                  }`
+                                                          activeFilter === 'ubytovanie' ? 'text-gray-700' : 'text-gray-600'
+                                                      }`
                                                 },
                                                 selectedAccommodationTypeFilter ?
                                                 `Ubytovanie (${getSelectedAccommodationTypeLabel()})` :
@@ -1367,8 +1367,8 @@ const MapApp = ({
                                             React.createElement('button', {
                                                     onClick: handleAccommodationArrowClick,
                                                     className: `ml-2 w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-200 transition-colors ${
-                                          activeFilter === 'ubytovanie' ? 'text-gray-700' : 'text-gray-600'
-                                      }`
+                                                      activeFilter === 'ubytovanie' ? 'text-gray-700' : 'text-gray-600'
+                                                  }`
                                                 },
                                                 React.createElement('i', {
                                                     className: `fas fa-chevron-down text-lg transition-transform ${showAccommodationTypesDropdown ? 'transform rotate-180' : ''}`
@@ -1387,8 +1387,8 @@ const MapApp = ({
                                             setShowAccommodationTypesDropdown(false);
                                         },
                                         className: `w-full px-4 py-3 text-left hover:bg-gray-50 flex justify-between items-center ${
-                              !selectedAccommodationTypeFilter ? 'bg-gray-100' : ''
-                          }`
+                                              !selectedAccommodationTypeFilter ? 'bg-gray-100' : ''
+                                          }`
                                     },
                                     React.createElement('span', {
                                         className: `text-lg font-medium ${!selectedAccommodationTypeFilter ? 'text-gray-800' : 'text-gray-600'}`
@@ -1412,8 +1412,8 @@ const MapApp = ({
                                                 setShowAccommodationTypesDropdown(false);
                                             },
                                             className: `w-full px-4 py-3 text-left hover:bg-gray-50 flex justify-between items-center ${
-                                  isSelected ? 'bg-gray-100' : ''
-                              }`
+                                                  isSelected ? 'bg-gray-100' : ''
+                                              }`
                                         },
                                         React.createElement('span', {
                                             className: `text-lg font-medium ${isSelected ? 'text-gray-800' : 'text-gray-600'}`
@@ -1437,10 +1437,10 @@ const MapApp = ({
                                     window.goToDefaultView?.();
                                 },
                                 className: `p-3 rounded-lg border-2 transition-all duration-200 flex items-start shadow-sm h-18 ${
-                  activeFilter === 'stravovanie'
-                    ? 'bg-green-50 border-green-300 scale-105'
-                    : 'bg-white border-gray-200 hover:bg-green-50 hover:border-green-200'
-                }`
+                                      activeFilter === 'stravovanie'
+                                        ? 'bg-green-50 border-green-300 scale-105'
+                                        : 'bg-white border-gray-200 hover:bg-green-50 hover:border-green-200'
+                                    }`
                             },
                             React.createElement('div', {
                                     className: 'flex items-start w-full'
@@ -1462,8 +1462,8 @@ const MapApp = ({
                                     ),
                                     React.createElement('p', {
                                         className: `text-2xl font-medium mt-1 leading-tight ${
-                      activeFilter === 'stravovanie' ? 'text-green-700' : 'text-gray-600'
-                    }`
+                                          activeFilter === 'stravovanie' ? 'text-green-700' : 'text-gray-600'
+                                        }`
                                     }, 'Stravovanie')
                                 )
                             )
@@ -1478,10 +1478,10 @@ const MapApp = ({
                                     window.goToDefaultView?.();
                                 },
                                 className: `p-3 rounded-lg border-2 transition-all duration-200 flex items-start shadow-sm h-18 ${
-                  activeFilter === 'zastavka'
-                    ? 'bg-blue-50 border-blue-300 scale-105'
-                    : 'bg-white border-gray-200 hover:bg-blue-50 hover:border-blue-200'
-                }`
+                                  activeFilter === 'zastavka'
+                                    ? 'bg-blue-50 border-blue-300 scale-105'
+                                    : 'bg-white border-gray-200 hover:bg-blue-50 hover:border-blue-200'
+                                }`
                             },
                             React.createElement('div', {
                                     className: 'flex items-start w-full'
@@ -1503,8 +1503,8 @@ const MapApp = ({
                                     ),
                                     React.createElement('p', {
                                         className: `text-2xl font-medium mt-1 leading-tight ${
-                      activeFilter === 'zastavka' ? 'text-blue-700' : 'text-gray-600'
-                    }`
+                                          activeFilter === 'zastavka' ? 'text-blue-700' : 'text-gray-600'
+                                        }`
                                     }, 'Zastávky')
                                 )
                             )
@@ -1662,10 +1662,10 @@ const MapApp = ({
                                                     key: place.id,
                                                     'data-place-id': place.id,
                                                     className: `mb-3 rounded-lg border shadow-sm hover:shadow-md transition-all cursor-pointer overflow-hidden ${
-                              selectedPlace?.id === place.id 
-                                ? 'ring-2 ring-blue-400 border-blue-400' 
-                                : 'border-gray-200'
-                            }`,
+                                                          selectedPlace?.id === place.id 
+                                                            ? 'ring-2 ring-blue-400 border-blue-400' 
+                                                            : 'border-gray-200'
+                                                    }`,
                                                     onClick: () => handlePlaceClick(place)
                                                 },
                                                 React.createElement('div', {
