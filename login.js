@@ -289,7 +289,6 @@ const App = () => {
             } else {
                 setError('Zadali ste nesprávne používateľské meno alebo heslo. Skúste to znova.');
             }
-        } finally {
             setLoading(false);
         }
     };
