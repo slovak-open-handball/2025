@@ -15,7 +15,6 @@ import {
 const RECAPTCHA_SITE_KEY = "6Lc5mPAsAAAAAJhSEytDinjEsUNn8q1A3DeaZc6x";
 const getRecaptchaToken = async (action) => {
     if (typeof grecaptcha === 'undefined' || !grecaptcha.execute) {
-        console.warn("reCAPTCHA API nie je načítané alebo pripravené.");
         return null;
     }
     try {
@@ -24,7 +23,6 @@ const getRecaptchaToken = async (action) => {
         });
         return token;
     } catch (e) {
-        console.error(`Chyba reCAPTCHA: ${e.message}`);
         return null;
     }
 };
@@ -147,9 +145,7 @@ const callGoogleAppsScript = async (data) => {
                 }),
             }
         );
-        console.log("Request sent successfully");
     } catch (error) {
-        console.error("Error calling Google Apps Script:", error);
     }
 };
 const generateDatesBetween = (startDate, endDate) => {
@@ -206,11 +202,9 @@ const App = () => {
         const checkRecaptcha = () => {
             if (window.grecaptcha && window.grecaptcha.ready) {
                 window.grecaptcha.ready(() => {
-                    console.log('reCAPTCHA v3 je pripravená');
                     setIsRecaptchaReady(true);
                 });
             } else if (window.grecaptcha && window.grecaptcha.execute) {
-                console.log('reCAPTCHA v3 je pripravená (execute exists)');
                 setIsRecaptchaReady(true);
             } else {
                 setTimeout(checkRecaptcha, 100);
@@ -224,11 +218,9 @@ const App = () => {
             script.async = true;
             script.defer = true;
             script.onload = () => {
-                console.log('reCAPTCHA script načítaný');
                 checkRecaptcha();
             };
             script.onerror = () => {
-                console.error('Nepodarilo sa načítať reCAPTCHA script');
             };
             document.head.appendChild(script);
         }
@@ -252,15 +244,10 @@ const App = () => {
                     const data = docSnap.data();
                     if (data && data.sizes && Array.isArray(data.sizes)) {
                         setTshirtSizes(data.sizes);
-                    } else {
-                        console.error("Dokument veľkostí tričiek neobsahuje pole 'sizes' alebo má nesprávny formát.");
                     }
-                } else {
-                    console.log("Dokument veľkostí tričiek nebol nájdený!");
                 }
                 setIsSizesLoading(false);
             }, (error) => {
-                console.error("Chyba pri načítavaní veľkostí tričiek:", error);
                 setIsSizesLoading(false);
             });
             return () => unsubscribe();
@@ -292,7 +279,6 @@ const App = () => {
                 }
                 setIsDatesLoading(false);
             }, (error) => {
-                console.error("Chyba pri načítavaní dátumov:", error);
                 setIsDatesLoading(false);
             });
             return () => unsubscribe();
@@ -388,7 +374,6 @@ const App = () => {
             const db = window.db;
             const authResult = await createUserWithEmailAndPassword(auth, formData.email, formData.password);
             const user = authResult.user;
-            console.log("Používateľ úspešne vytvorený:", user.uid);
             const userData = {
                 firstName: formData.firstName,
                 lastName: formData.lastName,
@@ -419,9 +404,7 @@ const App = () => {
                 registrationDate: serverTimestamp(),
             };
             await setDoc(doc(db, `users/${user.uid}`), userData);
-            console.log("Zápis do 'users' dokončený.");
             await setDoc(doc(db, `usersprivate/${user.uid}`), privateData);
-            console.log("Zápis do 'usersprivate' dokončený.");
             setSuccess(true);
             setFormData({
                 firstName: '',
@@ -461,7 +444,6 @@ const App = () => {
                 note: formData.note,
             });
         } catch (error) {
-            console.error("Chyba pri registrácii:", error);
             let errorMessage = "Chyba pri registrácii. Skúste to prosím znova.";
             if (error.code === 'auth/email-already-in-use') {
                 errorMessage = "Tento e-mail už je použitý. Prosím, zadajte iný.";
