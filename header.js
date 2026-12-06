@@ -1005,15 +1005,14 @@ const updateNavigationLinks = () => {
         return;
     }
     
-    const isAdmin = isReallyLoggedIn() && window.globalUserProfileData?.role === 'admin';
-
     const publicNavLinks = document.querySelectorAll('[data-page]');
+    
     publicNavLinks.forEach(link => {
         const pageId = link.getAttribute('data-page');
         const pageConfig = pagesVisibility[pageId];
-
-        let isVisible = isAdmin ? true : (pageConfig && pageConfig.visible === true);
-                
+        
+        let isVisible = pageConfig && pageConfig.visible === true;
+        
         if (pageId === 'tables') {
             const matchesConfig = pagesVisibility['matches'];
             isVisible = matchesConfig && matchesConfig.visible === true;
@@ -1088,17 +1087,19 @@ const initializeNavigationVisibility = () => {
 
 // Kontrola prístupu k aktuálnej stránke
 const checkCurrentPageAccess = () => {
-    if (isReallyLoggedIn() && window.globalUserProfileData?.role === 'admin') {
-        return true;
-    }
     const currentPath = window.location.pathname;
     const currentPage = currentPath.split('/').pop().replace('', '');
-        const allowedPages = ['', 'index', 'login', 'admin-register'];
+    
+    // Povolené stránky bez kontroly
+    const allowedPages = ['', 'index', 'login', 'admin-register'];
     if (allowedPages.includes(currentPage)) {
         return true;
-    }    
+    }
+    
+    // ŠPECIÁLNE PRAVIDLO: Pre stránku statistics používame viditeľnosť rosters
     let pageId = currentPage;
     if (currentPage === 'statistics') {
+        // Získame viditeľnosť z rosters
         const rostersConfig = pagesVisibility['rosters'];
         if (rostersConfig) {
             if (rostersConfig.visible === false) {
