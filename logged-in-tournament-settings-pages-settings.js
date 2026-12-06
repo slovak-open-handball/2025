@@ -234,8 +234,8 @@ function PagesSettings({ db, showNotification, sendAdminNotification }) {
                   ? React.createElement(
                       'a',
                       {
-                        href: `#${link}`,
-                        className: 'font-medium text-blue-600 hover:text-blue-800 hover:underline'
+                        href: `\${link}`,
+                        className: 'font-medium text-gray-800 hover:text-gray-600'
                       },
                       page.label
                     )
