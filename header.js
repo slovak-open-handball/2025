@@ -1087,6 +1087,9 @@ const initializeNavigationVisibility = () => {
 
 // Kontrola prístupu k aktuálnej stránke
 const checkCurrentPageAccess = () => {
+    if (isReallyLoggedIn() && window.globalUserProfileData?.role === 'admin') {
+        return true;
+    }
     const currentPath = window.location.pathname;
     const currentPage = currentPath.split('/').pop().replace('', '');
     
