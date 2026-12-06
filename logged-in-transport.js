@@ -1,10 +1,27 @@
 // logged-in-transport.js
-import { doc, getDoc, getDocs, onSnapshot, updateDoc, addDoc, collection, Timestamp, setDoc, deleteDoc, writeBatch, deleteField } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import {
+    doc,
+    getDoc,
+    getDocs,
+    onSnapshot,
+    updateDoc,
+    addDoc,
+    collection,
+    Timestamp,
+    setDoc,
+    deleteDoc,
+    writeBatch,
+    deleteField
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import {
+    onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import TransportGenerator from './logged-in-transport-generator.js';
-
-const { useState, useEffect, useRef } = React;
-
+const {
+    useState,
+    useEffect,
+    useRef
+} = React;
 window.showGlobalNotification = (message, type = 'success') => {
     let notificationElement = document.getElementById('global-notification');
     if (!notificationElement) {
@@ -13,28 +30,30 @@ window.showGlobalNotification = (message, type = 'success') => {
         notificationElement.className = 'fixed top-4 left-1/2 -translate-x-1/2 px-6 py-3 rounded-lg shadow-xl z-[99999] opacity-0 transition-opacity duration-300';
         document.body.appendChild(notificationElement);
     }
-
     const baseClasses = 'fixed top-4 left-1/2 -translate-x-1/2 px-6 py-3 rounded-lg shadow-xl z-[99999] transition-all duration-500 ease-in-out transform';
     let typeClasses = '';
     switch (type) {
-        case 'success': typeClasses = 'bg-green-500 text-white'; break;
-        case 'error':   typeClasses = 'bg-red-500 text-white';   break;
-        case 'info':    typeClasses = 'bg-blue-500 text-white';  break;
-        default:        typeClasses = 'bg-gray-700 text-white';
+        case 'success':
+            typeClasses = 'bg-green-500 text-white';
+            break;
+        case 'error':
+            typeClasses = 'bg-red-500 text-white';
+            break;
+        case 'info':
+            typeClasses = 'bg-blue-500 text-white';
+            break;
+        default:
+            typeClasses = 'bg-gray-700 text-white';
     }
-
     notificationElement.className = `${baseClasses} ${typeClasses} opacity-0 scale-95`;
     notificationElement.textContent = message;
-
     setTimeout(() => {
         notificationElement.className = `${baseClasses} ${typeClasses} opacity-100 scale-100`;
     }, 10);
-
     setTimeout(() => {
         notificationElement.className = `${baseClasses} ${typeClasses} opacity-0 scale-95`;
     }, 5000);
 };
-
 const formatDateDDMMYYYY = (ts) => {
     if (!ts) return null;
     let date;
@@ -47,7 +66,6 @@ const formatDateDDMMYYYY = (ts) => {
     const year = date.getFullYear();
     return `${day}. ${month}. ${year}`;
 };
-
 const formatDateTime = (ts) => {
     if (!ts) return null;
     let date;
@@ -62,7 +80,6 @@ const formatDateTime = (ts) => {
     const minutes = String(date.getMinutes()).padStart(2, '0');
     return `${day}. ${month}. ${year} ${hours}:${minutes}`;
 };
-
 const formatTsLocal = (ts) => {
     if (ts == null || !isFinite(ts)) return null;
     const d = new Date(ts);
@@ -74,20 +91,16 @@ const formatTsLocal = (ts) => {
     const minutes = String(d.getMinutes()).padStart(2, '0');
     return `${day}. ${month}. ${year} ${hours}:${minutes}`;
 };
-
 const cleanCategory = (cat) => String(cat || '')
     .replace(/\u00A0/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-
 const stripCategoryFromTeamName = (teamName, category) => {
     const name = String(teamName || '').trim();
     const cat = String(category || '').trim();
     if (!name) return name;
     if (!cat) return name;
-
     const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
     let out = name;
     try {
         const re = new RegExp(
@@ -102,7 +115,6 @@ const stripCategoryFromTeamName = (teamName, category) => {
     } catch (e) {
         out = out.split(cat).join(' ');
     }
-
     out = out
         .replace(/\s+/g, ' ')
         .replace(/\s*([\-–—|/,(])\s*/g, '$1 ')
@@ -111,10 +123,8 @@ const stripCategoryFromTeamName = (teamName, category) => {
         .replace(/\s*[\-–—|/,(]+\s*$/, '')
         .replace(/\s{2,}/g, ' ')
         .trim();
-
     return out || name;
 };
-
 const normalizePlaceName = (name) => {
     if (!name) return '';
     return String(name)
@@ -128,12 +138,9 @@ const normalizePlaceName = (name) => {
         .replace(/^miesta\s+zrazu\s+/i, '')
         .trim();
 };
-
 const buildWalkingAssignmentDocId = (placeNameNorm) => {
     const raw = String(placeNameNorm || '').trim();
     if (!raw) return null;
-    // Firestore doc ID nesmie obsahovať / a nemal by obsahovať rezervované znaky.
-    // Nahradíme / za ∕ (division slash U+2215) a prípadné ďalšie problematické znaky za _.
     const safe = raw
         .replace(/\//g, '∕')
         .replace(/\\/g, '_')
@@ -142,7 +149,6 @@ const buildWalkingAssignmentDocId = (placeNameNorm) => {
         .replace(/[\[\]\*\?\x00-\x1F]/g, '_');
     return `walkingAssignment||${safe}`;
 };
-
 const buildWalkingRuleDocId = (fromNorm, toNorm) => {
     const safe = (v) => String(v || '')
         .trim()
@@ -156,22 +162,18 @@ const buildWalkingRuleDocId = (fromNorm, toNorm) => {
     if (!a || !b) return null;
     return `walkingRule||${a}||${b}`;
 };
-
 const resolveTeamName = (identifier) => {
     if (!identifier) return '---';
-
     if (window.teamManager && typeof window.teamManager.getTeamNameByDisplayIdSync === 'function') {
         try {
             const resolved = window.teamManager.getTeamNameByDisplayIdSync(identifier);
             if (resolved && typeof resolved === 'string' && resolved.trim() !== '') {
                 return resolved;
             }
-        } catch (e) {
-        }
+        } catch (e) {}
     }
     return identifier;
 };
-
 const formatArrival = (arrival) => {
     if (!arrival || !arrival.type) return '---';
     const type = String(arrival.type).trim();
@@ -180,7 +182,6 @@ const formatArrival = (arrival) => {
     if (time) return `${type} (${time})`;
     return type;
 };
-
 const dayKeyAndSlotToTimestamp = (dayKey, slotFrom) => {
     if (!dayKey) return null;
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
@@ -188,25 +189,40 @@ const dayKeyAndSlotToTimestamp = (dayKey, slotFrom) => {
     const year = Number(m[1]);
     const month = Number(m[2]) - 1;
     const day = Number(m[3]);
-    let hours = 0, minutes = 0;
+    let hours = 0,
+        minutes = 0;
     if (slotFrom && /^\d{1,2}:\d{2}$/.test(slotFrom)) {
         const [h, mi] = slotFrom.split(':').map(Number);
-        hours = h; minutes = mi;
+        hours = h;
+        minutes = mi;
     }
     return new Date(year, month, day, hours, minutes, 0, 0).getTime();
 };
-
 const placeTypeIcons = {
-    sportova_hala: { icon: 'fa-futbol', color: '#dc2626', label: 'Športová hala' },
-    stravovanie:   { icon: 'fa-utensils', color: '#16a34a', label: 'Stravovanie' },
-    ubytovanie:    { icon: 'fa-bed', color: '#6b7280', label: 'Ubytovanie' },
-    zastavka:      { icon: 'fa-bus', color: '#2563eb', label: 'Zastávka' },
+    sportova_hala: {
+        icon: 'fa-futbol',
+        color: '#dc2626',
+        label: 'Športová hala'
+    },
+    stravovanie: {
+        icon: 'fa-utensils',
+        color: '#16a34a',
+        label: 'Stravovanie'
+    },
+    ubytovanie: {
+        icon: 'fa-bed',
+        color: '#6b7280',
+        label: 'Ubytovanie'
+    },
+    zastavka: {
+        icon: 'fa-bus',
+        color: '#2563eb',
+        label: 'Zastávka'
+    },
 };
-
 const TRANSPORT_SETTINGS_COLLECTION = 'settings';
 const TRANSPORT_SETTINGS_DOC = 'transportTravelTimes';
 const TRANSPORT_TRANSFERS_FIELD = 'transfers';
-
 const buildTransferKey = (category, teamName, when, text) => {
     return [
         cleanCategory(category || ''),
@@ -215,7 +231,6 @@ const buildTransferKey = (category, teamName, when, text) => {
         String(text || '').trim(),
     ].join('||');
 };
-
 const parseTransferWhenToRange = (when) => {
     if (!when) return null;
     const s = String(when);
@@ -237,14 +252,15 @@ const parseTransferWhenToRange = (when) => {
         endTs: found.length > 1 ? found[1] : found[0],
     };
 };
-
 const computeEffectiveParentRange = (parent) => {
     if (!parent) return null;
     const whenRange = parseTransferWhenToRange(parent.when);
     if (!whenRange) return null;
-    return { startTs: whenRange.startTs, endTs: whenRange.endTs };
+    return {
+        startTs: whenRange.startTs,
+        endTs: whenRange.endTs
+    };
 };
-
 const parseWhenRangeToTs = (when) => {
     if (!when) return null;
     const s = String(when);
@@ -266,7 +282,6 @@ const parseWhenRangeToTs = (when) => {
         endTs: found.length > 1 ? found[1] : found[0],
     };
 };
-
 const SPIDER_IDENTIFIER_PREFIXES = [
     'W32F', 'L32F', 'W16F', 'L16F', 'W8F', 'L8F', 'WQF', 'LQF', 'WSF', 'LSF',
 ];
@@ -302,23 +317,18 @@ const getGroupCharFromTeamName = (teamName, category) => {
     const m2 = /([A-ZÁ-Ž])(?=[^A-ZÁ-Ž]*$)/.exec(tn.toUpperCase());
     return m2 ? m2[1] : null;
 };
-
 const buildDefaultSegments = (parent) => {
     if (!parent) return [];
-    
-    const stops = Array.isArray(parent.intermediateStopIds)
-        ? parent.intermediateStopIds.filter(Boolean)
-        : [];
-
+    const stops = Array.isArray(parent.intermediateStopIds) ?
+        parent.intermediateStopIds.filter(Boolean) :
+        [];
     const fromId = parent.fromId || null;
     const toId = parent.toId || null;
-
     const routeIdsRaw = [fromId, ...stops, toId].filter(Boolean);
     const routeIds = [];
     routeIdsRaw.forEach((id) => {
         if (routeIds.length === 0 || routeIds[routeIds.length - 1] !== id) routeIds.push(id);
     });
-
     const out = [];
     for (let i = 0; i < routeIds.length - 1; i++) {
         out.push({
@@ -333,79 +343,64 @@ const buildDefaultSegments = (parent) => {
     }
     return out;
 };
-
 const findSegmentIndex = (segments, fromId, toId) => {
     if (!Array.isArray(segments)) return -1;
     if (!fromId || !toId) return -1;
-
     return segments.findIndex((s) => {
         return s.fromId === fromId && s.toId === toId;
     });
 };
-
-const TransportApp = ({ userProfileData }) => {
+const TransportApp = ({
+    userProfileData
+}) => {
     const timelineGenerationRequestedRef = useRef(false);
-    const placesMapRef = useRef({});    
-
+    const placesMapRef = useRef({});
     const teamsLookupRef = useRef({});
-
     function resolvePlaceNameById(placeId) {
         if (!placeId) return '';
-    
         const id = String(placeId);
-    
         const fromMap = placesMapRef.current[id];
         if (fromMap) return fromMap;
-    
         const fromAllPlaces = (allPlacesRef.current || []).find((p) => p.id === id);
         if (fromAllPlaces) {
             return fromAllPlaces.name;
         }
-    
         const fromStops = (stopsList || []).find((s) => s.id === id);
         if (fromStops) {
             return fromStops.name;
         }
         return id;
     }
-
     function resolvePlaceIdByName(placeName) {
         if (!placeName) return null;
-    
         const raw = String(placeName).trim();
-    
         const directById = (allPlacesRef.current || []).find((p) => p.id === raw);
         if (directById) {
             return directById.id;
         }
-    
         const norm = normalizePlaceName(raw);
         const found = (allPlacesRef.current || []).find(
             (p) => normalizePlaceName(p.name) === norm
-        );    
+        );
         return found ? found.id : null;
     }
-
     const samePlace = (a, b) => {
         if (!a || !b) return false;
         const idA = resolvePlaceIdByName(a) || a;
         const idB = resolvePlaceIdByName(b) || b;
         return idA === idB;
     };
-
     const isSamePlaceForTransfer = (a, b) => {
         if (!a || !b) return false;
         const na = normalizePlaceName(a);
         const nb = normalizePlaceName(b);
         if (!na || !nb) return false;
         if (na === nb) return true;
-        // fallback aj cez resolvePlaceIdByName (ak by názvy mali rôzny zápis)
         const idA = resolvePlaceIdByName(a) || null;
         const idB = resolvePlaceIdByName(b) || null;
         if (idA && idB && idA === idB) return true;
         return false;
     };
-
     const getPlaceIconForName = (placeName) => {
         if (!placeName) return null;
         const raw = String(placeName).trim();
@@ -416,23 +411,25 @@ const TransportApp = ({ userProfileData }) => {
             found = (stopsList || []).find((s) => s && normalizePlaceName(s.name) === norm);
         }
         if (!found) return null;
-        const meta = placeTypeIcons[found.type] || { icon: 'fa-circle-dot', color: '#6b7280' };
+        const meta = placeTypeIcons[found.type] || {
+            icon: 'fa-circle-dot',
+            color: '#6b7280'
+        };
         return React.createElement('i', {
             className: `fa-solid ${meta.icon}`,
-            style: { color: meta.color, marginRight: '4px' },
+            style: {
+                color: meta.color,
+                marginRight: '4px'
+            },
             title: meta.label || found.type || '',
         });
     };
-
     const savedTransfersRef = useRef([]);
-
     const findTeamIdentifiersByName = (category, teamName) => {
         const cat = cleanCategory(category);
         const name = String(teamName || '').trim();
         if (!cat || !name) return null;
-    
         const lookup = teamsLookupRef.current || {};
-        
         for (const [key, info] of Object.entries(lookup)) {
             if (!info) continue;
             if (info.teamName === name && cleanCategory(info.category) === cat) {
@@ -445,7 +442,6 @@ const TransportApp = ({ userProfileData }) => {
         }
         return null;
     };
-
     const recomputeParentSegmentsInPlace = (draft) => {
         if (!draft) return;
         const originalWhenFromDraft = draft.when;
@@ -458,13 +454,15 @@ const TransportApp = ({ userProfileData }) => {
             if (routeIds.length === 0 || routeIds[routeIds.length - 1] !== id) routeIds.push(id);
         });
         if (routeIds.length < 2) return;
-    
         if (!Array.isArray(draft.segments) || draft.segments.length !== routeIds.length - 1) {
             draft.segments = routeIds.slice(0, -1).map((id, i) => ({
                 fromId: id,
                 toId: routeIds[i + 1],
-                startTs: null, endTs: null, when: null,
-                isWalking: false, busAssigned: false,
+                startTs: null,
+                endTs: null,
+                when: null,
+                isWalking: false,
+                busAssigned: false,
             }));
         } else {
             draft.segments = draft.segments.map((s, i) => ({
@@ -473,19 +471,19 @@ const TransportApp = ({ userProfileData }) => {
                 toId: routeIds[i + 1],
             }));
         }
-    
         const dayKey = draft.dayKey || '';
         const teamName = String(draft.teamName || '').trim();
         const category = cleanCategory(draft.category || '');
-    
         const allBusRowsForDay = [];
         Object.entries(busRows || {}).forEach(([busKey, rows]) => {
             const bDayKey = busKey.split('|')[1];
             if (bDayKey !== dayKey) return;
-            (rows || []).forEach((row) => allBusRowsForDay.push({ ...row, _busKey: busKey }));
+            (rows || []).forEach((row) => allBusRowsForDay.push({
+                ...row,
+                _busKey: busKey
+            }));
         });
         allBusRowsForDay.sort((a, b) => (a.timeFrom || '').localeCompare(b.timeFrom || ''));
-    
         const teamKey = `${teamName}|${category}`;
         const matchesTeam = (rowTeams) => {
             if (!Array.isArray(rowTeams)) return false;
@@ -496,12 +494,15 @@ const TransportApp = ({ userProfileData }) => {
                 return String(tn).trim() === teamName && cleanCategory(cat) === category;
             });
         };
-    
         const findBusTimesForSegment = (fromIdSeg, toIdSeg) => {
             const parentSeg = draft.segments.find(
                 (s) => s.fromId === fromIdSeg && s.toId === toIdSeg
             );
-            if (!parentSeg || !parentSeg.busId) return { boardingTs: null, alightingTs: null, busId: null };
+            if (!parentSeg || !parentSeg.busId) return {
+                boardingTs: null,
+                alightingTs: null,
+                busId: null
+            };
             const boardingRow = allBusRowsForDay.find(
                 (r) => r.rowId === parentSeg.boardingRowId && String(r._busKey).split('|')[0] === parentSeg.busId
             );
@@ -521,9 +522,12 @@ const TransportApp = ({ userProfileData }) => {
                     alightingTs = new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), h, mi, 0, 0).getTime();
                 }
             }
-            return { boardingTs, alightingTs, busId: parentSeg.busId };
+            return {
+                boardingTs,
+                alightingTs,
+                busId: parentSeg.busId
+            };
         };
-    
         draft.segments = draft.segments.map((seg) => {
             if (
                 seg.busAssigned === true &&
@@ -564,17 +568,17 @@ const TransportApp = ({ userProfileData }) => {
                 };
             }
             const hasBusAssignmentMarkers =
-                (seg.busId != null && seg.boardingRowId && seg.alightingRowId)
-                || (seg.busAssigned === true && seg.boardingRowId && seg.alightingRowId);
+                (seg.busId != null && seg.boardingRowId && seg.alightingRowId) ||
+                (seg.busAssigned === true && seg.boardingRowId && seg.alightingRowId);
             if (hasBusAssignmentMarkers) {
                 return {
                     ...seg,
                     isWalking: false,
                     busAssigned: true,
                     busId: seg.busId || null,
-                    when: seg.startTs != null && seg.endTs != null
-                        ? `${formatTsLocal(seg.startTs)} – ${formatTsLocal(seg.endTs)}`
-                        : (seg.startTs != null ? formatTsLocal(seg.startTs) : (seg.endTs != null ? formatTsLocal(seg.endTs) : null)),
+                    when: seg.startTs != null && seg.endTs != null ?
+                        `${formatTsLocal(seg.startTs)} – ${formatTsLocal(seg.endTs)}` :
+                        (seg.startTs != null ? formatTsLocal(seg.startTs) : (seg.endTs != null ? formatTsLocal(seg.endTs) : null)),
                 };
             }
             return {
@@ -586,10 +590,8 @@ const TransportApp = ({ userProfileData }) => {
                 busId: null,
             };
         });
-    
         const nonWalkingSegments = draft.segments.filter((s) => s.isWalking !== true);
         const busSegments = nonWalkingSegments.filter((s) => s.busAssigned === true);
-    
         const savedParentWhen = (() => {
             if (!draft.key) return null;
             const savedRec = (savedTransfersRef.current || []).find((s) => s.key === draft.key);
@@ -598,9 +600,7 @@ const TransportApp = ({ userProfileData }) => {
             }
             return null;
         })();
-    
         const parentHasSavedWhen = !!(savedParentWhen && String(savedParentWhen).trim() !== '');
-    
         const segStartList = [];
         const segEndList = [];
         draft.segments.forEach((s) => {
@@ -611,17 +611,14 @@ const TransportApp = ({ userProfileData }) => {
                 segEndList.push(s.startTs + 60 * 1000);
             }
         });
-    
         const hasUnassignedSegments = draft.segments.some(
             (s) => s.isWalking !== true && (s.startTs == null || s.endTs == null)
         );
-    
         const savedParentWhenFallback = (() => {
             if (savedParentWhen && String(savedParentWhen).trim() !== '') return savedParentWhen;
             if (originalWhenFromDraft && String(originalWhenFromDraft).trim() !== '') return String(originalWhenFromDraft).trim();
             return null;
         })();
-    
         if (busSegments.length > 0 && busSegments.some((s) => s.startTs != null && s.endTs != null) && !hasUnassignedSegments) {
             const busStart = busSegments.map((s) => s.startTs).filter((ts) => ts != null);
             const busEnd = busSegments.map((s) => {
@@ -655,19 +652,16 @@ const TransportApp = ({ userProfileData }) => {
         } else {
             draft.when = savedParentWhenFallback || '';
         }
-    
         if (parentHasSavedWhen) {
             draft.when = savedParentWhen;
         }
     };
-
     const computeProvisionalSegmentRange = (transfer) => {
         if (!transfer) return null;
         const parentKey = transfer._parentKey || transfer.key;
         if (!parentKey) return null;
         const parentRec = (savedTransfersRef.current || []).find((s) => s.key === parentKey);
         if (!parentRec) return null;
-    
         let parentRange = null;
         if (parentRec.when && String(parentRec.when).trim() !== '') {
             parentRange = parseTransferWhenToRange(parentRec.when);
@@ -680,7 +674,10 @@ const TransportApp = ({ userProfileData }) => {
                 if (s.endTs != null && (latestEnd == null || s.endTs > latestEnd)) latestEnd = s.endTs;
             });
             if (earliestStart != null && latestEnd != null) {
-                parentRange = { startTs: earliestStart, endTs: latestEnd };
+                parentRange = {
+                    startTs: earliestStart,
+                    endTs: latestEnd
+                };
             }
         }
         if (!parentRange || parentRange.startTs == null || parentRange.endTs == null) {
@@ -689,21 +686,21 @@ const TransportApp = ({ userProfileData }) => {
                 const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
                 if (dm) {
                     const dayStart = new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), 0, 0, 0, 0).getTime();
-                    parentRange = { startTs: dayStart, endTs: dayStart + 24 * 60 * 60 * 1000 - 60000 };
+                    parentRange = {
+                        startTs: dayStart,
+                        endTs: dayStart + 24 * 60 * 60 * 1000 - 60000
+                    };
                 }
             }
         }
         if (!parentRange || parentRange.startTs == null || parentRange.endTs == null) return null;
-    
         let PARENT_START = parentRange.startTs;
         let PARENT_END = parentRange.endTs;
-    
         (parentRec.segments || []).forEach((seg) => {
             if (!seg) return;
             if (seg.startTs != null && seg.startTs < PARENT_START) PARENT_START = seg.startTs;
             if (seg.endTs != null && seg.endTs > PARENT_END) PARENT_END = seg.endTs;
         });
-    
         const parentSegments = [];
         if (Array.isArray(parentRec.segments) && parentRec.segments.length > 0) {
             parentRec.segments.forEach((seg, idx) => {
@@ -713,15 +710,30 @@ const TransportApp = ({ userProfileData }) => {
                 const isWalkingSeg = seg.isWalking === true;
                 let range = null;
                 if (isWalkingSeg) {
-                    if (seg.startTs != null) range = { startTs: seg.startTs, endTs: seg.startTs };
-                    else if (seg.endTs != null) range = { startTs: seg.endTs, endTs: seg.endTs };
+                    if (seg.startTs != null) range = {
+                        startTs: seg.startTs,
+                        endTs: seg.startTs
+                    };
+                    else if (seg.endTs != null) range = {
+                        startTs: seg.endTs,
+                        endTs: seg.endTs
+                    };
                 } else {
                     if (seg.startTs != null && seg.endTs != null && seg.endTs > seg.startTs) {
-                        range = { startTs: seg.startTs, endTs: seg.endTs };
+                        range = {
+                            startTs: seg.startTs,
+                            endTs: seg.endTs
+                        };
                     } else if (seg.startTs != null) {
-                        range = { startTs: seg.startTs, endTs: null };
+                        range = {
+                            startTs: seg.startTs,
+                            endTs: null
+                        };
                     } else if (seg.endTs != null) {
-                        range = { startTs: null, endTs: seg.endTs };
+                        range = {
+                            startTs: null,
+                            endTs: seg.endTs
+                        };
                     }
                 }
                 parentSegments.push({
@@ -733,11 +745,9 @@ const TransportApp = ({ userProfileData }) => {
                 });
             });
         }
-    
         const currentFromId = transfer.fromId || null;
         const currentToId = transfer.toId || null;
         if (!currentFromId || !currentToId) return null;
-    
         const isCurrentInList = parentSegments.some(
             (seg) => seg.fromId === currentFromId && seg.toId === currentToId
         );
@@ -751,7 +761,6 @@ const TransportApp = ({ userProfileData }) => {
             });
         }
         parentSegments.sort((a, b) => (a.idx || 0) - (b.idx || 0));
-    
         let prevResolvedEndTs = null;
         for (const seg of parentSegments) {
             const isCurrent = seg.fromId === currentFromId && seg.toId === currentToId;
@@ -762,12 +771,14 @@ const TransportApp = ({ userProfileData }) => {
                 if (prevResolvedEndTs == null || e > prevResolvedEndTs) prevResolvedEndTs = e;
             }
         }
-    
         let nextResolvedStartTs = null;
         let foundCurrent = false;
         for (const seg of parentSegments) {
             const isCurrent = seg.fromId === currentFromId && seg.toId === currentToId;
-            if (isCurrent) { foundCurrent = true; continue; }
+            if (isCurrent) {
+                foundCurrent = true;
+                continue;
+            }
             if (!foundCurrent) continue;
             if (seg.isWalking === true) continue;
             if (seg.range && seg.range.startTs != null) {
@@ -775,7 +786,6 @@ const TransportApp = ({ userProfileData }) => {
                 if (nextResolvedStartTs == null || s < nextResolvedStartTs) nextResolvedStartTs = s;
             }
         }
-    
         const startTsForDisplay = prevResolvedEndTs != null ? prevResolvedEndTs : PARENT_START;
         let endTsForDisplay;
         if (nextResolvedStartTs != null && nextResolvedStartTs > startTsForDisplay) {
@@ -783,23 +793,25 @@ const TransportApp = ({ userProfileData }) => {
         } else {
             endTsForDisplay = PARENT_END;
         }
-    
         if (endTsForDisplay <= startTsForDisplay) {
             if (PARENT_END > startTsForDisplay) {
-                return { startTs: startTsForDisplay, endTs: PARENT_END };
+                return {
+                    startTs: startTsForDisplay,
+                    endTs: PARENT_END
+                };
             }
             return null;
         }
-        return { startTs: startTsForDisplay, endTs: endTsForDisplay };
+        return {
+            startTs: startTsForDisplay,
+            endTs: endTsForDisplay
+        };
     };
-
     const preloadAccommodationsForSuperstructureTeams = async () => {
         if (!window.__transport_accommodationsByGroup) {
             window.__transport_accommodationsByGroup = {};
         }
-
         const toLoad = new Set();
-
         (teamsArrivalBufferRef.current || []).forEach((t) => {
             if (!t.isSuperstructure) return;
             if (!t.teamName) return;
@@ -809,7 +821,6 @@ const TransportApp = ({ userProfileData }) => {
             const key = `${cleanCategory(t.category)}|${derivedGroupName}`;
             toLoad.add(key);
         });
-
         for (const key of toLoad) {
             if (window.__transport_accommodationsByGroup[key]) continue;
             const [cat, grp] = key.split('|');
@@ -821,75 +832,58 @@ const TransportApp = ({ userProfileData }) => {
             }
         }
     };
-
     const getWalkingSegmentDisplayRange = (parent, segmentIndex) => {
         if (!parent || !Array.isArray(parent.segments)) {
             return null;
         }
-    
         const segments = parent.segments;
         const currentSegment = segments[segmentIndex];
-    
         if (!currentSegment || currentSegment.isWalking !== true) {
             return null;
         }
-    
         const parentRange = parseTransferWhenToRange(parent.when);
-    
         let previousBusIndex = -1;
         let previousBusEndTs = null;
-    
         for (let i = segmentIndex - 1; i >= 0; i--) {
             const segment = segments[i];
-    
             if (!segment || segment.isWalking === true) {
                 continue;
             }
-    
             if (segment.endTs != null) {
                 previousBusIndex = i;
                 previousBusEndTs = segment.endTs;
                 break;
             }
-    
             if (segment.startTs != null) {
                 previousBusIndex = i;
                 previousBusEndTs = segment.startTs;
                 break;
             }
         }
-    
         let nextBusIndex = segments.length;
         let nextBusStartTs = null;
-    
         for (let i = segmentIndex + 1; i < segments.length; i++) {
             const segment = segments[i];
-    
             if (!segment || segment.isWalking === true) {
                 continue;
             }
-    
             if (segment.startTs != null) {
                 nextBusIndex = i;
                 nextBusStartTs = segment.startTs;
                 break;
             }
-    
             if (segment.endTs != null) {
                 nextBusIndex = i;
                 nextBusStartTs = segment.endTs;
                 break;
             }
         }
-    
-        const intervalStartTs = previousBusEndTs != null
-            ? previousBusEndTs
-            : parentRange?.startTs ?? null;
-    
-        const intervalEndTs = nextBusStartTs != null
-            ? nextBusStartTs
-            : parentRange?.endTs ?? null;
-    
+        const intervalStartTs = previousBusEndTs != null ?
+            previousBusEndTs :
+            parentRange?.startTs ?? null;
+        const intervalEndTs = nextBusStartTs != null ?
+            nextBusStartTs :
+            parentRange?.endTs ?? null;
         if (
             intervalStartTs == null ||
             intervalEndTs == null ||
@@ -897,39 +891,29 @@ const TransportApp = ({ userProfileData }) => {
         ) {
             return null;
         }
-    
         const walkingIndexes = [];
-    
         for (
-            let i = previousBusIndex + 1;
-            i < nextBusIndex;
-            i++
+            let i = previousBusIndex + 1; i < nextBusIndex; i++
         ) {
             if (segments[i] && segments[i].isWalking === true) {
                 walkingIndexes.push(i);
             }
         }
-    
         const walkingCount = walkingIndexes.length || 1;
         const walkingPosition = Math.max(0, walkingIndexes.indexOf(segmentIndex));
-    
         const intervalDuration = intervalEndTs - intervalStartTs;
         const walkingPartDuration = intervalDuration / walkingCount;
-    
         const displayStartTs =
             intervalStartTs + walkingPosition * walkingPartDuration;
-    
         const displayEndTs =
-            walkingPosition === walkingCount - 1
-                ? intervalEndTs
-                : displayStartTs + walkingPartDuration;
-    
+            walkingPosition === walkingCount - 1 ?
+            intervalEndTs :
+            displayStartTs + walkingPartDuration;
         return {
             startTs: displayStartTs,
             endTs: displayEndTs,
         };
     };
-
     const getTeamEventsForCustomTransfer = (category, teamName) => {
         if (!category || !teamName) return [];
         const cat = cleanCategory(category);
@@ -940,9 +924,9 @@ const TransportApp = ({ userProfileData }) => {
             if (m.home !== name && m.away !== name) return;
             const startTs = m.scheduledTs ?? null;
             const endTs = m.scheduledEndTs ?? startTs;
-            const timeRange = m.scheduledTime
-                ? (m.scheduledEndTime ? `${m.scheduledTime} – ${m.scheduledEndTime}` : m.scheduledTime)
-                : 'nenaplánované';
+            const timeRange = m.scheduledTime ?
+                (m.scheduledEndTime ? `${m.scheduledTime} – ${m.scheduledEndTime}` : m.scheduledTime) :
+                'nenaplánované';
             const text = `${m.home} vs ${m.away}${m.special}${m.hallName ? ` | ${m.hallName}` : ''}`;
             events.push({
                 ts: m.scheduledTs ?? Number.POSITIVE_INFINITY,
@@ -954,20 +938,16 @@ const TransportApp = ({ userProfileData }) => {
                 location: m.hallName || null,
             });
         });
-    
         (cateringBufferRef.current || []).forEach((c) => {
             if (cleanCategory(c.category) !== cat) return;
             if (c.teamName !== name) return;
-    
             const mealLabel = c.mealType === 'lunch' ? 'Obed' : c.mealType === 'dinner' ? 'Večera' : c.mealType;
             const formattedDay = c.dayKey ? (formatDateDDMMYYYY(c.dayKey) || c.dayKey) : '?';
-            const timeRange = c.slotFrom
-                ? (c.slotTo ? `${c.slotFrom} – ${c.slotTo}` : c.slotFrom)
-                : '--:--';
-    
+            const timeRange = c.slotFrom ?
+                (c.slotTo ? `${c.slotFrom} – ${c.slotTo}` : c.slotFrom) :
+                '--:--';
             const startTs = c.ts ?? null;
             const endTs = c.slotToTs ?? startTs;
-    
             events.push({
                 ts: c.ts ?? Number.POSITIVE_INFINITY,
                 startTs,
@@ -978,11 +958,9 @@ const TransportApp = ({ userProfileData }) => {
                 location: c.placeName || null,
             });
         });
-    
         const teamInfo = (teamsArrivalBufferRef.current || []).find(
             (t) => cleanCategory(t.category) === cat && t.teamName === name
         );
-    
         if (teamInfo) {
             if (teamInfo.accommodationName) {
                 events.push({
@@ -1019,27 +997,23 @@ const TransportApp = ({ userProfileData }) => {
                 const isWalking = !!(seg && seg.isWalking === true);
                 const hasRealTimes = !!(seg && seg.startTs != null && seg.endTs != null && seg.endTs > seg.startTs);
                 const busId = seg && seg.busId ? String(seg.busId) : null;
-                const busName = busId
-                    ? (buses.find((b) => b.id === busId)?.name || `Bus ${busId}`)
-                    : null;
+                const busName = busId ?
+                    (buses.find((b) => b.id === busId)?.name || `Bus ${busId}`) :
+                    null;
                 let startTs = null;
                 let endTs = null;
                 let timeLabel = '';
                 if (isWalking) {
                     const walkingRange = getWalkingSegmentDisplayRange(t, i);
-
                     if (walkingRange) {
                         startTs = walkingRange.startTs;
                         endTs = walkingRange.endTs;
-
                         const startTime = /(\d{2}:\d{2})$/.exec(
                             formatTsLocal(startTs) || ''
                         )?.[1] || '';
-
                         const endTime = /(\d{2}:\d{2})$/.exec(
                             formatTsLocal(endTs) || ''
                         )?.[1] || '';
-                
                         if (startTime && endTime) {
                             timeLabel = `${startTime} – ${endTime}`;
                         } else if (startTime) {
@@ -1068,13 +1042,12 @@ const TransportApp = ({ userProfileData }) => {
                         });
                         if (provisional && provisional.startTs != null) {
                             const startTime = /(\d{2}:\d{2})$/.exec(formatTsLocal(provisional.startTs) || '')?.[1] || '';
-                            const endTime = provisional.endTs != null
-                                ? /(\d{2}:\d{2})$/.exec(formatTsLocal(provisional.endTs) || '')?.[1] || ''
-                                : '';
+                            const endTime = provisional.endTs != null ?
+                                /(\d{2}:\d{2})$/.exec(formatTsLocal(provisional.endTs) || '')?.[1] || '' :
+                                '';
                             timeLabel = endTime ? `${startTime} – ${endTime}` : startTime;
                         }
-                    } catch (e) { 
-                    }
+                    } catch (e) {}
                     if (!timeLabel) timeLabel = 'nepriradený';
                 }
                 let dayKey = t.dayKey || null;
@@ -1095,9 +1068,9 @@ const TransportApp = ({ userProfileData }) => {
                         }
                     }
                 }
-                const sortTs = startTs != null
-                    ? startTs
-                    : (parentWhenRange && parentWhenRange.startTs != null ? parentWhenRange.startTs : Number.POSITIVE_INFINITY);
+                const sortTs = startTs != null ?
+                    startTs :
+                    (parentWhenRange && parentWhenRange.startTs != null ? parentWhenRange.startTs : Number.POSITIVE_INFINITY);
                 const fromName = resolvePlaceNameById(fromId);
                 const toName = resolvePlaceNameById(toId);
                 const routeLabel = `${fromName} → ${toName}`;
@@ -1127,49 +1100,44 @@ const TransportApp = ({ userProfileData }) => {
             if (a.ts !== b.ts) return a.ts - b.ts;
             return String(a.text).localeCompare(String(b.text), 'sk');
         });
-    
         return events;
     };
-
     const logTransferDbDocument = async (transfer) => {
         if (!window.db || !transfer) {
             return;
         }
-
         const collectionPath = TRANSPORT_SETTINGS_COLLECTION;
         const docPath = TRANSPORT_SETTINGS_DOC;
         const fieldPath = TRANSPORT_TRANSFERS_FIELD;
-
         const parentKey = transfer._parentKey || transfer.key;
-
         try {
             const docRef = doc(window.db, collectionPath, docPath);
             const snap = await getDoc(docRef);
-
             if (!snap.exists()) {
                 return;
             }
-
             const data = snap.data() || {};
             const rawTransfers = data[fieldPath] || {};
             const dbRecord = rawTransfers[parentKey] || null;
-
             if (!dbRecord) {
                 return;
             }
-        } catch (err) {
-        }
+        } catch (err) {}
     };
-
     const toDbTransfer = (src, fallbackCategory, fallbackTeamName) => {
         if (!src) return src;
         const category = cleanCategory(src.category || fallbackCategory || '');
         const teamName = String(src.teamName || fallbackTeamName || '').trim();
-        const ids = (src.teamUid != null && src.teamIndex != null)
-            ? { teamUid: src.teamUid, teamIndex: src.teamIndex }
-            : findTeamIdentifiersByName(category, teamName);
-
-        const out = { ...src, category };
+        const ids = (src.teamUid != null && src.teamIndex != null) ?
+            {
+                teamUid: src.teamUid,
+                teamIndex: src.teamIndex
+            } :
+            findTeamIdentifiersByName(category, teamName);
+        const out = {
+            ...src,
+            category
+        };
         if (ids) {
             out.teamUid = ids.teamUid;
             out.teamIndex = ids.teamIndex;
@@ -1177,7 +1145,6 @@ const TransportApp = ({ userProfileData }) => {
         delete out.teamName;
         return out;
     };
-
     const matchesBufferRef = useRef([]);
     const cateringBufferRef = useRef([]);
     const teamsArrivalBufferRef = useRef([]);
@@ -1203,8 +1170,8 @@ const TransportApp = ({ userProfileData }) => {
     const [tournamentDays, setTournamentDays] = useState([]);
     const [tournamentDaysLoaded, setTournamentDaysLoaded] = useState(false);
     const [busSaving, setBusSaving] = useState(false);
-    const [confirmModal, setConfirmModal] = useState(null);    
-    const [stopTypeModal, setStopTypeModal] = useState(null); 
+    const [confirmModal, setConfirmModal] = useState(null);
+    const [stopTypeModal, setStopTypeModal] = useState(null);
     const [selectedDayKey, setSelectedDayKey] = useState('');
     const [selectedBusId, setSelectedBusId] = useState('');
     const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('');
@@ -1212,13 +1179,13 @@ const TransportApp = ({ userProfileData }) => {
     const [transportColors, setTransportColors] = useState({});
     const [showCategoryModal, setShowCategoryModal] = useState(false);
     const [selectedCategoryForTimeline, setSelectedCategoryForTimeline] = useState('');
-    const [selectedDayForTimeline, setSelectedDayForTimeline] = useState('');    
+    const [selectedDayForTimeline, setSelectedDayForTimeline] = useState('');
     const [showOnlyPartialTransfers, setShowOnlyPartialTransfers] = useState(false);
     const [showDeleteTransfersModal, setShowDeleteTransfersModal] = useState(false);
     const [sortTransfersBy, setSortTransfersBy] = useState('departure');
     const [selectedFromPlaceFilter, setSelectedFromPlaceFilter] = useState('');
     const [selectedToPlaceFilter, setSelectedToPlaceFilter] = useState('');
-    const [selectedCategoryForDelete, setSelectedCategoryForDelete] = useState('');    
+    const [selectedCategoryForDelete, setSelectedCategoryForDelete] = useState('');
     const [missingTravelTimeWarning, setMissingTravelTimeWarning] = useState([]);
     const [placesLoaded, setPlacesLoaded] = useState(false);
     const [settingsTab, setSettingsTab] = useState('travelTimes');
@@ -1230,14 +1197,14 @@ const TransportApp = ({ userProfileData }) => {
     const [customTransferTeamName, setCustomTransferTeamName] = useState('');
     const [shortcutEditModal, setShortcutEditModal] = useState(null);
     const [shortcutSaving, setShortcutSaving] = useState(false);
-    const [shortcutConflict, setShortcutConflict] = useState(null);    
+    const [shortcutConflict, setShortcutConflict] = useState(null);
     const [deleteShortcutModal, setDeleteShortcutModal] = useState(null);
     const [deleteShortcutSaving, setDeleteShortcutSaving] = useState(false);
     const [editingTransfer, setEditingTransfer] = useState(null);
     const [editingTransferStops, setEditingTransferStops] = useState([]);
     const [editingTransferStopTypes, setEditingTransferStopTypes] = useState([]);
     const [editingTransferSaving, setEditingTransferSaving] = useState(false);
-    const [transferActionModal, setTransferActionModal] = useState(null); 
+    const [transferActionModal, setTransferActionModal] = useState(null);
     const [showAssignBusModal, setShowAssignBusModal] = useState(false);
     const [assignBusTransfer, setAssignBusTransfer] = useState(null);
     const [assignBusMatches, setAssignBusMatches] = useState([]);
@@ -1245,7 +1212,7 @@ const TransportApp = ({ userProfileData }) => {
     const [assignBusSaving, setAssignBusSaving] = useState(false);
     const [removeWalkingModal, setRemoveWalkingModal] = useState(null);
     const [removeWalkingSaving, setRemoveWalkingSaving] = useState(false);
-    const [setWalkingConfirmModal, setSetWalkingConfirmModal] = useState(null); 
+    const [setWalkingConfirmModal, setSetWalkingConfirmModal] = useState(null);
     const [setWalkingConfirmSaving, setSetWalkingConfirmSaving] = useState(false);
     const [walkingBatchSaving, setWalkingBatchSaving] = useState(false);
     const [walkingBatchRemaining, setWalkingBatchRemaining] = useState(0);
@@ -1272,22 +1239,18 @@ const TransportApp = ({ userProfileData }) => {
     const [bulkIntermediateStopId, setBulkIntermediateStopId] = useState('');
     const [bulkIntermediateSaving, setBulkIntermediateSaving] = useState(false);
     const [bulkIntermediateRemaining, setBulkIntermediateRemaining] = useState(0);
-
     window.printTeamTimeline = (teamName) => {
         if (!teamName || typeof teamName !== 'string') {
             return;
         }
-
         const targetTeam = teamName.trim();
         const originalLog = console.log;
         const captured = [];
         let found = false;
         let captureDone = false;
-
         console.log = (...args) => {
             let cleanText;
             let css = null;
-
             const firstArg = args[0];
             if (typeof firstArg === 'string' && firstArg.startsWith('%c')) {
                 cleanText = firstArg.replace(/^%c/, '');
@@ -1297,13 +1260,14 @@ const TransportApp = ({ userProfileData }) => {
             } else {
                 cleanText = args.map(String).join(' ');
             }
-
             if (!found && cleanText.includes(`Tím: ${targetTeam} `)) {
                 found = true;
-                captured.push({ text: cleanText, css });
+                captured.push({
+                    text: cleanText,
+                    css
+                });
                 return;
             }
-
             if (found && !captureDone) {
                 if (
                     cleanText.includes('[TRANSPORT] Tím: ') ||
@@ -1312,21 +1276,24 @@ const TransportApp = ({ userProfileData }) => {
                     captureDone = true;
                     return;
                 }
-                captured.push({ text: cleanText, css });
+                captured.push({
+                    text: cleanText,
+                    css
+                });
             }
         };
-
         try {
             window.TransportGenerator.rebuildAndLogTimeline(true);
         } finally {
             console.log = originalLog;
         }
-
         if (!found) {
             return;
         }
-
-        captured.forEach(({ text, css }) => {
+        captured.forEach(({
+            text,
+            css
+        }) => {
             if (css) {
                 console.log('%c' + text, css);
             } else {
@@ -1334,10 +1301,8 @@ const TransportApp = ({ userProfileData }) => {
             }
         });
     };
-
     useEffect(() => {
         if (!window.db) return;
-
         let unsubscribeRegistration = null;
         let unsubscribeMatches = null;
         let unsubscribeCatering = null;
@@ -1345,7 +1310,6 @@ const TransportApp = ({ userProfileData }) => {
         let unsubscribeAllPlaces = null;
         let unsubscribeCateringSettings = null;
         let unsubscribeCategorySettings = null;
-
         try {
             const placesRef = collection(window.db, 'places');
             unsubscribePlaces = onSnapshot(placesRef, (snapshot) => {
@@ -1355,11 +1319,8 @@ const TransportApp = ({ userProfileData }) => {
                     map[docSnap.id] = data.name || '(bez názvu)';
                 });
                 placesMapRef.current = map;
-            }, (err) => {
-            });
-        } catch (e) {
-        }
-
+            }, (err) => {});
+        } catch (e) {}
         try {
             const placesRef = collection(window.db, 'places');
             unsubscribeAllPlaces = onSnapshot(placesRef, (snapshot) => {
@@ -1382,18 +1343,18 @@ const TransportApp = ({ userProfileData }) => {
                         isMeetingPointStop: data.isMeetingPointStop === true,
                     });
                 });
-                list.sort((a, b) => a.name.localeCompare(b.name, 'sk', { sensitivity: 'base' }));
+                list.sort((a, b) => a.name.localeCompare(b.name, 'sk', {
+                    sensitivity: 'base'
+                }));
                 setAllPlaces(list);
                 allPlacesRef.current = list;
-                setPlacesLoaded(true);        
-                const stopsOnly = list.filter((p) => p.type === 'zastavka');        
+                setPlacesLoaded(true);
+                const stopsOnly = list.filter((p) => p.type === 'zastavka');
                 if (matchesLoadedRef.current && cateringLoadedRef.current && teamsLoadedRef.current) {
                     window.TransportGenerator.rebuildAndLogTimeline();
                 }
-            }, (err) => {
-            });
-        } catch (e) {
-        }
+            }, (err) => {});
+        } catch (e) {}
         let unsubscribeTravelTimes = null;
         try {
             const ttRef = doc(window.db, 'settings', 'transportTravelTimes');
@@ -1413,7 +1374,6 @@ const TransportApp = ({ userProfileData }) => {
                             minutes: Number(v.minutes) || 0,
                         };
                     });
-                
                     const rawTransfers = data[TRANSPORT_TRANSFERS_FIELD] || {};
                     Object.entries(rawTransfers).forEach(([key, v]) => {
                         if (!v) return;
@@ -1428,19 +1388,19 @@ const TransportApp = ({ userProfileData }) => {
                             toId: v.toId || resolvePlaceIdByName(v.toLocation),
                             fromLocation: resolvePlaceNameById(v.fromId) || v.fromLocation || '',
                             toLocation: resolvePlaceNameById(v.toId) || v.toLocation || '',
-                            text: v.text || (v.fromId && v.toId
-                                ? `Presun z ${resolvePlaceNameById(v.fromId)} do ${resolvePlaceNameById(v.toId)}`
-                                : ''),
+                            text: v.text || (v.fromId && v.toId ?
+                                `Presun z ${resolvePlaceNameById(v.fromId)} do ${resolvePlaceNameById(v.toId)}` :
+                                ''),
                             dayKey: v.dayKey || null,
                             isWalking: v.isWalking === true,
-                            intermediateStopIds: Array.isArray(v.intermediateStopIds)
-                                ? v.intermediateStopIds
-                                : (Array.isArray(v.intermediateStops)
-                                    ? v.intermediateStops.map(resolvePlaceIdByName).filter(Boolean)
-                                    : []),
-                            intermediateStops: Array.isArray(v.intermediateStopIds)
-                                ? v.intermediateStopIds.map(resolvePlaceNameById)
-                                : (Array.isArray(v.intermediateStops) ? v.intermediateStops : []),
+                            intermediateStopIds: Array.isArray(v.intermediateStopIds) ?
+                                v.intermediateStopIds :
+                                (Array.isArray(v.intermediateStops) ?
+                                    v.intermediateStops.map(resolvePlaceIdByName).filter(Boolean) :
+                                    []),
+                            intermediateStops: Array.isArray(v.intermediateStopIds) ?
+                                v.intermediateStopIds.map(resolvePlaceNameById) :
+                                (Array.isArray(v.intermediateStops) ? v.intermediateStops : []),
                             segments: (v.segments || []).map((s) => ({
                                 ...s,
                                 fromId: s.fromId || resolvePlaceIdByName(s.from),
@@ -1450,7 +1410,6 @@ const TransportApp = ({ userProfileData }) => {
                             })),
                         });
                     });
-                
                     const lookup = teamsLookupRef.current || {};
                     transfers.forEach((t) => {
                         if (t.teamName && t.teamName.trim() !== '') return;
@@ -1462,42 +1421,39 @@ const TransportApp = ({ userProfileData }) => {
                             t.teamName = info.teamName;
                         }
                     });
-                
                     transfers.sort((a, b) => {
                         const catA = String(a.category || '');
                         const catB = String(b.category || '');
                         if (catA !== catB) {
-                            return catA.localeCompare(catB, 'sk', { sensitivity: 'base' });
+                            return catA.localeCompare(catB, 'sk', {
+                                sensitivity: 'base'
+                            });
                         }
                         const teamA = String(a.teamName || '');
                         const teamB = String(b.teamName || '');
                         if (teamA !== teamB) {
-                            return teamA.localeCompare(teamB, 'sk', { sensitivity: 'base' });
+                            return teamA.localeCompare(teamB, 'sk', {
+                                sensitivity: 'base'
+                            });
                         }
                         return String(a.when || '').localeCompare(String(b.when || ''), 'sk');
                     });
                 }
-                
                 setTravelTimes(map);
                 savedTransfersRef.current = transfers;
                 setSavedTransfers(transfers);
                 setTravelTimesLoaded(true);
                 travelTimesLoadedRef.current = true;
-            }, (err) => {
-            });
-        } catch (e) {
-        }
-
+            }, (err) => {});
+        } catch (e) {}
         let unsubscribeBuses = null;
         try {
             const transportRef = collection(window.db, 'transport');
             unsubscribeBuses = onSnapshot(transportRef, (snapshot) => {
                 const busesList = [];
                 const rowsGrouped = {};
-        
                 snapshot.forEach((docSnap) => {
                     const data = docSnap.data() || {};
-        
                     if (data.type === 'bus') {
                         const num = Number(data.number);
                         busesList.push({
@@ -1507,18 +1463,14 @@ const TransportApp = ({ userProfileData }) => {
                         });
                         return;
                     }
-        
                     if (data.type === 'busRow') {
                         if (!data.busId || !data.dayKey) return;
                         const key = `${data.busId}|${data.dayKey}`;
                         if (!rowsGrouped[key]) rowsGrouped[key] = [];
-
                         const placeFromId = data.placeFromId || null;
                         const placeToId = data.placeToId || null;
-
                         const order = Number(data.order) || 0;
                         const rowId = data.rowId || buildRowId(data.busId, data.dayKey, order);
-
                         rowsGrouped[key].push({
                             id: docSnap.id,
                             order,
@@ -1533,17 +1485,12 @@ const TransportApp = ({ userProfileData }) => {
                         });
                     }
                 });
-        
                 busesList.sort((a, b) => a.number - b.number);
                 Object.values(rowsGrouped).forEach(arr => arr.sort((a, b) => a.order - b.order));
-        
                 setBuses(busesList);
                 setBusRows(rowsGrouped);
-            }, (err) => {
-            });
-        } catch (e) {
-        }
-
+            }, (err) => {});
+        } catch (e) {}
         let unsubscribeTeamShortcuts = null;
         try {
             const transportRef = collection(window.db, 'transport');
@@ -1554,15 +1501,12 @@ const TransportApp = ({ userProfileData }) => {
                     if (data.type !== 'teamShortcut') return;
                     if (!data.category) return;
                     if (!data.shortcut) return;
-        
                     const cat = cleanCategory(data.category);
                     const shortcut = String(data.shortcut).trim();
                     const docTeamUid = data.teamUid || null;
                     const docTeamIndex = data.teamIndex ?? null;
                     const docTeamName = data.teamName ? String(data.teamName).trim() : null;
-        
                     let resolvedTeamName = null;
-        
                     if (docTeamUid != null && docTeamIndex != null) {
                         const lookupKey = `${docTeamUid}|${cat}|${docTeamIndex}`;
                         const info = (teamsLookupRef.current || {})[lookupKey];
@@ -1570,23 +1514,17 @@ const TransportApp = ({ userProfileData }) => {
                             resolvedTeamName = info.teamName;
                         }
                     }
-        
                     if (!resolvedTeamName && docTeamName) {
                         resolvedTeamName = docTeamName;
                     }
-        
                     if (!resolvedTeamName) return;
-        
                     const key = `${cat}|${resolvedTeamName}`;
                     map[key] = shortcut;
                 });
                 setTeamShortcuts(map);
                 setTeamShortcutsLoaded(true);
-            }, (err) => {
-            });
-        } catch (e) {
-        }
-
+            }, (err) => {});
+        } catch (e) {}
         let unsubscribeWalkingAssignments = null;
         let unsubscribeWalkingRules = null;
         try {
@@ -1612,9 +1550,13 @@ const TransportApp = ({ userProfileData }) => {
                     });
                 });
                 rules.sort((a, b) => {
-                    const c = String(a.fromPlaceName).localeCompare(String(b.fromPlaceName), 'sk', { sensitivity: 'base' });
+                    const c = String(a.fromPlaceName).localeCompare(String(b.fromPlaceName), 'sk', {
+                        sensitivity: 'base'
+                    });
                     if (c !== 0) return c;
-                    return String(a.toPlaceName).localeCompare(String(b.toPlaceName), 'sk', { sensitivity: 'base' });
+                    return String(a.toPlaceName).localeCompare(String(b.toPlaceName), 'sk', {
+                        sensitivity: 'base'
+                    });
                 });
                 setWalkingRules(rules);
                 setWalkingRulesLoaded(true);
@@ -1627,7 +1569,6 @@ const TransportApp = ({ userProfileData }) => {
             setWalkingRulesLoaded(true);
             setWalkingSettingsLoaded(true);
         }
-        
         try {
             const cateringSettingsRef = doc(window.db, 'settings', 'catering');
             unsubscribeCateringSettings = onSnapshot(cateringSettingsRef, (snap) => {
@@ -1636,16 +1577,13 @@ const TransportApp = ({ userProfileData }) => {
                     return;
                 }
                 const data = snap.data() || {};
-                const parsed = data.unitMinutes != null
-                    ? parseInt(String(data.unitMinutes), 10)
-                    : null;
+                const parsed = data.unitMinutes != null ?
+                    parseInt(String(data.unitMinutes), 10) :
+                    null;
                 window.__transport_unitMinutes = (!isNaN(parsed) && parsed > 0) ? parsed : null;
                 if (cateringLoadedRef.current) window.TransportGenerator.rebuildAndLogTimeline();
-            }, (err) => {
-            });
-        } catch (e) {
-        }
-
+            }, (err) => {});
+        } catch (e) {}
         let unsubscribeSuperstructureGroups = null;
         try {
             const ssgRef = doc(window.db, 'settings', 'superstructureGroups');
@@ -1665,19 +1603,15 @@ const TransportApp = ({ userProfileData }) => {
                             map[key].add(String(team.teamName).trim());
                         });
                     });
-                } else {
-                }
+                } else {}
                 superstructureGroupsRef.current = Object.fromEntries(
                     Object.entries(map).map(([k, v]) => [k, [...v]])
                 );
                 if (matchesLoadedRef.current && cateringLoadedRef.current && teamsLoadedRef.current) {
                     window.TransportGenerator.rebuildAndLogTimeline();
                 }
-            }, (err) => {
-            });
-        } catch (e) {
-        }
-
+            }, (err) => {});
+        } catch (e) {}
         try {
             const catRef = doc(window.db, 'settings', 'categories');
             unsubscribeCategorySettings = onSnapshot(catRef, (snap) => {
@@ -1692,10 +1626,12 @@ const TransportApp = ({ userProfileData }) => {
                         const breakDuration = catData.breakDuration ?? 2;
                         const matchBreak = catData.matchBreak ?? 5;
                         const matchDuration = (periodDuration + breakDuration) * periods - breakDuration;
-                        const info = { matchDuration, matchBreak };
+                        const info = {
+                            matchDuration,
+                            matchBreak
+                        };
                         if (catData.name) map[catData.name] = info;
                         map[catId] = info;
-
                         const transportColor = catData.transportColor || null;
                         const drawColor = catData.drawColor || null;
                         if (transportColor) {
@@ -1712,22 +1648,17 @@ const TransportApp = ({ userProfileData }) => {
                 transportColorsRef.current = colorMap;
                 setTransportColors(colorMap);
                 if (matchesLoadedRef.current) window.TransportGenerator.rebuildAndLogTimeline();
-            }, (err) => {
-            });
-        } catch (e) {
-        }
-
+            }, (err) => {});
+        } catch (e) {}
         const loadTeamsLookup = async () => {
             try {
                 const usersRef = collection(window.db, 'users');
                 const usersSnap = await getDocs(usersRef);
                 const lookup = {};
-        
                 usersSnap.forEach((userDoc) => {
                     const userData = userDoc.data() || {};
                     const teams = userData.teams;
                     if (!teams || typeof teams !== 'object') return;
-        
                     Object.entries(teams).forEach(([category, teamArray]) => {
                         if (!Array.isArray(teamArray)) return;
                         teamArray.forEach((team, teamIndex) => {
@@ -1743,10 +1674,8 @@ const TransportApp = ({ userProfileData }) => {
                         });
                     });
                 });
-        
                 teamsLookupRef.current = lookup;
                 teamsLookupLoadedRef.current = true;
-
                 try {
                     const transportRef = collection(window.db, 'transport');
                     const shortcutsSnap = await getDocs(transportRef);
@@ -1756,13 +1685,11 @@ const TransportApp = ({ userProfileData }) => {
                         if (data.type !== 'teamShortcut') return;
                         if (!data.category) return;
                         if (!data.shortcut) return;
-                
                         const cat = cleanCategory(data.category);
                         const shortcut = String(data.shortcut).trim();
                         const docTeamUid = data.teamUid || null;
                         const docTeamIndex = data.teamIndex ?? null;
                         const docTeamName = data.teamName ? String(data.teamName).trim() : null;
-                
                         let resolvedTeamName = null;
                         if (docTeamUid != null && docTeamIndex != null) {
                             const lookupKey = `${docTeamUid}|${cat}|${docTeamIndex}`;
@@ -1771,14 +1698,11 @@ const TransportApp = ({ userProfileData }) => {
                         }
                         if (!resolvedTeamName && docTeamName) resolvedTeamName = docTeamName;
                         if (!resolvedTeamName) return;
-                
                         map[`${cat}|${resolvedTeamName}`] = shortcut;
                     });
                     setTeamShortcuts(map);
                     setTeamShortcutsLoaded(true);
-                } catch (err) {
-                }
-        
+                } catch (err) {}
                 setSavedTransfers((prev) => {
                     const updated = prev.map((t) => {
                         if (t.teamName && t.teamName.trim() !== '') return t;
@@ -1786,21 +1710,20 @@ const TransportApp = ({ userProfileData }) => {
                         const cat = cleanCategory(t.category);
                         const k = `${t.teamUid}|${cat}|${t.teamIndex}`;
                         const info = lookup[k];
-                        return info && info.teamName ? { ...t, teamName: info.teamName } : t;
+                        return info && info.teamName ? {
+                            ...t,
+                            teamName: info.teamName
+                        } : t;
                     });
                     savedTransfersRef.current = updated;
                     return updated;
                 });
-        
                 if (matchesLoadedRef.current && cateringLoadedRef.current && teamsLoadedRef.current) {
                     window.TransportGenerator.rebuildAndLogTimeline();
                 }
-            } catch (err) {
-            }
+            } catch (err) {}
         };
-        
         loadTeamsLookup();
-
         let unsubscribeTeamCounts = null;
         try {
             const usersRef = collection(window.db, 'users');
@@ -1810,7 +1733,6 @@ const TransportApp = ({ userProfileData }) => {
                     const userData = userDoc.data() || {};
                     const teams = userData.teams;
                     if (!teams || typeof teams !== 'object') return;
-        
                     Object.entries(teams).forEach(([category, teamArray]) => {
                         if (!Array.isArray(teamArray)) return;
                         const cat = cleanCategory(category);
@@ -1829,11 +1751,8 @@ const TransportApp = ({ userProfileData }) => {
                     });
                 });
                 setTeamCounts(map);
-            }, (err) => {
-            });
-        } catch (e) {
-        }
-
+            }, (err) => {});
+        } catch (e) {}
         try {
             const regRef = doc(window.db, 'settings', 'registration');
             unsubscribeRegistration = onSnapshot(regRef, (snap) => {
@@ -1843,7 +1762,6 @@ const TransportApp = ({ userProfileData }) => {
                     return;
                 }
                 const data = snap.data() || {};
-
                 const toDate = (ts) => {
                     if (!ts) return null;
                     if (typeof ts.toDate === 'function') return ts.toDate();
@@ -1851,19 +1769,15 @@ const TransportApp = ({ userProfileData }) => {
                     const d = new Date(ts);
                     return isNaN(d.getTime()) ? null : d;
                 };
-
                 const start = toDate(data.tournamentStart);
                 const end = toDate(data.tournamentEnd);
-
                 if (!start || !end) {
                     setTournamentDays([]);
                     setTournamentDaysLoaded(true);
                     return;
                 }
-
                 const startDay = new Date(start.getFullYear(), start.getMonth(), start.getDate());
                 const endDay = new Date(end.getFullYear(), end.getMonth(), end.getDate());
-
                 const days = [];
                 const cursor = new Date(startDay);
                 while (cursor <= endDay) {
@@ -1872,15 +1786,17 @@ const TransportApp = ({ userProfileData }) => {
                     days.push({
                         dayKey,
                         dateLabel: formatDateDDMMYYYY(dateObj),
-                        dayName: dateObj.toLocaleDateString('sk-SK', { weekday: 'long' }),
+                        dayName: dateObj.toLocaleDateString('sk-SK', {
+                            weekday: 'long'
+                        }),
                     });
                     cursor.setDate(cursor.getDate() + 1);
                 }
                 if (data.arrivalDate) {
                     try {
-                        window.__transport_tournamentArrivalDate = typeof data.arrivalDate.toDate === 'function'
-                            ? data.arrivalDate.toDate().getTime()
-                            : new Date(data.arrivalDate).getTime();
+                        window.__transport_tournamentArrivalDate = typeof data.arrivalDate.toDate === 'function' ?
+                            data.arrivalDate.toDate().getTime() :
+                            new Date(data.arrivalDate).getTime();
                     } catch (e) {
                         window.__transport_tournamentArrivalDate = null;
                     }
@@ -1889,24 +1805,18 @@ const TransportApp = ({ userProfileData }) => {
                 }
                 setTournamentDays(days);
                 setTournamentDaysLoaded(true);
-            }, (err) => {
-            });
-        } catch (e) {
-        }
-
+            }, (err) => {});
+        } catch (e) {}
         const loadTeamsWithAccommodation = async () => {
             try {
                 const usersRef = collection(window.db, 'users');
                 const usersSnap = await getDocs(usersRef);
-
                 const buffer = [];
-
                 const processTeam = (team, cat, isSuperstructureTeam, isRegistered = false) => {
                     if (!team || !team.teamName) return;
                     const trimmedName = team.teamName.trim();
                     const accomType = team.accommodation?.type?.trim?.() || '';
                     const accomName = team.accommodation?.name?.trim?.() || '';
-
                     let arrivalTypeRaw = '';
                     let arrivalDisplayRaw = '---';
                     let arrivalTimeRaw = '';
@@ -1924,9 +1834,7 @@ const TransportApp = ({ userProfileData }) => {
                             arrivalDisplayRaw = formatArrival(team.arrival);
                         }
                     }
-
                     const isSS = isSuperstructureTeam === true || team.isSuperstructure === true;
-
                     buffer.push({
                         category: cat,
                         teamName: trimmedName,
@@ -1941,13 +1849,11 @@ const TransportApp = ({ userProfileData }) => {
                         isRegistered: isRegistered,
                     });
                 };
-
                 const registeredTeamNamesByCategory = {};
                 usersSnap.forEach((userDoc) => {
                     const userData = userDoc.data() || {};
                     const teams = userData.teams;
                     if (!teams || typeof teams !== 'object') return;
-
                     Object.entries(teams).forEach(([category, teamArray]) => {
                         if (!Array.isArray(teamArray)) return;
                         const cat = cleanCategory(category);
@@ -1962,27 +1868,24 @@ const TransportApp = ({ userProfileData }) => {
                         });
                     });
                 });
-
                 const ssTeamsFromMatches = new Map();
-
                 (matchesBufferRef.current || []).forEach((m) => {
                     [m.home, m.away].forEach((teamName) => {
                         if (!teamName) return;
                         const cat = m.category;
                         const registeredSet = registeredTeamNamesByCategory[cat];
                         const isRegistered = registeredSet && registeredSet.has(teamName);
-        
                         const looksLikeSuperstructure = /\d[A-ZÁ-Ž]\s*$/.test(String(teamName).trim());
-        
                         if (isRegistered && !looksLikeSuperstructure) return;
-                        
                         const key = `${cat}|${teamName}`;
                         if (!ssTeamsFromMatches.has(key)) {
-                            ssTeamsFromMatches.set(key, { category: cat, teamName });
+                            ssTeamsFromMatches.set(key, {
+                                category: cat,
+                                teamName
+                            });
                         }
                     });
                 });
-
                 try {
                     const ssRef = collection(window.db, 'superstructure');
                     const ssSnap = await getDocs(ssRef);
@@ -1997,7 +1900,10 @@ const TransportApp = ({ userProfileData }) => {
                                 const trimmedName = team.teamName.trim();
                                 const key = `${cat}|${trimmedName}`;
                                 if (!ssTeamsFromMatches.has(key)) {
-                                    ssTeamsFromMatches.set(key, { category: cat, teamName: trimmedName });
+                                    ssTeamsFromMatches.set(key, {
+                                        category: cat,
+                                        teamName: trimmedName
+                                    });
                                 }
                             });
                         } else if (data.teams && typeof data.teams === 'object') {
@@ -2009,7 +1915,10 @@ const TransportApp = ({ userProfileData }) => {
                                     const trimmedName = team.teamName.trim();
                                     const key = `${c}|${trimmedName}`;
                                     if (!ssTeamsFromMatches.has(key)) {
-                                        ssTeamsFromMatches.set(key, { category: c, teamName: trimmedName });
+                                        ssTeamsFromMatches.set(key, {
+                                            category: c,
+                                            teamName: trimmedName
+                                        });
                                     }
                                 });
                             });
@@ -2017,23 +1926,23 @@ const TransportApp = ({ userProfileData }) => {
                             const trimmedName = data.teamName.trim();
                             const key = `${cat}|${trimmedName}`;
                             if (!ssTeamsFromMatches.has(key)) {
-                                ssTeamsFromMatches.set(key, { category: cat, teamName: trimmedName });
+                                ssTeamsFromMatches.set(key, {
+                                    category: cat,
+                                    teamName: trimmedName
+                                });
                             }
                         }
                     });
-                } catch (ssErr) {
-                }
-
+                } catch (ssErr) {}
                 const existingByKey = new Map();
                 buffer.forEach((b) => {
                     existingByKey.set(`${b.category}|${b.teamName}`, b);
                 });
-
-                ssTeamsFromMatches.forEach(({ category: cat, teamName: trimmedName }) => {
+                ssTeamsFromMatches.forEach(({
+                    category: cat,
+                    teamName: trimmedName
+                }) => {
                     const key = `${cat}|${trimmedName}`;
-                
-                    // NOVÉ: Zisti groupName zo settings/superstructureGroups
-                    // (superstructureGroupsRef.current má tvar { "kategória|skupina X": [teamName, ...] })
                     let resolvedGroupName = null;
                     const ssGroups = superstructureGroupsRef.current || {};
                     for (const [groupKey, teamNames] of Object.entries(ssGroups)) {
@@ -2045,7 +1954,6 @@ const TransportApp = ({ userProfileData }) => {
                             break;
                         }
                     }
-                
                     if (existingByKey.has(key)) {
                         const existing = existingByKey.get(key);
                         existing.isSuperstructure = true;
@@ -2059,72 +1967,59 @@ const TransportApp = ({ userProfileData }) => {
                             accommodationName: '',
                             arrivalDisplay: '---',
                             arrivalType: '',
-                            groupName: resolvedGroupName,   // NOVÉ: doplnený groupName zo settings/superstructureGroups
+                            groupName: resolvedGroupName,
                             order: null,
                             isSuperstructure: true,
                             isRegistered: false,
                         });
                     }
                 });
-                
                 teamsArrivalBufferRef.current = buffer;
                 teamsLoadedRef.current = true;
-
                 preloadAccommodationsForSuperstructureTeams().then(() => {
                     window.TransportGenerator.rebuildAndLogTimeline();
                 });
-
-            } catch (err) {
-            }
+            } catch (err) {}
         };
-
         const buildMatchesBuffer = (snapshot) => {
             const buffer = [];
-
             snapshot.forEach((docSnap) => {
                 const data = docSnap.data() || {};
                 const category = cleanCategory(data.categoryName || data.categoryId || '(neznáma kategória)');
-
                 const homeDisplayName = resolveTeamName(data.homeTeamIdentifier);
                 const awayDisplayName = resolveTeamName(data.awayTeamIdentifier);
-
                 const hallId = data.hallId || null;
-                const hallName = hallId
-                    ? (placesMapRef.current[hallId] || `(neznáma hala: ${hallId})`)
-                    : null;
-
+                const hallName = hallId ?
+                    (placesMapRef.current[hallId] || `(neznáma hala: ${hallId})`) :
+                    null;
                 let scheduledTs = null;
                 if (data.scheduledTime) {
                     try {
-                        scheduledTs = data.scheduledTime.toDate
-                            ? data.scheduledTime.toDate().getTime()
-                            : new Date(data.scheduledTime).getTime();
+                        scheduledTs = data.scheduledTime.toDate ?
+                            data.scheduledTime.toDate().getTime() :
+                            new Date(data.scheduledTime).getTime();
                     } catch (e) {
                         scheduledTs = null;
                     }
                 }
-
-                const special = data.isPlacementMatch
-                    ? ` [o ${data.placementRank}. miesto]`
-                    : data.matchType
-                        ? ` [${data.matchType}]`
-                        : '';
-
+                const special = data.isPlacementMatch ?
+                    ` [o ${data.placementRank}. miesto]` :
+                    data.matchType ?
+                    ` [${data.matchType}]` :
+                    '';
                 let scheduledEndTs = null;
                 let scheduledEndTime = null;
                 if (scheduledTs != null) {
-                    const catInfo = window.__transport_categories
-                        ? (window.__transport_categories[category] || window.__transport_categories[data.categoryId])
-                        : null;
+                    const catInfo = window.__transport_categories ?
+                        (window.__transport_categories[category] || window.__transport_categories[data.categoryId]) :
+                        null;
                     const matchDuration = catInfo?.matchDuration ?? 0;
                     if (matchDuration > 0) {
                         scheduledEndTs = scheduledTs + matchDuration * 60000;
                         scheduledEndTime = formatDateTime(new Date(scheduledEndTs));
                     }
                 }
-
                 const groupName = cleanCategory(data.groupName || '');
-
                 buffer.push({
                     category,
                     home: homeDisplayName,
@@ -2144,27 +2039,20 @@ const TransportApp = ({ userProfileData }) => {
                     placementRank: data.placementRank ?? null,
                 });
             });
-
             matchesBufferRef.current = buffer;
             matchesLoadedRef.current = true;
-
             if (typeof loadTeamsWithAccommodation === 'function') {
                 loadTeamsWithAccommodation();
             }
         };
-
         try {
             const matchesRef = collection(window.db, 'matches');
             unsubscribeMatches = onSnapshot(matchesRef, (snapshot) => {
                 buildMatchesBuffer(snapshot);
-            }, (err) => {
-            });
-        } catch (e) {
-        }
-
+            }, (err) => {});
+        } catch (e) {}
         const getRowTeamName = (a) => {
             const lookup = teamsLookupRef.current;
-
             if (a.isSuperstructure === true) {
                 const cat = cleanCategory(a.clickedTeamCategory || '');
                 const key = `${a.clickedTeamUid}|${cat}|${a.clickedTeamIndex}`;
@@ -2172,27 +2060,22 @@ const TransportApp = ({ userProfileData }) => {
                 if (found) return found.teamName;
                 return `(row team: ${a.clickedTeamUid || '?'} / ${a.clickedTeamCategory || '?'} / ${a.clickedTeamIndex ?? '?'})`;
             }
-
             const cat = cleanCategory(a.category || a.categoryName || '');
             const key = `${a.teamUid}|${cat}|${a.teamIndex}`;
             const found = lookup[key];
             if (found) return found.teamName;
             return a.teamName || '---';
         };
-
         const buildCateringBuffer = (snapshot) => {
             const buffer = [];
-
             snapshot.forEach((docSnap) => {
                 const data = docSnap.data() || {};
-
                 const dayKey = data.dayKey || null;
                 const mealType = data.mealType || null;
                 const slotFrom = data.slotFrom || null;
                 const placeName = data.placeName || data.placeId || '(bez miesta)';
                 let category;
                 let teamName;
-
                 if (data.isSuperstructure === true) {
                     category = cleanCategory(data.categoryName || data.category || '(bez kategórie)');
                     teamName = (data.teamName || '').trim() || '(neznámy superstructure tím)';
@@ -2200,9 +2083,7 @@ const TransportApp = ({ userProfileData }) => {
                     category = cleanCategory(data.category || data.categoryName || '(bez kategórie)');
                     teamName = getRowTeamName(data);
                 }
-
                 const ts = dayKeyAndSlotToTimestamp(dayKey, slotFrom);
-
                 let slotTo = null;
                 let slotToTs = null;
                 const unitMin = window.__transport_unitMinutes;
@@ -2215,7 +2096,6 @@ const TransportApp = ({ userProfileData }) => {
                     slotTo = `${endH}:${endM}`;
                     slotToTs = ts != null ? ts + unitMin * 60000 : null;
                 }
-
                 buffer.push({
                     category,
                     teamName,
@@ -2228,27 +2108,21 @@ const TransportApp = ({ userProfileData }) => {
                     placeName,
                     isSuperstructure: data.isSuperstructure === true,
                     isPriority: data.isPriority === true,
-                    superstructureTeamName: data.isSuperstructure === true
-                        ? (data.teamName || '').trim() || null
-                        : null,
+                    superstructureTeamName: data.isSuperstructure === true ?
+                        (data.teamName || '').trim() || null :
+                        null,
                 });
             });
-
             cateringBufferRef.current = buffer;
             cateringLoadedRef.current = true;
-
             window.TransportGenerator.rebuildAndLogTimeline();
         };
-
         try {
             const cateringRef = collection(window.db, 'catering');
             unsubscribeCatering = onSnapshot(cateringRef, (snapshot) => {
                 buildCateringBuffer(snapshot);
-            }, (err) => {
-            });
-        } catch (e) {
-        }
-
+            }, (err) => {});
+        } catch (e) {}
         return () => {
             if (unsubscribeRegistration) unsubscribeRegistration();
             if (unsubscribeMatches) unsubscribeMatches();
@@ -2266,29 +2140,25 @@ const TransportApp = ({ userProfileData }) => {
             if (unsubscribeWalkingRules) unsubscribeWalkingRules();
         };
     }, []);
-
     useEffect(() => {
         meetingPointDayKeyRef.current = selectedDayForTimeline || '';
     }, [selectedDayForTimeline]);
-
     useEffect(() => {
         allPlacesRef.current = allPlaces;
     }, [allPlaces]);
-
     useEffect(() => {
         const normalizeType = (t) => String(t || '')
             .trim()
             .toLowerCase()
             .normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '');
-
         const stops = [...allPlaces]
             .filter((p) => p && p.name && (typeof p.lat === 'number') && (typeof p.lng === 'number'))
-            .sort((a, b) => a.name.localeCompare(b.name, 'sk', { sensitivity: 'base' }));
-
+            .sort((a, b) => a.name.localeCompare(b.name, 'sk', {
+                sensitivity: 'base'
+            }));
         setStopsList(stops);
     }, [allPlaces]);
-
     useEffect(() => {
         const draft = {};
         Object.entries(travelTimes).forEach(([key, v]) => {
@@ -2296,90 +2166,72 @@ const TransportApp = ({ userProfileData }) => {
         });
         setTravelTimesDraft(draft);
     }, [travelTimes]);
-
     useEffect(() => {
         if (!window.db) return;
         if (!travelTimesLoaded) return;
         if (!busRows || Object.keys(busRows).length === 0) return;
-    
         Object.values(busRows).forEach((rows) => {
             (rows || []).forEach((row) => {
                 const placeFromId = row.placeFromId || null;
                 const placeToId = row.placeToId || null;
                 if (!placeFromId || !placeToId) return;
-    
                 const minutes = getTravelMinutes(placeFromId, placeToId);
                 if (minutes == null) return;
                 if (!row.timeFrom || !/^\d{1,2}:\d{2}$/.test(row.timeFrom)) return;
-    
                 const [h, m] = row.timeFrom.split(':').map(Number);
                 const total = h * 60 + m + minutes;
                 const endH = Math.floor(total / 60) % 24;
                 const endM = total % 60;
                 const computed = `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
-    
                 if (computed !== (row.timeTo || '')) {
                     updateBusRowField(row.id, 'timeTo', computed);
                 }
             });
         });
     }, [busRows, travelTimes, stopsList, travelTimesLoaded]);
-
     useEffect(() => {
         if (!window.db) return;
         if (!travelTimesLoaded) return;
         if (!busRows || Object.keys(busRows).length === 0) return;
-
         Object.values(busRows).forEach((rows) => {
             const sorted = (rows || [])
                 .slice()
                 .sort((a, b) => (a.order || 0) - (b.order || 0));
-
             for (let i = 1; i < sorted.length; i++) {
                 const prevRow = sorted[i - 1];
                 const currRow = sorted[i];
-
                 if (!prevRow.placeToId) continue;
                 if (currRow.placeFromId === prevRow.placeToId) continue;
-
                 updateBusRowField(currRow.id, 'placeFrom', prevRow.placeToId);
             }
         });
     }, [busRows, travelTimesLoaded]);
-
     useEffect(() => {
         if (!travelTimesLoaded) {
             setMissingTravelTimeWarning([]);
             return;
         }
-
         if (!placesLoaded || !stopsList || stopsList.length === 0) {
             setMissingTravelTimeWarning([]);
             return;
         }
-    
         if (!busRows || Object.keys(busRows).length === 0) {
             setMissingTravelTimeWarning([]);
             return;
         }
-    
         const missing = [];
         const seen = new Set();
-    
         Object.values(busRows).forEach((rows) => {
             (rows || []).forEach((row) => {
                 const placeFromId = row.placeFromId;
                 const placeToId = row.placeToId;
                 if (!placeFromId || !placeToId) return;
-        
                 const key = `${placeFromId}|${placeToId}`;
                 const exists = travelTimes[key] && travelTimes[key].minutes != null;
                 if (exists) return;
-
                 const dedupKey = `${placeFromId}|${placeToId}`;
                 if (seen.has(dedupKey)) return;
                 seen.add(dedupKey);
-        
                 missing.push({
                     from: row.placeFrom || placeFromId,
                     to: row.placeTo || placeToId,
@@ -2389,30 +2241,24 @@ const TransportApp = ({ userProfileData }) => {
                 });
             });
         });
-    
         setMissingTravelTimeWarning(missing);
     }, [busRows, travelTimes, stopsList, travelTimesLoaded, placesLoaded]);
-
     useEffect(() => {
         setSelectedFromPlaceFilter('');
         setSelectedToPlaceFilter('');
     }, [selectedDayKey, selectedCategoryFilter, showOnlyPartialTransfers]);
-
     useEffect(() => {
         if (!selectedFromPlaceFilter && !selectedToPlaceFilter) return;
-
         const dayKeyFilter = selectedDayKey || null;
-        const categoryFilter = selectedCategoryFilter
-            ? cleanCategory(selectedCategoryFilter)
-            : null;
-
-        const fromFilterNorm = selectedFromPlaceFilter
-            ? normalizePlaceName(resolvePlaceNameById(selectedFromPlaceFilter) || '')
-            : '';
-        const toFilterNorm = selectedToPlaceFilter
-            ? normalizePlaceName(resolvePlaceNameById(selectedToPlaceFilter) || '')
-            : '';
-
+        const categoryFilter = selectedCategoryFilter ?
+            cleanCategory(selectedCategoryFilter) :
+            null;
+        const fromFilterNorm = selectedFromPlaceFilter ?
+            normalizePlaceName(resolvePlaceNameById(selectedFromPlaceFilter) || '') :
+            '';
+        const toFilterNorm = selectedToPlaceFilter ?
+            normalizePlaceName(resolvePlaceNameById(selectedToPlaceFilter) || '') :
+            '';
         const segmentMatchesPlaceFilter = (fromId, toId) => {
             if (fromFilterNorm) {
                 const segFromNorm = normalizePlaceName(resolvePlaceNameById(fromId) || '');
@@ -2424,8 +2270,6 @@ const TransportApp = ({ userProfileData }) => {
             }
             return true;
         };
-
-        // Pomocná: je segment priradený k busu alebo peší? (rovnaká logika ako v renderSavedTransfers)
         const isSegmentAssignedOrWalking = (seg) => {
             if (!seg) return false;
             if (seg.isWalking === true) return true;
@@ -2433,103 +2277,80 @@ const TransportApp = ({ userProfileData }) => {
             if (seg.busAssigned === true && seg.boardingRowId && seg.alightingRowId) return true;
             return false;
         };
-
         const expandedSegments = [];
-
         (savedTransfers || []).forEach((parent) => {
             if (parent._parentKey && parent._parentKey !== parent.key) return;
             if (parent.isWalking === true) return;
             if (dayKeyFilter && parent.dayKey !== dayKeyFilter) return;
             if (categoryFilter && cleanCategory(parent.category || '') !== categoryFilter) return;
-
-            const stopsIds = Array.isArray(parent.intermediateStopIds)
-                ? parent.intermediateStopIds.filter(Boolean)
-                : [];
+            const stopsIds = Array.isArray(parent.intermediateStopIds) ?
+                parent.intermediateStopIds.filter(Boolean) :
+                [];
             const parentSegments = Array.isArray(parent.segments) ? parent.segments : [];
-
             const hasMultipleSegments = parentSegments.length > 1;
             const shouldSplitIntoSegments = stopsIds.length > 0 || hasMultipleSegments;
-
             if (!shouldSplitIntoSegments) {
-                // Priamy presun – jeden segment z parent.fromId do parent.toId
                 const fromId = parent.fromId || null;
                 const toId = parent.toId || null;
                 if (!fromId || !toId) return;
                 if (!segmentMatchesPlaceFilter(fromId, toId)) return;
-
-                // NOVÉ: skontroluj priradenie/pešie aj pri priamom presune
                 const seg = parentSegments.find(
                     (s) => s && s.fromId === fromId && s.toId === toId
                 ) || parentSegments[0] || null;
-
                 if (isSegmentAssignedOrWalking(seg)) return;
-
-                expandedSegments.push({ parentKey: parent.key });
+                expandedSegments.push({
+                    parentKey: parent.key
+                });
                 return;
             }
-
-            // Rozdelenie na segmenty
             const routeIdsRaw = [parent.fromId, ...stopsIds, parent.toId].filter(Boolean);
             const routeIds = [];
             routeIdsRaw.forEach((id) => {
                 if (routeIds.length === 0 || routeIds[routeIds.length - 1] !== id) routeIds.push(id);
             });
             if (routeIds.length < 2) return;
-
             for (let i = 0; i < routeIds.length - 1; i++) {
                 const fromId = routeIds[i];
                 const toId = routeIds[i + 1];
                 if (fromId === toId) continue;
                 if (!segmentMatchesPlaceFilter(fromId, toId)) continue;
-
                 const seg = parentSegments.find(
                     (s) => s && s.fromId === fromId && s.toId === toId
                 ) || null;
-
                 if (isSegmentAssignedOrWalking(seg)) continue;
-
-                expandedSegments.push({ parentKey: parent.key });
+                expandedSegments.push({
+                    parentKey: parent.key
+                });
             }
         });
-
-        // Ak pre daný filter neexistuje žiadny nepriradený segment → reset filtra
         if (expandedSegments.length === 0) {
             setSelectedFromPlaceFilter('');
             setSelectedToPlaceFilter('');
         }
     }, [savedTransfers, selectedDayKey, selectedCategoryFilter, selectedFromPlaceFilter, selectedToPlaceFilter, selectedBusId, sortTransfersBy, allPlaces]);
-
     useEffect(() => {
         if (!showOnlyPartialTransfers) return;
-
         const hasAnyVisiblePartialTransfer = (savedTransfers || []).some((t) => {
             if (selectedDayKey && t.dayKey !== selectedDayKey) return false;
             if (selectedCategoryFilter && cleanCategory(t.category || '') !== cleanCategory(selectedCategoryFilter)) return false;
-
             if (!Array.isArray(t.intermediateStopIds) || t.intermediateStopIds.length === 0) return false;
-
             const segments = Array.isArray(t.segments) ? t.segments : [];
             if (segments.length === 0) return false;
-
             const hasVisibleSegment = segments.some((seg) => {
                 if (!seg) return false;
                 if (seg.isWalking === true) return false;
                 if (seg.busId && seg.boardingRowId && seg.alightingRowId) return false;
                 return true;
             });
-
             return hasVisibleSegment;
         });
-
         if (!hasAnyVisiblePartialTransfer) {
             setShowOnlyPartialTransfers(false);
         }
     }, [savedTransfers, selectedDayKey, selectedCategoryFilter, showOnlyPartialTransfers]);
-    
     const buildRowId = (busId, dayKey, order) => {
         return `${busId}__${dayKey}__${order}`;
     };
-
     const parseOrderFromRowId = (rowId) => {
         if (!rowId) return null;
         const parts = String(rowId).split('__');
@@ -2537,22 +2358,18 @@ const TransportApp = ({ userProfileData }) => {
         const n = Number(last);
         return Number.isFinite(n) ? n : null;
     };
-    
     const addBusRow = async (bus, dayKey) => {
         if (!window.db || !bus || !dayKey) return;
         try {
             const existing = busRows[`${bus.id}|${dayKey}`] || [];
-            const nextOrder = existing.length > 0
-                ? Math.max(...existing.map(r => r.order || 0)) + 1
-                : 1;
-    
+            const nextOrder = existing.length > 0 ?
+                Math.max(...existing.map(r => r.order || 0)) + 1 :
+                1;
             let initialPlaceFromId = null;
             let initialTimeFrom = '';
-    
             if (existing.length > 0) {
                 const lastRow = existing.reduce((a, b) => (a.order > b.order ? a : b));
                 if (lastRow.placeToId) initialPlaceFromId = lastRow.placeToId;
-    
                 if (lastRow.timeTo && /^\d{1,2}:\d{2}$/.test(lastRow.timeTo)) {
                     const [h, m] = lastRow.timeTo.split(':').map(Number);
                     const total = h * 60 + m + 2;
@@ -2561,7 +2378,6 @@ const TransportApp = ({ userProfileData }) => {
                     initialTimeFrom = `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
                 }
             }
-    
             const newRowRef = doc(collection(window.db, 'transport'));
             await setDoc(newRowRef, {
                 type: 'busRow',
@@ -2580,23 +2396,18 @@ const TransportApp = ({ userProfileData }) => {
             window.showGlobalNotification('Nepodarilo sa pridať riadok.', 'error');
         }
     };
-
     const insertBusRowBetween = async (bus, dayKey, prevRow, nextRow) => {
         if (!window.db || !bus || !dayKey || !prevRow || !nextRow) return;
-    
         try {
             const rowsKey = `${bus.id}|${dayKey}`;
             const allRows = (busRows[rowsKey] || [])
                 .slice()
                 .sort((a, b) => (a.order || 0) - (b.order || 0));
-    
             const prevIdx = allRows.findIndex((r) => r.id === prevRow.id);
             const nextIdx = allRows.findIndex((r) => r.id === nextRow.id);
             if (prevIdx === -1 || nextIdx === -1 || nextIdx !== prevIdx + 1) return;
-    
             const placeFromId = prevRow.placeToId || null;
             const placeToId = nextRow.placeFromId || null;
-    
             let initialTimeFrom = '';
             if (prevRow.timeTo && /^\d{1,2}:\d{2}$/.test(prevRow.timeTo)) {
                 const [h, m] = prevRow.timeTo.split(':').map(Number);
@@ -2606,9 +2417,7 @@ const TransportApp = ({ userProfileData }) => {
                 const endM = total % 60;
                 initialTimeFrom = `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
             }
-    
             const newOrder = (prevRow.order || 0) + 1;
-
             const rowIdMap = {};
             const shiftPromises = [];
             for (let i = nextIdx; i < allRows.length; i++) {
@@ -2626,7 +2435,6 @@ const TransportApp = ({ userProfileData }) => {
                 }
             }
             await Promise.all(shiftPromises);
-            
             const newRowRef = doc(collection(window.db, 'transport'));
             await setDoc(newRowRef, {
                 type: 'busRow',
@@ -2634,13 +2442,12 @@ const TransportApp = ({ userProfileData }) => {
                 busName: bus.name,
                 dayKey,
                 order: newOrder,
-                rowId: buildRowId(bus.id, dayKey, newOrder), 
+                rowId: buildRowId(bus.id, dayKey, newOrder),
                 timeFrom: initialTimeFrom,
                 timeTo: '',
                 placeFromId,
                 placeToId,
             });
-
             const newRowsByRowId = new Map();
             allRows.forEach((r, i) => {
                 const newOrderValue = (r.order || 0) + 1;
@@ -2668,7 +2475,6 @@ const TransportApp = ({ userProfileData }) => {
                         const data = snap.data() || {};
                         const rawTransfers = data[TRANSPORT_TRANSFERS_FIELD] || {};
                         const tUpdates = {};
-
                         const shiftRowId = (rowIdStr) => {
                             if (!rowIdStr) return rowIdStr;
                             const parts = String(rowIdStr).split('__');
@@ -2680,26 +2486,20 @@ const TransportApp = ({ userProfileData }) => {
                             parts[parts.length - 1] = String(newOrderNum);
                             return parts.join('__');
                         };
-
                         Object.entries(rawTransfers).forEach(([key, v]) => {
                             if (!v || !Array.isArray(v.segments)) return;
                             if (v.dayKey !== dayKey) return;
                             let changed = false;
-
                             const effRange = computeEffectiveParentRange(v);
                             const parentStartTs = effRange && effRange.startTs != null ? effRange.startTs : null;
                             const parentEndTs = effRange && effRange.endTs != null ? effRange.endTs : null;
-
                             const newSegments = v.segments.map((s) => {
                                 if (s.busId !== bus.id) return s;
                                 if (s.isWalking === true) return s;
-
                                 const oldBoardingRowId = s.boardingRowId || null;
                                 const oldAlightingRowId = s.alightingRowId || null;
-
                                 let newBoardingRowId = oldBoardingRowId;
                                 let newAlightingRowId = oldAlightingRowId;
-
                                 if (oldBoardingRowId) {
                                     if (rowIdMap[oldBoardingRowId]) {
                                         newBoardingRowId = rowIdMap[oldBoardingRowId];
@@ -2714,37 +2514,27 @@ const TransportApp = ({ userProfileData }) => {
                                         newAlightingRowId = shiftRowId(oldAlightingRowId);
                                     }
                                 }
-
                                 const boardingRow = newBoardingRowId ? newRowsByRowId.get(newBoardingRowId) : null;
                                 const alightingRow = newAlightingRowId ? newRowsByRowId.get(newAlightingRowId) : null;
-
-                                const boardingTs = boardingRow && boardingRow.timeFrom
-                                    ? timeOnDayKeyToTs(dayKey, boardingRow.timeFrom)
-                                    : null;
-                                const alightingTs = alightingRow && alightingRow.timeTo
-                                    ? timeOnDayKeyToTs(dayKey, alightingRow.timeTo)
-                                    : null;
-
+                                const boardingTs = boardingRow && boardingRow.timeFrom ?
+                                    timeOnDayKeyToTs(dayKey, boardingRow.timeFrom) :
+                                    null;
+                                const alightingTs = alightingRow && alightingRow.timeTo ?
+                                    timeOnDayKeyToTs(dayKey, alightingRow.timeTo) :
+                                    null;
                                 const timesValid =
                                     boardingTs != null &&
                                     alightingTs != null &&
                                     alightingTs > boardingTs;
-
-                                // NOVÉ: Zisti, či sa časy segmentu naozaj zmenili oproti uloženým hodnotám.
-                                // Ak sa nezmenili, segment sa NESMIE odpojiť len preto, že parent.when sa prepočítal.
                                 const timesChanged =
                                     s.startTs !== boardingTs ||
                                     s.endTs !== alightingTs;
-
-                                // NOVÉ: outsideParent sa kontroluje LEN ak sa časy zmenili.
                                 const outsideParent =
                                     timesChanged &&
                                     timesValid &&
                                     parentStartTs != null &&
                                     parentEndTs != null &&
                                     (boardingTs < parentStartTs || alightingTs > parentEndTs);
-
-                                // NEW: ak sú časy neplatné, alebo sa zmenili a sú mimo parent range → odpojiť segment
                                 if (!timesValid || outsideParent) {
                                     changed = true;
                                     return {
@@ -2758,9 +2548,7 @@ const TransportApp = ({ userProfileData }) => {
                                         when: null,
                                     };
                                 }
-
                                 const newWhen = `${formatTsLocal(boardingTs)} – ${formatTsLocal(alightingTs)}`;
-
                                 if (
                                     newBoardingRowId !== oldBoardingRowId ||
                                     newAlightingRowId !== oldAlightingRowId ||
@@ -2780,30 +2568,30 @@ const TransportApp = ({ userProfileData }) => {
                                 }
                                 return s;
                             });
-                            if (changed) tUpdates[key] = { ...v, segments: newSegments };
+                            if (changed) tUpdates[key] = {
+                                ...v,
+                                segments: newSegments
+                            };
                         });
-
                         if (Object.keys(tUpdates).length > 0) {
-                            await setDoc(docRef, { [TRANSPORT_TRANSFERS_FIELD]: tUpdates }, { merge: true });
+                            await setDoc(docRef, {
+                                [TRANSPORT_TRANSFERS_FIELD]: tUpdates
+                            }, {
+                                merge: true
+                            });
                         }
                     }
-                } catch (e) {
-                }
+                } catch (e) {}
             }
-    
             window.showGlobalNotification('Riadok vložený medzi existujúce riadky.', 'success');
         } catch (err) {
             window.showGlobalNotification('Nepodarilo sa vložiť riadok.', 'error');
         }
     };
-
     const syncAssignedSegmentsForBusRow = async (busId, dayKey, rowId, overrides = null) => {
         if (!window.db || !busId || !dayKey || !rowId) return;
-    
         const rowsKey = `${busId}|${dayKey}`;
         let allRows = [];
-    
-        // Primárne použi busRows state (aktuálny v Reacte)
         const stateRows = (busRows && busRows[rowsKey]) ? busRows[rowsKey] : null;
         if (Array.isArray(stateRows) && stateRows.length > 0) {
             stateRows.forEach((r) => {
@@ -2820,8 +2608,6 @@ const TransportApp = ({ userProfileData }) => {
             });
             allRows.sort((a, b) => (a.order || 0) - (b.order || 0));
         }
-    
-        // Fallback: ak busRows state ešte nemá dáta, načítaj z Firestore
         if (allRows.length === 0) {
             try {
                 const transportRef = collection(window.db, 'transport');
@@ -2848,8 +2634,6 @@ const TransportApp = ({ userProfileData }) => {
                 return;
             }
         }
-    
-        // Aplikuj overrides (aktuálne zmenené časy) – kľúč = rowId (Firestore doc id)
         if (overrides && typeof overrides === 'object') {
             allRows = allRows.map((r) => {
                 const ov = overrides[r.id];
@@ -2863,39 +2647,32 @@ const TransportApp = ({ userProfileData }) => {
                 };
             });
         }
-    
         const targetRow = allRows.find((r) => r.id === rowId);
         if (!targetRow) return;
         const targetRowId = targetRow.rowId;
         if (!targetRowId) return;
-    
         const parentsToUpdate = [];
         const parentsToRemoveSegmentFrom = new Map();
-    
         (savedTransfersRef.current || []).forEach((parent) => {
             if (parent.dayKey !== dayKey) return;
             if (!Array.isArray(parent.segments)) return;
-
             const parentDraft = {
                 ...parent,
-                segments: parent.segments.map((s) => ({ ...s })),
+                segments: parent.segments.map((s) => ({
+                    ...s
+                })),
             };
-
-            // NOVÉ: aplikuj overrides na parentDraft.segments (aby recompute videl nové časy)
             parentDraft.segments = parentDraft.segments.map((seg) => {
                 if (!seg || seg.busId !== busId) return seg;
                 if (seg.isWalking === true) return seg;
-
                 const boardingRow = allRows.find((r) => r.rowId === seg.boardingRowId);
                 const alightingRow = allRows.find((r) => r.rowId === seg.alightingRowId);
-
-                const boardingTs = boardingRow && boardingRow.timeFrom
-                    ? timeOnDayKeyToTs(dayKey, boardingRow.timeFrom)
-                    : null;
-                const alightingTs = alightingRow && alightingRow.timeTo
-                    ? timeOnDayKeyToTs(dayKey, alightingRow.timeTo)
-                    : null;
-
+                const boardingTs = boardingRow && boardingRow.timeFrom ?
+                    timeOnDayKeyToTs(dayKey, boardingRow.timeFrom) :
+                    null;
+                const alightingTs = alightingRow && alightingRow.timeTo ?
+                    timeOnDayKeyToTs(dayKey, alightingRow.timeTo) :
+                    null;
                 if (boardingTs != null && alightingTs != null && alightingTs > boardingTs) {
                     return {
                         ...seg,
@@ -2907,42 +2684,32 @@ const TransportApp = ({ userProfileData }) => {
                 }
                 return seg;
             });
-
             try {
                 recomputeParentSegmentsInPlace(parentDraft);
-            } catch (e) {
-            }
-
+            } catch (e) {}
             const effectiveParentRange = computeEffectiveParentRange(parentDraft);
-    
             let changed = false;
             const newSegments = parent.segments.map((seg) => {
                 if (!seg || seg.busId !== busId) return seg;
                 if (seg.isWalking === true) return seg;
-
                 const boardingRow = allRows.find((r) => r.rowId === seg.boardingRowId);
                 const alightingRow = allRows.find((r) => r.rowId === seg.alightingRowId);
-            
-                const boardingTs = boardingRow && boardingRow.timeFrom
-                    ? timeOnDayKeyToTs(dayKey, boardingRow.timeFrom)
-                    : null;
-                const alightingTs = alightingRow && alightingRow.timeTo
-                    ? timeOnDayKeyToTs(dayKey, alightingRow.timeTo)
-                    : null;
-    
+                const boardingTs = boardingRow && boardingRow.timeFrom ?
+                    timeOnDayKeyToTs(dayKey, boardingRow.timeFrom) :
+                    null;
+                const alightingTs = alightingRow && alightingRow.timeTo ?
+                    timeOnDayKeyToTs(dayKey, alightingRow.timeTo) :
+                    null;
                 const hasValidAssignmentMarkers =
                     seg.busId != null &&
                     seg.boardingRowId != null &&
                     seg.alightingRowId != null;
-
-                const boardingRowExists = seg.boardingRowId
-                    ? allRows.some((r) => r.rowId === seg.boardingRowId)
-                    : false;
-                const alightingRowExists = seg.alightingRowId
-                    ? allRows.some((r) => r.rowId === seg.alightingRowId)
-                    : false;
-
-                // Ak riadky už neexistujú (napr. po vymazaní) → odpojiť segment
+                const boardingRowExists = seg.boardingRowId ?
+                    allRows.some((r) => r.rowId === seg.boardingRowId) :
+                    false;
+                const alightingRowExists = seg.alightingRowId ?
+                    allRows.some((r) => r.rowId === seg.alightingRowId) :
+                    false;
                 if (hasValidAssignmentMarkers && !boardingRowExists && !alightingRowExists) {
                     changed = true;
                     const removeKey = `${parent.key}|${seg.fromId}|${seg.toId}`;
@@ -2964,31 +2731,21 @@ const TransportApp = ({ userProfileData }) => {
                         when: null,
                     };
                 }
-
-                // Ak nemá platné markery a ani časy → nič nemeniť
                 if (!hasValidAssignmentMarkers && (boardingTs == null || alightingTs == null || alightingTs <= boardingTs)) {
                     return seg;
                 }
-
-                // NOVÉ: ak sú časy neplatné (výstup <= nástup) alebo mimo parent range
-                // → segment treba odpojiť z busu, rovnako ako pri manuálnom odstránení tímu.
-                // NOVÉ: ak sú časy neplatné (výstup <= nástup) alebo mimo parent range
-                // → segment treba odpojiť z busu, rovnako ako pri manuálnom odstránení tímu.
                 const timesValid =
                     boardingTs != null &&
                     alightingTs != null &&
                     alightingTs > boardingTs;
-
                 const timesChanged =
                     seg.startTs !== boardingTs ||
                     seg.endTs !== alightingTs;
-
                 const outsideParent =
                     timesChanged &&
                     timesValid &&
                     effectiveParentRange != null &&
                     (boardingTs < effectiveParentRange.startTs || alightingTs > effectiveParentRange.endTs);
-
                 if (hasValidAssignmentMarkers && (!timesValid || outsideParent)) {
                     changed = true;
                     const removeKey = `${parent.key}|${seg.fromId}|${seg.toId}`;
@@ -3010,11 +2767,9 @@ const TransportApp = ({ userProfileData }) => {
                         when: null,
                     };
                 }
-    
                 const newStartTs = boardingTs;
                 const newEndTs = alightingTs;
                 const newWhen = `${formatTsLocal(newStartTs)} – ${formatTsLocal(newEndTs)}`;
-    
                 if (
                     seg.startTs !== newStartTs ||
                     seg.endTs !== newEndTs ||
@@ -3030,9 +2785,9 @@ const TransportApp = ({ userProfileData }) => {
                 }
                 return seg;
             });
-            
-            const parentSegmentsAfterSync = newSegments.map((s) => ({ ...s }));
-    
+            const parentSegmentsAfterSync = newSegments.map((s) => ({
+                ...s
+            }));
             const changedIdxSet = new Set();
             newSegments.forEach((s, idx) => {
                 const orig = parent.segments[idx];
@@ -3041,13 +2796,11 @@ const TransportApp = ({ userProfileData }) => {
                     changedIdxSet.add(idx);
                 }
             });
-    
             if (changedIdxSet.size > 0) {
                 changedIdxSet.forEach((changedIdx) => {
                     const changedSeg = parentSegmentsAfterSync[changedIdx];
                     if (!changedSeg || changedSeg.startTs == null || changedSeg.endTs == null) return;
                     if (changedSeg.isWalking === true) return;
-    
                     for (let i = changedIdx - 1; i >= 0; i--) {
                         const prev = parentSegmentsAfterSync[i];
                         if (!prev) continue;
@@ -3061,7 +2814,6 @@ const TransportApp = ({ userProfileData }) => {
                         }
                         break;
                     }
-    
                     for (let i = changedIdx + 1; i < parentSegmentsAfterSync.length; i++) {
                         const next = parentSegmentsAfterSync[i];
                         if (!next) continue;
@@ -3077,23 +2829,22 @@ const TransportApp = ({ userProfileData }) => {
                     }
                 });
             }
-    
             if (changed) {
-                parentsToUpdate.push({ parentKey: parent.key, newSegments: parentSegmentsAfterSync });
+                parentsToUpdate.push({
+                    parentKey: parent.key,
+                    newSegments: parentSegmentsAfterSync
+                });
             }
         });
-    
         if (parentsToRemoveSegmentFrom.size > 0) {
             const byParent = new Map();
             parentsToRemoveSegmentFrom.forEach((item) => {
                 if (!byParent.has(item.parentKey)) byParent.set(item.parentKey, []);
                 byParent.get(item.parentKey).push(item);
             });
-    
             for (const [parentKey, items] of byParent.entries()) {
                 const parentExists = savedTransfersRef.current.some((s) => s.key === parentKey);
                 if (!parentExists) continue;
-    
                 try {
                     await updateParentTransfer(parentKey, (draft) => {
                         draft.segments = draft.segments.map((s) => {
@@ -3114,41 +2865,44 @@ const TransportApp = ({ userProfileData }) => {
                             };
                         });
                     });
-                } catch (err) {
-                }
+                } catch (err) {}
             }
         }
-    
         const refreshedParentsForDay = (savedTransfersRef.current || []).filter(
             (p) => p.dayKey === dayKey && Array.isArray(p.segments) && p.segments.length > 0
         );
-    
         if (parentsToUpdate.length === 0) {
             return;
         }
-    
         const docRef = doc(window.db, TRANSPORT_SETTINGS_COLLECTION, TRANSPORT_SETTINGS_DOC);
         const tUpdates = {};
-        parentsToUpdate.forEach(({ parentKey, newSegments }) => {
-            tUpdates[parentKey] = { segments: newSegments };
+        parentsToUpdate.forEach(({
+            parentKey,
+            newSegments
+        }) => {
+            tUpdates[parentKey] = {
+                segments: newSegments
+            };
         });
-    
         try {
-            await setDoc(docRef, { [TRANSPORT_TRANSFERS_FIELD]: tUpdates }, { merge: true });
+            await setDoc(docRef, {
+                [TRANSPORT_TRANSFERS_FIELD]: tUpdates
+            }, {
+                merge: true
+            });
         } catch (err) {
             return;
         }
-    
         await new Promise((r) => setTimeout(r, 100));
-    
         const updatedParents = (savedTransfersRef.current || []).map((parent) => {
             const patch = parentsToUpdate.find((p) => p.parentKey === parent.key);
             if (!patch) return parent;
-    
             const draft = {
                 ...parent,
                 when: null,
-                segments: patch.newSegments.map((s) => ({ ...s })),
+                segments: patch.newSegments.map((s) => ({
+                    ...s
+                })),
             };
             try {
                 recomputeParentSegmentsInPlace(draft);
@@ -3157,15 +2911,11 @@ const TransportApp = ({ userProfileData }) => {
             }
             return draft;
         });
-    
         savedTransfersRef.current = updatedParents;
         setSavedTransfers(updatedParents);
     };
-
     const syncAllAffectedRowsForBus = async (busId, dayKey, changedRowId, overrides = null) => {
         if (!window.db || !busId || !dayKey) return;
-
-        // Zisti, ktoré rowId majú priradené tímy (cez boardingRowId/alightingRowId)
         const rowIdsWithTeams = new Set();
         (savedTransfersRef.current || []).forEach((parent) => {
             if (parent.dayKey !== dayKey) return;
@@ -3178,33 +2928,23 @@ const TransportApp = ({ userProfileData }) => {
                 if (seg.alightingRowId) rowIdsWithTeams.add(seg.alightingRowId);
             });
         });
-
-        // Zoznam všetkých busRows pre daný bus a deň
         const rowsKey = `${busId}|${dayKey}`;
         const allRows = (busRows[rowsKey] || [])
             .slice()
             .sort((a, b) => (a.order || 0) - (b.order || 0));
-
         try {
             const changedRow = allRows.find((r) => r.id === changedRowId) || null;
             const changedOrder = changedRow ? parseOrderFromRowId(changedRow.rowId) : null;
             const bus = (buses || []).find((b) => b.id === busId) || null;
-
-            if (changedOrder == null) {
-            } else {
+            if (changedOrder == null) {} else {
                 const rowsBelow = allRows.filter((r) => {
                     const o = parseOrderFromRowId(r.rowId);
                     return o != null && o > changedOrder;
                 });
-
-                // Pre každý riadok pod zmeneným riadkom zisti, ktoré tímy/presuny sú v ňom viazané
-                // (boardingRowId alebo alightingRowId smeruje na daný rowId).
                 const transfersInRowsBelow = [];
-
                 (savedTransfersRef.current || []).forEach((parent) => {
                     if (parent.dayKey !== dayKey) return;
                     if (parent.isWalking === true) return;
-
                     const effectiveCategory = cleanCategory(parent.category || '');
                     let effectiveTeamName = String(parent.teamName || '').trim();
                     if (!effectiveTeamName && parent.teamUid != null && parent.teamIndex != null) {
@@ -3220,26 +2960,19 @@ const TransportApp = ({ userProfileData }) => {
                         }
                     }
                     if (!effectiveTeamName) return;
-
                     (parent.segments || []).forEach((seg) => {
                         if (!seg) return;
                         if (seg.busId !== busId) return;
                         if (seg.isWalking === true) return;
-
                         const bRow = seg.boardingRowId || null;
                         const aRow = seg.alightingRowId || null;
-
                         const bRowObj = bRow ? allRows.find((r) => r.rowId === bRow) : null;
                         const aRowObj = aRow ? allRows.find((r) => r.rowId === aRow) : null;
-
                         const bOrder = bRowObj ? parseOrderFromRowId(bRowObj.rowId) : null;
                         const aOrder = aRowObj ? parseOrderFromRowId(aRowObj.rowId) : null;
-
                         const boardsBelow = bOrder != null && bOrder > changedOrder;
                         const alightsBelow = aOrder != null && aOrder > changedOrder;
-
                         if (!boardsBelow && !alightsBelow) return;
-
                         transfersInRowsBelow.push({
                             parentKey: parent.key,
                             category: effectiveCategory,
@@ -3263,9 +2996,7 @@ const TransportApp = ({ userProfileData }) => {
                     });
                 });
             }
-        } catch (logErr) {
-        }
-
+        } catch (logErr) {}
         const targetRowIds = new Set();
         allRows.forEach((r) => {
             if (!r || !r.id) return;
@@ -3277,20 +3008,16 @@ const TransportApp = ({ userProfileData }) => {
                 targetRowIds.add(r.id);
             }
         });
-
         if (targetRowIds.size === 0) {
-            // Fallback – aspoň zmenený riadok
             await syncAssignedSegmentsForBusRow(busId, dayKey, changedRowId, overrides);
             return;
         }
-
         const syncPromises = [];
         targetRowIds.forEach((rid) => {
             syncPromises.push(syncAssignedSegmentsForBusRow(busId, dayKey, rid, overrides));
         });
         await Promise.all(syncPromises);
     };
-
     const updateBusRowField = async (rowId, field, value) => {
         if (!window.db || !rowId) return;
         try {
@@ -3307,7 +3034,6 @@ const TransportApp = ({ userProfileData }) => {
                     const found = (rows || []).find((r) => r.id === rowId);
                     if (found) currentRow = found;
                 });
-
                 if (currentRow) {
                     const newPlaceFromId = field === 'placeFrom' ? placeId : (currentRow.placeFromId || null);
                     const newPlaceToId = field === 'placeTo' ? placeId : (currentRow.placeToId || null);
@@ -3326,7 +3052,6 @@ const TransportApp = ({ userProfileData }) => {
                     }
                 }
                 await updateDoc(doc(window.db, 'transport', rowId), patch);
-
                 try {
                     let busIdForSync = null;
                     let dayKeyForSync = null;
@@ -3348,14 +3073,12 @@ const TransportApp = ({ userProfileData }) => {
                         };
                         await syncAllAffectedRowsForBus(busIdForSync, dayKeyForSync, rowId, overrides);
                     }
-                } catch (e) {
-                }
-
+                } catch (e) {}
                 return;
             }
-            
-            await updateDoc(doc(window.db, 'transport', rowId), { [field]: value });
-
+            await updateDoc(doc(window.db, 'transport', rowId), {
+                [field]: value
+            });
             try {
                 let busIdForSync = null;
                 let dayKeyForSync = null;
@@ -3369,10 +3092,10 @@ const TransportApp = ({ userProfileData }) => {
                     }
                 });
                 if (busIdForSync && dayKeyForSync) {
-                    // Overrides – aktuálne zmenené časy (aby sync videl nové hodnoty
-                    // skôr, než sa stihne aktualizovať busRows state z Firestore)
                     const overrides = {};
-                    overrides[rowId] = { [field]: value };
+                    overrides[rowId] = {
+                        [field]: value
+                    };
                     if (field === 'timeFrom' && value) {
                         const currentRow = (busRows[`${busIdForSync}|${dayKeyForSync}`] || [])
                             .find((r) => r.id === rowId);
@@ -3391,25 +3114,20 @@ const TransportApp = ({ userProfileData }) => {
                     }
                     await syncAllAffectedRowsForBus(busIdForSync, dayKeyForSync, rowId, overrides);
                 }
-            } catch (e) {
-            }
+            } catch (e) {}
         } catch (err) {
             window.showGlobalNotification('Nepodarilo sa uložiť zmenu.', 'error');
         }
     };
-
     const shiftBusRowsAfterChange = async (busId, dayKey, currentRowId, deltaMinutes) => {
         if (!window.db || !busId || !dayKey) return;
         if (!deltaMinutes || isNaN(deltaMinutes) || deltaMinutes === 0) return;
-    
         const rowsKey = `${busId}|${dayKey}`;
         const allRows = (busRows[rowsKey] || [])
             .slice()
             .sort((a, b) => (a.order || 0) - (b.order || 0));
-    
         const currentIdx = allRows.findIndex((r) => r.id === currentRowId);
         if (currentIdx === -1) return;
-    
         const shiftTime = (timeStr, delta) => {
             if (!timeStr || !/^\d{1,2}:\d{2}$/.test(timeStr)) return timeStr;
             const [h, m] = timeStr.split(':').map(Number);
@@ -3419,9 +3137,7 @@ const TransportApp = ({ userProfileData }) => {
             const endM = total % 60;
             return `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
         };
-    
         const updates = [];
-    
         for (let i = currentIdx + 1; i < allRows.length; i++) {
             const prev = allRows[i - 1];
             const curr = allRows[i];
@@ -3431,37 +3147,37 @@ const TransportApp = ({ userProfileData }) => {
                     break;
                 }
             }
-    
             const newTimeFrom = shiftTime(curr.timeFrom, deltaMinutes);
             const newTimeTo = shiftTime(curr.timeTo, deltaMinutes);
-    
             const patch = {};
             if (newTimeFrom !== curr.timeFrom) patch.timeFrom = newTimeFrom;
             if (newTimeTo !== curr.timeTo) patch.timeTo = newTimeTo;
-    
             if (Object.keys(patch).length > 0) {
-                updates.push({ id: curr.id, patch });
+                updates.push({
+                    id: curr.id,
+                    patch
+                });
             }
         }
-    
         if (updates.length === 0) return;
-    
         try {
             await Promise.all(
-                updates.map(({ id, patch }) =>
+                updates.map(({
+                        id,
+                        patch
+                    }) =>
                     updateDoc(doc(window.db, 'transport', id), patch)
                 )
             );
-
             try {
                 const syncPromises = [];
-                updates.forEach(({ id }) => {
+                updates.forEach(({
+                    id
+                }) => {
                     syncPromises.push(syncAllAffectedRowsForBus(busId, dayKey, id));
                 });
                 await Promise.all(syncPromises);
-            } catch (e) {
-            }
-
+            } catch (e) {}
             window.showGlobalNotification(
                 `Posunutých ${updates.length} nasledujúcich riadkov o ${deltaMinutes} min.`,
                 'info'
@@ -3470,119 +3186,98 @@ const TransportApp = ({ userProfileData }) => {
             window.showGlobalNotification('Nepodarilo sa posunúť nasledujúce riadky.', 'error');
         }
     };
-
     const resyncFollowingRowsAfterPlaceToChange = async (busId, dayKey, currentRowId) => {
         if (!window.db || !busId || !dayKey || !currentRowId) return;
-
         const rowsKey = `${busId}|${dayKey}`;
         const allRows = (busRows[rowsKey] || [])
             .slice()
             .sort((a, b) => (a.order || 0) - (b.order || 0));
-
         const currentIdx = allRows.findIndex((r) => r.id === currentRowId);
         if (currentIdx === -1) return;
-
         const currentRow = allRows[currentIdx];
-    
         const travelMinutes = getTravelMinutes(currentRow.placeFromId, currentRow.placeToId);
         if (travelMinutes == null) return;
         if (!currentRow.timeFrom || !/^\d{1,2}:\d{2}$/.test(currentRow.timeFrom)) return;
-    
         const [ch, cm] = currentRow.timeFrom.split(':').map(Number);
         const currentStartMin = ch * 60 + cm;
         let newCurrentEndMin = currentStartMin + travelMinutes;
         newCurrentEndMin = ((newCurrentEndMin % (24 * 60)) + (24 * 60)) % (24 * 60);
-    
         const toMinutes = (timeStr) => {
             if (!timeStr || !/^\d{1,2}:\d{2}$/.test(timeStr)) return null;
             const [h, m] = timeStr.split(':').map(Number);
             return h * 60 + m;
         };
-    
         const fromMinutes = (totalMin) => {
             const norm = ((totalMin % (24 * 60)) + (24 * 60)) % (24 * 60);
             const h = Math.floor(norm / 60);
             const m = norm % 60;
             return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
         };
-    
         const shiftTime = (timeStr, delta) => {
             const min = toMinutes(timeStr);
             if (min == null) return timeStr;
             return fromMinutes(min + delta);
         };
-    
         const updates = [];
         let prevRow = currentRow;
         let prevEndMin = newCurrentEndMin;
-    
         for (let i = currentIdx + 1; i < allRows.length; i++) {
             const curr = allRows[i];
-    
             const prevTimeToMin = prevEndMin;
             const currTimeFromMin = toMinutes(curr.timeFrom);
-    
             if (prevTimeToMin == null || currTimeFromMin == null) {
                 break;
             }
-    
             const originalPrevTimeToMin = toMinutes(allRows[i - 1].timeTo);
             const originalCurrTimeFromMin = currTimeFromMin;
-    
             let originalGap = null;
             if (originalPrevTimeToMin != null && originalCurrTimeFromMin != null) {
                 originalGap = originalCurrTimeFromMin - originalPrevTimeToMin;
                 if (originalGap < 0) originalGap += 24 * 60;
             }
-    
             if (originalGap != null && originalGap > 2) {
                 break;
             }
-    
             const gapToPreserve = originalGap != null && originalGap > 0 ? originalGap : 0;
             const newTimeFromMin = prevEndMin + gapToPreserve;
             const newTimeFromStr = fromMinutes(newTimeFromMin);
-    
             const currTravelMinutes = getTravelMinutes(curr.placeFromId, curr.placeToId);
             let newTimeToStr = curr.timeTo || '';
             let newEndMin = null;
-    
             if (currTravelMinutes != null) {
                 newEndMin = newTimeFromMin + currTravelMinutes;
                 newTimeToStr = fromMinutes(newEndMin);
             }
-    
             const patch = {};
             if (newTimeFromStr !== curr.timeFrom) patch.timeFrom = newTimeFromStr;
             if (currTravelMinutes != null && newTimeToStr !== curr.timeTo) patch.timeTo = newTimeToStr;
-    
             if (Object.keys(patch).length > 0) {
-                updates.push({ id: curr.id, patch });
+                updates.push({
+                    id: curr.id,
+                    patch
+                });
             }
-    
             prevEndMin = (newEndMin != null) ? newEndMin : newTimeFromMin;
         }
-    
         if (updates.length === 0) return;
-    
         try {
             await Promise.all(
-                updates.map(({ id, patch }) =>
+                updates.map(({
+                        id,
+                        patch
+                    }) =>
                     updateDoc(doc(window.db, 'transport', id), patch)
                 )
             );
-
             try {
-                // Zmenený riadok + všetky zmenené riadky → sync pre všetky dotknuté
                 const affectedRowIds = new Set([currentRowId]);
-                updates.forEach(({ id }) => affectedRowIds.add(id));
-
-                // Overrides – nové časy pre všetky zmenené riadky
+                updates.forEach(({
+                    id
+                }) => affectedRowIds.add(id));
                 const overrides = {};
                 const allRowsForOverrides = (busRows[`${busId}|${dayKey}`] || [])
                     .slice()
                     .sort((a, b) => (a.order || 0) - (b.order || 0));
-                // Zmenený riadok (currentRowId) – nové časy newTimeFrom/newTimeTo
                 const currentRowForOverride = allRowsForOverrides.find((r) => r.id === currentRowId);
                 if (currentRowForOverride) {
                     overrides[currentRowId] = {
@@ -3590,21 +3285,20 @@ const TransportApp = ({ userProfileData }) => {
                         timeTo: newTimeTo,
                     };
                 }
-                // Ostatné zmenené riadky – nové časy z updates
-                updates.forEach(({ id, patch }) => {
+                updates.forEach(({
+                    id,
+                    patch
+                }) => {
                     if (!overrides[id]) overrides[id] = {};
                     if (patch.timeFrom !== undefined) overrides[id].timeFrom = patch.timeFrom;
                     if (patch.timeTo !== undefined) overrides[id].timeTo = patch.timeTo;
                 });
-
                 const syncPromises = [];
                 affectedRowIds.forEach((rid) => {
                     syncPromises.push(syncAllAffectedRowsForBus(busId, dayKey, rid, overrides));
                 });
                 await Promise.all(syncPromises);
-            } catch (e) {
-            }
-
+            } catch (e) {}
             window.showGlobalNotification(
                 `Zosúladených ${updates.length} nasledujúcich riadkov.`,
                 'info'
@@ -3613,97 +3307,81 @@ const TransportApp = ({ userProfileData }) => {
             window.showGlobalNotification('Nepodarilo sa zosúladiť nasledujúce riadky.', 'error');
         }
     };
-
     const cascadeFollowingRowsAfterTimeFromChange = async (busId, dayKey, currentRowId, newTimeFrom, newTimeTo) => {
         if (!window.db || !busId || !dayKey || !currentRowId) return;
         if (!newTimeFrom || !/^\d{1,2}:\d{2}$/.test(newTimeFrom)) return;
         if (!newTimeTo || !/^\d{1,2}:\d{2}$/.test(newTimeTo)) return;
-    
         const rowsKey = `${busId}|${dayKey}`;
         const allRows = (busRows[rowsKey] || [])
             .slice()
             .sort((a, b) => (a.order || 0) - (b.order || 0));
-    
         const currentIdx = allRows.findIndex((r) => r.id === currentRowId);
         if (currentIdx === -1) return;
-    
         const toMinutes = (timeStr) => {
             if (!timeStr || !/^\d{1,2}:\d{2}$/.test(timeStr)) return null;
             const [h, m] = timeStr.split(':').map(Number);
             return h * 60 + m;
         };
-    
         const fromMinutes = (totalMin) => {
             const norm = ((totalMin % (24 * 60)) + (24 * 60)) % (24 * 60);
             const h = Math.floor(norm / 60);
             const m = norm % 60;
             return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
         };
-    
         let prevEndMin = toMinutes(newTimeTo);
         if (prevEndMin == null) return;
-    
         const updates = [];
-    
         for (let i = currentIdx + 1; i < allRows.length; i++) {
             const curr = allRows[i];
-    
             const originalPrevTimeToMin = toMinutes(allRows[i - 1].timeTo);
             const originalCurrTimeFromMin = toMinutes(curr.timeFrom);
-    
             let originalGap = null;
             if (originalPrevTimeToMin != null && originalCurrTimeFromMin != null) {
                 originalGap = originalCurrTimeFromMin - originalPrevTimeToMin;
                 if (originalGap < 0) originalGap += 24 * 60;
             }
-    
             if (originalGap != null && originalGap > 2) {
                 break;
             }
-    
             const newTimeFromMin = prevEndMin + 2;
             const newTimeFromStr = fromMinutes(newTimeFromMin);
-    
             const currTravelMinutes = getTravelMinutes(curr.placeFromId, curr.placeToId);
             let newTimeToStr = curr.timeTo || '';
             let newEndMin = null;
-    
             if (currTravelMinutes != null) {
                 newEndMin = newTimeFromMin + currTravelMinutes;
                 newTimeToStr = fromMinutes(newEndMin);
             }
-    
             const patch = {};
             if (newTimeFromStr !== curr.timeFrom) patch.timeFrom = newTimeFromStr;
             if (currTravelMinutes != null && newTimeToStr !== curr.timeTo) patch.timeTo = newTimeToStr;
-    
             if (Object.keys(patch).length > 0) {
-                updates.push({ id: curr.id, patch });
+                updates.push({
+                    id: curr.id,
+                    patch
+                });
             }
-    
             prevEndMin = (newEndMin != null) ? newEndMin : newTimeFromMin;
         }
-    
         if (updates.length === 0) return;
-    
         try {
             await Promise.all(
-                updates.map(({ id, patch }) =>
+                updates.map(({
+                        id,
+                        patch
+                    }) =>
                     updateDoc(doc(window.db, 'transport', id), patch)
                 )
             );
-
             try {
-                // Zmenený riadok + všetky zmenené riadky → sync pre všetky dotknuté
                 const affectedRowIds = new Set([currentRowId]);
-                updates.forEach(({ id }) => affectedRowIds.add(id));
-
-                // Overrides – nové časy pre všetky zmenené riadky
+                updates.forEach(({
+                    id
+                }) => affectedRowIds.add(id));
                 const overrides = {};
                 const allRowsForOverrides = (busRows[`${busId}|${dayKey}`] || [])
                     .slice()
                     .sort((a, b) => (a.order || 0) - (b.order || 0));
-                // Zmenený riadok (currentRowId) – nové časy newTimeFrom/newTimeTo
                 const currentRowForOverride = allRowsForOverrides.find((r) => r.id === currentRowId);
                 if (currentRowForOverride) {
                     overrides[currentRowId] = {
@@ -3711,21 +3389,20 @@ const TransportApp = ({ userProfileData }) => {
                         timeTo: newTimeTo,
                     };
                 }
-                // Ostatné zmenené riadky – nové časy z updates
-                updates.forEach(({ id, patch }) => {
+                updates.forEach(({
+                    id,
+                    patch
+                }) => {
                     if (!overrides[id]) overrides[id] = {};
                     if (patch.timeFrom !== undefined) overrides[id].timeFrom = patch.timeFrom;
                     if (patch.timeTo !== undefined) overrides[id].timeTo = patch.timeTo;
                 });
-
                 const syncPromises = [];
                 affectedRowIds.forEach((rid) => {
                     syncPromises.push(syncAllAffectedRowsForBus(busId, dayKey, rid, overrides));
                 });
                 await Promise.all(syncPromises);
-            } catch (e) {
-            }
-
+            } catch (e) {}
             window.showGlobalNotification(
                 `Zosúladených ${updates.length} nasledujúcich riadkov.`,
                 'info'
@@ -3734,35 +3411,28 @@ const TransportApp = ({ userProfileData }) => {
             window.showGlobalNotification('Nepodarilo sa zosúladiť nasledujúce riadky.', 'error');
         }
     };
-
     const shiftFollowingRowsAfterInvertedGap = async (busId, dayKey, gapRowPrevId, gapRowNextId) => {
         if (!window.db || !busId || !dayKey || !gapRowPrevId || !gapRowNextId) return;
-    
         const rowsKey = `${busId}|${dayKey}`;
         const allRows = (busRows[rowsKey] || [])
             .slice()
             .sort((a, b) => (a.order || 0) - (b.order || 0));
-    
         const prevIdx = allRows.findIndex((r) => r.id === gapRowPrevId);
         const nextIdx = allRows.findIndex((r) => r.id === gapRowNextId);
         if (prevIdx === -1 || nextIdx === -1 || nextIdx <= prevIdx) return;
-    
         const prevRow = allRows[prevIdx];
         const nextRow = allRows[nextIdx];
-    
         const toMinutes = (timeStr) => {
             if (!timeStr || !/^\d{1,2}:\d{2}$/.test(timeStr)) return null;
             const [h, m] = timeStr.split(':').map(Number);
             return h * 60 + m;
         };
-        
         const prevToMin = toMinutes(prevRow.timeTo);
         const nextFromMin = toMinutes(nextRow.timeFrom);
         if (prevToMin == null || nextFromMin == null) return;
-        
         const gap = Math.abs(nextFromMin - prevToMin);
-        if (gap <= 2) return;        
-        const deltaMinutes = gap + 2;    
+        if (gap <= 2) return;
+        const deltaMinutes = gap + 2;
         const shiftTime = (timeStr, delta) => {
             if (!timeStr || !/^\d{1,2}:\d{2}$/.test(timeStr)) return timeStr;
             const [h, m] = timeStr.split(':').map(Number);
@@ -3772,11 +3442,9 @@ const TransportApp = ({ userProfileData }) => {
             const endM = total % 60;
             return `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
         };
-    
         const updates = [];
         for (let i = nextIdx; i < allRows.length; i++) {
             const curr = allRows[i];
-    
             if (i > nextIdx) {
                 const prev = allRows[i - 1];
                 const betweenGap = getGapMinutes(prev.timeTo, curr.timeFrom);
@@ -3784,40 +3452,39 @@ const TransportApp = ({ userProfileData }) => {
                     break;
                 }
             }
-    
             const newTimeFrom = shiftTime(curr.timeFrom, deltaMinutes);
             const newTimeTo = shiftTime(curr.timeTo, deltaMinutes);
-    
             const patch = {};
             if (newTimeFrom !== curr.timeFrom) patch.timeFrom = newTimeFrom;
             if (newTimeTo !== curr.timeTo) patch.timeTo = newTimeTo;
-    
             if (Object.keys(patch).length > 0) {
-                updates.push({ id: curr.id, patch });
+                updates.push({
+                    id: curr.id,
+                    patch
+                });
             }
         }
-    
         if (updates.length === 0) return;
-    
         try {
             await Promise.all(
-                updates.map(({ id, patch }) =>
+                updates.map(({
+                        id,
+                        patch
+                    }) =>
                     updateDoc(doc(window.db, 'transport', id), patch)
                 )
             );
-
             try {
                 const affectedRowIds = new Set([gapRowPrevId, gapRowNextId]);
-                updates.forEach(({ id }) => affectedRowIds.add(id));
-
+                updates.forEach(({
+                    id
+                }) => affectedRowIds.add(id));
                 const syncPromises = [];
                 affectedRowIds.forEach((rid) => {
                     syncPromises.push(syncAllAffectedRowsForBus(busId, dayKey, rid));
                 });
                 await Promise.all(syncPromises);
-            } catch (e) {
-            }
-
+            } catch (e) {}
             window.showGlobalNotification(
                 `Posunutých ${updates.length} nasledujúcich riadkov o ${deltaMinutes} min (medzera ${gap} + 2).`,
                 'info'
@@ -3826,19 +3493,19 @@ const TransportApp = ({ userProfileData }) => {
             window.showGlobalNotification('Nepodarilo sa posunúť nasledujúce riadky.', 'error');
         }
     };
-
     const removeBusRow = async (rowId) => {
         if (!window.db || !rowId) return;
-        
         let busId = null;
         let dayKey = null;
         Object.entries(busRows || {}).forEach(([k, rows]) => {
             if (busId) return;
             const [bId, dK] = k.split('|');
             const r = (rows || []).find((x) => x.id === rowId);
-            if (r) { busId = bId; dayKey = dK; }
+            if (r) {
+                busId = bId;
+                dayKey = dK;
+            }
         });
-    
         if (!busId || !dayKey) {
             try {
                 await deleteDoc(doc(window.db, 'transport', rowId));
@@ -3848,17 +3515,14 @@ const TransportApp = ({ userProfileData }) => {
             }
             return;
         }
-    
         let stage = 'init';
-    
         try {
             const rowsKey = `${busId}|${dayKey}`;
             const removedRow = (busRows[rowsKey] || []).find((r) => r.id === rowId);
             const removedRowId = removedRow ? removedRow.rowId : null;
-            const removedOrder = removedRow
-                ? (parseOrderFromRowId(removedRow.rowId) ?? (Number(removedRow.order) || null))
-                : null;
-
+            const removedOrder = removedRow ?
+                (parseOrderFromRowId(removedRow.rowId) ?? (Number(removedRow.order) || null)) :
+                null;
             stage = 'detachTeamsOnRemovedRow';
             if (removedRowId) {
                 const parentsToDetach = new Set();
@@ -3873,7 +3537,6 @@ const TransportApp = ({ userProfileData }) => {
                     });
                     if (hasSegmentOnRow) parentsToDetach.add(parent.key);
                 });
-
                 for (const parentKey of parentsToDetach) {
                     try {
                         await updateParentTransfer(parentKey, (draft) => {
@@ -3896,19 +3559,15 @@ const TransportApp = ({ userProfileData }) => {
                                 };
                             });
                         });
-                    } catch (e) {
-                    }
+                    } catch (e) {}
                 }
             }
-
             stage = 'deleteDoc';
             await deleteDoc(doc(window.db, 'transport', rowId));
-    
             stage = 'shiftRemaining';
             const remaining = (busRows[rowsKey] || [])
                 .filter((r) => r.id !== rowId)
                 .sort((a, b) => (a.order || 0) - (b.order || 0));
-    
             const rowIdMap = {};
             const updates = [];
             remaining.forEach((r, i) => {
@@ -3923,7 +3582,6 @@ const TransportApp = ({ userProfileData }) => {
                 }
             });
             await Promise.all(updates);
-    
             const newRowsByRowId = new Map();
             remaining.forEach((r, i) => {
                 const newOrder = i + 1;
@@ -3934,8 +3592,7 @@ const TransportApp = ({ userProfileData }) => {
                     rowId: newRowId,
                 });
             });
-    
-                        stage = 'updateTransfersAfterRemove';
+            stage = 'updateTransfersAfterRemove';
             if (removedOrder != null) {
                 const docRef = doc(window.db, TRANSPORT_SETTINGS_COLLECTION, TRANSPORT_SETTINGS_DOC);
                 const snap = await getDoc(docRef);
@@ -3943,7 +3600,6 @@ const TransportApp = ({ userProfileData }) => {
                     const data = snap.data() || {};
                     const rawTransfers = data[TRANSPORT_TRANSFERS_FIELD] || {};
                     const tUpdates = {};
-
                     const shiftRowId = (rowIdStr) => {
                         if (!rowIdStr) return rowIdStr;
                         const parts = String(rowIdStr).split('__');
@@ -3956,17 +3612,11 @@ const TransportApp = ({ userProfileData }) => {
                         parts[parts.length - 1] = String(newOrderNum);
                         return parts.join('__');
                     };
-
-                    // NOVÉ: Pomocná – zisti nový rowId pre daný starý rowId.
-                    // Najprv skús rowIdMap (priame premapovanie z posunu riadkov),
-                    // inak použi shiftRowId (posun o -1).
                     const resolveNewRowId = (oldRowId) => {
                         if (!oldRowId) return oldRowId;
                         if (rowIdMap[oldRowId]) return rowIdMap[oldRowId];
                         return shiftRowId(oldRowId);
                     };
-
-                    // NOVÉ: Zoznam existujúcich rowId pre daný bus a deň PO zmazaní a posune.
                     const existingRowIdsAfterRemove = new Set();
                     Object.entries(busRows || {}).forEach(([busKey, rows]) => {
                         const [bId, dK] = busKey.split('|');
@@ -3977,38 +3627,25 @@ const TransportApp = ({ userProfileData }) => {
                             if (r.rowId) existingRowIdsAfterRemove.add(r.rowId);
                         });
                     });
-                    // Doplň aj nové rowId z remaining (pre istotu, keby busRows ešte nebol aktualizovaný)
                     remaining.forEach((r, i) => {
                         const newOrder = i + 1;
                         const newRowId = buildRowId(busId, dayKey, newOrder);
                         existingRowIdsAfterRemove.add(newRowId);
                     });
-
                     Object.entries(rawTransfers).forEach(([key, v]) => {
                         if (!v || !Array.isArray(v.segments)) return;
                         if (v.dayKey !== dayKey) return;
                         let changed = false;
-
-                        // NEW: effectiveParentRange pre kontrolu, či segment nie je mimo parenta
                         const effectiveParentRange = computeEffectiveParentRange(v);
-
                         const newSegments = v.segments.map((s) => {
                             if (s.busId !== busId) return s;
                             if (s.isWalking === true) return s;
-
                             const oldBoardingRowId = s.boardingRowId || null;
                             const oldAlightingRowId = s.alightingRowId || null;
-
-                            // NOVÉ: Vypočítaj nové rowId pre boarding aj alighting.
-                            // Ak starý rowId neexistuje v rowIdMap, skús shiftRowId.
-                            // Ale POZOR: ak starý rowId už neexistuje v existingRowIdsAfterRemove
-                            // a ani shiftRowId nevráti existujúci rowId, segment treba odpojiť.
                             let newBoardingRowId = oldBoardingRowId;
                             let newAlightingRowId = oldAlightingRowId;
-
                             if (oldBoardingRowId) {
                                 newBoardingRowId = resolveNewRowId(oldBoardingRowId);
-                                // Ak nový rowId neexistuje v množine existujúcich, skús ešte raz cez shiftRowId
                                 if (!existingRowIdsAfterRemove.has(newBoardingRowId)) {
                                     const shifted = shiftRowId(oldBoardingRowId);
                                     if (existingRowIdsAfterRemove.has(shifted)) {
@@ -4025,12 +3662,8 @@ const TransportApp = ({ userProfileData }) => {
                                     }
                                 }
                             }
-
-                            // NOVÉ: Ak sa nepodarilo nájsť platný nový rowId pre boarding alebo alighting,
-                            // segment treba odpojiť (riadok bol zmazaný a neexistuje náhrada).
                             const boardingRowFound = !oldBoardingRowId || existingRowIdsAfterRemove.has(newBoardingRowId);
                             const alightingRowFound = !oldAlightingRowId || existingRowIdsAfterRemove.has(newAlightingRowId);
-
                             if (!boardingRowFound || !alightingRowFound) {
                                 changed = true;
                                 return {
@@ -4044,34 +3677,26 @@ const TransportApp = ({ userProfileData }) => {
                                     when: null,
                                 };
                             }
-
                             const boardingRow = newBoardingRowId ? newRowsByRowId.get(newBoardingRowId) : null;
                             const alightingRow = newAlightingRowId ? newRowsByRowId.get(newAlightingRowId) : null;
-
-                            const boardingTs = boardingRow && boardingRow.timeFrom
-                                ? timeOnDayKeyToTs(dayKey, boardingRow.timeFrom)
-                                : null;
-                            const alightingTs = alightingRow && alightingRow.timeTo
-                                ? timeOnDayKeyToTs(dayKey, alightingRow.timeTo)
-                                : null;
-
+                            const boardingTs = boardingRow && boardingRow.timeFrom ?
+                                timeOnDayKeyToTs(dayKey, boardingRow.timeFrom) :
+                                null;
+                            const alightingTs = alightingRow && alightingRow.timeTo ?
+                                timeOnDayKeyToTs(dayKey, alightingRow.timeTo) :
+                                null;
                             const timesValid =
                                 boardingTs != null &&
                                 alightingTs != null &&
                                 alightingTs > boardingTs;
-
-                            // NOVÉ: Zisti, či sa časy segmentu naozaj zmenili oproti uloženým hodnotám.
                             const timesChanged =
                                 s.startTs !== boardingTs ||
                                 s.endTs !== alightingTs;
-
-                            // NEW: ak sú časy neplatné, alebo sa zmenili a sú mimo parent range, segment odpojiť
                             const outsideParent =
                                 timesChanged &&
                                 timesValid &&
                                 effectiveParentRange != null &&
                                 (boardingTs < effectiveParentRange.startTs || alightingTs > effectiveParentRange.endTs);
-
                             if (!timesValid || outsideParent) {
                                 changed = true;
                                 return {
@@ -4085,11 +3710,9 @@ const TransportApp = ({ userProfileData }) => {
                                     when: null,
                                 };
                             }
-
                             const rowIdsUnchanged =
                                 newBoardingRowId === oldBoardingRowId &&
                                 newAlightingRowId === oldAlightingRowId;
-
                             if (rowIdsUnchanged) {
                                 const newWhen = `${formatTsLocal(boardingTs)} – ${formatTsLocal(alightingTs)}`;
                                 if (
@@ -4107,9 +3730,7 @@ const TransportApp = ({ userProfileData }) => {
                                 }
                                 return s;
                             }
-
                             const newWhen = `${formatTsLocal(boardingTs)} – ${formatTsLocal(alightingTs)}`;
-
                             changed = true;
                             return {
                                 ...s,
@@ -4120,25 +3741,30 @@ const TransportApp = ({ userProfileData }) => {
                                 when: newWhen,
                             };
                         });
-                        if (changed) tUpdates[key] = { ...v, segments: newSegments };
+                        if (changed) tUpdates[key] = {
+                            ...v,
+                            segments: newSegments
+                        };
                     });
-
                     if (Object.keys(tUpdates).length > 0) {
-                        await setDoc(docRef, { [TRANSPORT_TRANSFERS_FIELD]: tUpdates }, { merge: true });
-
-                        // NOVÉ: Okamžite aktualizuj aj savedTransfersRef.current a savedTransfers state,
-                        // aby syncAssignedSegmentsForBusRow videl nové rowId skôr, než dorazí Firestore listener.
+                        await setDoc(docRef, {
+                            [TRANSPORT_TRANSFERS_FIELD]: tUpdates
+                        }, {
+                            merge: true
+                        });
                         const updatedTransfers = (savedTransfersRef.current || []).map((parent) => {
                             const patch = tUpdates[parent.key];
                             if (!patch) return parent;
-                            return { ...parent, ...patch };
+                            return {
+                                ...parent,
+                                ...patch
+                            };
                         });
                         savedTransfersRef.current = updatedTransfers;
                         setSavedTransfers(updatedTransfers);
                     }
                 }
             }
-
             stage = 'cleanupMissingSegments';
             {
                 const docRef = doc(window.db, TRANSPORT_SETTINGS_COLLECTION, TRANSPORT_SETTINGS_DOC);
@@ -4147,20 +3773,15 @@ const TransportApp = ({ userProfileData }) => {
                     const data = snap.data() || {};
                     const rawTransfers = data[TRANSPORT_TRANSFERS_FIELD] || {};
                     const tUpdates = {};
-
-                    // NOVÉ: Zoznam existujúcich rowId pre daný bus a deň PO zmazaní a posune.
-                    // Používame remaining (už posunuté riadky) + newRowsByRowId.
                     const existingRowIdsForDay = new Set();
                     remaining.forEach((r, i) => {
                         const newOrder = i + 1;
                         const newRowId = buildRowId(busId, dayKey, newOrder);
                         existingRowIdsForDay.add(newRowId);
                     });
-                    // Doplň aj z newRowsByRowId (pre istotu)
                     newRowsByRowId.forEach((_, rowIdKey) => {
                         existingRowIdsForDay.add(rowIdKey);
                     });
-
                     Object.entries(rawTransfers).forEach(([key, v]) => {
                         if (!v || !Array.isArray(v.segments)) return;
                         if (v.dayKey !== dayKey) return;
@@ -4169,13 +3790,10 @@ const TransportApp = ({ userProfileData }) => {
                             if (!s.busId) return s;
                             if (s.busId !== busId) return s;
                             if (s.isWalking === true) return s;
-
                             const bRowKey = s.boardingRowId ? s.boardingRowId : null;
                             const aRowKey = s.alightingRowId ? s.alightingRowId : null;
-
                             const bMissing = bRowKey && !existingRowIdsForDay.has(bRowKey);
                             const aMissing = aRowKey && !existingRowIdsForDay.has(aRowKey);
-
                             if (bMissing || aMissing) {
                                 changed = true;
                                 return {
@@ -4191,30 +3809,35 @@ const TransportApp = ({ userProfileData }) => {
                             }
                             return s;
                         });
-                        if (changed) tUpdates[key] = { ...v, segments: newSegments };
+                        if (changed) tUpdates[key] = {
+                            ...v,
+                            segments: newSegments
+                        };
                     });
-
                     if (Object.keys(tUpdates).length > 0) {
-                        await setDoc(docRef, { [TRANSPORT_TRANSFERS_FIELD]: tUpdates }, { merge: true });
-
-                        // NOVÉ: Okamžite aktualizuj aj savedTransfersRef.current a savedTransfers state.
+                        await setDoc(docRef, {
+                            [TRANSPORT_TRANSFERS_FIELD]: tUpdates
+                        }, {
+                            merge: true
+                        });
                         const updatedTransfers = (savedTransfersRef.current || []).map((parent) => {
                             const patch = tUpdates[parent.key];
                             if (!patch) return parent;
-                            return { ...parent, ...patch };
+                            return {
+                                ...parent,
+                                ...patch
+                            };
                         });
                         savedTransfersRef.current = updatedTransfers;
                         setSavedTransfers(updatedTransfers);
                     }
                 }
             }
-    
             window.showGlobalNotification('Riadok odstránený.', 'info');
         } catch (err) {
             window.showGlobalNotification(`Nepodarilo sa odstrániť riadok (${stage}): ` + (err?.message || err), 'error');
         }
     };
-
     const addMinutesToTime = (timeStr, minutes) => {
         if (!timeStr || !/^\d{1,2}:\d{2}$/.test(timeStr)) return '';
         if (minutes == null || isNaN(minutes)) return '';
@@ -4224,65 +3847,94 @@ const TransportApp = ({ userProfileData }) => {
         const endM = total % 60;
         return `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
     };
-    
     function getTravelMinutes(placeFrom, placeTo) {
         if (!placeFrom || !placeTo) {
             return null;
         }
-    
         const resolveToId = (val) => {
             if (!val) return null;
             const raw = String(val).trim();
-    
             if ((allPlacesRef.current || []).some((p) => p.id === raw)) {
                 return raw;
             }
             return resolvePlaceIdByName(raw);
         };
-    
         const fromId = resolveToId(placeFrom);
         const toId = resolveToId(placeTo);
-    
         const keyId = `${fromId}|${toId}`;
         const found = travelTimes[keyId];
-    
         if (found && found.minutes != null) {
             return Number(found.minutes);
         }
-    
         const reverseKey = `${toId}|${fromId}`;
         const reverseFound = travelTimes[reverseKey];
         if (reverseFound && reverseFound.minutes != null) {
             return Number(reverseFound.minutes);
         }
-    
         return null;
     }
-
     const renderBusRowsHeader = () => React.createElement(
         'thead',
         null,
         React.createElement(
-            'tr',
-            { className: 'bg-gray-100 text-xs font-semibold text-gray-700' },
-            React.createElement('th', { className: 'border border-gray-300 px-2 py-1', style: { width: '70px' } }, 'Od'),
-            React.createElement('th', { className: 'border border-gray-300 px-2 py-1', style: { width: '70px' } }, 'Do'),
-            React.createElement('th', { className: 'border border-gray-300 px-2 py-1', style: { width: '200px' } }, 'Miesto od'),
-            React.createElement('th', { className: 'border border-gray-300 px-2 py-1', style: { width: '200px' } }, 'Miesto do'),
-            React.createElement('th', { className: 'border border-gray-300 px-2 py-1' }, 'Nástup'),
-            React.createElement('th', { className: 'border border-gray-300 px-2 py-1' }, 'Výstup'),
-            React.createElement('th', { className: 'border border-gray-300 px-2 py-1', style: { width: '60px' } }, 'Počet'),
-            React.createElement('th', { className: 'border border-gray-300 px-2 py-1', style: { width: '60px' } }, 'Min'),
-            React.createElement('th', { className: 'border border-gray-300 px-2 py-1', style: { width: '36px' } }, '')
+            'tr', {
+                className: 'bg-gray-100 text-xs font-semibold text-gray-700'
+            },
+            React.createElement('th', {
+                className: 'border border-gray-300 px-2 py-1',
+                style: {
+                    width: '70px'
+                }
+            }, 'Od'),
+            React.createElement('th', {
+                className: 'border border-gray-300 px-2 py-1',
+                style: {
+                    width: '70px'
+                }
+            }, 'Do'),
+            React.createElement('th', {
+                className: 'border border-gray-300 px-2 py-1',
+                style: {
+                    width: '200px'
+                }
+            }, 'Miesto od'),
+            React.createElement('th', {
+                className: 'border border-gray-300 px-2 py-1',
+                style: {
+                    width: '200px'
+                }
+            }, 'Miesto do'),
+            React.createElement('th', {
+                className: 'border border-gray-300 px-2 py-1'
+            }, 'Nástup'),
+            React.createElement('th', {
+                className: 'border border-gray-300 px-2 py-1'
+            }, 'Výstup'),
+            React.createElement('th', {
+                className: 'border border-gray-300 px-2 py-1',
+                style: {
+                    width: '60px'
+                }
+            }, 'Počet'),
+            React.createElement('th', {
+                className: 'border border-gray-300 px-2 py-1',
+                style: {
+                    width: '60px'
+                }
+            }, 'Min'),
+            React.createElement('th', {
+                className: 'border border-gray-300 px-2 py-1',
+                style: {
+                    width: '36px'
+                }
+            }, '')
         )
     );
-
     const getTeamMembersCount = (teamKey) => {
         const parts = String(teamKey).split('|');
         const teamName = (parts[0] || '').trim();
         const category = (parts[1] || '').trim();
         if (!teamName || !category) return 0;
-
         const counts = getTeamCountsForTransfer(category, teamName);
         if (counts) {
             const total =
@@ -4293,28 +3945,22 @@ const TransportApp = ({ userProfileData }) => {
                 (counts.womenDrivers || 0);
             if (total > 0) return total;
         }
-
         const avg = getCategoryAverageForTransfer(category);
         if (avg != null) return avg;
-
         return 0;
     };
-
     const formatTimovLabel = (count) => {
         const n = Number(count) || 0;
         if (n === 1) return 'tím';
         if (n >= 2 && n <= 4) return 'tímy';
         return 'tímov';
     };
-
     const getTeamTooltipLabel = (teamKey) => {
         const parts = String(teamKey).split('|');
         const teamName = (parts[0] || '').trim();
         const category = (parts[1] || '').trim();
-    
         const counts = getTeamCountsForTransfer(category, teamName);
         let membersText = null;
-    
         if (counts) {
             const total =
                 (counts.players || 0) +
@@ -4329,28 +3975,27 @@ const TransportApp = ({ userProfileData }) => {
                 membersText = `${avg}`;
             }
         }
-    
         if (membersText != null) {
             return `${teamName} • ${membersText} členov`;
         }
-    
         return `${teamName}`;
     };
-
     const getTeamMembersInBusBetween = (busId, dayKey, boardingOrderInclusive, alightingOrderExclusive) => {
-        if (!busId || !dayKey) return { teams: [], total: 0 };
+        if (!busId || !dayKey) return {
+            teams: [],
+            total: 0
+        };
         if (boardingOrderInclusive == null || alightingOrderExclusive == null) {
-            return { teams: [], total: 0 };
+            return {
+                teams: [],
+                total: 0
+            };
         }
-    
         const inBus = new Set();
-    
         (savedTransfersRef.current || []).forEach((parent) => {
             if (parent.dayKey !== dayKey) return;
             if (parent.isWalking === true) return;
-    
             const effectiveCategory = cleanCategory(parent.category || '');
-    
             let effectiveTeamName = String(parent.teamName || '').trim();
             if (!effectiveTeamName && parent.teamUid != null && parent.teamIndex != null) {
                 const lookupKey = `${parent.teamUid}|${effectiveCategory}|${parent.teamIndex}`;
@@ -4365,57 +4010,50 @@ const TransportApp = ({ userProfileData }) => {
                 }
             }
             if (!effectiveTeamName) return;
-    
             (parent.segments || []).forEach((seg) => {
                 if (seg.busId !== busId) return;
                 if (seg.isWalking === true) return;
-    
                 const bOrder = parseOrderFromRowId(seg.boardingRowId);
                 const aOrder = parseOrderFromRowId(seg.alightingRowId);
                 if (bOrder == null || aOrder == null) return;
-    
                 let isInBus = false;
                 if (bOrder === aOrder) {
                     isInBus = (boardingOrderInclusive === bOrder && alightingOrderExclusive === aOrder);
                 } else {
                     isInBus = (bOrder <= boardingOrderInclusive && boardingOrderInclusive < aOrder);
                 }
-    
                 if (isInBus) {
                     inBus.add(`${effectiveTeamName}|${effectiveCategory}`);
                 }
             });
         });
-    
         const teams = [...inBus];
         const total = teams.reduce((sum, tk) => sum + getTeamMembersCount(tk), 0);
-        return { teams, total };
+        return {
+            teams,
+            total
+        };
     };
-
     const getTeamsInBusAfterRow = (busId, dayKey, rowId) => {
         const rowsKey = `${busId}|${dayKey}`;
         const allRows = (busRows[rowsKey] || [])
             .slice()
             .sort((a, b) => (a.order || 0) - (b.order || 0));
-    
         const currentRow = allRows.find((r) => r.id === rowId);
         if (!currentRow) return [];
-
         const currentOrder = parseOrderFromRowId(currentRow.rowId);
         if (currentOrder == null) return [];
-
-        const { teams } = getTeamMembersInBusBetween(busId, dayKey, currentOrder, currentOrder);
-
+        const {
+            teams
+        } = getTeamMembersInBusBetween(busId, dayKey, currentOrder, currentOrder);
         const result = teams.filter((teamKey) => {
             if (!selectedCategoryFilter) return true;
             const parts = String(teamKey).split('|');
             const cat = cleanCategory(parts[1] || '');
             return cat === cleanCategory(selectedCategoryFilter);
         });
-
         return result;
     };
-
     const getGapMinutes = (timeTo, timeFrom) => {
         if (!timeTo || !timeFrom) return null;
         const re = /^(\d{1,2}):(\d{2})$/;
@@ -4428,7 +4066,6 @@ const TransportApp = ({ userProfileData }) => {
         if (diff < 0) diff += 24 * 60;
         return diff;
     };
-
     const isSegmentCoveredByBusPath = (dayKey, teamName, category, fromId, toId) => {
         if (!fromId || !toId) return false;
         if (fromId === toId) return false;
@@ -4440,10 +4077,8 @@ const TransportApp = ({ userProfileData }) => {
                 (s) => s.fromId === fromId && s.toId === toId && s.busId && s.boardingRowId && s.alightingRowId
             );
         });
-
         return !!parent;
     };
-
     const renderBusRow = (row, busId, dayKey) => {
         const travelMinutes = getTravelMinutes(row.placeFromId, row.placeToId);
         const computedTimeTo = (() => {
@@ -4460,26 +4095,22 @@ const TransportApp = ({ userProfileData }) => {
             }
             return '';
         })();
-    
         const rowsKey = `${busId}|${dayKey}`;
         const allRows = (busRows[rowsKey] || [])
             .slice()
             .sort((a, b) => (a.order || 0) - (b.order || 0));
         const currentIdx = allRows.findIndex((r) => r.id === row.id);
         const prevRow = currentIdx > 0 ? allRows[currentIdx - 1] : null;
-        const nextRow = currentIdx !== -1 && currentIdx < allRows.length - 1
-            ? allRows[currentIdx + 1]
-            : null;
-    
+        const nextRow = currentIdx !== -1 && currentIdx < allRows.length - 1 ?
+            allRows[currentIdx + 1] :
+            null;
         const lockedPlaceFromId =
             prevRow && prevRow.placeToId ? prevRow.placeToId : null;
-        const lockedPlaceFrom = lockedPlaceFromId
-            ? (resolvePlaceNameById(lockedPlaceFromId) || '')
-            : null;
-    
+        const lockedPlaceFrom = lockedPlaceFromId ?
+            (resolvePlaceNameById(lockedPlaceFromId) || '') :
+            null;
         const inputCls = 'w-full px-1 py-1 text-sm border border-gray-300 rounded text-black focus:outline-none focus:ring-2 focus:ring-green-500';
         const selectCls = 'w-full px-1 py-1 text-sm border border-gray-300 rounded text-black bg-white focus:outline-none focus:ring-2 focus:ring-green-500';
-    
         const filterTeamsByCategory = (teams) => {
             if (!Array.isArray(teams)) return [];
             if (!selectedCategoryFilter) return teams;
@@ -4490,21 +4121,23 @@ const TransportApp = ({ userProfileData }) => {
                 return cat === targetCat;
             });
         };
-    
         const stopsOnlyForSelects = stopsList.filter(
             (s) => String(s.type || '').trim().toLowerCase() === 'zastavka'
         );
-
         const stopOptionsFrom = stopsOnlyForSelects.map((s) =>
-            React.createElement('option', { key: s.id, value: s.id }, s.name)
+            React.createElement('option', {
+                key: s.id,
+                value: s.id
+            }, s.name)
         );
-
         const stopOptionsTo = stopsOnlyForSelects
             .filter((s) => s.id !== row.placeFromId)
             .map((s) =>
-                React.createElement('option', { key: s.id, value: s.id }, s.name)
+                React.createElement('option', {
+                    key: s.id,
+                    value: s.id
+                }, s.name)
             );
-    
         const getTeamsForRowSide = (targetRowId, side) => {
             if (!targetRowId) return [];
             const resultSet = new Set();
@@ -4532,20 +4165,15 @@ const TransportApp = ({ userProfileData }) => {
             });
             return [...resultSet];
         };
-    
         const teamsAlightingHere = getTeamsForRowSide(row.rowId, 'out');
-        // filteredTeamsOut sa používa iba na zobrazenie v stĺpci Výstup
         const filteredTeamsOut = filterTeamsByCategory(teamsAlightingHere);
-
-        const teamsBoardingNextRow = nextRow
-            ? getTeamsForRowSide(nextRow.rowId, 'in')
-            : [];
+        const teamsBoardingNextRow = nextRow ?
+            getTeamsForRowSide(nextRow.rowId, 'in') :
+            [];
         const filteredTeamsBoardingNextRow = filterTeamsByCategory(teamsBoardingNextRow);
-
         const isPlaceToLockedByAlightingHere = teamsAlightingHere.length > 0;
         const isPlaceToLockedByBoardingNext = teamsBoardingNextRow.length > 0;
         const isPlaceToLocked = isPlaceToLockedByAlightingHere || isPlaceToLockedByBoardingNext;
-            
         const placeToLockTitle = (() => {
             if (isPlaceToLockedByAlightingHere) {
                 return 'Miesto do sa nedá meniť, pretože v tomto riadku vystupuje tím. Najprv odstráňte tímy zo stĺpca Výstup.';
@@ -4555,53 +4183,34 @@ const TransportApp = ({ userProfileData }) => {
             }
             return undefined;
         })();
-
-        // NOVÉ: Zisti, či má tento riadok nejaké tímy (v Nástupe alebo Výstupe).
         const teamsBoardingHereForLockCheck = getTeamsForRowSide(row.rowId, 'in');
         const hasAnyTeamsInRow =
             teamsBoardingHereForLockCheck.length > 0 ||
             teamsAlightingHere.length > 0;
-
-        // NOVÉ: Zisti, či má nasledujúci riadok nejaký tím v stĺpci Nástup.
-        // Pričom ak je nasledujúci riadok "červený" (gap > 2 min), kontrolujeme
-        // prvý riadok POD týmto červeným riadkom.
         const getNextRowBoardingTeams = () => {
             if (!nextRow) return [];
             const nextIdx = currentIdx + 1;
-
-            // Zisti, či je nasledujúci riadok červený (gap > 2 min)
             const rawGap = getGapMinutes(row.timeTo, nextRow.timeFrom);
             const isNextRowGap = rawGap != null && rawGap > 2;
-
             let targetRow = nextRow;
             let targetIdx = nextIdx;
-
             if (isNextRowGap) {
-                // Ak je červený, preskoč ho a ber prvý riadok pod ním
                 targetIdx = nextIdx + 1;
                 if (targetIdx >= allRows.length) return [];
                 targetRow = allRows[targetIdx];
             }
-
             return getTeamsForRowSide(targetRow.rowId, 'in');
         };
-
         const nextRowBoardingTeamsForLock = getNextRowBoardingTeams();
         const hasAnyTeamsInNextRow =
             nextRowBoardingTeamsForLock.length > 0;
-
-        // NOVÉ: Ak má aktuálny riadok tímy ALEBO nasledujúci riadok (prípadne prvý pod červeným)
-        // má tím v stĺpci Nástup, nezobrazíme červené X ani zelené +.
         const shouldHideRowActions =
             hasAnyTeamsInRow || hasAnyTeamsInNextRow;
-    
         const removeTeamSegment = async (teamKeyToRemove, clickSide, rowObj) => {
             if (!window.db || !busId || !dayKey || !rowObj?.id) return;
-    
             const [teamName, category] = String(teamKeyToRemove).split('|');
             const tn = String(teamName).trim();
             const cat = cleanCategory(category || '');
-    
             const targetParent = (savedTransfersRef.current || []).find((p) => {
                 if (p.dayKey !== dayKey) return false;
                 if (String(p.teamName || '').trim() !== tn) return false;
@@ -4612,16 +4221,13 @@ const TransportApp = ({ userProfileData }) => {
                     return s.alightingRowId === rowObj.rowId;
                 });
             });
-    
             if (!targetParent) {
                 window.showGlobalNotification('Segment sa nenašiel.', 'error');
                 return;
             }
-    
-            const originalParentWhen = targetParent.when && String(targetParent.when).trim() !== ''
-                ? targetParent.when
-                : null;
-    
+            const originalParentWhen = targetParent.when && String(targetParent.when).trim() !== '' ?
+                targetParent.when :
+                null;
             try {
                 await updateParentTransfer(targetParent.key, (draft) => {
                     draft.segments = draft.segments.map((s) => {
@@ -4652,22 +4258,23 @@ const TransportApp = ({ userProfileData }) => {
                         }
                         return s;
                     });
-    
                     if (originalParentWhen) {
                         draft.when = originalParentWhen;
                     }
                 });
-    
                 window.showGlobalNotification('Tím bol odstránený z autobusu.', 'info');
             } catch (err) {
                 window.showGlobalNotification('Nepodarilo sa odstrániť tím z busu.', 'error');
             }
         };
-    
         return React.createElement(
-            'tr',
-            { key: row.id, className: 'hover:bg-gray-50 group relative' },
-            React.createElement('td', { className: 'border border-gray-300 p-1' },
+            'tr', {
+                key: row.id,
+                className: 'hover:bg-gray-50 group relative'
+            },
+            React.createElement('td', {
+                    className: 'border border-gray-300 p-1'
+                },
                 React.createElement('input', {
                     type: 'time',
                     key: `timeFrom-${row.id}-${row.timeFrom || ''}`,
@@ -4676,14 +4283,11 @@ const TransportApp = ({ userProfileData }) => {
                         const newValue = e.target.value;
                         const oldValue = row.timeFrom || '';
                         if (newValue === oldValue) return;
-    
                         if (!newValue) {
                             await updateBusRowField(row.id, 'timeFrom', newValue);
                             return;
                         }
-    
                         await updateBusRowField(row.id, 'timeFrom', newValue);
-    
                         let newTimeTo = null;
                         const travelMinutes = getTravelMinutes(row.placeFromId, row.placeToId);
                         if (travelMinutes != null && /^\d{1,2}:\d{2}$/.test(newValue)) {
@@ -4697,7 +4301,6 @@ const TransportApp = ({ userProfileData }) => {
                                 await updateBusRowField(row.id, 'timeTo', newTimeTo);
                             }
                         }
-    
                         if (newTimeTo != null) {
                             cascadeFollowingRowsAfterTimeFromChange(busId, dayKey, row.id, newValue, newTimeTo);
                         }
@@ -4710,39 +4313,42 @@ const TransportApp = ({ userProfileData }) => {
                     className: inputCls,
                 })
             ),
-            React.createElement('td', { className: 'border border-gray-300 p-1' },
+            React.createElement('td', {
+                    className: 'border border-gray-300 p-1'
+                },
                 React.createElement('input', {
                     type: 'time',
                     value: computedTimeTo || '',
                     readOnly: true,
                     disabled: true,
-                    title: travelMinutes != null
-                        ? `Vypočítané: ${row.timeFrom || '—'} + ${travelMinutes} min`
-                        : 'Chýba trvanie jazdy medzi zastávkami',
+                    title: travelMinutes != null ?
+                        `Vypočítané: ${row.timeFrom || '—'} + ${travelMinutes} min` :
+                        'Chýba trvanie jazdy medzi zastávkami',
                     className: inputCls + ' bg-gray-100 cursor-not-allowed text-center font-semibold',
-                    style: { color: computedTimeTo ? '#1d4ed8' : '#9ca3af' },
+                    style: {
+                        color: computedTimeTo ? '#1d4ed8' : '#9ca3af'
+                    },
                 })
             ),
-            React.createElement('td', { className: 'border border-gray-300 p-1' },
-                lockedPlaceFrom != null
-                    ? React.createElement(
-                        'div',
-                        {
-                            className: 'w-full px-1 py-1 text-sm text-left font-semibold bg-gray-100 border border-gray-300 rounded text-gray-700 whitespace-nowrap overflow-hidden text-ellipsis',
-                            title: `Miesto od je automaticky nastavené z predchádzajúceho riadku (${lockedPlaceFrom}). Nedá sa meniť.`,
-                        },
-                        lockedPlaceFrom
-                    )
-                    : (() => {
-                        const teamsBoardingHereForPlaceFromLock = getTeamsForRowSide(row.rowId, 'in');
-                        const isPlaceFromLockedByBoardingHere =
-                            teamsBoardingHereForPlaceFromLock.length > 0;
-
-                        const placeFromLockTitle = isPlaceFromLockedByBoardingHere
-                            ? 'Miesto od sa nedá meniť, pretože v tomto riadku nastupuje tím. Najprv odstráňte tímy zo stĺpca Nástup.'
-                            : undefined;
-
-                        return React.createElement('select', {
+            React.createElement('td', {
+                    className: 'border border-gray-300 p-1'
+                },
+                lockedPlaceFrom != null ?
+                React.createElement(
+                    'div', {
+                        className: 'w-full px-1 py-1 text-sm text-left font-semibold bg-gray-100 border border-gray-300 rounded text-gray-700 whitespace-nowrap overflow-hidden text-ellipsis',
+                        title: `Miesto od je automaticky nastavené z predchádzajúceho riadku (${lockedPlaceFrom}). Nedá sa meniť.`,
+                    },
+                    lockedPlaceFrom
+                ) :
+                (() => {
+                    const teamsBoardingHereForPlaceFromLock = getTeamsForRowSide(row.rowId, 'in');
+                    const isPlaceFromLockedByBoardingHere =
+                        teamsBoardingHereForPlaceFromLock.length > 0;
+                    const placeFromLockTitle = isPlaceFromLockedByBoardingHere ?
+                        'Miesto od sa nedá meniť, pretože v tomto riadku nastupuje tím. Najprv odstráňte tímy zo stĺpca Nástup.' :
+                        undefined;
+                    return React.createElement('select', {
                             value: row.placeFromId || '',
                             disabled: isPlaceFromLockedByBoardingHere,
                             title: placeFromLockTitle,
@@ -4751,11 +4357,8 @@ const TransportApp = ({ userProfileData }) => {
                                 const newPlaceFromId = e.target.value;
                                 const oldPlaceFromId = row.placeFromId || '';
                                 if (newPlaceFromId === oldPlaceFromId) return;
-        
                                 await updateBusRowField(row.id, 'placeFrom', newPlaceFromId);
-        
                                 const currentPlaceToId = row.placeToId || null;
-        
                                 if (newPlaceFromId && currentPlaceToId && row.timeFrom && /^\d{1,2}:\d{2}$/.test(row.timeFrom)) {
                                     const travelMinutes = getTravelMinutes(newPlaceFromId, currentPlaceToId);
                                     if (travelMinutes != null) {
@@ -4771,66 +4374,80 @@ const TransportApp = ({ userProfileData }) => {
                                     }
                                 }
                             },
-                            className: isPlaceFromLockedByBoardingHere
-                                ? selectCls + ' bg-gray-100 text-gray-500 cursor-not-allowed opacity-70'
-                                : selectCls,
-                            style: isPlaceFromLockedByBoardingHere ? { cursor: 'not-allowed' } : undefined,
+                            className: isPlaceFromLockedByBoardingHere ?
+                                selectCls + ' bg-gray-100 text-gray-500 cursor-not-allowed opacity-70' :
+                                selectCls,
+                            style: isPlaceFromLockedByBoardingHere ? {
+                                cursor: 'not-allowed'
+                            } : undefined,
                         },
-                            React.createElement('option', { value: '' }, '— vyber zastávku —'),
-                            stopOptionsFrom
-                        );
-                    })()
+                        React.createElement('option', {
+                            value: ''
+                        }, '— vyber zastávku —'),
+                        stopOptionsFrom
+                    );
+                })()
             ),
-            React.createElement('td', { className: 'border border-gray-300 p-1' },
+            React.createElement('td', {
+                    className: 'border border-gray-300 p-1'
+                },
                 React.createElement('select', {
-                    value: row.placeToId || '',
-                    disabled: isPlaceToLocked,
-                    title: placeToLockTitle,
-                    onChange: async (e) => {
-                        if (isPlaceToLocked) return;
-                        const newPlaceToId = e.target.value;
-                        const oldPlaceToId = row.placeToId || '';
-                        if (newPlaceToId === oldPlaceToId) return;
-                        await updateBusRowField(row.id, 'placeTo', newPlaceToId);
-                        const currentPlaceFromId = row.placeFromId || null;
-                        if (currentPlaceFromId && newPlaceToId && row.timeFrom && /^\d{1,2}:\d{2}$/.test(row.timeFrom)) {
-                            const travelMinutes = getTravelMinutes(currentPlaceFromId, newPlaceToId);
-                            if (travelMinutes != null) {
-                                const [h, m] = row.timeFrom.split(':').map(Number);
-                                let total = h * 60 + m + travelMinutes;
-                                total = ((total % (24 * 60)) + (24 * 60)) % (24 * 60);
-                                const endH = Math.floor(total / 60);
-                                const endM = total % 60;
-                                const newTimeTo = `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
-                                if (newTimeTo !== (row.timeTo || '')) {
-                                    await updateBusRowField(row.id, 'timeTo', newTimeTo);
+                        value: row.placeToId || '',
+                        disabled: isPlaceToLocked,
+                        title: placeToLockTitle,
+                        onChange: async (e) => {
+                            if (isPlaceToLocked) return;
+                            const newPlaceToId = e.target.value;
+                            const oldPlaceToId = row.placeToId || '';
+                            if (newPlaceToId === oldPlaceToId) return;
+                            await updateBusRowField(row.id, 'placeTo', newPlaceToId);
+                            const currentPlaceFromId = row.placeFromId || null;
+                            if (currentPlaceFromId && newPlaceToId && row.timeFrom && /^\d{1,2}:\d{2}$/.test(row.timeFrom)) {
+                                const travelMinutes = getTravelMinutes(currentPlaceFromId, newPlaceToId);
+                                if (travelMinutes != null) {
+                                    const [h, m] = row.timeFrom.split(':').map(Number);
+                                    let total = h * 60 + m + travelMinutes;
+                                    total = ((total % (24 * 60)) + (24 * 60)) % (24 * 60);
+                                    const endH = Math.floor(total / 60);
+                                    const endM = total % 60;
+                                    const newTimeTo = `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
+                                    if (newTimeTo !== (row.timeTo || '')) {
+                                        await updateBusRowField(row.id, 'timeTo', newTimeTo);
+                                    }
                                 }
                             }
-                        }
-                        setTimeout(() => {
-                            resyncFollowingRowsAfterPlaceToChange(busId, dayKey, row.id);
-                        }, 300);
+                            setTimeout(() => {
+                                resyncFollowingRowsAfterPlaceToChange(busId, dayKey, row.id);
+                            }, 300);
+                        },
+                        className: isPlaceToLocked ?
+                            selectCls + ' bg-gray-100 text-gray-500 cursor-not-allowed opacity-70' :
+                            selectCls,
+                        style: isPlaceToLocked ? {
+                            cursor: 'not-allowed'
+                        } : undefined,
                     },
-                    className: isPlaceToLocked
-                        ? selectCls + ' bg-gray-100 text-gray-500 cursor-not-allowed opacity-70'
-                        : selectCls,
-                    style: isPlaceToLocked ? { cursor: 'not-allowed' } : undefined,
-                },
-                    React.createElement('option', { value: '' }, '— vyber zastávku —'),
+                    React.createElement('option', {
+                        value: ''
+                    }, '— vyber zastávku —'),
                     stopOptionsTo
                 )
             ),
-            React.createElement('td', { className: 'border border-gray-300 p-1 align-middle whitespace-nowrap' },
+            React.createElement('td', {
+                    className: 'border border-gray-300 p-1 align-middle whitespace-nowrap'
+                },
                 (() => {
                     const teamsBoardingHere = getTeamsForRowSide(row.rowId, 'in');
                     const filteredTeamsIn = filterTeamsByCategory(teamsBoardingHere);
-    
                     if (filteredTeamsIn.length === 0) {
-                        return React.createElement('span', { className: 'text-xs text-gray-400 italic' }, '—');
+                        return React.createElement('span', {
+                            className: 'text-xs text-gray-400 italic'
+                        }, '—');
                     }
                     return React.createElement(
-                        'div',
-                        { className: 'flex flex-nowrap gap-2 items-center' },
+                        'div', {
+                            className: 'flex flex-nowrap gap-2 items-center'
+                        },
                         filteredTeamsIn.map((tn, i) => {
                             const parts = String(tn).split('|');
                             const teamName = parts[0] || tn;
@@ -4839,43 +4456,14 @@ const TransportApp = ({ userProfileData }) => {
                             const teamLabel = shortcut || stripCategoryFromTeamName(teamName, teamCategory);
                             const textColor = getCategoryTextColor(teamCategory);
                             return React.createElement(
-                                'span',
-                                {
+                                'span', {
                                     key: `in-${i}`,
                                     onClick: () => removeTeamSegment(tn, 'in', row),
                                     title: getTeamTooltipLabel(tn),
                                     className: 'inline-flex items-center gap-1 text-sm font-semibold cursor-pointer hover:underline whitespace-nowrap',
-                                    style: { color: textColor }
-                                },
-                                teamLabel
-                            );
-                        })
-                    );
-                })()
-            ),
-            React.createElement('td', { className: 'border border-gray-300 p-1 align-middle whitespace-nowrap' },
-                (() => {
-                    if (filteredTeamsOut.length === 0) {
-                        return React.createElement('span', { className: 'text-xs text-gray-400 italic' }, '—');
-                    }
-                    return React.createElement(
-                        'div',
-                        { className: 'flex flex-nowrap gap-2 items-center' },
-                        filteredTeamsOut.map((tn, i) => {
-                            const parts = String(tn).split('|');
-                            const teamName = parts[0] || tn;
-                            const teamCategory = parts[1] || '';
-                            const shortcut = getTeamShortcut(teamCategory, teamName);
-                            const teamLabel = shortcut || stripCategoryFromTeamName(teamName, teamCategory);
-                            const textColor = getCategoryTextColor(teamCategory);
-                            return React.createElement(
-                                'span',
-                                {
-                                    key: `out-${i}`,
-                                    onClick: () => removeTeamSegment(tn, 'out', row),
-                                    title: getTeamTooltipLabel(tn),
-                                    className: 'inline-flex items-center gap-1 text-sm font-semibold cursor-pointer hover:underline whitespace-nowrap',
-                                    style: { color: textColor }
+                                    style: {
+                                        color: textColor
+                                    }
                                 },
                                 teamLabel
                             );
@@ -4884,22 +4472,59 @@ const TransportApp = ({ userProfileData }) => {
                 })()
             ),
             React.createElement('td', {
-                className: 'border border-gray-300 px-2 py-1 text-center text-sm font-semibold',
-                style: { color: '#1d4ed8' },
-                title: 'Počet členov tímov, ktoré sú v autobuse na tejto zastávke (tí, čo tu nastupujú, tí, čo tu vystupujú, aj tí, čo ešte ostávajú v buse).',
-            },
+                    className: 'border border-gray-300 p-1 align-middle whitespace-nowrap'
+                },
+                (() => {
+                    if (filteredTeamsOut.length === 0) {
+                        return React.createElement('span', {
+                            className: 'text-xs text-gray-400 italic'
+                        }, '—');
+                    }
+                    return React.createElement(
+                        'div', {
+                            className: 'flex flex-nowrap gap-2 items-center'
+                        },
+                        filteredTeamsOut.map((tn, i) => {
+                            const parts = String(tn).split('|');
+                            const teamName = parts[0] || tn;
+                            const teamCategory = parts[1] || '';
+                            const shortcut = getTeamShortcut(teamCategory, teamName);
+                            const teamLabel = shortcut || stripCategoryFromTeamName(teamName, teamCategory);
+                            const textColor = getCategoryTextColor(teamCategory);
+                            return React.createElement(
+                                'span', {
+                                    key: `out-${i}`,
+                                    onClick: () => removeTeamSegment(tn, 'out', row),
+                                    title: getTeamTooltipLabel(tn),
+                                    className: 'inline-flex items-center gap-1 text-sm font-semibold cursor-pointer hover:underline whitespace-nowrap',
+                                    style: {
+                                        color: textColor
+                                    }
+                                },
+                                teamLabel
+                            );
+                        })
+                    );
+                })()
+            ),
+            React.createElement('td', {
+                    className: 'border border-gray-300 px-2 py-1 text-center text-sm font-semibold',
+                    style: {
+                        color: '#1d4ed8'
+                    },
+                    title: 'Počet členov tímov, ktoré sú v autobuse na tejto zastávke (tí, čo tu nastupujú, tí, čo tu vystupujú, aj tí, čo ešte ostávajú v buse).',
+                },
                 (() => {
                     const currentOrder = parseOrderFromRowId(row.rowId);
                     if (currentOrder == null) {
-                        return React.createElement('span', { className: 'text-gray-400' }, '—');
+                        return React.createElement('span', {
+                            className: 'text-gray-400'
+                        }, '—');
                     }
-    
                     const teamsAtThisStop = new Set();
-    
                     (savedTransfersRef.current || []).forEach((parent) => {
                         if (parent.dayKey !== dayKey) return;
                         if (parent.isWalking === true) return;
-    
                         const effectiveCategory = cleanCategory(parent.category || '');
                         let effectiveTeamName = String(parent.teamName || '').trim();
                         if (!effectiveTeamName && parent.teamUid != null && parent.teamIndex != null) {
@@ -4908,33 +4533,30 @@ const TransportApp = ({ userProfileData }) => {
                             if (info && info.teamName) effectiveTeamName = info.teamName;
                         }
                         if (!effectiveTeamName) return;
-    
                         const teamKeyStr = `${effectiveTeamName}|${effectiveCategory}`;
-    
                         (parent.segments || []).forEach((seg) => {
                             if (seg.busId !== busId) return;
                             if (seg.isWalking === true) return;
-    
                             const bOrder = parseOrderFromRowId(seg.boardingRowId);
                             const aOrder = parseOrderFromRowId(seg.alightingRowId);
                             if (bOrder == null || aOrder == null) return;
-    
                             const isBoardingHere = (seg.boardingRowId === row.rowId) || (bOrder === currentOrder);
                             const isAlightingHere = (seg.alightingRowId === row.rowId) || (aOrder === currentOrder);
                             const isStillInBus = (bOrder < currentOrder && aOrder > currentOrder);
-    
                             if (isBoardingHere || isAlightingHere || isStillInBus) {
                                 teamsAtThisStop.add(teamKeyStr);
                             }
                         });
                     });
-    
                     if (teamsAtThisStop.size === 0) {
-                        return React.createElement('span', { className: 'text-gray-400' }, '—');
+                        return React.createElement('span', {
+                            className: 'text-gray-400'
+                        }, '—');
                     }
-    
                     const total = [...teamsAtThisStop].reduce((sum, tk) => sum + getTeamMembersCount(tk), 0);
-                    return total > 0 ? total : React.createElement('span', { className: 'text-gray-400' }, '—');
+                    return total > 0 ? total : React.createElement('span', {
+                        className: 'text-gray-400'
+                    }, '—');
                 })()
             ),
             React.createElement('td', {
@@ -4993,40 +4615,32 @@ const TransportApp = ({ userProfileData }) => {
                 if (diff < 0) diff += 24 * 60;
                 return diff;
             })()),
-            React.createElement('td', { className: 'border border-gray-300 p-1 text-center' },
-                // NOVÉ: Červené X (mazanie riadku) sa zobrazí len ak riadok ani nasledujúci riadok
-                // (prípadne prvý pod červeným) nemá žiadny tím.
+            React.createElement('td', {
+                    className: 'border border-gray-300 p-1 text-center'
+                },
                 !shouldHideRowActions &&
-                    React.createElement('button', {
-                        type: 'button',
-                        onClick: () => removeBusRow(row.id),
-                        className: 'text-red-600 hover:text-red-800 hover:bg-red-50 rounded w-7 h-7 flex items-center justify-center mx-auto',
-                        title: 'Odstrániť riadok',
-                    }, React.createElement('i', { className: 'fa-solid fa-xmark' })),
-                // NOVÉ: Zelené "+" – zobrazí sa VŽDY, keď ide o posledný riadok,
-                // alebo keď je riadok bez tímov (shouldHideRowActions === false).
-                // Pri poslednom riadku sa zobrazí aj napriek tomu, že v ňom vystupuje tím.
+                React.createElement('button', {
+                    type: 'button',
+                    onClick: () => removeBusRow(row.id),
+                    className: 'text-red-600 hover:text-red-800 hover:bg-red-50 rounded w-7 h-7 flex items-center justify-center mx-auto',
+                    title: 'Odstrániť riadok',
+                }, React.createElement('i', {
+                    className: 'fa-solid fa-xmark'
+                })),
                 (() => {
                     const effectivePlaceFromId = lockedPlaceFromId || row.placeFromId || null;
                     const hasPlaceFrom = !!effectivePlaceFromId;
                     const hasPlaceTo = !!row.placeToId;
                     const canInsertRow = hasPlaceFrom && hasPlaceTo;
-                
                     if (!canInsertRow) {
                         return null;
                     }
-                
                     const isLastRow = !nextRow;
-                    // Zelené "+" zobrazíme len ak ide o posledný riadok ALEBO riadok nemá tímy
-                    // (t. j. shouldHideRowActions === false).
                     if (!isLastRow && shouldHideRowActions) {
                         return null;
                     }
-                
-                    // Pevná hodnota bottom pre všetky riadky (aj posledný).
                     return React.createElement(
-                        'div',
-                        {
+                        'div', {
                             className: 'absolute left-1/2 -translate-x-1/2 pointer-events-none',
                             style: {
                                 bottom: '-12px',
@@ -5034,8 +4648,7 @@ const TransportApp = ({ userProfileData }) => {
                             }
                         },
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 type: 'button',
                                 onClick: async () => {
                                     const rowsKey = `${busId}|${dayKey}`;
@@ -5045,49 +4658,49 @@ const TransportApp = ({ userProfileData }) => {
                                     const idx = allRows.findIndex((r) => r.id === row.id);
                                     if (idx === -1) return;
                                     const nextRow = allRows[idx + 1];
-                                    const realBus = buses.find((b) => b.id === busId) || { id: busId, name: '' };
+                                    const realBus = buses.find((b) => b.id === busId) || {
+                                        id: busId,
+                                        name: ''
+                                    };
                                     if (!nextRow) {
                                         await addBusRow(realBus, dayKey);
                                         return;
                                     }
                                     await insertBusRowBetween(realBus, dayKey, row, nextRow);
                                 },
-                                className:
-                                    'pointer-events-auto w-6 h-6 rounded-full bg-green-600 text-white shadow-md ' +
+                                className: 'pointer-events-auto w-6 h-6 rounded-full bg-green-600 text-white shadow-md ' +
                                     'hover:bg-green-700 active:scale-95 transition-all duration-150 ' +
                                     'flex items-center justify-center opacity-0 group-hover:opacity-100',
                             },
-                            React.createElement('i', { className: 'fa-solid fa-plus text-[10px]' })
+                            React.createElement('i', {
+                                className: 'fa-solid fa-plus text-[10px]'
+                            })
                         )
                     );
                 })()
             )
         );
     };
-    
     const addNewBus = async () => {
         if (!window.db || busSaving) return;
         setBusSaving(true);
         try {
             const existingNumbers = new Set(
                 buses
-                    .map((b) => Number(b.number))
-                    .filter((n) => Number.isFinite(n) && n > 0)
-                    .map((n) => Math.floor(n))
+                .map((b) => Number(b.number))
+                .filter((n) => Number.isFinite(n) && n > 0)
+                .map((n) => Math.floor(n))
             );
-    
             let nextNumber = 1;
             while (existingNumbers.has(nextNumber)) {
                 nextNumber += 1;
             }
-
             const docRef = doc(collection(window.db, 'transport'));
             await setDoc(docRef, {
                 type: 'bus',
                 number: nextNumber,
                 name: `Bus ${nextNumber}`,
             });
-    
             window.showGlobalNotification(`Pridaný Bus ${nextNumber}.`, 'success');
         } catch (err) {
             window.showGlobalNotification('Nepodarilo sa pridať autobus.', 'error');
@@ -5095,7 +4708,6 @@ const TransportApp = ({ userProfileData }) => {
             setBusSaving(false);
         }
     };
-
     const removeBus = async (bus) => {
         if (!window.db || !bus) return;
         try {
@@ -5110,7 +4722,6 @@ const TransportApp = ({ userProfileData }) => {
                 });
                 if (hasSegmentOnBus) parentsToDetach.add(parent.key);
             });
-
             for (const parentKey of parentsToDetach) {
                 try {
                     await updateParentTransfer(parentKey, (draft) => {
@@ -5129,28 +4740,26 @@ const TransportApp = ({ userProfileData }) => {
                             };
                         });
                     });
-                } catch (e) {
-                }
+                } catch (e) {}
             }
-
             await deleteDoc(doc(window.db, 'transport', bus.id));
             window.showGlobalNotification(`${bus.name} bol odstránený.`, 'info');
         } catch (err) {
             window.showGlobalNotification('Nepodarilo sa odstrániť autobus.', 'error');
         }
     };
-
-    const deleteTransfers = async ({ categoryId, categoryName }) => {
+    const deleteTransfers = async ({
+        categoryId,
+        categoryName
+    }) => {
         if (!window.db) {
             window.showGlobalNotification('Databáza nie je inicializovaná', 'error');
             return;
         }
         try {
             const targetCat = cleanCategory(categoryName);
-
             const docRef = doc(window.db, TRANSPORT_SETTINGS_COLLECTION, TRANSPORT_SETTINGS_DOC);
             const snap = await getDoc(docRef);
-
             let keysToDelete = [];
             if (snap.exists()) {
                 const data = snap.data() || {};
@@ -5162,40 +4771,33 @@ const TransportApp = ({ userProfileData }) => {
                     }
                 });
             }
-
             if (keysToDelete.length > 0) {
                 const transfersPatch = {};
                 keysToDelete.forEach((key) => {
                     transfersPatch[key] = deleteField();
                 });
                 await setDoc(
-                    docRef,
-                    {
+                    docRef, {
                         [TRANSPORT_TRANSFERS_FIELD]: transfersPatch,
-                    },
-                    { merge: true }
+                    }, {
+                        merge: true
+                    }
                 );
             }
-
             const rowsUpdates = {};
             let rowsTouchedCount = 0;
-
             Object.entries(busRows || {}).forEach(([busKey, rows]) => {
                 (rows || []).forEach((row) => {
                     const currentTeamsIn = Array.isArray(row.teamsIn) ? row.teamsIn : [];
                     const currentTeamsOut = Array.isArray(row.teamsOut) ? row.teamsOut : [];
-
                     const isFromTargetCategory = (teamKey) => {
                         const [tn, cat] = String(teamKey).split('|');
                         return cleanCategory(cat || '') === targetCat;
                     };
-
                     const newTeamsIn = currentTeamsIn.filter((tk) => !isFromTargetCategory(tk));
                     const newTeamsOut = currentTeamsOut.filter((tk) => !isFromTargetCategory(tk));
-
                     const teamsInChanged = newTeamsIn.length !== currentTeamsIn.length;
                     const teamsOutChanged = newTeamsOut.length !== currentTeamsOut.length;
-
                     if (teamsInChanged || teamsOutChanged) {
                         const patch = {};
                         if (teamsInChanged) patch.teamsIn = newTeamsIn;
@@ -5205,14 +4807,12 @@ const TransportApp = ({ userProfileData }) => {
                     }
                 });
             });
-
             if (rowsTouchedCount > 0) {
                 const promises = Object.entries(rowsUpdates).map(([rid, patch]) =>
                     updateDoc(doc(window.db, 'transport', rid), patch)
                 );
                 await Promise.all(promises);
             }
-
             if (keysToDelete.length === 0 && rowsTouchedCount === 0) {
                 window.showGlobalNotification(
                     `Pre kategóriu ${categoryName} neexistujú žiadne presuny ani priradenia na zmazanie.`,
@@ -5220,7 +4820,6 @@ const TransportApp = ({ userProfileData }) => {
                 );
                 return;
             }
-
             const parts = [];
             if (keysToDelete.length > 0) {
                 parts.push(`${keysToDelete.length} presunov`);
@@ -5228,7 +4827,6 @@ const TransportApp = ({ userProfileData }) => {
             if (rowsTouchedCount > 0) {
                 parts.push(`${rowsTouchedCount} priradení v autobusoch`);
             }
-
             window.showGlobalNotification(
                 `Zmazané pre kategóriu ${categoryName}: ${parts.join(', ')}.`,
                 'success'
@@ -5237,13 +4835,11 @@ const TransportApp = ({ userProfileData }) => {
             window.showGlobalNotification('Nepodarilo sa zmazať presuny.', 'error');
         }
     };
-
     const deleteSingleTransfer = async (transfer) => {
         if (!window.db || !transfer) return;
         setDeleteTransferSaving(true);
         try {
             const isSegment = !!transfer._parentKey;
-    
             if (isSegment) {
                 const parentKey = transfer._parentKey;
                 const parent = savedTransfersRef.current.find((s) => s.key === parentKey);
@@ -5252,29 +4848,26 @@ const TransportApp = ({ userProfileData }) => {
                     setDeleteTransferModal(null);
                     return;
                 }
-    
                 const segFromId = transfer.fromId || null;
                 const segToId = transfer.toId || null;
-    
                 const draft = {
                     ...parent,
-                    segments: Array.isArray(parent.segments)
-                        ? parent.segments.map((s) => ({ ...s }))
-                        : buildDefaultSegments(parent),
-                    intermediateStopIds: Array.isArray(parent.intermediateStopIds)
-                        ? [...parent.intermediateStopIds]
-                        : [],
+                    segments: Array.isArray(parent.segments) ?
+                        parent.segments.map((s) => ({
+                            ...s
+                        })) :
+                        buildDefaultSegments(parent),
+                    intermediateStopIds: Array.isArray(parent.intermediateStopIds) ?
+                        [...parent.intermediateStopIds] :
+                        [],
                 };
-    
                 const segIdx = findSegmentIndex(draft.segments, segFromId, segToId);
                 if (segIdx === -1) {
                     window.showGlobalNotification('Segment sa nenašiel v parentovi.', 'error');
                     setDeleteTransferModal(null);
                     return;
                 }
-    
                 draft.segments.splice(segIdx, 1);
-    
                 const fromId = draft.fromId || null;
                 const toId = draft.toId || null;
                 const routeIds = [];
@@ -5286,41 +4879,40 @@ const TransportApp = ({ userProfileData }) => {
                     if (routeIds[0] !== fromId) routeIds.unshift(fromId);
                     if (routeIds[routeIds.length - 1] !== toId) routeIds.push(toId);
                 }
-    
                 const newIntermediateStops = routeIds
                     .slice(1, -1)
                     .filter((id) => id && id !== fromId && id !== toId);
-    
                 draft.intermediateStopIds = newIntermediateStops;
-    
                 if (draft.segments.length <= 1) {
                     draft.intermediateStopIds = [];
                 }
-    
                 recomputeParentSegmentsInPlace(draft);
-
                 const parentOriginalWhen = parent.when && String(parent.when).trim() !== '' ? parent.when : '';
                 if ((!draft.when || String(draft.when).trim() === '') && parentOriginalWhen) {
                     draft.when = parentOriginalWhen;
                 }
-
                 if (draft.segments.length === 0) {
                     const docRef = doc(window.db, TRANSPORT_SETTINGS_COLLECTION, TRANSPORT_SETTINGS_DOC);
                     await setDoc(
-                        docRef,
-                        { [TRANSPORT_TRANSFERS_FIELD]: { [parentKey]: deleteField() } },
-                        { merge: true }
+                        docRef, {
+                            [TRANSPORT_TRANSFERS_FIELD]: {
+                                [parentKey]: deleteField()
+                            }
+                        }, {
+                            merge: true
+                        }
                     );
                 } else {
                     await updateParentTransfer(parentKey, (d) => {
-                        d.segments = draft.segments.map((s) => ({ ...s }));
+                        d.segments = draft.segments.map((s) => ({
+                            ...s
+                        }));
                         d.intermediateStopIds = draft.intermediateStopIds;
                         if (draft.when && String(draft.when).trim() !== '') {
                             d.when = draft.when;
                         }
                     });
                 }
-    
                 const fromName = resolvePlaceNameById(segFromId) || '';
                 const toName = resolvePlaceNameById(segToId) || '';
                 window.showGlobalNotification(
@@ -5330,13 +4922,16 @@ const TransportApp = ({ userProfileData }) => {
                 setDeleteTransferModal(null);
                 return;
             }
-    
             const parentKey = transfer.key;
             const docRef = doc(window.db, TRANSPORT_SETTINGS_COLLECTION, TRANSPORT_SETTINGS_DOC);
             await setDoc(
-                docRef,
-                { [TRANSPORT_TRANSFERS_FIELD]: { [parentKey]: deleteField() } },
-                { merge: true }
+                docRef, {
+                    [TRANSPORT_TRANSFERS_FIELD]: {
+                        [parentKey]: deleteField()
+                    }
+                }, {
+                    merge: true
+                }
             );
             const fromName = resolvePlaceNameById(transfer.fromId) || '';
             const toName = resolvePlaceNameById(transfer.toId) || '';
@@ -5351,27 +4946,21 @@ const TransportApp = ({ userProfileData }) => {
             setDeleteTransferSaving(false);
         }
     };
-
     const saveEditedTransfer = async () => {
         if (!window.db || !editingTransfer) return;
         const original = editingTransfer;
-    
         const stopIds = (editingTransferStops || [])
             .map((s) => resolvePlaceIdByName(s))
             .filter(Boolean);
-    
         const parentKey = original._parentKey || original.key;
-    
         const originalWhen = (() => {
             const parentRec = savedTransfersRef.current.find((s) => s.key === parentKey);
             if (parentRec && parentRec.when && String(parentRec.when).trim() !== '') {
                 return parentRec.when;
             }
-    
             if (original.when && String(original.when).trim() !== '') {
                 return original.when;
             }
-    
             if (parentRec && Array.isArray(parentRec.segments) && parentRec.segments.length > 0) {
                 let earliestStart = null;
                 let latestEnd = null;
@@ -5391,7 +4980,6 @@ const TransportApp = ({ userProfileData }) => {
                     return formatTsLocal(latestEnd);
                 }
             }
-    
             if (Array.isArray(original.segments) && original.segments.length > 0) {
                 let earliestStart = null;
                 let latestEnd = null;
@@ -5411,31 +4999,28 @@ const TransportApp = ({ userProfileData }) => {
                     return formatTsLocal(latestEnd);
                 }
             }
-    
             return null;
         })();
-    
         setEditingTransferSaving(true);
         try {
             const parentRec = savedTransfersRef.current.find((s) => s.key === parentKey);
             if (!parentRec) {
                 throw new Error('Parent presun sa nenašiel');
             }
-
             const draft = {
                 ...parentRec,
-                segments: Array.isArray(parentRec.segments)
-                    ? parentRec.segments.map((s) => ({ ...s }))
-                    : buildDefaultSegments(parentRec),
+                segments: Array.isArray(parentRec.segments) ?
+                    parentRec.segments.map((s) => ({
+                        ...s
+                    })) :
+                    buildDefaultSegments(parentRec),
             };
-
             if (stopIds.length === 0) {
                 draft.intermediateStopIds = [];
                 draft.segments = buildDefaultSegments({
                     ...draft,
                     intermediateStopIds: [],
                 });
-
                 const oldSegments = Array.isArray(original.segments) ? original.segments : [];
                 draft.segments.forEach((s) => {
                     const old = oldSegments.find(
@@ -5447,8 +5032,10 @@ const TransportApp = ({ userProfileData }) => {
                 });
             } else {
                 draft.intermediateStopIds = stopIds;
-                draft.segments = buildDefaultSegments({ ...draft, intermediateStopIds: stopIds });
-
+                draft.segments = buildDefaultSegments({
+                    ...draft,
+                    intermediateStopIds: stopIds
+                });
                 const oldSegments = Array.isArray(original.segments) ? original.segments : [];
                 draft.segments.forEach((s) => {
                     const old = oldSegments.find(
@@ -5459,41 +5046,38 @@ const TransportApp = ({ userProfileData }) => {
                     }
                 });
             }
-
             if (originalWhen && originalWhen.trim() !== '') {
                 draft.when = originalWhen;
             }
-
             recomputeParentSegmentsInPlace(draft);
-
             await updateParentTransfer(parentKey, (d) => {
                 d.intermediateStopIds = draft.intermediateStopIds;
-                d.segments = draft.segments.map((s) => ({ ...s }));
+                d.segments = draft.segments.map((s) => ({
+                    ...s
+                }));
                 d.when = draft.when;
             });
-
             const updatedTransfer = {
                 ...parentRec,
                 intermediateStopIds: Array.isArray(draft.intermediateStopIds) ? [...draft.intermediateStopIds] : [],
-                segments: (draft.segments || []).map((s) => ({ ...s })),
+                segments: (draft.segments || []).map((s) => ({
+                    ...s
+                })),
                 when: draft.when,
-                intermediateStops: Array.isArray(draft.intermediateStopIds)
-                    ? draft.intermediateStopIds.map(resolvePlaceNameById)
-                    : [],
+                intermediateStops: Array.isArray(draft.intermediateStopIds) ?
+                    draft.intermediateStopIds.map(resolvePlaceNameById) :
+                    [],
             };
-
             const updatedTransfers = (savedTransfersRef.current || []).map((t) =>
                 t.key === parentKey ? updatedTransfer : t
             );
             savedTransfersRef.current = updatedTransfers;
             setSavedTransfers(updatedTransfers);
-
             await window.TransportGenerator.applyWalkingRulesToParent(parentKey);
-    
             window.showGlobalNotification(
-                stopIds.length > 0
-                    ? `Presun bol upravený (${stopIds.length} medzizastávok).`
-                    : 'Medzizastávky boli odstránené.',
+                stopIds.length > 0 ?
+                `Presun bol upravený (${stopIds.length} medzizastávok).` :
+                'Medzizastávky boli odstránené.',
                 'success'
             );
             setEditingTransfer(null);
@@ -5505,20 +5089,15 @@ const TransportApp = ({ userProfileData }) => {
             setEditingTransferSaving(false);
         }
     };
-
     const buildExpandedTransfersForFilter = () => {
         const result = [];
-        
         (savedTransfersRef.current || []).forEach((parent) => {
             if (parent._parentKey && parent._parentKey !== parent.key) return;
-            
             const stopsIds = Array.isArray(parent.intermediateStopIds) ? parent.intermediateStopIds : [];
             const parentSegments = Array.isArray(parent.segments) ? parent.segments : [];
             const hasMultipleSegments = parentSegments.length > 1;
             const shouldSplitIntoSegments = stopsIds.length > 0 || hasMultipleSegments;
-            
             if (!shouldSplitIntoSegments) {
-                // Priamy presun – jeden segment
                 result.push({
                     parentKey: parent.key,
                     parent,
@@ -5528,15 +5107,12 @@ const TransportApp = ({ userProfileData }) => {
                 });
                 return;
             }
-            
-            // Rozdelenie na segmenty
             const routeIdsRaw = [parent.fromId, ...stopsIds, parent.toId].filter(Boolean);
             const routeIds = [];
             routeIdsRaw.forEach((id) => {
                 if (routeIds.length === 0 || routeIds[routeIds.length - 1] !== id) routeIds.push(id);
             });
             if (routeIds.length < 2) return;
-            
             for (let i = 0; i < routeIds.length - 1; i++) {
                 result.push({
                     parentKey: parent.key,
@@ -5547,24 +5123,20 @@ const TransportApp = ({ userProfileData }) => {
                 });
             }
         });
-        
         return result;
     };
-
     const computeBulkCandidateParents = (options = {}) => {
         const {
             dayKeyFilter = selectedDayKey || null,
-            categoryFilter = selectedCategoryFilter ? cleanCategory(selectedCategoryFilter) : null,
-            fromPlaceFilter = selectedFromPlaceFilter || null,
-            toPlaceFilter = selectedToPlaceFilter || null,
-            currentStopId = bulkIntermediateStopId,
-            side = 'from',   // NOVÉ
+                categoryFilter = selectedCategoryFilter ? cleanCategory(selectedCategoryFilter) : null,
+                fromPlaceFilter = selectedFromPlaceFilter || null,
+                toPlaceFilter = selectedToPlaceFilter || null,
+                currentStopId = bulkIntermediateStopId,
+                side = 'from',
         } = options;
-    
-        const stopNormToCheck = currentStopId
-            ? normalizePlaceName(resolvePlaceNameById(currentStopId) || '')
-            : '';
-    
+        const stopNormToCheck = currentStopId ?
+            normalizePlaceName(resolvePlaceNameById(currentStopId) || '') :
+            '';
         const parentAlreadyContainsStop = (t) => {
             if (!t) return false;
             if (!stopNormToCheck) return false;
@@ -5573,49 +5145,35 @@ const TransportApp = ({ userProfileData }) => {
                 const n = normalizePlaceName(resolvePlaceNameById(placeId) || '');
                 return n && n === stopNormToCheck;
             };
-    
-            const existingStops = Array.isArray(t.intermediateStopIds)
-                ? t.intermediateStopIds
-                : [];
-    
+            const existingStops = Array.isArray(t.intermediateStopIds) ?
+                t.intermediateStopIds :
+                [];
             if (side === 'from') {
-                // Vkladáme hneď za fromId (pred prvú medzizastávku).
-                // Skontroluj len túto pozíciu:
-                //  - fromId už je stopId → preskočiť (nemá zmysel dávať to isté dvakrát)
-                //  - prvá medzizastávka už je stopId → preskočiť (už tam je)
                 if (nameMatches(t.fromId)) return true;
                 if (existingStops.length > 0 && nameMatches(existingStops[0])) return true;
                 return false;
             } else {
-                // Vkladáme tesne pred toId (za poslednú medzizastávku).
-                // Skontroluj len túto pozíciu:
-                //  - toId už je stopId → preskočiť
-                //  - posledná medzizastávka už je stopId → preskočiť
                 if (nameMatches(t.toId)) return true;
                 if (existingStops.length > 0 && nameMatches(existingStops[existingStops.length - 1])) return true;
                 return false;
             }
         };
-    
-        const fromFilterNorm = fromPlaceFilter
-            ? normalizePlaceName(resolvePlaceNameById(fromPlaceFilter) || '')
-            : '';
-        const toFilterNorm = toPlaceFilter
-            ? normalizePlaceName(resolvePlaceNameById(toPlaceFilter) || '')
-            : '';
-    
+        const fromFilterNorm = fromPlaceFilter ?
+            normalizePlaceName(resolvePlaceNameById(fromPlaceFilter) || '') :
+            '';
+        const toFilterNorm = toPlaceFilter ?
+            normalizePlaceName(resolvePlaceNameById(toPlaceFilter) || '') :
+            '';
         const placeMatchesFilter = (placeId, targetNorm) => {
             if (!targetNorm) return true;
             const nameNorm = normalizePlaceName(resolvePlaceNameById(placeId) || '');
             return nameNorm && nameNorm === targetNorm;
         };
-    
         return (savedTransfersRef.current || []).filter((parent) => {
             if (parent._parentKey && parent._parentKey !== parent.key) return false;
             if (parent.isWalking === true) return false;
             if (dayKeyFilter && parent.dayKey !== dayKeyFilter) return false;
             if (categoryFilter && cleanCategory(parent.category || '') !== categoryFilter) return false;
-    
             if (fromFilterNorm) {
                 if (!placeMatchesFilter(parent.fromId, fromFilterNorm)) return false;
             }
@@ -5626,7 +5184,6 @@ const TransportApp = ({ userProfileData }) => {
             return true;
         });
     };
-
     const applyBulkIntermediateStop = async () => {
         if (!window.db) return;
         if (!showBulkIntermediateModal) return;
@@ -5634,7 +5191,6 @@ const TransportApp = ({ userProfileData }) => {
             window.showGlobalNotification('Najprv vyberte zastávku.', 'error');
             return;
         }
-
         const side = showBulkIntermediateModal.side;
         const stopId = bulkIntermediateStopId;
         const stopName = resolvePlaceNameById(stopId) || '';
@@ -5642,39 +5198,22 @@ const TransportApp = ({ userProfileData }) => {
             window.showGlobalNotification('Vybraná zastávka sa nenašla.', 'error');
             return;
         }
-
         const dayKeyFilter = selectedDayKey || null;
-        const categoryFilter = selectedCategoryFilter
-            ? cleanCategory(selectedCategoryFilter)
-            : null;
+        const categoryFilter = selectedCategoryFilter ?
+            cleanCategory(selectedCategoryFilter) :
+            null;
         const fromPlaceFilter = selectedFromPlaceFilter || null;
         const toPlaceFilter = selectedToPlaceFilter || null;
-
-        // Normalizovaný názov cieľovej zastávky (bez prefixov/sufixov)
         const stopNormToCheck = normalizePlaceName(stopName);
-
-        // ── Pomocná: vráti normalizovaný názov miesta pre dané ID. ──
-        // Hľadá v placesMapRef, allPlacesRef, stopsList, savedTransfersRef.
-        // Ak sa nenašlo, vráti '' (NIE ID!) – aby porovnávanie cez názov nefungovalo na ID.
         const getPlaceNormalizedName = (placeIdOrName) => {
             if (!placeIdOrName) return '';
             const raw = String(placeIdOrName).trim();
-        
-            // 1) Skús to ako ID v placesMapRef
             const fromMap = (placesMapRef.current || {})[raw];
             if (fromMap) return normalizePlaceName(fromMap);
-        
-            // 2) Skús to ako ID v allPlacesRef
             const fromAll = (allPlacesRef.current || []).find((p) => String(p.id) === raw);
             if (fromAll && fromAll.name) return normalizePlaceName(fromAll.name);
-        
-            // 3) Skús to ako ID v stopsList
             const fromStops = (stopsList || []).find((s) => String(s.id) === raw);
             if (fromStops && fromStops.name) return normalizePlaceName(fromStops.name);
-        
-            // 4) FALLBACK: savedTransfersRef – parent má fromLocation/toLocation
-            //    Skontroluj, či fromLocation/toLocation je NÁZOV (nie ID).
-            //    Názov spoznáš tak, že ho normalizovaný nájdeš v allPlacesRef.
             const allPlaces = allPlacesRef.current || [];
             const findNameInAllPlaces = (str) => {
                 if (!str) return null;
@@ -5685,7 +5224,6 @@ const TransportApp = ({ userProfileData }) => {
                 );
                 return found ? norm : null;
             };
-        
             const fromTransfers = (savedTransfersRef.current || []).find(
                 (t) => (t.fromId && String(t.fromId) === raw) || (t.toId && String(t.toId) === raw)
             );
@@ -5699,8 +5237,6 @@ const TransportApp = ({ userProfileData }) => {
                     if (nameNorm) return nameNorm;
                 }
             }
-        
-            // 5) FALLBACK: rovnaké ID môže byť v segmente iného parenta
             for (const t of (savedTransfersRef.current || [])) {
                 for (const s of (t.segments || [])) {
                     if (!s) continue;
@@ -5714,23 +5250,18 @@ const TransportApp = ({ userProfileData }) => {
                     }
                 }
             }
-        
             return '';
         };
-
         const parentAlreadyContainsStop = (t) => {
             if (!t) return false;
             if (!stopNormToCheck) return false;
-
             const nameMatches = (placeId) => {
                 const n = getPlaceNormalizedName(placeId);
                 return n && n === stopNormToCheck;
             };
-
-            const existingStops = Array.isArray(t.intermediateStopIds)
-                ? t.intermediateStopIds
-                : [];
-
+            const existingStops = Array.isArray(t.intermediateStopIds) ?
+                t.intermediateStopIds :
+                [];
             if (side === 'from') {
                 if (nameMatches(t.fromId)) return true;
                 if (existingStops.length > 0 && nameMatches(existingStops[0])) return true;
@@ -5741,9 +5272,6 @@ const TransportApp = ({ userProfileData }) => {
                 return false;
             }
         };
-
-        // ── Pomocná: zistí, či dané miesto (placeId) zodpovedá filtru (filterId)
-        // – IBA cez normalizovaný názov. ──
         const placeMatchesFilter = (placeId, filterId) => {
             if (!filterId) return true;
             const placeNorm = getPlaceNormalizedName(placeId);
@@ -5751,8 +5279,6 @@ const TransportApp = ({ userProfileData }) => {
             if (!placeNorm || !filterNorm) return false;
             return placeNorm === filterNorm;
         };
-
-        // ── DOČASNÝ DEBUG (môžete odstrániť po overení) ──
         console.log('[BULK-DEBUG] stopId =', stopId);
         console.log('[BULK-DEBUG] stopName =', stopName);
         console.log('[BULK-DEBUG] stopNormToCheck =', JSON.stringify(stopNormToCheck));
@@ -5771,10 +5297,6 @@ const TransportApp = ({ userProfileData }) => {
         }
         console.log('[BULK-DEBUG] stopNorm =', JSON.stringify(getPlaceNormalizedName(stopId)));
         console.log('[BULK-DEBUG] resolvePlaceNameById(stopId) =', JSON.stringify(resolvePlaceNameById(stopId)));
-        // ── KONIEC DOČASNÉHO DEBUGU ──
-
-        // Zoznam segmentov (z parentov) – vytvoríme manuálne z parentov,
-        // aby sme mali pod kontrolou, že porovnávame názvy, nie ID.
         const candidateParents = computeBulkCandidateParents({
             dayKeyFilter,
             categoryFilter,
@@ -5783,15 +5305,12 @@ const TransportApp = ({ userProfileData }) => {
             currentStopId: stopId,
             side,
         });
-
-        // ── DOČASNÝ DEBUG (môžete odstrániť po overení) ──
-        const debugFromFilterNorm = selectedFromPlaceFilter
-            ? normalizePlaceName(resolvePlaceNameById(selectedFromPlaceFilter) || '')
-            : '';
-        const debugStopNorm = bulkIntermediateStopId
-            ? normalizePlaceName(resolvePlaceNameById(bulkIntermediateStopId) || '')
-            : '';
-
+        const debugFromFilterNorm = selectedFromPlaceFilter ?
+            normalizePlaceName(resolvePlaceNameById(selectedFromPlaceFilter) || '') :
+            '';
+        const debugStopNorm = bulkIntermediateStopId ?
+            normalizePlaceName(resolvePlaceNameById(bulkIntermediateStopId) || '') :
+            '';
         console.log('[BULK-DEBUG] selectedFromPlaceFilter =', selectedFromPlaceFilter);
         console.log('[BULK-DEBUG] resolvePlaceNameById(selectedFromPlaceFilter) =', resolvePlaceNameById(selectedFromPlaceFilter));
         console.log('[BULK-DEBUG] fromFilterNorm =', JSON.stringify(debugFromFilterNorm));
@@ -5819,20 +5338,15 @@ const TransportApp = ({ userProfileData }) => {
                 alreadyContainsStop: segContainsStop,
             });
         });
-        // ── KONIEC DOČASNÉHO DEBUGU ──
-
         if (candidateParents.length === 0) {
             window.showGlobalNotification('Pre zvolený filter nie sú žiadne presuny bez tejto zastávky.', 'info');
             return;
         }
-
         setBulkIntermediateSaving(true);
         setBulkIntermediateRemaining(candidateParents.length);
-
         let updatedCount = 0;
         let skippedCount = 0;
         const updatedParentKeys = [];
-
         try {
             for (const candidateParent of candidateParents) {
                 try {
@@ -5843,33 +5357,27 @@ const TransportApp = ({ userProfileData }) => {
                         skippedCount += 1;
                         continue;
                     }
-
                     if (parentAlreadyContainsStop(currentParent)) {
                         skippedCount += 1;
                         continue;
                     }
-
-                    const existingStops = Array.isArray(currentParent.intermediateStopIds)
-                        ? [...currentParent.intermediateStopIds]
-                        : [];
-
+                    const existingStops = Array.isArray(currentParent.intermediateStopIds) ?
+                        [...currentParent.intermediateStopIds] :
+                        [];
                     let newStopIds;
                     if (side === 'from') {
                         newStopIds = [stopId, ...existingStops];
                     } else {
                         newStopIds = [...existingStops, stopId];
                     }
-
-                    const oldSegments = Array.isArray(currentParent.segments)
-                        ? currentParent.segments
-                        : [];
-
+                    const oldSegments = Array.isArray(currentParent.segments) ?
+                        currentParent.segments :
+                        [];
                     const baseDraft = {
                         ...currentParent,
                         intermediateStopIds: newStopIds,
                     };
                     const newDefaultSegments = buildDefaultSegments(baseDraft);
-
                     newDefaultSegments.forEach((s) => {
                         const old = oldSegments.find(
                             (o) => o.fromId === s.fromId && o.toId === s.toId
@@ -5885,25 +5393,22 @@ const TransportApp = ({ userProfileData }) => {
                             s.when = old.when || null;
                         }
                     });
-
                     const draft = {
                         ...currentParent,
                         intermediateStopIds: newStopIds,
                         segments: newDefaultSegments,
                     };
-
                     if (currentParent.when && String(currentParent.when).trim() !== '') {
                         draft.when = currentParent.when;
                     }
-
                     recomputeParentSegmentsInPlace(draft);
-
                     await updateParentTransfer(currentParent.key, (d) => {
                         d.intermediateStopIds = newStopIds;
-                        d.segments = draft.segments.map((s) => ({ ...s }));
+                        d.segments = draft.segments.map((s) => ({
+                            ...s
+                        }));
                         d.when = draft.when;
                     });
-
                     updatedParentKeys.push(currentParent.key);
                     updatedCount += 1;
                 } catch (e) {
@@ -5913,7 +5418,6 @@ const TransportApp = ({ userProfileData }) => {
                     setBulkIntermediateRemaining((prev) => Math.max(0, prev - 1));
                 }
             }
-
             if (updatedCount > 0) {
                 window.showGlobalNotification(
                     `Medzizastávka ${stopName} bola pridaná k ${updatedCount} presunom.` +
@@ -5922,22 +5426,17 @@ const TransportApp = ({ userProfileData }) => {
                 );
             } else {
                 window.showGlobalNotification(
-                    skippedCount > 0
-                        ? `Medzizastávku ${stopName} už obsahuje každý zobrazený presun.`
-                        : 'Nepodarilo sa upraviť žiadny presun.',
+                    skippedCount > 0 ?
+                    `Medzizastávku ${stopName} už obsahuje každý zobrazený presun.` :
+                    'Nepodarilo sa upraviť žiadny presun.',
                     skippedCount > 0 ? 'info' : 'error'
                 );
             }
-
             setShowBulkIntermediateModal(null);
             setBulkIntermediateStopId('');
-
             setSelectedFromPlaceFilter('');
             setSelectedToPlaceFilter('');
-
             if (updatedParentKeys.length > 0 && window.TransportGenerator && typeof window.TransportGenerator.setAllWalkingTransfersAsWalking === 'function') {
-                // Spočítaj kandidátov rovnakou logikou ako tlačidlo „Nastaviť presun peši medzi blízkymi miestami“,
-                // aby sme mali počiatočnú hodnotu pre walkingBatchRemaining.
                 const rulePairs = new Set(
                     (walkingRules || []).map((r) => `${r.fromPlaceNameNorm}||${r.toPlaceNameNorm}`)
                 );
@@ -5948,7 +5447,6 @@ const TransportApp = ({ userProfileData }) => {
                     if (!fromNameNorm || !toNameNorm) return false;
                     return rulePairs.has(`${fromNameNorm}||${toNameNorm}`);
                 };
-            
                 let initialCandidateCount = 0;
                 for (const parent of savedTransfersRef.current || []) {
                     if (!Array.isArray(parent.segments)) continue;
@@ -5971,17 +5469,17 @@ const TransportApp = ({ userProfileData }) => {
                         }
                     }
                 }
-            
                 setWalkingBatchRemaining(initialCandidateCount);
                 setWalkingBatchSaving(true);
-            
                 let initialProgressReceived = false;
                 const walkingOptions = {
                     dayKey: dayKeyFilter || null,
                     category: categoryFilter || null,
-                    onProgress: ({ remaining, total, processed }) => {
-                        // Prvé volanie onProgress (processed === 0) – ignorujeme ho VŽDY,
-                        // aby sme neprepísali počiatočnú hodnotu initialCandidateCount z UI.
+                    onProgress: ({
+                        remaining,
+                        total,
+                        processed
+                    }) => {
                         if (!initialProgressReceived) {
                             initialProgressReceived = true;
                             if (processed === 0) {
@@ -5995,7 +5493,6 @@ const TransportApp = ({ userProfileData }) => {
                         }
                     },
                 };
-            
                 try {
                     await window.TransportGenerator.setAllWalkingTransfersAsWalking(walkingOptions);
                 } catch (walkingErr) {
@@ -6016,33 +5513,25 @@ const TransportApp = ({ userProfileData }) => {
             setBulkIntermediateRemaining(0);
         }
     };
-
     const isSegmentCoveredByBus = (segment) => {
         if (!segment) return false;
-
         const fromId = segment.fromId || null;
         const toId = segment.toId || null;
         if (!fromId || !toId) return false;
-
         const parentKey = segment._parentKey || segment.key;
         const parent = (savedTransfersRef.current || []).find((p) => p.key === parentKey);
         if (!parent || !Array.isArray(parent.segments)) return false;
-
         const segIdx = findSegmentIndex(parent.segments, fromId, toId);
         if (segIdx === -1) return false;
         const seg = parent.segments[segIdx];
         return !!(seg && seg.busId && seg.boardingRowId && seg.alightingRowId);
     };
-
-    
     const arePreviousSegmentsResolved = (transfer) => {
         if (!transfer) return true;
-
         const parentKey = transfer._parentKey || transfer.key;
         const currentParent = (savedTransfersRef.current || []).find(
             (s) => s.key === parentKey
         );
-
         let effectiveTransfer = transfer;
         if (currentParent) {
             if (transfer._parentKey) {
@@ -6064,13 +5553,10 @@ const TransportApp = ({ userProfileData }) => {
                 };
             }
         }
-
         const teamName = String(effectiveTransfer.teamName || '').trim();
         const category = cleanCategory(effectiveTransfer.category || '');
         const dayKey = effectiveTransfer.dayKey || '';
-
         let effectiveWhen = effectiveTransfer.when;
-
         if (!effectiveWhen || String(effectiveWhen).trim() === '') {
             const segs = Array.isArray(effectiveTransfer.segments) ? effectiveTransfer.segments : [];
             let earliestStart = null;
@@ -6087,7 +5573,6 @@ const TransportApp = ({ userProfileData }) => {
                 effectiveWhen = formatTsLocal(latestEnd);
             }
         }
-
         if (!effectiveWhen || String(effectiveWhen).trim() === '') {
             if (parentKey) {
                 const parentRec = (savedTransfersRef.current || []).find((s) => s.key === parentKey);
@@ -6106,15 +5591,12 @@ const TransportApp = ({ userProfileData }) => {
                 }
             }
         }
-
         const trRange = parseTransferWhenToRange(effectiveWhen);
         if (!trRange) {
             return true;
         }
-
         const targetParentKey = effectiveTransfer._parentKey || effectiveTransfer.key;
         const allSegments = [];
-
         savedTransfers
             .filter((t) =>
                 String(t.teamName || '').trim() === teamName &&
@@ -6124,7 +5606,6 @@ const TransportApp = ({ userProfileData }) => {
             )
             .forEach((t) => {
                 const stopsIds = Array.isArray(t.intermediateStopIds) ? t.intermediateStopIds : [];
-
                 if (stopsIds.length === 0) {
                     const range = parseTransferWhenToRange(t.when);
                     if (range) {
@@ -6139,18 +5620,14 @@ const TransportApp = ({ userProfileData }) => {
                     }
                     return;
                 }
-
                 const routeIdsRaw = [t.fromId, ...stopsIds, t.toId].filter(Boolean);
                 const routeIds = [];
                 routeIdsRaw.forEach((id) => {
                     if (routeIds.length === 0 || routeIds[routeIds.length - 1] !== id) routeIds.push(id);
                 });
-
                 if (routeIds.length < 2) return;
-
                 const timeRange = parseTransferWhenToRange(t.when);
                 if (!timeRange) return;
-
                 const teamKey = `${teamName}|${category}`;
                 const allBusRowsForDay = [];
                 Object.entries(busRows || {}).forEach(([busKey, rows]) => {
@@ -6160,7 +5637,6 @@ const TransportApp = ({ userProfileData }) => {
                         allBusRowsForDay.push(row);
                     });
                 });
-
                 const matchesTeam = (rowTeams) => {
                     if (!Array.isArray(rowTeams)) return false;
                     return rowTeams.some((tk) => {
@@ -6170,20 +5646,16 @@ const TransportApp = ({ userProfileData }) => {
                         return String(tn).trim() === teamName && cleanCategory(cat) === category;
                     });
                 };
-
                 for (let i = 0; i < routeIds.length - 1; i++) {
                     const segFromId = routeIds[i];
                     const segToId = routeIds[i + 1];
-
                     let boardingTs = null;
                     let alightingTs = null;
-
                     allBusRowsForDay.forEach((row) => {
                         const rowFromId = row.placeFromId || null;
                         const rowToId = row.placeToId || null;
                         const hasTeamIn = matchesTeam(row.teamsIn);
                         const hasTeamOut = matchesTeam(row.teamsOut);
-
                         if (hasTeamIn && rowFromId === segFromId && row.timeFrom && boardingTs == null) {
                             const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
                             if (dm) {
@@ -6199,13 +5671,11 @@ const TransportApp = ({ userProfileData }) => {
                             }
                         }
                     });
-
-                    const parentSegForThisIdx = Array.isArray(t.segments)
-                        ? t.segments.find((s) => s.fromId === segFromId && s.toId === segToId)
-                        : null;
+                    const parentSegForThisIdx = Array.isArray(t.segments) ?
+                        t.segments.find((s) => s.fromId === segFromId && s.toId === segToId) :
+                        null;
                     const isWalkingInParent = parentSegForThisIdx && parentSegForThisIdx.isWalking === true;
                     const isSegmentWalking = t.isWalking === true || isWalkingInParent;
-
                     let segStartTs, segEndTs;
                     if (isSegmentWalking) {
                         if (boardingTs != null) {
@@ -6228,12 +5698,11 @@ const TransportApp = ({ userProfileData }) => {
                         segStartTs = timeRange.startTs;
                         segEndTs = alightingTs;
                     } else {
-                        segStartTs = (i > 0 && allSegments.length > 0)
-                            ? allSegments[allSegments.length - 1].range.endTs
-                            : timeRange.startTs;
+                        segStartTs = (i > 0 && allSegments.length > 0) ?
+                            allSegments[allSegments.length - 1].range.endTs :
+                            timeRange.startTs;
                         segEndTs = timeRange.endTs;
                     }
-
                     allSegments.push({
                         ...t,
                         key: buildTransferKey(
@@ -6242,7 +5711,10 @@ const TransportApp = ({ userProfileData }) => {
                             `${formatTsLocal(segStartTs)} – ${formatTsLocal(segEndTs)}`,
                             `Presun z ${resolvePlaceNameById(segFromId)} do ${resolvePlaceNameById(segToId)}`
                         ),
-                        range: { startTs: segStartTs, endTs: segEndTs },
+                        range: {
+                            startTs: segStartTs,
+                            endTs: segEndTs
+                        },
                         fromId: segFromId,
                         toId: segToId,
                         isWalking: isSegmentWalking,
@@ -6251,19 +5723,14 @@ const TransportApp = ({ userProfileData }) => {
                     });
                 }
             });
-
         allSegments.sort((a, b) => a.range.startTs - b.range.startTs);
-
         const transferFromId = effectiveTransfer.fromId || null;
         const transferToId = effectiveTransfer.toId || null;
-
         for (const seg of allSegments) {
             const segFromId = seg.fromId || null;
             const segToId = seg.toId || null;
             if (segFromId === transferFromId && segToId === transferToId) continue;
-
             if (seg.isWalking === true) continue;
-
             if (seg._parentKey) {
                 const parent = savedTransfers.find(p => p.key === seg._parentKey);
                 if (parent) {
@@ -6273,19 +5740,14 @@ const TransportApp = ({ userProfileData }) => {
                     }
                 }
             }
-
             if (seg.range.startTs >= trRange.startTs) continue;
-
             if (seg._isAssigned === true) continue;
-
             if (!isSegmentCoveredByBus(seg)) {
                 return false;
             }
         }
-
         return true;
     };
-
     const timeOnDayKeyToTs = (dayKey, timeStr) => {
         if (!dayKey || !timeStr || !/^\d{1,2}:\d{2}$/.test(timeStr)) return null;
         const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
@@ -6293,46 +5755,44 @@ const TransportApp = ({ userProfileData }) => {
         const [h, mi] = timeStr.split(':').map(Number);
         return new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), h, mi, 0, 0).getTime();
     };
-
     const findMatchingBusRows = (transfer) => {
         if (!transfer) return [];
-
         let effectiveWhen = null;
         let trRange = null;
-
         const parentKeyForRange = transfer._parentKey || transfer.key;
         const parentRecForRange = (savedTransfersRef.current || []).find((s) => s.key === parentKeyForRange);
-        
         if (parentRecForRange && Array.isArray(parentRecForRange.segments)) {
             const segIdx = findSegmentIndex(parentRecForRange.segments, transfer.fromId, transfer.toId);
             if (segIdx !== -1) {
                 const seg = parentRecForRange.segments[segIdx];
-                if (seg && seg.busId && seg.boardingRowId && seg.alightingRowId
-                    && seg.startTs != null && seg.endTs != null && seg.endTs > seg.startTs) {
-                    trRange = { startTs: seg.startTs, endTs: seg.endTs };
+                if (seg && seg.busId && seg.boardingRowId && seg.alightingRowId &&
+                    seg.startTs != null && seg.endTs != null && seg.endTs > seg.startTs) {
+                    trRange = {
+                        startTs: seg.startTs,
+                        endTs: seg.endTs
+                    };
                     effectiveWhen = `${formatTsLocal(seg.startTs)} – ${formatTsLocal(seg.endTs)}`;
                 }
             }
         }
-
         if (!trRange) {
             const provisional = computeProvisionalSegmentRange(transfer);
             if (provisional && provisional.startTs != null && provisional.endTs != null && provisional.endTs > provisional.startTs) {
-                trRange = { startTs: provisional.startTs, endTs: provisional.endTs };
+                trRange = {
+                    startTs: provisional.startTs,
+                    endTs: provisional.endTs
+                };
                 effectiveWhen = `${formatTsLocal(provisional.startTs)} – ${formatTsLocal(provisional.endTs)}`;
             }
         }
-
         if (!trRange && parentRecForRange && parentRecForRange.when && String(parentRecForRange.when).trim() !== '') {
             effectiveWhen = String(parentRecForRange.when).trim();
             trRange = parseTransferWhenToRange(effectiveWhen);
         }
-
         if (!trRange && transfer.when && String(transfer.when).trim() !== '') {
             effectiveWhen = String(transfer.when).trim();
             trRange = parseTransferWhenToRange(effectiveWhen);
         }
-
         if (!trRange && parentRecForRange && Array.isArray(parentRecForRange.segments) && parentRecForRange.segments.length > 0) {
             let earliestStart = null;
             let latestEnd = null;
@@ -6341,11 +5801,13 @@ const TransportApp = ({ userProfileData }) => {
                 if (s.endTs != null && (latestEnd == null || s.endTs > latestEnd)) latestEnd = s.endTs;
             });
             if (earliestStart != null && latestEnd != null && latestEnd > earliestStart) {
-                trRange = { startTs: earliestStart, endTs: latestEnd };
+                trRange = {
+                    startTs: earliestStart,
+                    endTs: latestEnd
+                };
                 effectiveWhen = `${formatTsLocal(earliestStart)} – ${formatTsLocal(latestEnd)}`;
             }
         }
-
         if (!trRange) {
             let effectiveDayKeyForFallback = transfer.dayKey || null;
             if (!effectiveDayKeyForFallback && parentRecForRange && parentRecForRange.dayKey) {
@@ -6355,25 +5817,24 @@ const TransportApp = ({ userProfileData }) => {
                 const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(effectiveDayKeyForFallback);
                 if (dm) {
                     const dayStart = new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), 0, 0, 0, 0).getTime();
-                    trRange = { startTs: dayStart, endTs: dayStart + 24 * 60 * 60 * 1000 - 60000 };
+                    trRange = {
+                        startTs: dayStart,
+                        endTs: dayStart + 24 * 60 * 60 * 1000 - 60000
+                    };
                     effectiveWhen = `${formatTsLocal(trRange.startTs)} – ${formatTsLocal(trRange.endTs)}`;
                 }
             }
         }
-
         const trFromId = transfer.fromId || null;
         const trToId = transfer.toId || null;
         const trDayKey = transfer.dayKey || (parentRecForRange ? parentRecForRange.dayKey : null);
-
         if (!trRange || !trFromId || !trToId || !trDayKey) {
             return [];
         }
-
         const getEffectiveTravelMinutes = (row) => {
             if (!row) return null;
             const direct = getTravelMinutes(row.placeFromId, row.placeToId);
             if (direct != null) return direct;
-
             for (const parent of (savedTransfersRef.current || [])) {
                 if (parent.dayKey !== trDayKey) continue;
                 for (const seg of (parent.segments || [])) {
@@ -6387,7 +5848,6 @@ const TransportApp = ({ userProfileData }) => {
             }
             return null;
         };
-
         const computeRowTimeToStr = (row) => {
             if (!row) return null;
             if (row.timeTo && /^\d{1,2}:\d{2}$/.test(row.timeTo)) return row.timeTo;
@@ -6402,25 +5862,18 @@ const TransportApp = ({ userProfileData }) => {
             const endM = total % 60;
             return `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
         };
-
         const results = [];
-
         Object.entries(busRows || {}).forEach(([key, rows]) => {
             const [busId, dayKey] = key.split('|');
             if (dayKey !== trDayKey) return;
-
             const bus = buses.find((b) => b.id === busId);
             if (!bus) return;
             if (!rows || rows.length === 0) return;
-
             const sortedRows = [...rows].sort((a, b) => (a.order || 0) - (b.order || 0));
-
             const rangeStart = trRange.startTs;
             const rangeEnd = trRange.endTs;
-
             const boardingCandidates = [];
             const alightingCandidates = [];
-
             const normalizeNameForCompare = (name) => {
                 if (!name) return '';
                 return String(name)
@@ -6435,7 +5888,6 @@ const TransportApp = ({ userProfileData }) => {
                     .replace(/\s+/g, ' ')
                     .trim();
             };
-
             const getPlaceNameById = (id) => {
                 if (!id) return '';
                 const fromMap = (placesMapRef.current || {})[id];
@@ -6444,7 +5896,6 @@ const TransportApp = ({ userProfileData }) => {
                 if (fromAll) return fromAll.name;
                 return '';
             };
-
             const resolveTransferNameToId = (rawName) => {
                 if (!rawName) return null;
                 const raw = String(rawName).trim();
@@ -6456,7 +5907,6 @@ const TransportApp = ({ userProfileData }) => {
                 );
                 return found ? found.id : null;
             };
-
             const getTransferPlaceName = (transfer, which) => {
                 if (!transfer) return '';
                 const id = which === 'from' ? (transfer.fromId || null) : (transfer.toId || null);
@@ -6470,44 +5920,36 @@ const TransportApp = ({ userProfileData }) => {
                 }
                 return '';
             };
-
             const transferFromName = getTransferPlaceName(transfer, 'from');
             const transferToName = getTransferPlaceName(transfer, 'to');
             const transferFromIdResolved = trFromId || resolveTransferNameToId(transferFromName);
             const transferToIdResolved = trToId || resolveTransferNameToId(transferToName);
-
             if (!transferFromIdResolved || !transferToIdResolved) {
                 return;
             }
-
             sortedRows.forEach((row) => {
                 const rowFromId = row.placeFromId || null;
                 const rowToId = row.placeToId || null;
                 const rowFromName = row.placeFrom || getPlaceNameById(rowFromId) || '';
                 const rowToName = row.placeTo || getPlaceNameById(rowToId) || '';
-
-                const rowTimeFromStr = (row.timeFrom && /^\d{1,2}:\d{2}$/.test(row.timeFrom))
-                    ? row.timeFrom
-                    : null;
+                const rowTimeFromStr = (row.timeFrom && /^\d{1,2}:\d{2}$/.test(row.timeFrom)) ?
+                    row.timeFrom :
+                    null;
                 const rowTimeToStr = computeRowTimeToStr(row);
-
-                const rowTimeFromTs = rowTimeFromStr
-                    ? timeOnDayKeyToTs(dayKey, rowTimeFromStr)
-                    : null;
-                const rowTimeToTs = rowTimeToStr
-                    ? timeOnDayKeyToTs(dayKey, rowTimeToStr)
-                    : null;
-
+                const rowTimeFromTs = rowTimeFromStr ?
+                    timeOnDayKeyToTs(dayKey, rowTimeFromStr) :
+                    null;
+                const rowTimeToTs = rowTimeToStr ?
+                    timeOnDayKeyToTs(dayKey, rowTimeToStr) :
+                    null;
                 let fromMatches = false;
                 let toMatches = false;
-
                 if (rowFromId != null && transferFromIdResolved != null && rowFromId === transferFromIdResolved) {
                     fromMatches = true;
                 }
                 if (rowToId != null && transferToIdResolved != null && rowToId === transferToIdResolved) {
                     toMatches = true;
                 }
-
                 if (!fromMatches && rowFromName && transferFromName) {
                     const a = normalizeNameForCompare(rowFromName);
                     const b = normalizeNameForCompare(transferFromName);
@@ -6518,53 +5960,49 @@ const TransportApp = ({ userProfileData }) => {
                     const b = normalizeNameForCompare(transferToName);
                     if (a && b && a === b) toMatches = true;
                 }
-
                 const rangeStart = trRange.startTs;
                 const rangeEnd = trRange.endTs;
-
                 if (fromMatches && rowTimeFromTs != null) {
                     if (rowTimeFromTs >= rangeStart && rowTimeFromTs <= rangeEnd) {
-                        boardingCandidates.push({ row, timeTs: rowTimeFromTs });
+                        boardingCandidates.push({
+                            row,
+                            timeTs: rowTimeFromTs
+                        });
                     }
                 }
                 if (toMatches && rowTimeToTs != null) {
                     if (rowTimeToTs >= rangeStart && rowTimeToTs <= rangeEnd) {
-                        alightingCandidates.push({ row, timeTs: rowTimeToTs });
+                        alightingCandidates.push({
+                            row,
+                            timeTs: rowTimeToTs
+                        });
                     }
                 }
             });
-
             boardingCandidates.forEach((board) => {
                 alightingCandidates.forEach((alight) => {
                     if ((alight.row.order || 0) < (board.row.order || 0)) {
                         return;
                     }
-
-                    const boardTimeStr = (board.row.timeFrom && /^\d{1,2}:\d{2}$/.test(board.row.timeFrom))
-                        ? board.row.timeFrom
-                        : null;
+                    const boardTimeStr = (board.row.timeFrom && /^\d{1,2}:\d{2}$/.test(board.row.timeFrom)) ?
+                        board.row.timeFrom :
+                        null;
                     const alightTimeStr = computeRowTimeToStr(alight.row);
-
                     const boardTs = boardTimeStr ? timeOnDayKeyToTs(dayKey, boardTimeStr) : null;
                     const alightTs = alightTimeStr ? timeOnDayKeyToTs(dayKey, alightTimeStr) : null;
-
                     if (boardTs != null && alightTs != null && alightTs < boardTs) {
                         return;
                     }
-
                     if (boardTs != null && boardTs < rangeStart) {
                         return;
                     }
                     if (alightTs != null && alightTs > rangeEnd) {
                         return;
                     }
-
                     const segmentFromId = board.row.placeFromId || trFromId;
                     const segmentToId = alight.row.placeToId || trToId;
-
                     const segmentFromName = resolvePlaceNameById(segmentFromId);
                     const segmentToName = resolvePlaceNameById(segmentToId);
-
                     results.push({
                         bus,
                         trip: {
@@ -6589,14 +6027,11 @@ const TransportApp = ({ userProfileData }) => {
                 });
             });
         });
-
         const computeTripDurationMinutes = (boardingRow, alightingRow) => {
             const timeRe = /^\d{1,2}:\d{2}$/;
             if (!boardingRow || !alightingRow) return null;
-
             const boardStr = (boardingRow.timeFrom && timeRe.test(boardingRow.timeFrom)) ? boardingRow.timeFrom : null;
             const alightStr = computeRowTimeToStr(alightingRow);
-
             if (!boardStr || !alightStr) return null;
             const [bh, bm] = boardStr.split(':').map(Number);
             const [ah, am] = alightStr.split(':').map(Number);
@@ -6604,12 +6039,10 @@ const TransportApp = ({ userProfileData }) => {
             if (diff < 0) diff += 24 * 60;
             return diff;
         };
-
         const getEffectiveDuration = (r) => {
             const d = computeTripDurationMinutes(r.boardingRow, r.alightingRow);
             return d != null ? d : Number.POSITIVE_INFINITY;
         };
-
         const pickShortestDuration = (group) => {
             if (!group || group.length === 0) return null;
             if (group.length === 1) return group[0];
@@ -6618,11 +6051,13 @@ const TransportApp = ({ userProfileData }) => {
             for (let i = 1; i < group.length; i++) {
                 const r = group[i];
                 const d = getEffectiveDuration(r);
-                if (d < bestDuration) { best = r; bestDuration = d; }
+                if (d < bestDuration) {
+                    best = r;
+                    bestDuration = d;
+                }
             }
             return best;
         };
-
         const groupedByBoarding = new Map();
         results.forEach((r) => {
             const busId = r.bus?.id || '';
@@ -6633,13 +6068,11 @@ const TransportApp = ({ userProfileData }) => {
             if (!groupedByBoarding.has(key)) groupedByBoarding.set(key, []);
             groupedByBoarding.get(key).push(r);
         });
-
         const afterBoardingDedup = [];
         groupedByBoarding.forEach((group) => {
             const best = pickShortestDuration(group);
             if (best) afterBoardingDedup.push(best);
         });
-
         const groupedByAlighting = new Map();
         afterBoardingDedup.forEach((r) => {
             const busId = r.bus?.id || '';
@@ -6650,20 +6083,17 @@ const TransportApp = ({ userProfileData }) => {
             if (!groupedByAlighting.has(key)) groupedByAlighting.set(key, []);
             groupedByAlighting.get(key).push(r);
         });
-
         const dedupedResults = [];
         groupedByAlighting.forEach((group) => {
             const best = pickShortestDuration(group);
             if (best) dedupedResults.push(best);
         });
-
         const MAX_TRIP_DURATION_MINUTES = 60;
         const filteredByDuration = dedupedResults.filter((r) => {
             const duration = computeTripDurationMinutes(r.boardingRow, r.alightingRow);
             if (duration == null) return true;
             return duration <= MAX_TRIP_DURATION_MINUTES;
         });
-
         filteredByDuration.sort((a, b) => {
             const timeA = a.boardingTime || a.alightingTime || '';
             const timeB = b.boardingTime || b.alightingTime || '';
@@ -6672,18 +6102,18 @@ const TransportApp = ({ userProfileData }) => {
         });
         return filteredByDuration;
     };
-    
     const recomputeParentSegments = async (parent) => {
         if (!window.db || !parent) return;
         const docRef = doc(window.db, TRANSPORT_SETTINGS_COLLECTION, TRANSPORT_SETTINGS_DOC);
         const draft = {
             ...parent,
-            segments: Array.isArray(parent.segments)
-                ? parent.segments.map((s) => ({ ...s }))
-                : buildDefaultSegments(parent),
+            segments: Array.isArray(parent.segments) ?
+                parent.segments.map((s) => ({
+                    ...s
+                })) :
+                buildDefaultSegments(parent),
         };
         recomputeParentSegmentsInPlace(draft);
-
         const payload = {
             category: draft.category,
             teamUid: draft.teamUid,
@@ -6703,29 +6133,30 @@ const TransportApp = ({ userProfileData }) => {
         if (draft.isWalking === true) {
             payload.isWalking = true;
         }
-
-        await setDoc(docRef, { [TRANSPORT_TRANSFERS_FIELD]: { [parent.key]: payload } }, { merge: true });
+        await setDoc(docRef, {
+            [TRANSPORT_TRANSFERS_FIELD]: {
+                [parent.key]: payload
+            }
+        }, {
+            merge: true
+        });
     };
-
     const updateParentTransfer = async (parentKey, mutator) => {
         if (!window.db || !parentKey) return;
         const parent = savedTransfersRef.current.find((s) => s.key === parentKey);
         if (!parent) {
             return;
         }
-    
         const draft = {
             ...parent,
-            segments: Array.isArray(parent.segments)
-                ? parent.segments.map((s) => ({ ...s }))
-                : buildDefaultSegments(parent),
+            segments: Array.isArray(parent.segments) ?
+                parent.segments.map((s) => ({
+                    ...s
+                })) :
+                buildDefaultSegments(parent),
         };
-    
         mutator(draft);
         recomputeParentSegmentsInPlace(draft);
-    
-        // NOVÉ: Okamžite aktualizuj savedTransfersRef.current a savedTransfers
-        // (aby onProgress v generátore videl aktuálny stav hneď, nie až po Firestore snapshote).
         const optimisticUpdate = (() => {
             const basePayload = {
                 category: draft.category,
@@ -6735,7 +6166,9 @@ const TransportApp = ({ userProfileData }) => {
                 fromId: draft.fromId || null,
                 toId: draft.toId || null,
                 when: draft.when,
-                segments: (draft.segments || []).map((s) => ({ ...s })),
+                segments: (draft.segments || []).map((s) => ({
+                    ...s
+                })),
             };
             if (draft.teamName && String(draft.teamName).trim() !== '') {
                 basePayload.teamName = String(draft.teamName).trim();
@@ -6748,13 +6181,14 @@ const TransportApp = ({ userProfileData }) => {
             }
             return basePayload;
         })();
-    
         const updatedTransfers = (savedTransfersRef.current || []).map((s) =>
-            s.key === parentKey ? { ...s, ...optimisticUpdate } : s
+            s.key === parentKey ? {
+                ...s,
+                ...optimisticUpdate
+            } : s
         );
         savedTransfersRef.current = updatedTransfers;
         setSavedTransfers(updatedTransfers);
-    
         const docRef = doc(window.db, TRANSPORT_SETTINGS_COLLECTION, TRANSPORT_SETTINGS_DOC);
         const payload = {
             category: draft.category,
@@ -6766,20 +6200,16 @@ const TransportApp = ({ userProfileData }) => {
             when: draft.when,
             segments: draft.segments,
         };
-    
         if (draft.teamName && String(draft.teamName).trim() !== '') {
             payload.teamName = String(draft.teamName).trim();
         }
-    
         if (Array.isArray(draft.intermediateStopIds) && draft.intermediateStopIds.length > 0) {
             payload.intermediateStopIds = draft.intermediateStopIds;
-        } else {
-        }
-    
+        } else {}
         if (draft.isWalking === true) {
-            payload.when = (draft.when && String(draft.when).trim() !== '')
-                ? draft.when
-                : (parent.when && String(parent.when).trim() !== '' ? parent.when : '');
+            payload.when = (draft.when && String(draft.when).trim() !== '') ?
+                draft.when :
+                (parent.when && String(parent.when).trim() !== '' ? parent.when : '');
             payload.segments = (draft.segments || []).map((s) => ({
                 ...s,
                 startTs: null,
@@ -6791,14 +6221,17 @@ const TransportApp = ({ userProfileData }) => {
         } else {
             payload.isWalking = deleteField();
         }
-    
-        await setDoc(docRef, { [TRANSPORT_TRANSFERS_FIELD]: { [parentKey]: payload } }, { merge: true });
+        await setDoc(docRef, {
+            [TRANSPORT_TRANSFERS_FIELD]: {
+                [parentKey]: payload
+            }
+        }, {
+            merge: true
+        });
     };
-
     useEffect(() => {
         if (window.TransportGenerator && typeof window.TransportGenerator.setContext === 'function') {
             window.TransportGenerator.setContext({
-                // Refs
                 savedTransfersRef,
                 matchesBufferRef,
                 cateringBufferRef,
@@ -6813,25 +6246,35 @@ const TransportApp = ({ userProfileData }) => {
                 cateringLoadedRef,
                 teamsLoadedRef,
                 teamsLookupLoadedRef,
-                // State (gettery)
-                get busRows() { return busRows; },
-                get buses() { return buses; },
-                get savedTransfers() { return savedTransfers; },
-                get stopsList() { return stopsList; },
-                get walkingRules() { return walkingRules; },
-                get travelTimesLoaded() { return travelTimesLoaded; },
-                // User
+                get busRows() {
+                    return busRows;
+                },
+                get buses() {
+                    return buses;
+                },
+                get savedTransfers() {
+                    return savedTransfers;
+                },
+                get stopsList() {
+                    return stopsList;
+                },
+                get walkingRules() {
+                    return walkingRules;
+                },
+                get travelTimesLoaded() {
+                    return travelTimesLoaded;
+                },
                 userProfileData,
-                // Delegácie
                 updateParentTransferImpl: (parentKey, mutator) => updateParentTransfer(parentKey, mutator),
             });
         }
     }, [
         busRows, buses, savedTransfers, stopsList, walkingRules, travelTimesLoaded,
-    ]);    
-
+    ]);
     const setTransferAsWalking = async (transfer, options = {}) => {
-        const { silent = false } = options;
+        const {
+            silent = false
+        } = options;
         if (!window.db || !transfer) return;
         try {
             const parentKey = transfer._parentKey || transfer.key;
@@ -6840,11 +6283,10 @@ const TransportApp = ({ userProfileData }) => {
                 window.showGlobalNotification('Parent presun sa nenašiel.', 'error');
                 return;
             }
-            
             await updateParentTransfer(parentKey, (draft) => {
-                const segIdx = transfer._parentKey
-                    ? findSegmentIndex(draft.segments, transfer.fromId, transfer.toId)
-                    : -1;
+                const segIdx = transfer._parentKey ?
+                    findSegmentIndex(draft.segments, transfer.fromId, transfer.toId) :
+                    -1;
                 if (segIdx !== -1) {
                     draft.segments[segIdx].isWalking = true;
                     draft.segments[segIdx].busAssigned = false;
@@ -6865,18 +6307,16 @@ const TransportApp = ({ userProfileData }) => {
                         s.endTs = null;
                         s.when = null;
                     });
-                    if (draft.when && String(draft.when).trim() !== '') {
-                    } else if (parent.when && String(parent.when).trim() !== '') {
+                    if (draft.when && String(draft.when).trim() !== '') {} else if (parent.when && String(parent.when).trim() !== '') {
                         draft.when = parent.when;
                     }
                     draft.isWalking = true;
                 }
             });
-    
             await updateParentTransfer(parentKey, (draft) => {
-                const segIdx = transfer._parentKey
-                    ? findSegmentIndex(draft.segments, transfer.fromId, transfer.toId)
-                    : -1;
+                const segIdx = transfer._parentKey ?
+                    findSegmentIndex(draft.segments, transfer.fromId, transfer.toId) :
+                    -1;
                 if (segIdx !== -1) {
                     draft.segments[segIdx].isWalking = true;
                     draft.segments[segIdx].busAssigned = false;
@@ -6885,14 +6325,12 @@ const TransportApp = ({ userProfileData }) => {
                         s.isWalking = true;
                         s.busAssigned = false;
                     });
-                    if (draft.when && String(draft.when).trim() !== '') {
-                    } else if (parent.when && String(parent.when).trim() !== '') {
+                    if (draft.when && String(draft.when).trim() !== '') {} else if (parent.when && String(parent.when).trim() !== '') {
                         draft.when = parent.when;
                     }
                     draft.isWalking = true;
                 }
             });
-    
             window.showGlobalNotification('Presun bol označený ako peši.', 'success');
             if (!silent) {
                 setTransferActionModal(null);
@@ -6901,7 +6339,6 @@ const TransportApp = ({ userProfileData }) => {
             window.showGlobalNotification('Nepodarilo sa označiť presun ako peši.', 'error');
         }
     };
-
     const removeWalkingFlag = async () => {
         if (!window.db || !removeWalkingModal?.transfer) return;
         const transfer = removeWalkingModal.transfer;
@@ -6909,27 +6346,31 @@ const TransportApp = ({ userProfileData }) => {
         try {
             const parentKey = transfer._parentKey || transfer.key;
             const parentRec = savedTransfersRef.current.find((s) => s.key === parentKey);
-            const originalParentWhen = parentRec && parentRec.when && String(parentRec.when).trim() !== ''
-                ? parentRec.when
-                : null;
-    
+            const originalParentWhen = parentRec && parentRec.when && String(parentRec.when).trim() !== '' ?
+                parentRec.when :
+                null;
             await updateParentTransfer(parentKey, (draft) => {
-                const segIdx = transfer._parentKey
-                    ? findSegmentIndex(draft.segments, transfer.fromId, transfer.toId)
-                    : -1;
+                const segIdx = transfer._parentKey ?
+                    findSegmentIndex(draft.segments, transfer.fromId, transfer.toId) :
+                    -1;
                 if (segIdx !== -1) {
                     const seg = draft.segments[segIdx];
                     seg.isWalking = false;
                     seg.busId = null;
                     seg.boardingRowId = null;
                     seg.alightingRowId = null;
-    
                     if (seg.startTs == null) {
                         for (let i = segIdx - 1; i >= 0; i--) {
                             const prev = draft.segments[i];
                             if (!prev) continue;
-                            if (prev.endTs != null) { seg.startTs = prev.endTs; break; }
-                            if (prev.startTs != null) { seg.startTs = prev.startTs; break; }
+                            if (prev.endTs != null) {
+                                seg.startTs = prev.endTs;
+                                break;
+                            }
+                            if (prev.startTs != null) {
+                                seg.startTs = prev.startTs;
+                                break;
+                            }
                         }
                     }
                     if (seg.endTs == null) {
@@ -6937,8 +6378,14 @@ const TransportApp = ({ userProfileData }) => {
                         for (let i = segIdx + 1; i < draft.segments.length; i++) {
                             const next = draft.segments[i];
                             if (!next) continue;
-                            if (next.startTs != null) { nextStart = next.startTs; break; }
-                            if (next.endTs != null) { nextStart = next.endTs; break; }
+                            if (next.startTs != null) {
+                                nextStart = next.startTs;
+                                break;
+                            }
+                            if (next.endTs != null) {
+                                nextStart = next.endTs;
+                                break;
+                            }
                         }
                         if (nextStart != null && seg.startTs != null && nextStart > seg.startTs) {
                             seg.endTs = nextStart;
@@ -6963,7 +6410,6 @@ const TransportApp = ({ userProfileData }) => {
                     });
                     draft.isWalking = false;
                 }
-    
                 if (originalParentWhen) {
                     draft.when = originalParentWhen;
                 }
@@ -6976,12 +6422,10 @@ const TransportApp = ({ userProfileData }) => {
             setRemoveWalkingSaving(false);
         }
     };
-
     const assignTransferToBus = async () => {
         if (!window.db || !assignBusTransfer) return;
         const parentKeyForFresh = assignBusTransfer._parentKey || assignBusTransfer.key;
         const freshParent = savedTransfersRef.current.find((s) => s.key === parentKeyForFresh);
-
         const transfer = (() => {
             if (!freshParent) return assignBusTransfer;
             if (assignBusTransfer._parentKey) {
@@ -7002,33 +6446,25 @@ const TransportApp = ({ userProfileData }) => {
                 segments: freshParent.segments,
             };
         })();
-
         if (!assignBusSelectedKey) {
             window.showGlobalNotification('Vyberte autobus/riadok.', 'error');
             return;
         }
-
         const [busId, boardingRowId, alightingRowId, side] = assignBusSelectedKey.split('|');
-
         const teamKey = `${transfer.teamName}|${transfer.category || ''}`;
-
         const trFromId = transfer.fromId || null;
         const trToId = transfer.toId || null;
         const trDayKey = transfer.dayKey || null;
-
         const busRowsKey = `${busId}|${trDayKey}`;
         const rows = busRows[busRowsKey] || [];
-
         let boardingRow = null;
         let alightingRow = null;
-
         if (boardingRowId) {
             boardingRow = rows.find((r) => r.id === boardingRowId) || null;
         }
         if (alightingRowId) {
             alightingRow = rows.find((r) => r.id === alightingRowId) || null;
         }
-
         if (!boardingRow || !alightingRow) {
             rows.forEach((row) => {
                 const rowFromId = row.placeFromId || null;
@@ -7037,20 +6473,17 @@ const TransportApp = ({ userProfileData }) => {
                 if (!alightingRow && rowToId && rowToId === trToId) alightingRow = row;
             });
         }
-
         setAssignBusSaving(true);
         try {
             const computeSegmentTimesFromRows = () => {
                 let startTs = null;
                 let endTs = null;
-        
                 if (boardingRow && boardingRow.timeFrom) {
                     startTs = timeOnDayKeyToTs(trDayKey, boardingRow.timeFrom);
                 }
                 if (alightingRow && alightingRow.timeTo) {
                     endTs = timeOnDayKeyToTs(trDayKey, alightingRow.timeTo);
                 }
-        
                 if (startTs != null && endTs == null) {
                     const mins = getTravelMinutes(trFromId, trToId);
                     if (mins != null) endTs = startTs + mins * 60000;
@@ -7059,12 +6492,12 @@ const TransportApp = ({ userProfileData }) => {
                     const mins = getTravelMinutes(trFromId, trToId);
                     if (mins != null) startTs = endTs - mins * 60000;
                 }
-        
-                return { startTs, endTs };
+                return {
+                    startTs,
+                    endTs
+                };
             };
-        
             const segTimes = computeSegmentTimesFromRows();
-        
             const parentKey = transfer._parentKey || transfer.key;
             await updateParentTransfer(parentKey, (draft) => {
                 const segIdx = findSegmentIndex(draft.segments, transfer.fromId, transfer.toId);
@@ -7074,7 +6507,6 @@ const TransportApp = ({ userProfileData }) => {
                     draft.segments[segIdx].busId = busId || null;
                     draft.segments[segIdx].boardingRowId = boardingRow?.rowId || null;
                     draft.segments[segIdx].alightingRowId = alightingRow?.rowId || null;
-        
                     if (segTimes.startTs != null && segTimes.endTs != null) {
                         draft.segments[segIdx].startTs = segTimes.startTs;
                         draft.segments[segIdx].endTs = segTimes.endTs;
@@ -7090,18 +6522,14 @@ const TransportApp = ({ userProfileData }) => {
                     }
                 }
             });
-
             const parent = savedTransfersRef.current.find((s) => s.key === parentKey);
             if (parent) {
                 await recomputeParentSegments(parent);
             }
-
             const busForNotification = (buses || []).find((b) => b.id === busId) || null;
-            const busNameForNotification = busForNotification
-                ? String(busForNotification.name || '').trim()
-                : null;
-            
-            // Čas odchodu = timeFrom na boardingRow (ak existuje), inak timeFrom na alightingRow
+            const busNameForNotification = busForNotification ?
+                String(busForNotification.name || '').trim() :
+                null;
             let departureTimeForNotification = null;
             let boardingPlaceNameForNotification = null;
             if (boardingRow) {
@@ -7121,8 +6549,6 @@ const TransportApp = ({ userProfileData }) => {
                     boardingPlaceNameForNotification = resolvePlaceNameById(bpId) || null;
                 }
             }
-            
-            // NOVÉ: Zostav detailný popis – názov busu + čas odchodu (a miesto, ak je)
             const busDetails = [];
             if (busNameForNotification) {
                 busDetails.push(busNameForNotification);
@@ -7135,12 +6561,10 @@ const TransportApp = ({ userProfileData }) => {
                 }
             }
             const busDetailsStr = busDetails.length > 0 ? ` – ${busDetails.join(' • ')}` : '';
-            
             window.showGlobalNotification(
                 `Tím ${transfer.teamName} bol priradený${busDetailsStr}.`,
                 'success'
             );
-
             setShowAssignBusModal(false);
             setTransferActionModal(null);
             setAssignBusTransfer(null);
@@ -7152,28 +6576,26 @@ const TransportApp = ({ userProfileData }) => {
             setAssignBusSaving(false);
         }
     };
-
     const saveTravelTime = async (fromStop, toStop, rawValue) => {
         if (!window.db || !fromStop || !toStop) return;
-    
         const key = `${fromStop.id}|${toStop.id}`;
         const rawStr = rawValue == null ? '' : String(rawValue).trim();
         const minutes = rawStr === '' ? null : parseInt(rawStr, 10);
-    
         if (minutes != null && (isNaN(minutes) || minutes < 0)) {
             window.showGlobalNotification('Trvanie musí byť nezáporné číslo (minúty).', 'error');
             return;
         }
-    
         setTravelTimesSaving(true);
         try {
             const docRef = doc(window.db, 'settings', 'transportTravelTimes');
-    
             if (minutes == null) {
                 await setDoc(docRef, {
-                    times: { [key]: deleteField() },
-                }, { merge: true });
-    
+                    times: {
+                        [key]: deleteField()
+                    },
+                }, {
+                    merge: true
+                });
                 window.showGlobalNotification(
                     `Trvanie ${fromStop.name} → ${toStop.name} bolo odstránené.`,
                     'success'
@@ -7187,8 +6609,9 @@ const TransportApp = ({ userProfileData }) => {
                             minutes,
                         },
                     },
-                }, { merge: true });
-    
+                }, {
+                    merge: true
+                });
                 window.showGlobalNotification(
                     `Trvanie ${fromStop.name} → ${toStop.name} = ${minutes} min.`,
                     'success'
@@ -7200,12 +6623,11 @@ const TransportApp = ({ userProfileData }) => {
             setTravelTimesSaving(false);
         }
     };
-
     const saveTeamShortcut = async (category, teamName, newShortcutRaw) => {
         if (!window.db) return;
         const cat = cleanCategory(category);
         const name = String(teamName || '').trim();
-        if (!cat || !name) return;    
+        if (!cat || !name) return;
         const teamIds = findTeamIdentifiersByName(cat, name);
         if (!teamIds || teamIds.teamUid == null || teamIds.teamIndex == null) {
             window.showGlobalNotification(
@@ -7213,34 +6635,34 @@ const TransportApp = ({ userProfileData }) => {
                 'error'
             );
             return;
-        }    
-        const docKey = `${cat}||${teamIds.teamUid}||${teamIds.teamIndex}`;    
+        }
+        const docKey = `${cat}||${teamIds.teamUid}||${teamIds.teamIndex}`;
         const newShortcut = String(newShortcutRaw || '')
             .trim()
-            .toLocaleUpperCase('sk-SK');    
+            .toLocaleUpperCase('sk-SK');
         setShortcutSaving(true);
         try {
             const transportRef = collection(window.db, 'transport');
-            const snap = await getDocs(transportRef);    
+            const snap = await getDocs(transportRef);
             let existingDocId = null;
             let conflictingTeamUid = null;
-            let conflictingTeamIndex = null;    
+            let conflictingTeamIndex = null;
             snap.forEach((docSnap) => {
                 const data = docSnap.data() || {};
                 if (data.type !== 'teamShortcut') return;
-                if (cleanCategory(data.category) !== cat) return;    
+                if (cleanCategory(data.category) !== cat) return;
                 const docTeamUid = data.teamUid || null;
                 const docTeamIndex = data.teamIndex ?? null;
-                const docShortcut = String(data.shortcut || '').trim().toLocaleUpperCase('sk-SK');    
+                const docShortcut = String(data.shortcut || '').trim().toLocaleUpperCase('sk-SK');
                 if (docTeamUid === teamIds.teamUid && docTeamIndex === teamIds.teamIndex) {
                     existingDocId = docSnap.id;
                     return;
-                }    
+                }
                 if (newShortcut && docShortcut && docShortcut === newShortcut) {
                     conflictingTeamUid = docTeamUid;
                     conflictingTeamIndex = docTeamIndex;
                 }
-            });    
+            });
             if (newShortcut && conflictingTeamUid != null) {
                 const conflictInfo = (teamsLookupRef.current || {})[
                     `${conflictingTeamUid}|${cat}|${conflictingTeamIndex}`
@@ -7251,7 +6673,7 @@ const TransportApp = ({ userProfileData }) => {
                     'error'
                 );
                 return;
-            }    
+            }
             if (!newShortcut) {
                 if (existingDocId) {
                     await deleteDoc(doc(window.db, 'transport', existingDocId));
@@ -7282,12 +6704,11 @@ const TransportApp = ({ userProfileData }) => {
             setShortcutSaving(false);
         }
     };
-
     const deleteTeamShortcut = async (category, teamName) => {
         if (!window.db) return;
         const cat = cleanCategory(category);
         const name = String(teamName || '').trim();
-        if (!cat || !name) return;    
+        if (!cat || !name) return;
         const teamIds = findTeamIdentifiersByName(cat, name);
         if (!teamIds || teamIds.teamUid == null || teamIds.teamIndex == null) {
             window.showGlobalNotification(
@@ -7296,21 +6717,19 @@ const TransportApp = ({ userProfileData }) => {
             );
             setDeleteShortcutModal(null);
             return;
-        }    
-        const docKey = `${cat}||${teamIds.teamUid}||${teamIds.teamIndex}`;    
+        }
+        const docKey = `${cat}||${teamIds.teamUid}||${teamIds.teamIndex}`;
         setDeleteShortcutSaving(true);
         try {
             const directDocRef = doc(window.db, 'transport', docKey);
             const directSnap = await getDoc(directDocRef);
-    
             let existingDocId = null;
-    
             if (directSnap.exists()) {
                 const data = directSnap.data() || {};
                 if (data.type === 'teamShortcut') {
                     existingDocId = directSnap.id;
                 }
-            }    
+            }
             if (!existingDocId) {
                 const transportRef = collection(window.db, 'transport');
                 const snap = await getDocs(transportRef);
@@ -7322,7 +6741,7 @@ const TransportApp = ({ userProfileData }) => {
                     if ((data.teamIndex ?? null) !== teamIds.teamIndex) return;
                     existingDocId = docSnap.id;
                 });
-            }    
+            }
             if (!existingDocId) {
                 window.showGlobalNotification(
                     `Skratka pre tím ${name} sa nenašla.`,
@@ -7330,7 +6749,7 @@ const TransportApp = ({ userProfileData }) => {
                 );
                 setDeleteShortcutModal(null);
                 return;
-            }    
+            }
             await deleteDoc(doc(window.db, 'transport', existingDocId));
             window.showGlobalNotification(
                 `Skratka pre tím ${name} bola odstránená.`,
@@ -7345,7 +6764,10 @@ const TransportApp = ({ userProfileData }) => {
     };
     const askConfirm = (message) => {
         return new Promise((resolve) => {
-            setConfirmModal({ message, resolve });
+            setConfirmModal({
+                message,
+                resolve
+            });
         });
     };
     const closeConfirmModal = (result) => {
@@ -7358,7 +6780,6 @@ const TransportApp = ({ userProfileData }) => {
         if (!window.db) return;
         try {
             const batch = writeBatch(window.db);
-    
             for (const p of allPlaces) {
                 if (p.type !== 'zastavka') continue;
                 const shouldBe = p.id === placeId;
@@ -7368,7 +6789,6 @@ const TransportApp = ({ userProfileData }) => {
                     });
                 }
             }
-    
             await batch.commit();
             window.showGlobalNotification('Nástupná/výstupná zastávka bola zmenená.', 'success');
         } catch (err) {
@@ -7379,7 +6799,6 @@ const TransportApp = ({ userProfileData }) => {
         if (!window.db) return;
         try {
             const batch = writeBatch(window.db);
-    
             for (const p of allPlaces) {
                 if (p.type !== 'zastavka') continue;
                 const shouldBe = p.id === placeId;
@@ -7388,29 +6807,30 @@ const TransportApp = ({ userProfileData }) => {
                         isMeetingPointStop: shouldBe,
                     });
                 }
-            }    
+            }
             await batch.commit();
             window.showGlobalNotification('Miesto zrazu bolo zmenené.', 'success');
         } catch (err) {
             window.showGlobalNotification('Nepodarilo sa zmeniť miesto zrazu.', 'error');
         }
-    };    
+    };
     const renderTravelTimes = () => {
         const travelTableStops = (stopsList || []).filter(
             (p) => String(p.type || '').trim().toLowerCase() === 'zastavka'
         );
-
         if (travelTableStops.length === 0) {
             return React.createElement(
-                'div',
-                { className: 'text-gray-400 italic text-sm px-1' },
+                'div', {
+                    className: 'text-gray-400 italic text-sm px-1'
+                },
                 'Žiadne zastávky.'
             );
         }
         if (travelTableStops.length === 1) {
             return React.createElement(
-                'div',
-                { className: 'text-gray-500 italic text-sm px-1' },
+                'div', {
+                    className: 'text-gray-500 italic text-sm px-1'
+                },
                 'Pre výpočet trvania jázd sú potrebné aspoň 2 zastávky.'
             );
         }
@@ -7418,12 +6838,13 @@ const TransportApp = ({ userProfileData }) => {
             const key = `${fromId}|${toId}`;
             return travelTimesDraft[key] != null ? travelTimesDraft[key] : '';
         };
-
         const handleDraftChange = (fromId, toId, value) => {
             const key = `${fromId}|${toId}`;
-            setTravelTimesDraft((prev) => ({ ...prev, [key]: value }));
+            setTravelTimesDraft((prev) => ({
+                ...prev,
+                [key]: value
+            }));
         };
-
         const handleBlur = (fromStop, toStop) => {
             const key = `${fromStop.id}|${toStop.id}`;
             const raw = travelTimesDraft[key] != null ? travelTimesDraft[key] : '';
@@ -7433,42 +6854,48 @@ const TransportApp = ({ userProfileData }) => {
             saveTravelTime(fromStop, toStop, raw);
         };
         const handleStopHeaderClick = (stop) => {
-            setStopTypeModal({ stop });
+            setStopTypeModal({
+                stop
+            });
         };
         const renderStopLabel = (stop) => {
             const isExternal = stop.isExternalArrivalStop === true;
             const isMeeting = stop.isMeetingPointStop === true;
             return React.createElement(
-                'span',
-                { className: 'inline-flex flex-col items-center gap-1' },
+                'span', {
+                    className: 'inline-flex flex-col items-center gap-1'
+                },
                 React.createElement(
-                    'span',
-                    { className: 'inline-flex items-center' },
-                    React.createElement('i', { className: 'fa-solid fa-bus text-blue-600 mr-1' }),
+                    'span', {
+                        className: 'inline-flex items-center'
+                    },
+                    React.createElement('i', {
+                        className: 'fa-solid fa-bus text-blue-600 mr-1'
+                    }),
                     stop.name
                 ),
                 isExternal &&
-                    React.createElement(
-                        'span',
-                        {
-                            className:
-                                'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-300',
-                            title: 'Nástupná/výstupná zastávka pre externé tímy'
-                        },
-                        React.createElement('i', { className: 'fa-solid fa-right-to-bracket' }),
-                        'NÁSTUPNÁ/VÝSTUPNÁ'
-                    ),
+                React.createElement(
+                    'span', {
+                        className: 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-300',
+                        title: 'Nástupná/výstupná zastávka pre externé tímy'
+                    },
+                    React.createElement('i', {
+                        className: 'fa-solid fa-right-to-bracket'
+                    }),
+                    'NÁSTUPNÁ/VÝSTUPNÁ'
+                ),
                 isMeeting &&
-                    React.createElement(
-                        'span',
-                        {
-                            className:
-                                'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300',
-                            title: 'Miesto zrazu'
-                        },
-                        React.createElement('i', { className: 'fa-solid fa-people-group' }),
-                        'MIESTO ZRAZU'
-                    )
+                React.createElement(
+                    'span', {
+                        className: 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300',
+                        title: 'Miesto zrazu'
+                    },
+                    React.createElement('i', {
+                        className: 'fa-solid fa-people-group'
+                    }),
+                    'MIESTO ZRAZU'
+                )
             );
         };
         const isMissingTravelTime = (fromStop, toStop) => {
@@ -7478,16 +6905,19 @@ const TransportApp = ({ userProfileData }) => {
             });
         };
         return React.createElement(
-            'div',
-            { className: 'w-full overflow-x-auto' },
+            'div', {
+                className: 'w-full overflow-x-auto'
+            },
             React.createElement(
-                'p',
-                { className: 'text-xs text-gray-500 mb-3 italic' },
+                'p', {
+                    className: 'text-xs text-gray-500 mb-3 italic'
+                },
                 'Hodnota predstavuje počet minút jazdy z riadkovej zastávky (z) do stĺpcovej zastávky (do). Prázdne pole = nezadané. Kliknutím na názov zastávky v hlavičke ju označíte ako nástupnú/výstupnú alebo ako miesto zrazu.'
             ),
             React.createElement(
-                'table',
-                { className: 'min-w-max border-collapse text-sm' },
+                'table', {
+                    className: 'min-w-max border-collapse text-sm'
+                },
                 React.createElement(
                     'thead',
                     null,
@@ -7495,14 +6925,17 @@ const TransportApp = ({ userProfileData }) => {
                         'tr',
                         null,
                         React.createElement(
-                            'th',
-                            {
+                            'th', {
                                 className: 'border border-gray-300 bg-gray-100 p-0 whitespace-nowrap sticky left-0 z-[1]',
-                                style: { width: '90px', minWidth: '90px', height: '48px', position: 'relative' }
+                                style: {
+                                    width: '90px',
+                                    minWidth: '90px',
+                                    height: '48px',
+                                    position: 'relative'
+                                }
                             },
                             React.createElement(
-                                'div',
-                                {
+                                'div', {
                                     style: {
                                         position: 'relative',
                                         width: '100%',
@@ -7511,8 +6944,7 @@ const TransportApp = ({ userProfileData }) => {
                                     }
                                 },
                                 React.createElement(
-                                    'span',
-                                    {
+                                    'span', {
                                         style: {
                                             position: 'absolute',
                                             bottom: '4px',
@@ -7525,8 +6957,7 @@ const TransportApp = ({ userProfileData }) => {
                                     'Odkiaľ'
                                 ),
                                 React.createElement(
-                                    'span',
-                                    {
+                                    'span', {
                                         style: {
                                             position: 'absolute',
                                             top: '4px',
@@ -7542,8 +6973,7 @@ const TransportApp = ({ userProfileData }) => {
                         ),
                         travelTableStops.map((toStop) =>
                             React.createElement(
-                                'th',
-                                {
+                                'th', {
                                     key: `th-${toStop.id}`,
                                     onClick: () => handleStopHeaderClick(toStop),
                                     className: `border border-gray-300 bg-gray-100 px-3 py-2 text-center font-bold text-gray-700 whitespace-nowrap min-w-[110px] ${
@@ -7551,9 +6981,9 @@ const TransportApp = ({ userProfileData }) => {
                                             ? ''
                                             : 'cursor-pointer hover:bg-gray-200'
                                     }`,
-                                    title: toStop.isExternalArrivalStop
-                                        ? 'Táto zastávka je nástupná/výstupná'
-                                        : 'Kliknutím nastaviť ako nástupnú/výstupnú zastávku'
+                                    title: toStop.isExternalArrivalStop ?
+                                        'Táto zastávka je nástupná/výstupná' :
+                                        'Kliknutím nastaviť ako nástupnú/výstupnú zastávku'
                                 },
                                 renderStopLabel(toStop)
                             )
@@ -7565,23 +6995,21 @@ const TransportApp = ({ userProfileData }) => {
                     null,
                     travelTableStops.map((fromStop, rowIdx) =>
                         React.createElement(
-                            'tr',
-                            {
+                            'tr', {
                                 key: `tr-${fromStop.id}`,
                                 className: rowIdx % 2 === 0 ? 'bg-white' : 'bg-gray-50'
                             },
                             React.createElement(
-                                'th',
-                                {
+                                'th', {
                                     onClick: () => handleStopHeaderClick(fromStop),
                                     className: `border border-gray-300 bg-gray-100 px-3 py-2 text-left font-bold text-gray-700 whitespace-nowrap sticky left-0 z-[1] ${
                                         fromStop.isExternalArrivalStop
                                             ? ''
                                             : 'cursor-pointer hover:bg-gray-200'
                                     }`,
-                                    title: fromStop.isExternalArrivalStop
-                                        ? 'Táto zastávka je nástupná/výstupná'
-                                        : 'Kliknutím nastaviť ako nástupnú/výstupnú zastávku'
+                                    title: fromStop.isExternalArrivalStop ?
+                                        'Táto zastávka je nástupná/výstupná' :
+                                        'Kliknutím nastaviť ako nástupnú/výstupnú zastávku'
                                 },
                                 renderStopLabel(fromStop)
                             ),
@@ -7589,8 +7017,7 @@ const TransportApp = ({ userProfileData }) => {
                                 const isDiagonal = fromStop.id === toStop.id;
                                 if (isDiagonal) {
                                     return React.createElement(
-                                        'td',
-                                        {
+                                        'td', {
                                             key: `td-${fromStop.id}-${toStop.id}`,
                                             className: 'border border-gray-300 px-2 py-1 text-center text-gray-400 bg-gray-100'
                                         },
@@ -7601,15 +7028,14 @@ const TransportApp = ({ userProfileData }) => {
                                 const key = `${fromStop.id}|${toStop.id}`;
                                 const existing = travelTimes[key];
                                 const changed = (value || '') !== (existing ? String(existing.minutes) : '');
-
                                 const missing = isMissingTravelTime(fromStop, toStop);
-
                                 return React.createElement(
-                                    'td',
-                                    {
+                                    'td', {
                                         key: `td-${fromStop.id}-${toStop.id}`,
                                         className: 'border border-gray-300 px-1 py-1 text-center',
-                                        style: missing ? { backgroundColor: '#FECACA' } : undefined,
+                                        style: missing ? {
+                                            backgroundColor: '#FECACA'
+                                        } : undefined,
                                     },
                                     React.createElement('input', {
                                         type: 'number',
@@ -7618,7 +7044,9 @@ const TransportApp = ({ userProfileData }) => {
                                         value: value,
                                         onChange: (e) => handleDraftChange(fromStop.id, toStop.id, e.target.value),
                                         onBlur: () => handleBlur(fromStop, toStop),
-                                        onKeyDown: (e) => { if (e.key === 'Enter') e.target.blur(); },
+                                        onKeyDown: (e) => {
+                                            if (e.key === 'Enter') e.target.blur();
+                                        },
                                         placeholder: '—',
                                         title: missing ? 'Chýba trvanie jazdy – je potrebné pre výpočet trasy autobusu.' : '',
                                         className: `w-24 px-2 py-1 border rounded text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-500 text-black ${
@@ -7636,8 +7064,9 @@ const TransportApp = ({ userProfileData }) => {
                 )
             ),
             travelTimesSaving && React.createElement(
-                'div',
-                { className: 'text-xs text-blue-600 mt-2 italic' },
+                'div', {
+                    className: 'text-xs text-blue-600 mt-2 italic'
+                },
                 'Ukladám...'
             )
         );
@@ -7648,23 +7077,29 @@ const TransportApp = ({ userProfileData }) => {
             (teamsArrivalBufferRef.current || []).forEach((t) => {
                 if (t.category && t.isRegistered === true) set.add(cleanCategory(t.category));
             });
-            return [...set].sort((a, b) => a.localeCompare(b, 'sk', { sensitivity: 'base' }));
+            return [...set].sort((a, b) => a.localeCompare(b, 'sk', {
+                sensitivity: 'base'
+            }));
         })();
-
         if (categories.length === 0) {
             return React.createElement(
-                'div',
-                { className: 'text-gray-400 italic text-sm px-1' },
+                'div', {
+                    className: 'text-gray-400 italic text-sm px-1'
+                },
                 'Žiadne registrované tímy v users.'
             );
         }
-
         return React.createElement(
-            'div',
-            { className: 'space-y-6', style: { maxWidth: '760px' } },
+            'div', {
+                className: 'space-y-6',
+                style: {
+                    maxWidth: '760px'
+                }
+            },
             React.createElement(
-                'p',
-                { className: 'text-xs text-gray-500 italic' },
+                'p', {
+                    className: 'text-xs text-gray-500 italic'
+                },
                 'Pre každý tím môžete nastaviť skratku, ktorá sa zobrazí v stĺpcoch Nástup / Výstup v Plánovaní. Ak skratka nie je nastavená, zobrazí sa plný názov tímu.'
             ),
             categories.map((category) => {
@@ -7673,42 +7108,64 @@ const TransportApp = ({ userProfileData }) => {
                     .map((t) => String(t.teamName || '').trim())
                     .filter(Boolean)
                     .filter((v, i, a) => a.indexOf(v) === i)
-                    .sort((a, b) => a.localeCompare(b, 'sk', { sensitivity: 'base' }));
-
+                    .sort((a, b) => a.localeCompare(b, 'sk', {
+                        sensitivity: 'base'
+                    }));
                 if (teams.length === 0) return null;
-
                 return React.createElement(
-                    'div',
-                    { key: category, className: 'border border-gray-200 rounded-lg overflow-hidden' },
+                    'div', {
+                        key: category,
+                        className: 'border border-gray-200 rounded-lg overflow-hidden'
+                    },
                     React.createElement(
-                        'div',
-                        {
+                        'div', {
                             className: 'px-4 py-2 font-semibold text-gray-800 text-sm flex items-center gap-2',
                             style: {
                                 backgroundColor: lightenHex(getTransportColorForCategory(category), 0.15) || '#f3f4f6',
                                 borderLeft: `6px solid ${getTransportColorForCategory(category) || '#9ca3af'}`,
                             }
                         },
-                        React.createElement('i', { className: 'fa-solid fa-layer-group' }),
+                        React.createElement('i', {
+                            className: 'fa-solid fa-layer-group'
+                        }),
                         `Kategória: ${category}`,
                         React.createElement(
-                            'span',
-                            { className: 'ml-auto text-xs text-gray-500 font-normal' },
+                            'span', {
+                                className: 'ml-auto text-xs text-gray-500 font-normal'
+                            },
                             `${teams.length} tímov`
                         )
                     ),
                     React.createElement(
-                        'table',
-                        { className: 'w-full border-collapse text-sm' },
+                        'table', {
+                            className: 'w-full border-collapse text-sm'
+                        },
                         React.createElement(
                             'thead',
                             null,
                             React.createElement(
-                                'tr',
-                                { className: 'bg-gray-100 text-xs font-semibold text-gray-700' },
-                                React.createElement('th', { className: 'border border-gray-300 px-3 py-2 text-left', style: { width: '200px', maxWidth: '200px' } }, 'Tím'),
-                                React.createElement('th', { className: 'border border-gray-300 px-3 py-2 text-left', style: { width: '200px' } }, 'Skratka'),
-                                React.createElement('th', { className: 'border border-gray-300 px-3 py-2 text-center', style: { width: '80px' } }, '')
+                                'tr', {
+                                    className: 'bg-gray-100 text-xs font-semibold text-gray-700'
+                                },
+                                React.createElement('th', {
+                                    className: 'border border-gray-300 px-3 py-2 text-left',
+                                    style: {
+                                        width: '200px',
+                                        maxWidth: '200px'
+                                    }
+                                }, 'Tím'),
+                                React.createElement('th', {
+                                    className: 'border border-gray-300 px-3 py-2 text-left',
+                                    style: {
+                                        width: '200px'
+                                    }
+                                }, 'Skratka'),
+                                React.createElement('th', {
+                                    className: 'border border-gray-300 px-3 py-2 text-center',
+                                    style: {
+                                        width: '80px'
+                                    }
+                                }, '')
                             )
                         ),
                         React.createElement(
@@ -7717,18 +7174,21 @@ const TransportApp = ({ userProfileData }) => {
                             teams.map((teamName) => {
                                 const shortcut = getTeamShortcut(category, teamName);
                                 return React.createElement(
-                                    'tr',
-                                    { key: teamName, className: 'hover:bg-gray-50' },
+                                    'tr', {
+                                        key: teamName,
+                                        className: 'hover:bg-gray-50'
+                                    },
                                     React.createElement(
-                                        'td',
-                                        {
+                                        'td', {
                                             className: 'border border-gray-300 px-3 py-1 text-gray-800',
-                                            style: { width: '200px', maxWidth: '200px' },
+                                            style: {
+                                                width: '200px',
+                                                maxWidth: '200px'
+                                            },
                                             title: teamName,
                                         },
                                         React.createElement(
-                                            'div',
-                                            {
+                                            'div', {
                                                 style: {
                                                     maxWidth: '200px',
                                                     overflow: 'hidden',
@@ -7740,28 +7200,33 @@ const TransportApp = ({ userProfileData }) => {
                                         )
                                     ),
                                     React.createElement(
-                                        'td',
-                                        { className: 'border border-gray-300 px-3 py-1' },
-                                        shortcut
-                                            ? React.createElement(
-                                                'span',
-                                                {
-                                                    className: 'font-semibold',
-                                                    style: { color: getCategoryTextColor(category) },
+                                        'td', {
+                                            className: 'border border-gray-300 px-3 py-1'
+                                        },
+                                        shortcut ?
+                                        React.createElement(
+                                            'span', {
+                                                className: 'font-semibold',
+                                                style: {
+                                                    color: getCategoryTextColor(category)
                                                 },
-                                                shortcut
-                                            )
-                                            : React.createElement('span', { className: 'text-gray-400 italic' }, '—')
+                                            },
+                                            shortcut
+                                        ) :
+                                        React.createElement('span', {
+                                            className: 'text-gray-400 italic'
+                                        }, '—')
                                     ),
                                     React.createElement(
-                                        'td',
-                                        { className: 'border border-gray-300 px-3 py-1 text-center' },
+                                        'td', {
+                                            className: 'border border-gray-300 px-3 py-1 text-center'
+                                        },
                                         React.createElement(
-                                            'div',
-                                            { className: 'flex items-center justify-center gap-2' },
+                                            'div', {
+                                                className: 'flex items-center justify-center gap-2'
+                                            },
                                             React.createElement(
-                                                'button',
-                                                {
+                                                'button', {
                                                     type: 'button',
                                                     onClick: () => {
                                                         setShortcutConflict(null);
@@ -7774,25 +7239,28 @@ const TransportApp = ({ userProfileData }) => {
                                                     title: shortcut ? 'Upraviť skratku' : 'Pridať skratku',
                                                     className: 'text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded w-7 h-7 flex items-center justify-center transition-colors',
                                                 },
-                                                React.createElement('i', { className: 'fa-solid fa-pen' })
+                                                React.createElement('i', {
+                                                    className: 'fa-solid fa-pen'
+                                                })
                                             ),
                                             shortcut &&
-                                                React.createElement(
-                                                    'button',
-                                                    {
-                                                        type: 'button',
-                                                        onClick: () => {
-                                                            setDeleteShortcutModal({
-                                                                category,
-                                                                teamName,
-                                                                shortcut,
-                                                            });
-                                                        },
-                                                        title: 'Odstrániť skratku',
-                                                        className: 'text-red-600 hover:text-red-800 hover:bg-red-50 rounded w-7 h-7 flex items-center justify-center transition-colors',
+                                            React.createElement(
+                                                'button', {
+                                                    type: 'button',
+                                                    onClick: () => {
+                                                        setDeleteShortcutModal({
+                                                            category,
+                                                            teamName,
+                                                            shortcut,
+                                                        });
                                                     },
-                                                    React.createElement('i', { className: 'fa-solid fa-trash' })
-                                                )
+                                                    title: 'Odstrániť skratku',
+                                                    className: 'text-red-600 hover:text-red-800 hover:bg-red-50 rounded w-7 h-7 flex items-center justify-center transition-colors',
+                                                },
+                                                React.createElement('i', {
+                                                    className: 'fa-solid fa-trash'
+                                                })
+                                            )
                                         )
                                     )
                                 );
@@ -7803,7 +7271,7 @@ const TransportApp = ({ userProfileData }) => {
             })
         );
     };
-     const addMinutesToTimeStr = (timeStr, minutes) => {
+    const addMinutesToTimeStr = (timeStr, minutes) => {
         if (!timeStr || !/^\d{1,2}:\d{2}$/.test(timeStr)) return '';
         if (minutes == null || isNaN(minutes)) return '';
         const [h, m] = timeStr.split(':').map(Number);
@@ -7813,7 +7281,6 @@ const TransportApp = ({ userProfileData }) => {
         const endM = total % 60;
         return `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
     };
-
     const extractPlaceFromEventForWalking = (ev) => {
         if (!ev) return null;
         const text = String(ev.text || '').trim();
@@ -7841,7 +7308,6 @@ const TransportApp = ({ userProfileData }) => {
         }
         return ev.location || null;
     };
-
     const getWalkablePlacesOptions = () => {
         const places = Array.isArray(allPlacesRef.current) ? allPlacesRef.current : [];
         const out = [];
@@ -7862,35 +7328,37 @@ const TransportApp = ({ userProfileData }) => {
                 displayLabel: name,
             });
         });
-        out.sort((a, b) => a.name.localeCompare(b.name, 'sk', { sensitivity: 'base' }));
+        out.sort((a, b) => a.name.localeCompare(b.name, 'sk', {
+            sensitivity: 'base'
+        }));
         return out;
     };
-
     const renderWalkingAssignments = () => {
         if (!walkingSettingsLoaded || !walkingRulesLoaded) {
             return React.createElement(
-                'div',
-                { className: 'text-gray-500 italic text-sm px-1 py-4' },
+                'div', {
+                    className: 'text-gray-500 italic text-sm px-1 py-4'
+                },
                 'Načítavam pravidlá...'
             );
         }
-
         const placesOptions = getWalkablePlacesOptions();
-
         return React.createElement(
-            'div',
-            { className: 'w-full' },
+            'div', {
+                className: 'w-full'
+            },
             React.createElement(
-                'p',
-                { className: 'text-xs text-gray-500 mb-3 italic' },
+                'p', {
+                    className: 'text-xs text-gray-500 mb-3 italic'
+                },
                 'Definujte pravidlá, kedy tím pôjde peši z jedného miesta do druhého (napr. Hala A → Hala B, Ubytovanie → Hala, Hala → Zastávka). Pri generovaní presunov sa tieto pravidlá automaticky použijú – každý presun, ktorý zodpovedá niektorému pravidlu (rovnaké miesto odkiaľ aj kam), bude označený ako peši.'
             ),
             React.createElement(
-                'div',
-                { className: 'mb-4 flex items-center gap-2' },
+                'div', {
+                    className: 'mb-4 flex items-center gap-2'
+                },
                 React.createElement(
-                    'button',
-                    {
+                    'button', {
                         type: 'button',
                         onClick: () => {
                             if (placesOptions.length < 2) {
@@ -7905,93 +7373,128 @@ const TransportApp = ({ userProfileData }) => {
                         },
                         className: 'px-4 py-2 rounded-lg bg-emerald-600 text-white font-medium hover:bg-emerald-700 transition-colors flex items-center gap-2',
                     },
-                    React.createElement('i', { className: 'fa-solid fa-plus' }),
+                    React.createElement('i', {
+                        className: 'fa-solid fa-plus'
+                    }),
                     'Pridať pravidlo peši'
                 ),
                 React.createElement(
-                    'span',
-                    { className: 'ml-auto text-sm text-gray-500' },
+                    'span', {
+                        className: 'ml-auto text-sm text-gray-500'
+                    },
                     `Počet pravidiel: ${walkingRules.length}`
                 )
             ),
-            walkingRules.length === 0
-                ? React.createElement(
-                    'div',
-                    { className: 'text-gray-400 italic text-sm px-1 py-4' },
-                    'Žiadne pravidlá. Kliknite na Pridať pravidlo peši a vyberte dvojicu miest.'
-                )
-                : React.createElement(
-                    'div',
-                    { className: 'w-full overflow-x-auto' },
+            walkingRules.length === 0 ?
+            React.createElement(
+                'div', {
+                    className: 'text-gray-400 italic text-sm px-1 py-4'
+                },
+                'Žiadne pravidlá. Kliknite na Pridať pravidlo peši a vyberte dvojicu miest.'
+            ) :
+            React.createElement(
+                'div', {
+                    className: 'w-full overflow-x-auto'
+                },
+                React.createElement(
+                    'table', {
+                        className: 'min-w-max border-collapse text-sm'
+                    },
                     React.createElement(
-                        'table',
-                        { className: 'min-w-max border-collapse text-sm' },
+                        'thead',
+                        null,
                         React.createElement(
-                            'thead',
-                            null,
+                            'tr', {
+                                className: 'bg-gray-100 text-xs font-semibold text-gray-700'
+                            },
+                            React.createElement('th', {
+                                className: 'border border-gray-300 px-3 py-2 text-left',
+                                style: {
+                                    width: '60px'
+                                }
+                            }, '#'),
+                            React.createElement('th', {
+                                className: 'border border-gray-300 px-3 py-2 text-left',
+                                style: {
+                                    minWidth: '240px'
+                                }
+                            }, 'Odkiaľ'),
+                            React.createElement('th', {
+                                className: 'border border-gray-300 px-3 py-2 text-left',
+                                style: {
+                                    minWidth: '240px'
+                                }
+                            }, 'Kam'),
+                            React.createElement('th', {
+                                className: 'border border-gray-300 px-3 py-2 text-center',
+                                style: {
+                                    width: '80px'
+                                }
+                            }, '')
+                        )
+                    ),
+                    React.createElement(
+                        'tbody',
+                        null,
+                        walkingRules.map((rule, idx) =>
                             React.createElement(
-                                'tr',
-                                { className: 'bg-gray-100 text-xs font-semibold text-gray-700' },
-                                React.createElement('th', { className: 'border border-gray-300 px-3 py-2 text-left', style: { width: '60px' } }, '#'),
-                                React.createElement('th', { className: 'border border-gray-300 px-3 py-2 text-left', style: { minWidth: '240px' } }, 'Odkiaľ'),
-                                React.createElement('th', { className: 'border border-gray-300 px-3 py-2 text-left', style: { minWidth: '240px' } }, 'Kam'),
-                                React.createElement('th', { className: 'border border-gray-300 px-3 py-2 text-center', style: { width: '80px' } }, '')
-                            )
-                        ),
-                        React.createElement(
-                            'tbody',
-                            null,
-                            walkingRules.map((rule, idx) =>
+                                'tr', {
+                                    key: rule.docId,
+                                    className: 'hover:bg-gray-50'
+                                },
                                 React.createElement(
-                                    'tr',
-                                    { key: rule.docId, className: 'hover:bg-gray-50' },
+                                    'td', {
+                                        className: 'border border-gray-300 px-3 py-1 text-center text-xs text-gray-500'
+                                    },
+                                    `${idx + 1}.`
+                                ),
+                                React.createElement(
+                                    'td', {
+                                        className: 'border border-gray-300 px-3 py-1 text-gray-800 font-medium'
+                                    },
+                                    rule.fromPlaceName
+                                ),
+                                React.createElement(
+                                    'td', {
+                                        className: 'border border-gray-300 px-3 py-1 text-gray-800 font-medium'
+                                    },
+                                    rule.toPlaceName
+                                ),
+                                React.createElement(
+                                    'td', {
+                                        className: 'border border-gray-300 px-2 py-1 text-center'
+                                    },
                                     React.createElement(
-                                        'td',
-                                        { className: 'border border-gray-300 px-3 py-1 text-center text-xs text-gray-500' },
-                                        `${idx + 1}.`
-                                    ),
-                                    React.createElement(
-                                        'td',
-                                        { className: 'border border-gray-300 px-3 py-1 text-gray-800 font-medium' },
-                                        rule.fromPlaceName
-                                    ),
-                                    React.createElement(
-                                        'td',
-                                        { className: 'border border-gray-300 px-3 py-1 text-gray-800 font-medium' },
-                                        rule.toPlaceName
-                                    ),
-                                    React.createElement(
-                                        'td',
-                                        { className: 'border border-gray-300 px-2 py-1 text-center' },
-                                        React.createElement(
-                                            'button',
-                                            {
-                                                type: 'button',
-                                                disabled: walkingSaving,
-                                                onClick: () => setDeleteWalkingRuleModal({ rule }),
-                                                title: 'Odstrániť pravidlo',
-                                                className: 'text-red-600 hover:text-red-800 hover:bg-red-50 rounded w-7 h-7 inline-flex items-center justify-center'
-                                            },
-                                            React.createElement('i', { className: 'fa-solid fa-xmark' })
-                                        )
+                                        'button', {
+                                            type: 'button',
+                                            disabled: walkingSaving,
+                                            onClick: () => setDeleteWalkingRuleModal({
+                                                rule
+                                            }),
+                                            title: 'Odstrániť pravidlo',
+                                            className: 'text-red-600 hover:text-red-800 hover:bg-red-50 rounded w-7 h-7 inline-flex items-center justify-center'
+                                        },
+                                        React.createElement('i', {
+                                            className: 'fa-solid fa-xmark'
+                                        })
                                     )
                                 )
                             )
                         )
                     )
-                ),
-            walkingSaving &&
-                React.createElement(
-                    'div',
-                    { className: 'text-xs text-emerald-600 mt-2 italic' },
-                    'Ukladám...'
                 )
+            ),
+            walkingSaving &&
+            React.createElement(
+                'div', {
+                    className: 'text-xs text-emerald-600 mt-2 italic'
+                },
+                'Ukladám...'
+            )
         );
     };
-
     const getAvailableCategories = () => {
         const set = new Set();
-
         (teamsArrivalBufferRef.current || []).forEach((t) => {
             if (t.category) set.add(cleanCategory(t.category));
         });
@@ -8001,10 +7504,11 @@ const TransportApp = ({ userProfileData }) => {
         (cateringBufferRef.current || []).forEach((c) => {
             if (c.category) set.add(cleanCategory(c.category));
         });
-
         return [...set]
             .filter(Boolean)
-            .sort((a, b) => a.localeCompare(b, 'sk', { sensitivity: 'base' }));
+            .sort((a, b) => a.localeCompare(b, 'sk', {
+                sensitivity: 'base'
+            }));
     };
     const getTransportColorForCategory = (categoryName) => {
         const map = transportColorsRef.current || {};
@@ -8044,7 +7548,6 @@ const TransportApp = ({ userProfileData }) => {
             total += sum;
             count += 1;
         });
-    
         if (count === 0) return null;
         return Math.ceil(total / count);
     };
@@ -8070,7 +7573,7 @@ const TransportApp = ({ userProfileData }) => {
         const mix = (c) => Math.round(c * ratio + 255 * (1 - ratio));
         const toHex = (c) => c.toString(16).padStart(2, '0');
         return `#${toHex(mix(r))}${toHex(mix(g))}${toHex(mix(b))}`;
-    };    
+    };
     const getCategoryTextColor = (categoryName) => {
         const hex = getTransportColorForCategory(categoryName);
         return hex || '#374151';
@@ -8090,20 +7593,14 @@ const TransportApp = ({ userProfileData }) => {
         const shortcut = getTeamShortcut(category, teamName);
         return shortcut || teamName;
     };
-    
     const renderPlaceFilters = (baseFilteredForOptions, hidden = false) => {
         if (hidden) return null;
-    
         const list = Array.isArray(baseFilteredForOptions) ? baseFilteredForOptions : [];
-    
-        // Pomocná funkcia: pre dané ID vráti normalizovaný názov miesta
         const getNormalizedPlaceName = (placeId) => {
             if (!placeId) return '';
             const name = resolvePlaceNameById(placeId) || '';
             return normalizePlaceName(name);
         };
-    
-        // Zoznam všetkých miest (pre dohľadanie ID podľa názvu)
         const allPlaces = Array.isArray(allPlacesRef.current) ? allPlacesRef.current : [];
         const findPlaceIdByNormName = (normName) => {
             if (!normName) return null;
@@ -8112,8 +7609,6 @@ const TransportApp = ({ userProfileData }) => {
             );
             return found ? found.id : null;
         };
-    
-        // Selectbox "Miesto začiatku" – zjednotené podľa normalizovaného názvu
         const fromPlaceOptionsMap = new Map();
         list.forEach((t) => {
             const fromId = t.fromId || null;
@@ -8132,9 +7627,9 @@ const TransportApp = ({ userProfileData }) => {
             });
         });
         const fromPlaceOptions = [...fromPlaceOptionsMap.values()]
-            .sort((a, b) => a.name.localeCompare(b.name, 'sk', { sensitivity: 'base' }));
-    
-        // Selectbox "Miesto konca" – zjednotené podľa normalizovaného názvu
+            .sort((a, b) => a.name.localeCompare(b.name, 'sk', {
+                sensitivity: 'base'
+            }));
         const toPlaceOptionsMap = new Map();
         list.forEach((t) => {
             const toId = t.toId || null;
@@ -8153,37 +7648,35 @@ const TransportApp = ({ userProfileData }) => {
             });
         });
         const toPlaceOptions = [...toPlaceOptionsMap.values()]
-            .sort((a, b) => a.name.localeCompare(b.name, 'sk', { sensitivity: 'base' }));
-    
-        // Aktuálne zvolené hodnoty – nájdeme normalizovaný názov podľa vybraného ID
-        const selectedFromNorm = selectedFromPlaceFilter
-            ? getNormalizedPlaceName(selectedFromPlaceFilter)
-            : '';
-        const selectedToNorm = selectedToPlaceFilter
-            ? getNormalizedPlaceName(selectedToPlaceFilter)
-            : '';
-    
+            .sort((a, b) => a.name.localeCompare(b.name, 'sk', {
+                sensitivity: 'base'
+            }));
+        const selectedFromNorm = selectedFromPlaceFilter ?
+            getNormalizedPlaceName(selectedFromPlaceFilter) :
+            '';
+        const selectedToNorm = selectedToPlaceFilter ?
+            getNormalizedPlaceName(selectedToPlaceFilter) :
+            '';
         return React.createElement(
             React.Fragment,
             null,
-            // Miesto začiatku
             React.createElement(
-                'div',
-                { className: 'flex flex-col gap-1' },
+                'div', {
+                    className: 'flex flex-col gap-1'
+                },
                 React.createElement(
-                    'div',
-                    { className: 'flex items-center gap-2' },
+                    'div', {
+                        className: 'flex items-center gap-2'
+                    },
                     React.createElement(
-                        'label',
-                        {
+                        'label', {
                             className: 'text-xs font-medium text-gray-600 whitespace-nowrap',
                             title: 'Zobraziť iba presuny, ktoré začínajú na zvolenom mieste',
                         },
                         'Miesto začiatku:'
                     ),
                     React.createElement(
-                        'select',
-                        {
+                        'select', {
                             value: selectedFromNorm,
                             onChange: (e) => {
                                 const newNorm = e.target.value;
@@ -8199,50 +7692,56 @@ const TransportApp = ({ userProfileData }) => {
                             title: 'Filtrovať presuny podľa miesta, kde presun začína',
                             className: 'flex-1 min-w-0 px-2 py-1.5 rounded-md text-xs font-medium border border-violet-300 bg-white text-violet-700 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-violet-500 transition-colors disabled:opacity-60 disabled:cursor-not-allowed',
                         },
-                        React.createElement('option', { value: '' }, '— Všetky miesta začiatku —'),
+                        React.createElement('option', {
+                            value: ''
+                        }, '— Všetky miesta začiatku —'),
                         fromPlaceOptions.map((opt) =>
                             React.createElement(
-                                'option',
-                                { key: opt.normName, value: opt.normName },
+                                'option', {
+                                    key: opt.normName,
+                                    value: opt.normName
+                                },
                                 opt.name
                             )
                         )
                     )
                 ),
                 selectedFromPlaceFilter &&
-                    React.createElement(
-                        'button',
-                        {
-                            type: 'button',
-                            onClick: () => {
-                                setBulkIntermediateStopId('');
-                                setShowBulkIntermediateModal({ side: 'from' });
-                            },
-                            className: 'self-end px-3 py-1.5 rounded-md text-xs font-semibold bg-violet-600 text-white hover:bg-violet-700 transition-colors flex items-center gap-1.5',
-                            title: 'Hromadne pridať medzizastávku hneď za miesto začiatku pre všetky zobrazené presuny',
-                        },
-                        React.createElement('i', { className: 'fa-solid fa-layer-group' }),
-                        'Hromadne nastaviť prestupnú zastávku'
-                    )
-            ),
-            // Miesto konca
-            React.createElement(
-                'div',
-                { className: 'flex flex-col gap-1' },
                 React.createElement(
-                    'div',
-                    { className: 'flex items-center gap-2' },
+                    'button', {
+                        type: 'button',
+                        onClick: () => {
+                            setBulkIntermediateStopId('');
+                            setShowBulkIntermediateModal({
+                                side: 'from'
+                            });
+                        },
+                        className: 'self-end px-3 py-1.5 rounded-md text-xs font-semibold bg-violet-600 text-white hover:bg-violet-700 transition-colors flex items-center gap-1.5',
+                        title: 'Hromadne pridať medzizastávku hneď za miesto začiatku pre všetky zobrazené presuny',
+                    },
+                    React.createElement('i', {
+                        className: 'fa-solid fa-layer-group'
+                    }),
+                    'Hromadne nastaviť prestupnú zastávku'
+                )
+            ),
+            React.createElement(
+                'div', {
+                    className: 'flex flex-col gap-1'
+                },
+                React.createElement(
+                    'div', {
+                        className: 'flex items-center gap-2'
+                    },
                     React.createElement(
-                        'label',
-                        {
+                        'label', {
                             className: 'text-xs font-medium text-gray-600 whitespace-nowrap',
                             title: 'Zobraziť iba presuny, ktoré končia na zvolenom mieste',
                         },
                         'Miesto konca:'
                     ),
                     React.createElement(
-                        'select',
-                        {
+                        'select', {
                             value: selectedToNorm,
                             onChange: (e) => {
                                 const newNorm = e.target.value;
@@ -8258,43 +7757,49 @@ const TransportApp = ({ userProfileData }) => {
                             title: 'Filtrovať presuny podľa miesta, kde presun končí',
                             className: 'flex-1 min-w-0 px-2 py-1.5 rounded-md text-xs font-medium border border-violet-300 bg-white text-violet-700 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-violet-500 transition-colors disabled:opacity-60 disabled:cursor-not-allowed',
                         },
-                        React.createElement('option', { value: '' }, '— Všetky miesta konca —'),
+                        React.createElement('option', {
+                            value: ''
+                        }, '— Všetky miesta konca —'),
                         toPlaceOptions.map((opt) =>
                             React.createElement(
-                                'option',
-                                { key: opt.normName, value: opt.normName },
+                                'option', {
+                                    key: opt.normName,
+                                    value: opt.normName
+                                },
                                 opt.name
                             )
                         )
                     )
                 ),
                 selectedToPlaceFilter &&
-                    React.createElement(
-                        'button',
-                        {
-                            type: 'button',
-                            onClick: () => {
-                                setBulkIntermediateStopId('');
-                                setShowBulkIntermediateModal({ side: 'to' });
-                            },
-                            className: 'self-end px-3 py-1.5 rounded-md text-xs font-semibold bg-violet-600 text-white hover:bg-violet-700 transition-colors flex items-center gap-1.5',
-                            title: 'Hromadne pridať medzizastávku pred miesto konca pre všetky zobrazené presuny',
+                React.createElement(
+                    'button', {
+                        type: 'button',
+                        onClick: () => {
+                            setBulkIntermediateStopId('');
+                            setShowBulkIntermediateModal({
+                                side: 'to'
+                            });
                         },
-                        React.createElement('i', { className: 'fa-solid fa-layer-group' }),
-                        'Hromadne nastaviť prestupnú zastávku'
-                    )
+                        className: 'self-end px-3 py-1.5 rounded-md text-xs font-semibold bg-violet-600 text-white hover:bg-violet-700 transition-colors flex items-center gap-1.5',
+                        title: 'Hromadne pridať medzizastávku pred miesto konca pre všetky zobrazené presuny',
+                    },
+                    React.createElement('i', {
+                        className: 'fa-solid fa-layer-group'
+                    }),
+                    'Hromadne nastaviť prestupnú zastávku'
+                )
             )
         );
     };
-    // Jediná definícia tlačidiel zoradenia "Čas odchodu" / "Čas príchodu".
     const renderSortButtons = (hidden = false) => {
         if (hidden) return null;
         return React.createElement(
-            'div',
-            { className: 'flex items-center justify-center gap-2' },
+            'div', {
+                className: 'flex items-center justify-center gap-2'
+            },
             React.createElement(
-                'button',
-                {
+                'button', {
                     type: 'button',
                     onClick: () => setSortTransfersBy('departure'),
                     className: `px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 ${
@@ -8307,8 +7812,7 @@ const TransportApp = ({ userProfileData }) => {
                 'Čas odchodu'
             ),
             React.createElement(
-                'button',
-                {
+                'button', {
                     type: 'button',
                     onClick: () => setSortTransfersBy('arrival'),
                     className: `px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 ${
@@ -8322,14 +7826,13 @@ const TransportApp = ({ userProfileData }) => {
             )
         );
     };
-
     const renderPlanning = () => {
-        const daysToRender = selectedDayKey
-            ? tournamentDays.filter((d) => d.dayKey === selectedDayKey)
-            : tournamentDays;        
-        const filteredBuses = selectedBusId
-            ? buses.filter((b) => b.id === selectedBusId)
-            : buses;    
+        const daysToRender = selectedDayKey ?
+            tournamentDays.filter((d) => d.dayKey === selectedDayKey) :
+            tournamentDays;
+        const filteredBuses = selectedBusId ?
+            buses.filter((b) => b.id === selectedBusId) :
+            buses;
         const transfersForCurrentDay = savedTransfers.filter((t) => {
             if (selectedDayKey && t.dayKey !== selectedDayKey) return false;
             if (
@@ -8340,397 +7843,446 @@ const TransportApp = ({ userProfileData }) => {
             }
             return true;
         });
-
         const hasWalkingTransfersForDay = savedTransfers.some(
             (t) =>
-                t.isWalking === true &&
-                (!selectedDayKey || t.dayKey === selectedDayKey)
+            t.isWalking === true &&
+            (!selectedDayKey || t.dayKey === selectedDayKey)
         );
-
         const hasAnythingToRender =
             filteredBuses.length > 0 ||
             transfersForCurrentDay.length > 0 ||
             hasWalkingTransfersForDay;
         return React.createElement(
-            'div',
-            { className: 'w-full flex flex-col items-start justify-start py-6 relative min-h-[400px]' },    
-            !hasAnythingToRender
-                ? React.createElement(
-                    'div',
-                    { className: 'w-full flex flex-col items-center justify-center py-16 text-gray-500' },
-                    React.createElement('i', { className: 'fa-solid fa-bus text-6xl mb-4 opacity-30' }),
-                    React.createElement('p', { className: 'text-lg font-medium' }, 'Plánovanie'),
-                    React.createElement(
-                        'p',
-                        { className: 'text-sm mt-1' },
-                        'Kliknutím na tlačidlo + pridáte prvý autobus.'
-                    ),
-                    React.createElement(
-                        'button',
-                        {
-                            type: 'button',
-                            onClick: addNewBus,
-                            disabled: busSaving,
-                            className: `mt-6 w-14 h-14 rounded-full bg-green-600 text-white shadow-xl hover:bg-green-700 active:scale-95 transition-all duration-200 flex items-center justify-center text-2xl font-bold ${busSaving ? 'opacity-60 cursor-not-allowed' : ''}`,
-                            title: 'Pridať autobus'
-                        },
-                        React.createElement('i', {
-                            className: busSaving ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-plus'
-                        })
-                    )
+            'div', {
+                className: 'w-full flex flex-col items-start justify-start py-6 relative min-h-[400px]'
+            },
+            !hasAnythingToRender ?
+            React.createElement(
+                'div', {
+                    className: 'w-full flex flex-col items-center justify-center py-16 text-gray-500'
+                },
+                React.createElement('i', {
+                    className: 'fa-solid fa-bus text-6xl mb-4 opacity-30'
+                }),
+                React.createElement('p', {
+                    className: 'text-lg font-medium'
+                }, 'Plánovanie'),
+                React.createElement(
+                    'p', {
+                        className: 'text-sm mt-1'
+                    },
+                    'Kliknutím na tlačidlo + pridáte prvý autobus.'
+                ),
+                React.createElement(
+                    'button', {
+                        type: 'button',
+                        onClick: addNewBus,
+                        disabled: busSaving,
+                        className: `mt-6 w-14 h-14 rounded-full bg-green-600 text-white shadow-xl hover:bg-green-700 active:scale-95 transition-all duration-200 flex items-center justify-center text-2xl font-bold ${busSaving ? 'opacity-60 cursor-not-allowed' : ''}`,
+                        title: 'Pridať autobus'
+                    },
+                    React.createElement('i', {
+                        className: busSaving ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-plus'
+                    })
                 )
-                : React.createElement(
-                    'div',
-                    { className: 'w-full flex flex-row flex-nowrap gap-6 pb-24 overflow-visible items-start' },                
-                    renderSavedTransfers(),    
-                    filteredBuses.map((bus) =>
+            ) :
+            React.createElement(
+                'div', {
+                    className: 'w-full flex flex-row flex-nowrap gap-6 pb-24 overflow-visible items-start'
+                },
+                renderSavedTransfers(),
+                filteredBuses.map((bus) =>
+                    React.createElement(
+                        'div', {
+                            key: bus.id,
+                            className: 'bg-white rounded-xl border border-gray-200 shadow-md overflow-hidden flex-shrink-0',
+                            style: {
+                                minWidth: '1000px',
+                                width: 'max-content'
+                            }
+                        },
                         React.createElement(
-                            'div',
-                            {
-                                key: bus.id,
-                                className: 'bg-white rounded-xl border border-gray-200 shadow-md overflow-hidden flex-shrink-0',
-                                style: { minWidth: '1000px', width: 'max-content' }
+                            'div', {
+                                className: 'relative px-5 py-3 flex items-center justify-center text-gray-900',
+                                style: {
+                                    backgroundColor: '#39D4F3'
+                                }
+                            },
+                            React.createElement('i', {
+                                className: 'fa-solid fa-bus mr-2'
+                            }),
+                            React.createElement('h3', {
+                                className: 'text-lg font-bold text-center'
+                            }, bus.name),
+                            (() => {
+                                let hasAnyRowWithData = false;
+                                Object.entries(busRows || {}).forEach(([key, rows]) => {
+                                    if (hasAnyRowWithData) return;
+                                    const [bId] = key.split('|');
+                                    if (bId !== bus.id) return;
+                                    if ((rows || []).length > 0) {
+                                        hasAnyRowWithData = true;
+                                    }
+                                });
+                                const isDisabled = hasAnyRowWithData;
+                                return React.createElement(
+                                    'button', {
+                                        type: 'button',
+                                        onClick: isDisabled ? undefined : () => removeBus(bus),
+                                        disabled: isDisabled,
+                                        className: isDisabled ?
+                                            'absolute right-3 rounded-full w-8 h-8 flex items-center justify-center transition-colors cursor-not-allowed border-2 border-red-600 bg-white' :
+                                            'absolute right-3 rounded-full w-8 h-8 flex items-center justify-center transition-colors bg-red-600 text-white hover:bg-red-700',
+                                        title: isDisabled ?
+                                            'Najprv odstráňte všetky riadky s časmi a miestami v tomto autobuse' :
+                                            'Odstrániť autobus',
+                                        style: isDisabled ? {
+                                            color: '#dc2626'
+                                        } : undefined,
+                                    },
+                                    React.createElement('i', {
+                                        className: 'fa-solid fa-trash'
+                                    })
+                                );
+                            })()
+                        ),
+                        tournamentDays.length === 0 ?
+                        React.createElement(
+                            'p', {
+                                className: 'text-center text-gray-500 py-6 text-sm italic'
+                            },
+                            tournamentDaysLoaded ?
+                            'Žiadne dátumy turnaja (skontrolujte nastavenie registrácie).' :
+                            'Načítavam dátumy turnaja...'
+                        ) :
+                        daysToRender.length === 0 ?
+                        React.createElement(
+                            'p', {
+                                className: 'text-center text-gray-500 py-6 text-sm italic'
+                            },
+                            'Pre zvolený deň nie sú žiadne dátumy.'
+                        ) :
+                        React.createElement(
+                            'table', {
+                                className: 'w-full border-collapse text-sm'
                             },
                             React.createElement(
-                                'div',
-                                {
-                                    className: 'relative px-5 py-3 flex items-center justify-center text-gray-900',
-                                    style: { backgroundColor: '#39D4F3' }
-                                },
-                                React.createElement('i', { className: 'fa-solid fa-bus mr-2' }),
-                                React.createElement('h3', { className: 'text-lg font-bold text-center' }, bus.name),
-                                (() => {
-                                    let hasAnyRowWithData = false;
-                                    Object.entries(busRows || {}).forEach(([key, rows]) => {
-                                        if (hasAnyRowWithData) return;
-                                        const [bId] = key.split('|');
-                                        if (bId !== bus.id) return;
-                                        if ((rows || []).length > 0) {
-                                            hasAnyRowWithData = true;
-                                        }
-                                    });                            
-                                    const isDisabled = hasAnyRowWithData;                            
-                                    return React.createElement(
-                                        'button',
-                                        {
-                                            type: 'button',
-                                            onClick: isDisabled ? undefined : () => removeBus(bus),
-                                            disabled: isDisabled,
-                                            className: isDisabled
-                                                ? 'absolute right-3 rounded-full w-8 h-8 flex items-center justify-center transition-colors cursor-not-allowed border-2 border-red-600 bg-white'
-                                                : 'absolute right-3 rounded-full w-8 h-8 flex items-center justify-center transition-colors bg-red-600 text-white hover:bg-red-700',
-                                            title: isDisabled
-                                                ? 'Najprv odstráňte všetky riadky s časmi a miestami v tomto autobuse'
-                                                : 'Odstrániť autobus',
-                                            style: isDisabled ? { color: '#dc2626' } : undefined,
+                                'tbody',
+                                null,
+                                daysToRender.map((day, idx) =>
+                                    React.createElement(
+                                        React.Fragment, {
+                                            key: day.dayKey
                                         },
-                                        React.createElement('i', { className: 'fa-solid fa-trash' })
-                                    );
-                                })()
-                            ),
-                            tournamentDays.length === 0
-                                ? React.createElement(
-                                    'p',
-                                    { className: 'text-center text-gray-500 py-6 text-sm italic' },
-                                    tournamentDaysLoaded
-                                        ? 'Žiadne dátumy turnaja (skontrolujte nastavenie registrácie).'
-                                        : 'Načítavam dátumy turnaja...'
-                                )
-                                : daysToRender.length === 0
-                                    ? React.createElement(
-                                        'p',
-                                        { className: 'text-center text-gray-500 py-6 text-sm italic' },
-                                        'Pre zvolený deň nie sú žiadne dátumy.'
-                                    )
-                                    : React.createElement(
-                                        'table',
-                                        { className: 'w-full border-collapse text-sm' },
                                         React.createElement(
-                                            'tbody',
-                                            null,
-                                            daysToRender.map((day, idx) =>
-                                                React.createElement(
-                                                    React.Fragment,
-                                                    { key: day.dayKey },
-                                                    React.createElement(
-                                                        'tr',
-                                                        { className: idx % 2 === 0 ? 'bg-white' : 'bg-gray-50' },
-                                                        React.createElement(
-                                                            'td',
-                                                            { className: 'border border-gray-200 px-4 py-2 text-gray-800 text-center text-sm' },
-                                                            React.createElement('span', { className: 'font-semibold capitalize' }, day.dayName),
-                                                            React.createElement('span', { className: 'text-gray-500 mx-2' }, '–'),
-                                                            React.createElement('span', null, day.dateLabel)
-                                                        )
-                                                    ),                                            
-                                                    (() => {
-                                                        const key = `${bus.id}|${day.dayKey}`;
-                                                        const rows = (busRows[key] || []);
-                                                        if (rows.length === 0) return null;
-                                                        const sortedRows = [...rows].sort(
-                                                            (a, b) => (a.order || 0) - (b.order || 0)
-                                                        );
-                                                        const rowElements = [];
-                                                        sortedRows.forEach((r, idx) => {
-                                                            if (idx > 0) {
-                                                                const prev = sortedRows[idx - 1];
-                                                                const rawGap = getGapMinutes(prev.timeTo, r.timeFrom);
-                                                                if (rawGap != null && rawGap > 2) {
-                                                                    const prevRow = prev;
-                                                                    const nextRow = r;
-                                                                    const gapRowKey = `gap-${prevRow.id}-${nextRow.id}`;                                                                
-                                                                    const timeReLocal = /^\d{1,2}:\d{2}$/;
-                                                                    let isInverted = false;
-                                                                    let gap = rawGap;                                                                
-                                                                    if (timeReLocal.test(prevRow.timeTo || '') && timeReLocal.test(nextRow.timeFrom || '')) {
+                                            'tr', {
+                                                className: idx % 2 === 0 ? 'bg-white' : 'bg-gray-50'
+                                            },
+                                            React.createElement(
+                                                'td', {
+                                                    className: 'border border-gray-200 px-4 py-2 text-gray-800 text-center text-sm'
+                                                },
+                                                React.createElement('span', {
+                                                    className: 'font-semibold capitalize'
+                                                }, day.dayName),
+                                                React.createElement('span', {
+                                                    className: 'text-gray-500 mx-2'
+                                                }, '–'),
+                                                React.createElement('span', null, day.dateLabel)
+                                            )
+                                        ),
+                                        (() => {
+                                            const key = `${bus.id}|${day.dayKey}`;
+                                            const rows = (busRows[key] || []);
+                                            if (rows.length === 0) return null;
+                                            const sortedRows = [...rows].sort(
+                                                (a, b) => (a.order || 0) - (b.order || 0)
+                                            );
+                                            const rowElements = [];
+                                            sortedRows.forEach((r, idx) => {
+                                                if (idx > 0) {
+                                                    const prev = sortedRows[idx - 1];
+                                                    const rawGap = getGapMinutes(prev.timeTo, r.timeFrom);
+                                                    if (rawGap != null && rawGap > 2) {
+                                                        const prevRow = prev;
+                                                        const nextRow = r;
+                                                        const gapRowKey = `gap-${prevRow.id}-${nextRow.id}`;
+                                                        const timeReLocal = /^\d{1,2}:\d{2}$/;
+                                                        let isInverted = false;
+                                                        let gap = rawGap;
+                                                        if (timeReLocal.test(prevRow.timeTo || '') && timeReLocal.test(nextRow.timeFrom || '')) {
+                                                            const [fh, fm] = prevRow.timeTo.split(':').map(Number);
+                                                            const [th, tm] = nextRow.timeFrom.split(':').map(Number);
+                                                            const fromMin = fh * 60 + fm;
+                                                            const toMin = th * 60 + tm;
+                                                            if (fromMin > toMin) {
+                                                                isInverted = true;
+                                                                gap = fromMin - toMin;
+                                                            }
+                                                        }
+                                                        const timeRe = /^\d{1,2}:\d{2}$/;
+                                                        const sameFromTo =
+                                                            normalizePlaceName(prevRow.placeTo) !== '' &&
+                                                            normalizePlaceName(prevRow.placeTo) === normalizePlaceName(nextRow.placeFrom);
+                                                        let isInvertedGap = false;
+                                                        if (
+                                                            sameFromTo &&
+                                                            prevRow.timeTo && nextRow.timeFrom &&
+                                                            timeRe.test(prevRow.timeTo) && timeRe.test(nextRow.timeFrom)
+                                                        ) {
+                                                            const [fh, fm] = prevRow.timeTo.split(':').map(Number);
+                                                            const [th, tm] = nextRow.timeFrom.split(':').map(Number);
+                                                            if (fh * 60 + fm > th * 60 + tm) {
+                                                                isInvertedGap = true;
+                                                            }
+                                                        }
+                                                        rowElements.push(
+                                                            React.createElement(
+                                                                'tr', {
+                                                                    key: gapRowKey,
+                                                                    className: 'group gap-row',
+                                                                    style: {
+                                                                        backgroundColor: '#FC9A9C'
+                                                                    }
+                                                                },
+                                                                React.createElement(
+                                                                    'td', {
+                                                                        className: 'border border-gray-300 px-2 py-1 text-center text-sm font-semibold text-gray-800'
+                                                                    },
+                                                                    prevRow.timeTo || '—'
+                                                                ),
+                                                                React.createElement(
+                                                                    'td', {
+                                                                        className: 'border border-gray-300 px-2 py-1 text-center text-sm font-semibold text-gray-800'
+                                                                    },
+                                                                    nextRow.timeFrom || '—'
+                                                                ),
+                                                                (() => {
+                                                                    const placeFromNorm = normalizePlaceName(prevRow.placeTo || '');
+                                                                    const placeToNorm = normalizePlaceName(nextRow.placeFrom || '');
+                                                                    const samePlace = placeFromNorm !== '' && placeFromNorm === placeToNorm;
+                                                                    if (samePlace) {
+                                                                        return React.createElement(
+                                                                            'td', {
+                                                                                colSpan: 2,
+                                                                                className: 'border border-gray-300 px-2 py-1 text-sm text-gray-800 font-semibold text-center',
+                                                                                title: 'Miesto od a miesto do sú rovnaké',
+                                                                            },
+                                                                            prevRow.placeTo || nextRow.placeFrom || '—'
+                                                                        );
+                                                                    }
+                                                                    return [
+                                                                        React.createElement(
+                                                                            'td', {
+                                                                                key: 'gap-from',
+                                                                                className: 'border border-gray-300 px-2 py-1 text-sm text-gray-800 font-medium'
+                                                                            },
+                                                                            prevRow.placeTo || '—'
+                                                                        ),
+                                                                        React.createElement(
+                                                                            'td', {
+                                                                                key: 'gap-to',
+                                                                                className: 'border border-gray-300 px-2 py-1 text-sm text-gray-800 font-medium'
+                                                                            },
+                                                                            nextRow.placeFrom || '—'
+                                                                        ),
+                                                                    ];
+                                                                })(),
+                                                                React.createElement('td', {
+                                                                    className: 'border border-gray-300 px-2 py-1'
+                                                                }, ''),
+                                                                React.createElement('td', {
+                                                                    className: 'border border-gray-300 px-2 py-1'
+                                                                }, ''),
+                                                                React.createElement('td', {
+                                                                    className: 'border border-gray-300 px-2 py-1'
+                                                                }, ''),
+                                                                React.createElement(
+                                                                    'td', {
+                                                                        className: 'border border-gray-300 px-2 py-1 text-center text-sm font-semibold',
+                                                                        style: {
+                                                                            color: '#7f1d1d'
+                                                                        },
+                                                                        title: 'Voľný čas (prestoj)'
+                                                                    },
+                                                                    (() => {
+                                                                        const fromOk = prevRow.timeTo && timeRe.test(prevRow.timeTo);
+                                                                        const toOk = nextRow.timeFrom && timeRe.test(nextRow.timeFrom);
+                                                                        if (!fromOk || !toOk) return '—';
                                                                         const [fh, fm] = prevRow.timeTo.split(':').map(Number);
                                                                         const [th, tm] = nextRow.timeFrom.split(':').map(Number);
                                                                         const fromMin = fh * 60 + fm;
                                                                         const toMin = th * 60 + tm;
-                                                                        if (fromMin > toMin) {
-                                                                            isInverted = true;
-                                                                            gap = fromMin - toMin;
-                                                                        }
-                                                                    }                                                                                                                        
-                                                                    const timeRe = /^\d{1,2}:\d{2}$/;
-                                                                    const sameFromTo =
-                                                                        normalizePlaceName(prevRow.placeTo) !== '' &&
-                                                                        normalizePlaceName(prevRow.placeTo) === normalizePlaceName(nextRow.placeFrom);                                                        
-                                                                    let isInvertedGap = false;
-                                                                    if (
-                                                                        sameFromTo &&
-                                                                        prevRow.timeTo && nextRow.timeFrom &&
-                                                                        timeRe.test(prevRow.timeTo) && timeRe.test(nextRow.timeFrom)
-                                                                    ) {
-                                                                        const [fh, fm] = prevRow.timeTo.split(':').map(Number);
-                                                                        const [th, tm] = nextRow.timeFrom.split(':').map(Number);
-                                                                        if (fh * 60 + fm > th * 60 + tm) {
-                                                                            isInvertedGap = true;
-                                                                        }
-                                                                    }                                                        
-                                                                    rowElements.push(
-                                                                        React.createElement(
-                                                                            'tr',
-                                                                            {
-                                                                                key: gapRowKey,
-                                                                                className: 'group gap-row',
-                                                                                style: { backgroundColor: '#FC9A9C' }
-                                                                            },
-                                                                            React.createElement(
-                                                                                'td',
-                                                                                { className: 'border border-gray-300 px-2 py-1 text-center text-sm font-semibold text-gray-800' },
-                                                                                prevRow.timeTo || '—'
-                                                                            ),
-                                                                            React.createElement(
-                                                                                'td',
-                                                                                { className: 'border border-gray-300 px-2 py-1 text-center text-sm font-semibold text-gray-800' },
-                                                                                nextRow.timeFrom || '—'
-                                                                            ),
-                                                                            (() => {
-                                                                                const placeFromNorm = normalizePlaceName(prevRow.placeTo || '');
-                                                                                const placeToNorm = normalizePlaceName(nextRow.placeFrom || '');
-                                                                                const samePlace = placeFromNorm !== '' && placeFromNorm === placeToNorm;
-                                                                            
-                                                                                if (samePlace) {
-                                                                                    return React.createElement(
-                                                                                        'td',
-                                                                                        {
-                                                                                            colSpan: 2,
-                                                                                            className: 'border border-gray-300 px-2 py-1 text-sm text-gray-800 font-semibold text-center',
-                                                                                            title: 'Miesto od a miesto do sú rovnaké',
-                                                                                        },
-                                                                                        prevRow.placeTo || nextRow.placeFrom || '—'
-                                                                                    );
-                                                                                }
-                                                                            
-                                                                                return [
-                                                                                    React.createElement(
-                                                                                        'td',
-                                                                                        { key: 'gap-from', className: 'border border-gray-300 px-2 py-1 text-sm text-gray-800 font-medium' },
-                                                                                        prevRow.placeTo || '—'
-                                                                                    ),
-                                                                                    React.createElement(
-                                                                                        'td',
-                                                                                        { key: 'gap-to', className: 'border border-gray-300 px-2 py-1 text-sm text-gray-800 font-medium' },
-                                                                                        nextRow.placeFrom || '—'
-                                                                                    ),
-                                                                                ];
-                                                                            })(),
-                                                                            React.createElement('td', { className: 'border border-gray-300 px-2 py-1' }, ''),
-                                                                            React.createElement('td', { className: 'border border-gray-300 px-2 py-1' }, ''),
-                                                                            React.createElement('td', { className: 'border border-gray-300 px-2 py-1' }, ''),
-                                                                            React.createElement(
-                                                                                'td',
-                                                                                {
-                                                                                    className: 'border border-gray-300 px-2 py-1 text-center text-sm font-semibold',
-                                                                                    style: { color: '#7f1d1d' },
-                                                                                    title: 'Voľný čas (prestoj)'
-                                                                                },
-                                                                                (() => {
-                                                                                    const fromOk = prevRow.timeTo && timeRe.test(prevRow.timeTo);
-                                                                                    const toOk = nextRow.timeFrom && timeRe.test(nextRow.timeFrom);
-                                                                                    if (!fromOk || !toOk) return '—';
-                                                        
-                                                                                    const [fh, fm] = prevRow.timeTo.split(':').map(Number);
-                                                                                    const [th, tm] = nextRow.timeFrom.split(':').map(Number);
-                                                                                    const fromMin = fh * 60 + fm;
-                                                                                    const toMin = th * 60 + tm;
-                                                        
-                                                                                    if (fromMin > toMin) return 'chyba';
-                                                                                    return gap;
-                                                                                })()
-                                                                            ),
-                                                                            React.createElement(
-                                                                                'td',
-                                                                                { className: 'border border-gray-300 px-2 py-1 text-center relative' },
-                                                                                isInvertedGap &&
-                                                                                    React.createElement(
-                                                                                        'button',
-                                                                                        {
-                                                                                            type: 'button',
-                                                                                            onClick: async () => {
-                                                                                                const ok = await askConfirm(
-                                                                                                    `Posunúť všetky nasledujúce riadky (až po prvý ďalší červený riadok) o ${gap + 2} minút?`
-                                                                                                );
-                                                                                                if (!ok) return;
-                                                                                                await shiftFollowingRowsAfterInvertedGap(
-                                                                                                    bus.id,
-                                                                                                    day.dayKey,
-                                                                                                    prevRow.id,
-                                                                                                    nextRow.id
-                                                                                                );
-                                                                                            },
-                                                                                            className:
-                                                                                                'w-7 h-7 rounded-full bg-red-700 text-white shadow hover:bg-red-800 active:scale-95 transition-all duration-150 flex items-center justify-center mx-auto mr-1',
-                                                                                            title: `Posunúť nasledujúce riadky o ${gap + 2} min (medzera ${gap} + 2)`
-                                                                                        },
-                                                                                        React.createElement('i', { className: 'fa-solid fa-arrows-down-to-line text-[10px]' })
-                                                                                    ),
-                                                                                React.createElement(
-                                                                                    'button',
-                                                                                    {
-                                                                                        type: 'button',
-                                                                                        onClick: () => insertBusRowBetween(bus, day.dayKey, prevRow, nextRow),
-                                                                                        className:
-                                                                                            'w-7 h-7 rounded-full bg-green-600 text-white shadow hover:bg-green-700 active:scale-95 transition-all duration-150 flex items-center justify-center mx-auto ' +
-                                                                                            'opacity-0 group-hover:opacity-100 focus:opacity-100',
-                                                                                    },
-                                                                                    React.createElement('i', { className: 'fa-solid fa-plus text-xs' })
-                                                                                )
-                                                                            )
-                                                                        )
-                                                                    );
-                                                                }
-                                                            }                                                        
-                                                            rowElements.push(renderBusRow(r, bus.id, day.dayKey));
-                                                            });                                                            
-                                                            if (rowElements.length > 0) {
-                                                                rowElements.push(
-                                                                    React.createElement(
-                                                                        'tr',
-                                                                        { key: 'bus-bottom-spacer' },
-                                                                        React.createElement(
-                                                                            'td',
-                                                                            {
-                                                                                colSpan: 9,
-                                                                                style: {
-                                                                                    height: '20px',
-                                                                                    padding: 0,
-                                                                                    border: 'none',
-                                                                                    background: 'transparent',
-                                                                                },
-                                                                            }
-                                                                        )
-                                                                    )
-                                                                );
-                                                            }
-
-                                                            return React.createElement(
-                                                                'tr',
-                                                                null,
+                                                                        if (fromMin > toMin) return 'chyba';
+                                                                        return gap;
+                                                                    })()
+                                                                ),
                                                                 React.createElement(
-                                                                    'td',
-                                                                    { colSpan: 1, className: 'border border-gray-200 p-0' },
-                                                                    React.createElement(
-                                                                        'table',
-                                                                        { className: 'w-full border-collapse text-xs', style: { tableLayout: 'auto', minWidth: '100%' } },
-                                                                        renderBusRowsHeader(),
-                                                                        React.createElement('tbody', null, rowElements)
-                                                                    )
-                                                                )
-                                                            );
-                                                    })(),
-                                                    (() => {
-                                                        const rowsKey = `${bus.id}|${day.dayKey}`;
-                                                        const existingRows = busRows[rowsKey] || [];
-                                                        if (existingRows.length > 0) return null;
-                                                    
-                                                        return React.createElement(
-                                                            'tr',
-                                                            { className: idx % 2 === 0 ? 'bg-white' : 'bg-gray-50' },
-                                                            React.createElement(
-                                                                'td',
-                                                                { className: 'border border-gray-200 px-4 py-2 text-center' },
-                                                                React.createElement(
-                                                                    'button',
-                                                                    {
-                                                                        type: 'button',
-                                                                        onClick: () => addBusRow(bus, day.dayKey),
-                                                                        className: 'w-9 h-9 rounded-full bg-green-600 text-white shadow hover:bg-green-700 active:scale-95 transition-all duration-150 flex items-center justify-center text-lg font-bold mx-auto',
-                                                                        title: `Pridať prvý riadok pre deň ${day.dateLabel}`
+                                                                    'td', {
+                                                                        className: 'border border-gray-300 px-2 py-1 text-center relative'
                                                                     },
-                                                                    React.createElement('i', { className: 'fa-solid fa-plus' })
+                                                                    isInvertedGap &&
+                                                                    React.createElement(
+                                                                        'button', {
+                                                                            type: 'button',
+                                                                            onClick: async () => {
+                                                                                const ok = await askConfirm(
+                                                                                    `Posunúť všetky nasledujúce riadky (až po prvý ďalší červený riadok) o ${gap + 2} minút?`
+                                                                                );
+                                                                                if (!ok) return;
+                                                                                await shiftFollowingRowsAfterInvertedGap(
+                                                                                    bus.id,
+                                                                                    day.dayKey,
+                                                                                    prevRow.id,
+                                                                                    nextRow.id
+                                                                                );
+                                                                            },
+                                                                            className: 'w-7 h-7 rounded-full bg-red-700 text-white shadow hover:bg-red-800 active:scale-95 transition-all duration-150 flex items-center justify-center mx-auto mr-1',
+                                                                            title: `Posunúť nasledujúce riadky o ${gap + 2} min (medzera ${gap} + 2)`
+                                                                        },
+                                                                        React.createElement('i', {
+                                                                            className: 'fa-solid fa-arrows-down-to-line text-[10px]'
+                                                                        })
+                                                                    ),
+                                                                    React.createElement(
+                                                                        'button', {
+                                                                            type: 'button',
+                                                                            onClick: () => insertBusRowBetween(bus, day.dayKey, prevRow, nextRow),
+                                                                            className: 'w-7 h-7 rounded-full bg-green-600 text-white shadow hover:bg-green-700 active:scale-95 transition-all duration-150 flex items-center justify-center mx-auto ' +
+                                                                                'opacity-0 group-hover:opacity-100 focus:opacity-100',
+                                                                        },
+                                                                        React.createElement('i', {
+                                                                            className: 'fa-solid fa-plus text-xs'
+                                                                        })
+                                                                    )
                                                                 )
                                                             )
                                                         );
-                                                    })()
+                                                    }
+                                                }
+                                                rowElements.push(renderBusRow(r, bus.id, day.dayKey));
+                                            });
+                                            if (rowElements.length > 0) {
+                                                rowElements.push(
+                                                    React.createElement(
+                                                        'tr', {
+                                                            key: 'bus-bottom-spacer'
+                                                        },
+                                                        React.createElement(
+                                                            'td', {
+                                                                colSpan: 9,
+                                                                style: {
+                                                                    height: '20px',
+                                                                    padding: 0,
+                                                                    border: 'none',
+                                                                    background: 'transparent',
+                                                                },
+                                                            }
+                                                        )
+                                                    )
+                                                );
+                                            }
+                                            return React.createElement(
+                                                'tr',
+                                                null,
+                                                React.createElement(
+                                                    'td', {
+                                                        colSpan: 1,
+                                                        className: 'border border-gray-200 p-0'
+                                                    },
+                                                    React.createElement(
+                                                        'table', {
+                                                            className: 'w-full border-collapse text-xs',
+                                                            style: {
+                                                                tableLayout: 'auto',
+                                                                minWidth: '100%'
+                                                            }
+                                                        },
+                                                        renderBusRowsHeader(),
+                                                        React.createElement('tbody', null, rowElements)
+                                                    )
                                                 )
-                                            )
-                                        )
+                                            );
+                                        })(),
+                                        (() => {
+                                            const rowsKey = `${bus.id}|${day.dayKey}`;
+                                            const existingRows = busRows[rowsKey] || [];
+                                            if (existingRows.length > 0) return null;
+                                            return React.createElement(
+                                                'tr', {
+                                                    className: idx % 2 === 0 ? 'bg-white' : 'bg-gray-50'
+                                                },
+                                                React.createElement(
+                                                    'td', {
+                                                        className: 'border border-gray-200 px-4 py-2 text-center'
+                                                    },
+                                                    React.createElement(
+                                                        'button', {
+                                                            type: 'button',
+                                                            onClick: () => addBusRow(bus, day.dayKey),
+                                                            className: 'w-9 h-9 rounded-full bg-green-600 text-white shadow hover:bg-green-700 active:scale-95 transition-all duration-150 flex items-center justify-center text-lg font-bold mx-auto',
+                                                            title: `Pridať prvý riadok pre deň ${day.dateLabel}`
+                                                        },
+                                                        React.createElement('i', {
+                                                            className: 'fa-solid fa-plus'
+                                                        })
+                                                    )
+                                                )
+                                            );
+                                        })()
                                     )
+                                )
+                            )
                         )
-                    ),    
-                    renderWalkingTransfersBox(),                
-                    React.createElement(
-                        'button',
-                        {
-                            type: 'button',
-                            onClick: addNewBus,
-                            disabled: busSaving,
-                            className: `flex-shrink-0 mt-4 w-14 h-14 rounded-full bg-green-600 text-white shadow-md hover:bg-green-700 active:scale-95 transition-all duration-200 flex items-center justify-center text-2xl font-bold ${busSaving ? 'opacity-60 cursor-not-allowed' : ''}`,
-                            title: 'Pridať ďalší autobus'
-                        },
-                        React.createElement('i', {
-                            className: busSaving ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-plus'
-                        })
                     )
+                ),
+                renderWalkingTransfersBox(),
+                React.createElement(
+                    'button', {
+                        type: 'button',
+                        onClick: addNewBus,
+                        disabled: busSaving,
+                        className: `flex-shrink-0 mt-4 w-14 h-14 rounded-full bg-green-600 text-white shadow-md hover:bg-green-700 active:scale-95 transition-all duration-200 flex items-center justify-center text-2xl font-bold ${busSaving ? 'opacity-60 cursor-not-allowed' : ''}`,
+                        title: 'Pridať ďalší autobus'
+                    },
+                    React.createElement('i', {
+                        className: busSaving ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-plus'
+                    })
                 )
+            )
         );
     };
     const renderSavedTransfers = () => {
         if (!travelTimesLoaded) {
             return React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'bg-white rounded-xl border border-gray-200 shadow-md overflow-hidden flex-shrink-0',
-                    style: { width: '420px', maxWidth: '100%' }
+                    style: {
+                        width: '420px',
+                        maxWidth: '100%'
+                    }
                 },
                 React.createElement(
-                    'div',
-                    {
+                    'div', {
                         className: 'relative px-5 py-3 flex items-center justify-center text-white',
-                        style: { backgroundColor: '#7c3aed' }
+                        style: {
+                            backgroundColor: '#7c3aed'
+                        }
                     },
-                    React.createElement('i', { className: 'fa-solid fa-bus mr-2' }),
+                    React.createElement('i', {
+                        className: 'fa-solid fa-bus mr-2'
+                    }),
                     React.createElement(
-                        'h3',
-                        { className: 'text-lg font-bold text-center' },
+                        'h3', {
+                            className: 'text-lg font-bold text-center'
+                        },
                         'Vygenerované presuny'
                     )
                 ),
                 React.createElement(
-                    'p',
-                    { className: 'text-center text-gray-500 py-6 text-sm italic px-3' },
+                    'p', {
+                        className: 'text-center text-gray-500 py-6 text-sm italic px-3'
+                    },
                     'Načítavam presuny...'
                 )
             );
@@ -8777,24 +8329,24 @@ const TransportApp = ({ userProfileData }) => {
                 startTime: found[0].time,
                 endTime: found[1].time,
             };
-        };    
+        };
         const parseTransferText = (text) => {
             if (!text) return null;
             const s = String(text).trim();
             const m = /^Presun z (.+?) do (.+)$/.exec(s);
-            if (!m) return null;    
+            if (!m) return null;
             const normalizePlace = (str) => String(str)
                 .replace(/\bubytovania\b/gi, 'ubytovňa')
                 .replace(/\bubytovanie\b/gi, 'ubytovňa')
                 .replace(/\bzastávky\b/gi, 'zastávka')
                 .replace(/\bzastávok\b/gi, 'zastávka')
                 .replace(/\bmiesta zrazu\b/gi, 'miesto zrazu')
-                .replace(/\bmiesto zrazu\b/gi, 'miesto zrazu');    
+                .replace(/\bmiesto zrazu\b/gi, 'miesto zrazu');
             return {
                 from: normalizePlace(m[1].trim()),
                 to: normalizePlace(m[2].trim()),
             };
-        };        
+        };
         const isSegmentAssigned = (t) => {
             const tn = String(t.teamName || '').trim();
             const cat = cleanCategory(t.category || '');
@@ -8804,7 +8356,6 @@ const TransportApp = ({ userProfileData }) => {
             if (!fromId || !toId) return false;
             const parentKey = t._parentKey || t.key;
             const parent = (savedTransfersRef.current || []).find((s) => s.key === parentKey);
-        
             if (parent && Array.isArray(parent.segments)) {
                 if (t._parentKey) {
                     const segIdx = findSegmentIndex(parent.segments, fromId, toId);
@@ -8822,10 +8373,8 @@ const TransportApp = ({ userProfileData }) => {
                     }
                     return false;
                 }
-        
                 const segments = parent.segments;
                 if (segments.length === 0) return false;
-        
                 const anyAssigned = segments.some((seg) => {
                     if (!seg) return false;
                     if (seg.isWalking === true) return true;
@@ -8833,19 +8382,16 @@ const TransportApp = ({ userProfileData }) => {
                     if (seg.busAssigned === true && seg.boardingRowId && seg.alightingRowId) return true;
                     return false;
                 });
-        
                 return anyAssigned;
             }
             return false;
-        };  
+        };
         const expandedTransfers = [];
         filteredByDay.forEach((t) => {
             const stopsIds = Array.isArray(t.intermediateStopIds) ? t.intermediateStopIds : [];
-
             const parentSegmentsForSplit = Array.isArray(t.segments) ? t.segments : [];
             const hasMultipleSegments = parentSegmentsForSplit.length > 1;
             const shouldSplitIntoSegments = stopsIds.length > 0 || hasMultipleSegments;
-
             if (!shouldSplitIntoSegments) {
                 const isAssigned = isSegmentAssigned(t);
                 let displayWhen = t.when;
@@ -8902,15 +8448,12 @@ const TransportApp = ({ userProfileData }) => {
                     })();
                     const isSegmentWalking = (parentSegmentForThisIdx && parentSegmentForThisIdx.isWalking === true) || t.isWalking === true;
                     if (isSegmentWalking) continue;
-            
                     let hasRealTime = false;
                     let whenStr = null;
-            
                     if (parentSegmentForThisIdx && parentSegmentForThisIdx.startTs != null && parentSegmentForThisIdx.endTs != null && parentSegmentForThisIdx.endTs > parentSegmentForThisIdx.startTs) {
                         hasRealTime = true;
                         whenStr = `${formatTsLocal(parentSegmentForThisIdx.startTs)} – ${formatTsLocal(parentSegmentForThisIdx.endTs)}`;
                     }
-            
                     if (!whenStr) {
                         const provisional = computeProvisionalSegmentRange({
                             ...t,
@@ -8923,10 +8466,8 @@ const TransportApp = ({ userProfileData }) => {
                             hasRealTime = false;
                         }
                     }
-            
                     const text = `Presun z ${resolvePlaceNameById(fromId)} do ${resolvePlaceNameById(toId)}`;
                     const key = buildTransferKey(t.category, t.teamName, whenStr || '', text);
-            
                     expandedTransfers.push({
                         ...t,
                         key,
@@ -8947,18 +8488,19 @@ const TransportApp = ({ userProfileData }) => {
                 }
                 return;
             }
-
             const teamName = String(t.teamName || '').trim();
             const category = cleanCategory(t.category || '');
             const dayKey = t.dayKey || '';
             const teamKey = `${teamName}|${category}`;
-
             const allBusRowsForDay = [];
             Object.entries(busRows || {}).forEach(([busKey, rows]) => {
                 const bDayKey = busKey.split('|')[1];
                 if (bDayKey !== dayKey) return;
                 (rows || []).forEach((row) => {
-                    allBusRowsForDay.push({ ...row, _busKey: busKey });
+                    allBusRowsForDay.push({
+                        ...row,
+                        _busKey: busKey
+                    });
                 });
             });
             allBusRowsForDay.sort((a, b) => {
@@ -8966,7 +8508,6 @@ const TransportApp = ({ userProfileData }) => {
                 const tb = b.timeFrom || '';
                 return ta.localeCompare(tb);
             });
-
             const matchesTeam = (rowTeams) => {
                 if (!Array.isArray(rowTeams)) return false;
                 return rowTeams.some((tk) => {
@@ -8976,22 +8517,18 @@ const TransportApp = ({ userProfileData }) => {
                     return String(tn).trim() === teamName && cleanCategory(cat) === category;
                 });
             };
-
             const segmentRealTimes = [];
             const segmentAssigned = [];
-
             for (let i = 0; i < routeIds.length - 1; i++) {
                 const segFromId = routeIds[i];
                 const segToId = routeIds[i + 1];
                 let boardingTs = null;
                 let alightingTs = null;
-
                 allBusRowsForDay.forEach((row) => {
                     const rowFromId = row.placeFromId || null;
                     const rowToId = row.placeToId || null;
                     const hasTeamIn = matchesTeam(row.teamsIn);
                     const hasTeamOut = matchesTeam(row.teamsOut);
-
                     if (hasTeamIn && rowFromId === segFromId && row.timeFrom && boardingTs == null) {
                         const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
                         if (dm) {
@@ -9007,45 +8544,54 @@ const TransportApp = ({ userProfileData }) => {
                         }
                     }
                 });
-
                 if (boardingTs != null && alightingTs != null && alightingTs > boardingTs) {
-                    segmentRealTimes.push({ startTs: boardingTs, endTs: alightingTs });
+                    segmentRealTimes.push({
+                        startTs: boardingTs,
+                        endTs: alightingTs
+                    });
                     segmentAssigned.push(true);
                 } else if (boardingTs != null) {
-                    segmentRealTimes.push({ startTs: boardingTs, endTs: null });
+                    segmentRealTimes.push({
+                        startTs: boardingTs,
+                        endTs: null
+                    });
                     segmentAssigned.push(true);
                 } else if (alightingTs != null) {
-                    segmentRealTimes.push({ startTs: null, endTs: alightingTs });
+                    segmentRealTimes.push({
+                        startTs: null,
+                        endTs: alightingTs
+                    });
                     segmentAssigned.push(true);
                 } else {
                     segmentRealTimes.push(null);
                     segmentAssigned.push(false);
                 }
             }
-
             const finalTimes = new Array(routeIds.length - 1).fill(null);
-
             for (let i = 0; i < routeIds.length - 1; i++) {
                 const rt = segmentRealTimes[i];
                 if (rt && rt.startTs != null && rt.endTs != null) {
-                    finalTimes[i] = { startTs: rt.startTs, endTs: rt.endTs };
+                    finalTimes[i] = {
+                        startTs: rt.startTs,
+                        endTs: rt.endTs
+                    };
                     continue;
                 }
             }
-
             for (let i = 0; i < routeIds.length - 1; i++) {
                 if (finalTimes[i]) continue;
                 const rt = segmentRealTimes[i];
                 if (rt) {
                     const startTs = rt.startTs != null ? rt.startTs : timeRange.startTs;
                     const endTs = rt.endTs != null ? rt.endTs : timeRange.endTs;
-                    finalTimes[i] = { startTs, endTs };
+                    finalTimes[i] = {
+                        startTs,
+                        endTs
+                    };
                 }
             }
-
             for (let i = 0; i < routeIds.length - 1; i++) {
                 if (finalTimes[i]) continue;
-
                 let startTs = null;
                 for (let k = i - 1; k >= 0; k--) {
                     if (finalTimes[k] && finalTimes[k].endTs != null) {
@@ -9054,7 +8600,6 @@ const TransportApp = ({ userProfileData }) => {
                     }
                 }
                 if (startTs == null) startTs = timeRange.startTs;
-
                 let endTs = null;
                 for (let k = i + 1; k < routeIds.length - 1; k++) {
                     if (finalTimes[k] && finalTimes[k].startTs != null) {
@@ -9063,42 +8608,40 @@ const TransportApp = ({ userProfileData }) => {
                     }
                 }
                 if (endTs == null) endTs = timeRange.endTs;
-
                 if (startTs != null && endTs != null && endTs > startTs) {
-                    finalTimes[i] = { startTs, endTs };
+                    finalTimes[i] = {
+                        startTs,
+                        endTs
+                    };
                 } else {
-                    finalTimes[i] = { startTs: null, endTs: null };
+                    finalTimes[i] = {
+                        startTs: null,
+                        endTs: null
+                    };
                 }
             }
-
             for (let i = 0; i < routeIds.length - 1; i++) {
                 const ft = finalTimes[i];
                 if (!ft) continue;
-
                 const fromId = routeIds[i];
                 const toId = routeIds[i + 1];
                 if (fromId === toId) continue;
-
                 const parentSegmentForThisIdx = (() => {
                     if (!Array.isArray(t.segments)) return null;
                     return t.segments.find(
                         (s) => s.fromId === fromId && s.toId === toId
                     ) || null;
                 })();
-
                 const isSegmentWalking =
                     (parentSegmentForThisIdx && parentSegmentForThisIdx.isWalking === true) ||
                     t.isWalking === true;
-
                 if (isSegmentWalking) {
                     continue;
                 }
-
                 const hasRealTime = ft.startTs != null && ft.endTs != null;
-                let whenStr = hasRealTime
-                    ? `${formatTsLocal(ft.startTs)} – ${formatTsLocal(ft.endTs)}`
-                    : null;
-
+                let whenStr = hasRealTime ?
+                    `${formatTsLocal(ft.startTs)} – ${formatTsLocal(ft.endTs)}` :
+                    null;
                 const text = `Presun z ${resolvePlaceNameById(fromId)} do ${resolvePlaceNameById(toId)}`;
                 const key = buildTransferKey(
                     t.category,
@@ -9106,9 +8649,7 @@ const TransportApp = ({ userProfileData }) => {
                     whenStr || '',
                     text
                 );
-
                 let remainingMinutes = null;
-
                 if (hasRealTime && !segmentAssigned[i]) {
                     let endTs = null;
                     for (let k = i + 1; k < routeIds.length - 1; k++) {
@@ -9118,12 +8659,10 @@ const TransportApp = ({ userProfileData }) => {
                         }
                     }
                     if (endTs == null) endTs = timeRange.endTs;
-
                     if (endTs != null && ft.startTs != null && endTs > ft.startTs) {
                         remainingMinutes = Math.round((endTs - ft.startTs) / 60000);
                     }
                 }
-
                 expandedTransfers.push({
                     ...t,
                     key,
@@ -9141,18 +8680,14 @@ const TransportApp = ({ userProfileData }) => {
                 });
             }
         });
-    
         const fullyAssignedParentKeys = new Set();
-
         const parentKeysInExpanded = new Set();
         expandedTransfers.forEach((t) => {
             if (t._parentKey) parentKeysInExpanded.add(t._parentKey);
         });
-
         parentKeysInExpanded.forEach((parentKey) => {
             const parent = savedTransfers.find((s) => s.key === parentKey);
             if (!parent || !Array.isArray(parent.segments)) return;
-
             const allAssigned = parent.segments.every((seg) => {
                 if (!seg) return false;
                 if (seg.isWalking === true) return true;
@@ -9161,10 +8696,8 @@ const TransportApp = ({ userProfileData }) => {
             });
             if (allAssigned) fullyAssignedParentKeys.add(parentKey);
         });
-
         const baseFiltered = expandedTransfers.filter((t) => {
             if (t.isWalking === true) return false;
-
             if (t._parentKey) {
                 const parent = savedTransfers.find((s) => s.key === t._parentKey);
                 if (parent && Array.isArray(parent.segments)) {
@@ -9176,9 +8709,7 @@ const TransportApp = ({ userProfileData }) => {
                         }
                     }
                 }
-
                 if (isSegmentAssigned(t)) return false;
-
                 if (t._parentKey && fullyAssignedParentKeys.has(t._parentKey)) return false;
                 return true;
             }
@@ -9197,7 +8728,7 @@ const TransportApp = ({ userProfileData }) => {
                 return false;
             }
             return true;
-        });        
+        });
         const firstSegmentPerParent = new Map();
         const getParentSegmentIndex = (t) => {
             if (!t._parentKey) return Number.POSITIVE_INFINITY;
@@ -9206,27 +8737,32 @@ const TransportApp = ({ userProfileData }) => {
             const idx = findSegmentIndex(parent.segments, t.fromId, t.toId);
             return idx === -1 ? Number.POSITIVE_INFINITY : idx;
         };
-
         baseFiltered.forEach((t) => {
-            const blockKey = t._parentKey
-                ? `${t._parentKey}||${cleanCategory(t.category || '')}||${String(t.teamName || '').trim()}`
-                : `solo||${t.key}`;
+            const blockKey = t._parentKey ?
+                `${t._parentKey}||${cleanCategory(t.category || '')}||${String(t.teamName || '').trim()}` :
+                `solo||${t.key}`;
             const segmentIdx = getParentSegmentIndex(t);
             const existing = firstSegmentPerParent.get(blockKey);
             if (!existing) {
-                firstSegmentPerParent.set(blockKey, { segment: t, segmentIdx });
+                firstSegmentPerParent.set(blockKey, {
+                    segment: t,
+                    segmentIdx
+                });
                 return;
             }
             if (segmentIdx < existing.segmentIdx) {
-                firstSegmentPerParent.set(blockKey, { segment: t, segmentIdx });
+                firstSegmentPerParent.set(blockKey, {
+                    segment: t,
+                    segmentIdx
+                });
             }
         });
-
         const allowedKeys = new Set();
-        firstSegmentPerParent.forEach(({ segment }) => {
+        firstSegmentPerParent.forEach(({
+            segment
+        }) => {
             allowedKeys.add(segment.key);
         });
-
         const soloParentKeys = new Set();
         baseFiltered.forEach((t) => {
             if (t._parentKey) return;
@@ -9235,25 +8771,19 @@ const TransportApp = ({ userProfileData }) => {
                 soloParentKeys.add(t.key);
             }
         });
-
         const baseFilteredFirstOnly = baseFiltered.filter((t) => {
             if (!allowedKeys.has(t.key)) return false;
             if (t._parentKey && soloParentKeys.has(t._parentKey)) return false;
             return true;
         });
-        
         const hasAnyPartialTransfer = baseFilteredFirstOnly.some(
             (t) => t._parentKey && t._parentRoute
         );
-
         const effectiveShowOnlyPartialTransfers =
             showOnlyPartialTransfers && hasAnyPartialTransfer;
-
-        // Aplikuj filter "Iba časti presunov" a následne filter podľa miesta začiatku presunu
-        const baseFilteredAfterPartial = effectiveShowOnlyPartialTransfers
-            ? baseFilteredFirstOnly.filter((t) => t._parentKey && t._parentRoute)
-            : baseFilteredFirstOnly;
-
+        const baseFilteredAfterPartial = effectiveShowOnlyPartialTransfers ?
+            baseFilteredFirstOnly.filter((t) => t._parentKey && t._parentRoute) :
+            baseFilteredFirstOnly;
         const filtered = baseFilteredAfterPartial.filter((t) => {
             if (selectedFromPlaceFilter) {
                 const fromId = t.fromId || null;
@@ -9271,7 +8801,6 @@ const TransportApp = ({ userProfileData }) => {
             }
             return true;
         });
-
         const getTransferStartTsForSort = (t) => {
             if (!t) return Number.POSITIVE_INFINITY;
             if (t._displayStartTs != null && isFinite(t._displayStartTs)) {
@@ -9293,7 +8822,7 @@ const TransportApp = ({ userProfileData }) => {
                     if (provisional && provisional.startTs != null && isFinite(provisional.startTs)) {
                         return provisional.startTs;
                     }
-                } catch (e) { /* ignore */ }
+                } catch (e) {}
             }
             const rangeInfo = parseWhenRangeFull(t.when);
             if (rangeInfo && rangeInfo.startDayKey) {
@@ -9306,7 +8835,6 @@ const TransportApp = ({ userProfileData }) => {
             }
             return Number.POSITIVE_INFINITY;
         };
-
         const getTransferEndTsForSort = (t) => {
             if (!t) return Number.POSITIVE_INFINITY;
             if (t._displayEndTs != null && isFinite(t._displayEndTs)) {
@@ -9328,7 +8856,7 @@ const TransportApp = ({ userProfileData }) => {
                     if (provisional && provisional.endTs != null && isFinite(provisional.endTs)) {
                         return provisional.endTs;
                     }
-                } catch (e) { /* ignore */ }
+                } catch (e) {}
             }
             const rangeInfo = parseWhenRangeFull(t.when);
             if (rangeInfo && rangeInfo.endDayKey) {
@@ -9341,22 +8869,23 @@ const TransportApp = ({ userProfileData }) => {
             }
             return Number.POSITIVE_INFINITY;
         };
-
         const computeTransferDisplayLabels = (t) => {
-            if (!t) return { dateLabel: null, timeLabel: null, startMinutes: null, endMinutes: null };
-        
+            if (!t) return {
+                dateLabel: null,
+                timeLabel: null,
+                startMinutes: null,
+                endMinutes: null
+            };
             const rangeInfo = parseWhenRangeFull(t.when);
             const transferInfo = parseTransferText(t.text);
-        
             let dateLabel = null;
             if (rangeInfo) {
-                dateLabel = (rangeInfo.startDayKey === rangeInfo.endDayKey)
-                    ? rangeInfo.startLabel
-                    : `${rangeInfo.startLabel} – ${rangeInfo.endLabel}`;
+                dateLabel = (rangeInfo.startDayKey === rangeInfo.endDayKey) ?
+                    rangeInfo.startLabel :
+                    `${rangeInfo.startLabel} – ${rangeInfo.endLabel}`;
             } else if (t.dayKey) {
                 dateLabel = formatDateDDMMYYYY(t.dayKey) || t.dayKey;
             }
-        
             const extractTimesOnly = (whenStr) => {
                 if (!whenStr) return null;
                 const s = String(whenStr);
@@ -9372,9 +8901,7 @@ const TransportApp = ({ userProfileData }) => {
                 if (times.length === 1) return times[0];
                 return `${times[0]} – ${times[1]}`;
             };
-        
             let timeLabel = null;
-        
             if (t._parentKey) {
                 if (t._displayStartTs != null || t._displayEndTs != null) {
                     const startFmt = t._displayStartTs != null ? formatTsLocal(t._displayStartTs) : null;
@@ -9433,12 +8960,10 @@ const TransportApp = ({ userProfileData }) => {
                     else if (et) timeLabel = et;
                 }
             }
-        
             if (!timeLabel && t.dayKey) {
                 const dayLabel = formatDateDDMMYYYY(t.dayKey) || t.dayKey;
                 timeLabel = `${dayLabel} (čas neurčený)`;
             }
-        
             const parseTimeLabelRange = (label) => {
                 if (!label) return null;
                 const s = String(label);
@@ -9453,22 +8978,29 @@ const TransportApp = ({ userProfileData }) => {
                     }
                 }
                 if (found.length === 0) return null;
-                if (found.length === 1) return { startMin: found[0], endMin: found[0] };
-                return { startMin: found[0], endMin: found[1] };
+                if (found.length === 1) return {
+                    startMin: found[0],
+                    endMin: found[0]
+                };
+                return {
+                    startMin: found[0],
+                    endMin: found[1]
+                };
             };
-        
             const timeRange = parseTimeLabelRange(timeLabel);
             const startMinutes = timeRange ? timeRange.startMin : null;
             const endMinutes = timeRange ? timeRange.endMin : null;
-        
-            return { dateLabel, timeLabel, startMinutes, endMinutes };
+            return {
+                dateLabel,
+                timeLabel,
+                startMinutes,
+                endMinutes
+            };
         };
-        
         const precomputedLabels = new WeakMap();
         filtered.forEach((t) => {
             precomputedLabels.set(t, computeTransferDisplayLabels(t));
         });
-        
         const getLabelsForSort = (t) => {
             let labels = precomputedLabels.get(t);
             if (!labels) {
@@ -9477,7 +9009,6 @@ const TransportApp = ({ userProfileData }) => {
             }
             return labels;
         };
-        
         const getSortDateKey = (t) => {
             if (!t) return '9999-99-99';
             const rangeInfo = parseWhenRangeFull(t.when);
@@ -9511,7 +9042,6 @@ const TransportApp = ({ userProfileData }) => {
             }
             return '9999-99-99';
         };
-
         const sortTransfersList = (list) => {
             return [...list].sort((a, b) => {
                 const la = getLabelsForSort(a);
@@ -9539,100 +9069,81 @@ const TransportApp = ({ userProfileData }) => {
                 if (secondaryA !== secondaryB) return secondaryA - secondaryB;
                 const ca = cleanCategory(a.category) || '';
                 const cb = cleanCategory(b.category) || '';
-                if (ca !== cb) return ca.localeCompare(cb, 'sk', { sensitivity: 'base' });
-                return String(a.teamName || '').localeCompare(String(b.teamName || ''), 'sk', { sensitivity: 'base' });
+                if (ca !== cb) return ca.localeCompare(cb, 'sk', {
+                    sensitivity: 'base'
+                });
+                return String(a.teamName || '').localeCompare(String(b.teamName || ''), 'sk', {
+                    sensitivity: 'base'
+                });
             });
         };
-
-        // ---- ROZHODNUTIE, ČO ZOBRAZIŤ ----
-        const hasActivePlaceFilter =
-            !!selectedFromPlaceFilter || !!selectedToPlaceFilter;
-
-        // Ak je filter aktívny a po filtrovaní nezostali žiadne presuny,
-        // useEffect vyššie práve beží a filter čoskoro resetuje.
-        // Box skryjeme LEN ak sú aktívne OBA filtre (from aj to) a po filtrovaní
-        // nezostali žiadne presuny – vtedy používateľ čaká na reset oboch filtrov.
-        // Ak je aktívny len jeden filter, box nezobrazíme len ak po resete filtra
-        // neexistuje žiadny nepriradený presun (t.j. niet čo zobraziť).
+        const hasActivePlaceFilter = !!selectedFromPlaceFilter || !!selectedToPlaceFilter;
         if (hasActivePlaceFilter && filtered.length === 0) {
-            const bothFiltersActive =
-                !!selectedFromPlaceFilter && !!selectedToPlaceFilter;
-    
-            // Skontroluj, či po resete filtra existuje aspoň jeden nepriradený presun
+            const bothFiltersActive = !!selectedFromPlaceFilter && !!selectedToPlaceFilter;
             const hasAnyUnassignedTransfer =
                 baseFilteredAfterPartial.length > 0;
-            
-            // Box skryjeme len ak sú aktívne oba filtre A po resete niet čo zobraziť
             if (bothFiltersActive || !hasAnyUnassignedTransfer) {
                 return null;
             }
         }
-
-        // Ak pre daný deň neexistujú žiadne presuny, box sa nezobrazí.
         const dayHasAnyTransfers = filteredByDay.length > 0;
         if (!dayHasAnyTransfers) {
             return null;
         }
-
-        // Fallback – ak filter miesta nezobrazil nič (napr. sa práve resetuje),
-        // zobrazíme všetky presuny.
-        const fallbackList = filtered.length > 0
-            ? filtered
-            : baseFilteredAfterPartial;
-
+        const fallbackList = filtered.length > 0 ?
+            filtered :
+            baseFilteredAfterPartial;
         const sortedTransfers = sortTransfersList(fallbackList);
-
-        // Ak po filtrovaní nezostali žiadne presuny (všetky sú priradené/pešie),
-        // box "Vygenerované presuny" sa vôbec nezobrazí.
         if (sortedTransfers.length === 0) {
             return null;
         }
-
-        // NOVÉ: Ak beží hromadné nastavovanie peších presunov (tlačidlo zobrazuje
-        // "Počet presunov peši, ktoré ostáva priradiť: X"), skryjeme filtre miest
-        // a tlačidlá zoradenia "Čas odchodu" / "Čas príchodu".
         const isWalkingBatchLoading = walkingBatchSaving === true;
-
-        // Plný box
         return React.createElement(
-            'div',
-            {
+            'div', {
                 className: 'bg-white rounded-xl border border-gray-200 shadow-md overflow-hidden flex-shrink-0',
-                style: { width: '420px', maxWidth: '100%' }
+                style: {
+                    width: '420px',
+                    maxWidth: '100%'
+                }
             },
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'relative px-5 py-3 flex items-center justify-center text-white',
-                    style: { backgroundColor: '#7c3aed' }
+                    style: {
+                        backgroundColor: '#7c3aed'
+                    }
                 },
-                React.createElement('i', { className: 'fa-solid fa-bus mr-2' }),
+                React.createElement('i', {
+                    className: 'fa-solid fa-bus mr-2'
+                }),
                 React.createElement(
-                    'h3',
-                    { className: 'text-lg font-bold text-center' },
+                    'h3', {
+                        className: 'text-lg font-bold text-center'
+                    },
                     'Vygenerované presuny'
                 ),
                 React.createElement(
-                    'span',
-                    { className: 'absolute right-3 text-xs bg-white/20 rounded-full px-2 py-0.5' },
+                    'span', {
+                        className: 'absolute right-3 text-xs bg-white/20 rounded-full px-2 py-0.5'
+                    },
                     `${sortedTransfers.length}`
                 )
             ),
             React.createElement(
-                'div',
-                { className: 'px-3 pt-2 pb-2 flex flex-col gap-2' },
+                'div', {
+                    className: 'px-3 pt-2 pb-2 flex flex-col gap-2'
+                },
                 renderPlaceFilters(baseFilteredAfterPartial, isWalkingBatchLoading),
                 renderSortButtons(isWalkingBatchLoading)
             ),
             (() => {
                 const showPartialCheckbox = hasAnyPartialTransfer;
-
                 const hasAnyMatchingWalkingCandidate = (() => {
                     if (!Array.isArray(walkingRules) || walkingRules.length === 0) return false;
                     const dayKeyFilter = selectedDayKey || null;
-                    const categoryFilter = selectedCategoryFilter
-                        ? cleanCategory(selectedCategoryFilter)
-                        : null;
+                    const categoryFilter = selectedCategoryFilter ?
+                        cleanCategory(selectedCategoryFilter) :
+                        null;
                     const rulePairs = new Set(
                         walkingRules.map((r) => `${r.fromPlaceNameNorm}||${r.toPlaceNameNorm}`)
                     );
@@ -9647,9 +9158,9 @@ const TransportApp = ({ userProfileData }) => {
                         if (!Array.isArray(parent.segments)) continue;
                         if (dayKeyFilter && parent.dayKey !== dayKeyFilter) continue;
                         if (categoryFilter && cleanCategory(parent.category || '') !== categoryFilter) continue;
-                        const stopsIds = Array.isArray(parent.intermediateStopIds)
-                            ? parent.intermediateStopIds
-                            : [];
+                        const stopsIds = Array.isArray(parent.intermediateStopIds) ?
+                            parent.intermediateStopIds :
+                            [];
                         const isDirectTransfer = stopsIds.length === 0;
                         if (isDirectTransfer) {
                             if (parent.isWalking === true) continue;
@@ -9674,388 +9185,403 @@ const TransportApp = ({ userProfileData }) => {
                     }
                     return false;
                 })();
-
                 const showWalkingButton = hasAnyMatchingWalkingCandidate || walkingBatchSaving;
-
                 if (!showPartialCheckbox && !showWalkingButton) {
                     return null;
                 }
-
                 return React.createElement(
-                    'div',
-                    { className: 'px-3 pt-2 pb-1 border-b border-gray-100 flex items-center justify-between gap-2 flex-wrap' },
-                    showWalkingButton
-                        ? React.createElement(
-                            'button',
-                            {
-                                type: 'button',
-                                onClick: async () => {
-                                    if (walkingBatchSaving) return;
-                                
-                                    const dayKeyFilter = selectedDayKey || null;
-                                    const categoryFilter = selectedCategoryFilter
-                                        ? cleanCategory(selectedCategoryFilter)
-                                        : null;
-                                
-                                    const rulePairs = new Set(
-                                        (walkingRules || []).map((r) => `${r.fromPlaceNameNorm}||${r.toPlaceNameNorm}`)
-                                    );
-                                    const isPairWalking = (fromId, toId) => {
-                                        if (!fromId || !toId) return false;
-                                        const fromNameNorm = normalizePlaceName(resolvePlaceNameById(fromId) || '');
-                                        const toNameNorm = normalizePlaceName(resolvePlaceNameById(toId) || '');
-                                        if (!fromNameNorm || !toNameNorm) return false;
-                                        return rulePairs.has(`${fromNameNorm}||${toNameNorm}`);
-                                    };
-                                
-                                    let candidateCount = 0;
-                                    for (const parent of savedTransfersRef.current || []) {
-                                        if (!Array.isArray(parent.segments)) continue;
-                                        if (dayKeyFilter && parent.dayKey !== dayKeyFilter) continue;
-                                        if (categoryFilter && cleanCategory(parent.category || '') !== categoryFilter) continue;
-                                        const stopsIds = Array.isArray(parent.intermediateStopIds) ? parent.intermediateStopIds : [];
-                                        if (stopsIds.length === 0) {
-                                            if (parent.isWalking === true) continue;
-                                            if (!isPairWalking(parent.fromId, parent.toId)) continue;
-                                            const segIdx = findSegmentIndex(parent.segments, parent.fromId, parent.toId);
-                                            if (segIdx === -1) continue;
-                                            const seg = parent.segments[segIdx];
+                    'div', {
+                        className: 'px-3 pt-2 pb-1 border-b border-gray-100 flex items-center justify-between gap-2 flex-wrap'
+                    },
+                    showWalkingButton ?
+                    React.createElement(
+                        'button', {
+                            type: 'button',
+                            onClick: async () => {
+                                if (walkingBatchSaving) return;
+                                const dayKeyFilter = selectedDayKey || null;
+                                const categoryFilter = selectedCategoryFilter ?
+                                    cleanCategory(selectedCategoryFilter) :
+                                    null;
+                                const rulePairs = new Set(
+                                    (walkingRules || []).map((r) => `${r.fromPlaceNameNorm}||${r.toPlaceNameNorm}`)
+                                );
+                                const isPairWalking = (fromId, toId) => {
+                                    if (!fromId || !toId) return false;
+                                    const fromNameNorm = normalizePlaceName(resolvePlaceNameById(fromId) || '');
+                                    const toNameNorm = normalizePlaceName(resolvePlaceNameById(toId) || '');
+                                    if (!fromNameNorm || !toNameNorm) return false;
+                                    return rulePairs.has(`${fromNameNorm}||${toNameNorm}`);
+                                };
+                                let candidateCount = 0;
+                                for (const parent of savedTransfersRef.current || []) {
+                                    if (!Array.isArray(parent.segments)) continue;
+                                    if (dayKeyFilter && parent.dayKey !== dayKeyFilter) continue;
+                                    if (categoryFilter && cleanCategory(parent.category || '') !== categoryFilter) continue;
+                                    const stopsIds = Array.isArray(parent.intermediateStopIds) ? parent.intermediateStopIds : [];
+                                    if (stopsIds.length === 0) {
+                                        if (parent.isWalking === true) continue;
+                                        if (!isPairWalking(parent.fromId, parent.toId)) continue;
+                                        const segIdx = findSegmentIndex(parent.segments, parent.fromId, parent.toId);
+                                        if (segIdx === -1) continue;
+                                        const seg = parent.segments[segIdx];
+                                        if (!seg || seg.isWalking === true) continue;
+                                        candidateCount += 1;
+                                    } else {
+                                        for (const seg of parent.segments) {
                                             if (!seg || seg.isWalking === true) continue;
+                                            if (!isPairWalking(seg.fromId, seg.toId)) continue;
                                             candidateCount += 1;
-                                        } else {
-                                            for (const seg of parent.segments) {
-                                                if (!seg || seg.isWalking === true) continue;
-                                                if (!isPairWalking(seg.fromId, seg.toId)) continue;
-                                                candidateCount += 1;
-                                            }
                                         }
                                     }
-                                
-                                    if (candidateCount === 0) {
-                                        window.showGlobalNotification(
-                                            'Pre zvolený deň a kategóriu neexistujú žiadne presuny, ktoré by zodpovedali pravidlám peši.',
-                                            'info'
-                                        );
-                                        return;
-                                    }
-                                
-                                    setWalkingBatchRemaining(candidateCount);
-                                    setWalkingBatchSaving(true);
-                                
-                                    let initialProgressReceived = false;
-                                    const walkingOptions = {
-                                        dayKey: dayKeyFilter,
-                                        category: categoryFilter,
-                                        onProgress: ({ remaining, total, processed }) => {
-                                            if (!initialProgressReceived) {
-                                                initialProgressReceived = true;
-                                                if (processed === 0) {
-                                                    return;
-                                                }
+                                }
+                                if (candidateCount === 0) {
+                                    window.showGlobalNotification(
+                                        'Pre zvolený deň a kategóriu neexistujú žiadne presuny, ktoré by zodpovedali pravidlám peši.',
+                                        'info'
+                                    );
+                                    return;
+                                }
+                                setWalkingBatchRemaining(candidateCount);
+                                setWalkingBatchSaving(true);
+                                let initialProgressReceived = false;
+                                const walkingOptions = {
+                                    dayKey: dayKeyFilter,
+                                    category: categoryFilter,
+                                    onProgress: ({
+                                        remaining,
+                                        total,
+                                        processed
+                                    }) => {
+                                        if (!initialProgressReceived) {
+                                            initialProgressReceived = true;
+                                            if (processed === 0) {
+                                                return;
                                             }
-                                            if (remaining != null) {
-                                                setWalkingBatchRemaining(Math.max(0, Number(remaining) || 0));
-                                            } else if (total != null && processed != null) {
-                                                setWalkingBatchRemaining(Math.max(0, Number(total) - Number(processed)));
-                                            }
-                                        },
-                                    };
-                                
-                                    try {
-                                        await TransportGenerator.setAllWalkingTransfersAsWalking(walkingOptions);
-                                    } catch (err) {
-                                        console.error('[TRANSPORT] Chyba pri hromadnom nastavení peších presunov:', err);
-                                        window.showGlobalNotification('Nepodarilo sa nastaviť pešie presuny.', 'error');
-                                    } finally {
-                                        setWalkingBatchSaving(false);
-                                    }
-                                },
-                                disabled: walkingBatchSaving,
-                                title: walkingBatchSaving
-                                    ? undefined
-                                    : 'Označí ako "peši" všetky presuny medzi miestami, ktoré sú definované v pravidlách „peši" (Nastavenia → Peši).',
-                                className: `inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-md transition-colors ${walkingBatchSaving ? 'bg-emerald-100 text-emerald-700 cursor-not-allowed' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`
+                                        }
+                                        if (remaining != null) {
+                                            setWalkingBatchRemaining(Math.max(0, Number(remaining) || 0));
+                                        } else if (total != null && processed != null) {
+                                            setWalkingBatchRemaining(Math.max(0, Number(total) - Number(processed)));
+                                        }
+                                    },
+                                };
+                                try {
+                                    await TransportGenerator.setAllWalkingTransfersAsWalking(walkingOptions);
+                                } catch (err) {
+                                    console.error('[TRANSPORT] Chyba pri hromadnom nastavení peších presunov:', err);
+                                    window.showGlobalNotification('Nepodarilo sa nastaviť pešie presuny.', 'error');
+                                } finally {
+                                    setWalkingBatchSaving(false);
+                                }
                             },
-                            walkingBatchSaving
-                                ? React.createElement('i', { className: 'fa-solid fa-spinner fa-spin' })
-                                : React.createElement('i', { className: 'fa-solid fa-person-walking' }),
-                            React.createElement(
-                                'span',
-                                { className: 'whitespace-nowrap' },
-                                walkingBatchSaving
-                                    ? `Počet presunov peši, ktoré ostáva priradiť: ${walkingBatchRemaining - 1}`
-                                    : (() => {
-                                        if (!Array.isArray(walkingRules) || walkingRules.length === 0) {
-                                            return 'Nastaviť presun peši medzi blízkymi miestami';
+                            disabled: walkingBatchSaving,
+                            title: walkingBatchSaving ?
+                                undefined :
+                                'Označí ako "peši" všetky presuny medzi miestami, ktoré sú definované v pravidlách „peši" (Nastavenia → Peši).',
+                            className: `inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-md transition-colors ${walkingBatchSaving ? 'bg-emerald-100 text-emerald-700 cursor-not-allowed' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`
+                        },
+                        walkingBatchSaving ?
+                        React.createElement('i', {
+                            className: 'fa-solid fa-spinner fa-spin'
+                        }) :
+                        React.createElement('i', {
+                            className: 'fa-solid fa-person-walking'
+                        }),
+                        React.createElement(
+                            'span', {
+                                className: 'whitespace-nowrap'
+                            },
+                            walkingBatchSaving ?
+                            `Počet presunov peši, ktoré ostáva priradiť: ${walkingBatchRemaining - 1}` :
+                            (() => {
+                                if (!Array.isArray(walkingRules) || walkingRules.length === 0) {
+                                    return 'Nastaviť presun peši medzi blízkymi miestami';
+                                }
+                                const rulePairs = new Set(
+                                    walkingRules.map((r) => `${r.fromPlaceNameNorm}||${r.toPlaceNameNorm}`)
+                                );
+                                const isPairWalking = (fromId, toId) => {
+                                    if (!fromId || !toId) return false;
+                                    const fromNameNorm = normalizePlaceName(resolvePlaceNameById(fromId) || '');
+                                    const toNameNorm = normalizePlaceName(resolvePlaceNameById(toId) || '');
+                                    if (!fromNameNorm || !toNameNorm) return false;
+                                    return rulePairs.has(`${fromNameNorm}||${toNameNorm}`);
+                                };
+                                const dayKeyFilter = selectedDayKey || null;
+                                const categoryFilter = selectedCategoryFilter ?
+                                    cleanCategory(selectedCategoryFilter) :
+                                    null;
+                                let count = 0;
+                                for (const parent of savedTransfersRef.current || []) {
+                                    if (!Array.isArray(parent.segments)) continue;
+                                    if (dayKeyFilter && parent.dayKey !== dayKeyFilter) continue;
+                                    if (categoryFilter && cleanCategory(parent.category || '') !== categoryFilter) continue;
+                                    const stopsIds = Array.isArray(parent.intermediateStopIds) ? parent.intermediateStopIds : [];
+                                    if (stopsIds.length === 0) {
+                                        if (parent.isWalking === true) continue;
+                                        if (!isPairWalking(parent.fromId, parent.toId)) continue;
+                                        const segIdx = findSegmentIndex(parent.segments, parent.fromId, parent.toId);
+                                        if (segIdx === -1) continue;
+                                        const seg = parent.segments[segIdx];
+                                        if (!seg || seg.isWalking === true) continue;
+                                        count += 1;
+                                    } else {
+                                        for (const seg of parent.segments) {
+                                            if (!seg || seg.isWalking === true) continue;
+                                            if (!isPairWalking(seg.fromId, seg.toId)) continue;
+                                            count += 1;
                                         }
-                                        const rulePairs = new Set(
-                                            walkingRules.map((r) => `${r.fromPlaceNameNorm}||${r.toPlaceNameNorm}`)
-                                        );
-                                        const isPairWalking = (fromId, toId) => {
-                                            if (!fromId || !toId) return false;
-                                            const fromNameNorm = normalizePlaceName(resolvePlaceNameById(fromId) || '');
-                                            const toNameNorm = normalizePlaceName(resolvePlaceNameById(toId) || '');
-                                            if (!fromNameNorm || !toNameNorm) return false;
-                                            return rulePairs.has(`${fromNameNorm}||${toNameNorm}`);
-                                        };
-                                        const dayKeyFilter = selectedDayKey || null;
-                                        const categoryFilter = selectedCategoryFilter
-                                            ? cleanCategory(selectedCategoryFilter)
-                                            : null;
-                                        let count = 0;
-                                        for (const parent of savedTransfersRef.current || []) {
-                                            if (!Array.isArray(parent.segments)) continue;
-                                            if (dayKeyFilter && parent.dayKey !== dayKeyFilter) continue;
-                                            if (categoryFilter && cleanCategory(parent.category || '') !== categoryFilter) continue;
-                                            const stopsIds = Array.isArray(parent.intermediateStopIds) ? parent.intermediateStopIds : [];
-                                            if (stopsIds.length === 0) {
-                                                if (parent.isWalking === true) continue;
-                                                if (!isPairWalking(parent.fromId, parent.toId)) continue;
-                                                const segIdx = findSegmentIndex(parent.segments, parent.fromId, parent.toId);
-                                                if (segIdx === -1) continue;
-                                                const seg = parent.segments[segIdx];
-                                                if (!seg || seg.isWalking === true) continue;
-                                                count += 1;
-                                            } else {
-                                                for (const seg of parent.segments) {
-                                                    if (!seg || seg.isWalking === true) continue;
-                                                    if (!isPairWalking(seg.fromId, seg.toId)) continue;
-                                                    count += 1;
-                                                }
-                                            }
-                                        }
-                                        if (count > 0) {
-                                            return `Nastaviť presun peši medzi blízkymi miestami (${count})`;
-                                        }
-                                        return 'Nastaviť presun peši medzi blízkymi miestami';
-                                    })()
-                            )
+                                    }
+                                }
+                                if (count > 0) {
+                                    return `Nastaviť presun peši medzi blízkymi miestami (${count})`;
+                                }
+                                return 'Nastaviť presun peši medzi blízkymi miestami';
+                            })()
                         )
-                        : React.createElement('span', null),
+                    ) :
+                    React.createElement('span', null),
                 );
             })(),
-            sortedTransfers.length === 0
-                ? React.createElement(
-                    'p',
-                    { className: 'text-center text-gray-500 py-6 text-sm italic px-3' },
-                    showOnlyPartialTransfers
-                        ? 'Žiadne presuny, ktoré by boli časťou väčšieho presunu (s medzizastávkami).'
-                        : (hasActivePlaceFilter
-                            ? 'Všetky presuny pre zvolený filter miesta sú už priradené k autobusu alebo označené ako peši. Filter sa automaticky zruší, aby sa zobrazili ostatné nepriradené presuny.'
-                            : 'Všetky presuny pre tento deň sú už priradené k autobusu alebo označené ako peši. Nové presuny pridáte tlačidlom + vpravo dole.')
-                )
-                : React.createElement(
-                    'div',
-                    { className: 'p-3' },
-                    React.createElement(
-                        'ul',
-                        {
-                            className: 'space-y-2',
-                            key: `transfers-list-${sortTransfersBy}`,
-                        },
-                        sortedTransfers.map((t) => {
-                            const precomputed = getLabelsForSort(t);
-                            const dateLabel = precomputed.dateLabel;
-                            const timeLabel = precomputed.timeLabel;
-
-                            const transportColor = getTransportColorForCategory(t.category);
-                            const boxBg = transportColor ? lightenHex(transportColor, 0.15) : null;
-
-                            const transferInfo = parseTransferText(t.text);
-
-                            let routeLabel = null;
-                            if (transferInfo) {
-                                const stopsIds = Array.isArray(t.intermediateStopIds) ? t.intermediateStopIds : [];
-                                if (stopsIds.length > 0) {
-                                    const routeIds = [t.fromId, ...stopsIds, t.toId].filter(Boolean);
-                                    routeLabel = routeIds
-                                        .map((id) => resolvePlaceNameById(id))
-                                        .filter(Boolean)
-                                        .join(' → ');
-                                } else {
-                                    routeLabel = `${transferInfo.from} → ${transferInfo.to}`;
-                                }
-                            } else if (t.fromId && t.toId) {
-                                routeLabel = `${resolvePlaceNameById(t.fromId)} → ${resolvePlaceNameById(t.toId)}`;
+            sortedTransfers.length === 0 ?
+            React.createElement(
+                'p', {
+                    className: 'text-center text-gray-500 py-6 text-sm italic px-3'
+                },
+                showOnlyPartialTransfers ?
+                'Žiadne presuny, ktoré by boli časťou väčšieho presunu (s medzizastávkami).' :
+                (hasActivePlaceFilter ?
+                    'Všetky presuny pre zvolený filter miesta sú už priradené k autobusu alebo označené ako peši. Filter sa automaticky zruší, aby sa zobrazili ostatné nepriradené presuny.' :
+                    'Všetky presuny pre tento deň sú už priradené k autobusu alebo označené ako peši. Nové presuny pridáte tlačidlom + vpravo dole.')
+            ) :
+            React.createElement(
+                'div', {
+                    className: 'p-3'
+                },
+                React.createElement(
+                    'ul', {
+                        className: 'space-y-2',
+                        key: `transfers-list-${sortTransfersBy}`,
+                    },
+                    sortedTransfers.map((t) => {
+                        const precomputed = getLabelsForSort(t);
+                        const dateLabel = precomputed.dateLabel;
+                        const timeLabel = precomputed.timeLabel;
+                        const transportColor = getTransportColorForCategory(t.category);
+                        const boxBg = transportColor ? lightenHex(transportColor, 0.15) : null;
+                        const transferInfo = parseTransferText(t.text);
+                        let routeLabel = null;
+                        if (transferInfo) {
+                            const stopsIds = Array.isArray(t.intermediateStopIds) ? t.intermediateStopIds : [];
+                            if (stopsIds.length > 0) {
+                                const routeIds = [t.fromId, ...stopsIds, t.toId].filter(Boolean);
+                                routeLabel = routeIds
+                                    .map((id) => resolvePlaceNameById(id))
+                                    .filter(Boolean)
+                                    .join(' → ');
+                            } else {
+                                routeLabel = `${transferInfo.from} → ${transferInfo.to}`;
                             }
-                            const parentInfoLabel = t._parentKey && t._parentRoute
-                                ? `celkový presun ${t._parentRoute}`
-                                : null;
-
-                            const parseTimeLabelRange = (label) => {
-                                if (!label) return null;
-                                const s = String(label);
-                                const timeRe = /(\d{1,2}):(\d{2})/g;
-                                const found = [];
-                                let m;
-                                while ((m = timeRe.exec(s)) !== null) {
-                                    const hh = Number(m[1]);
-                                    const mi = Number(m[2]);
-                                    if (hh >= 0 && hh <= 23 && mi >= 0 && mi <= 59) {
-                                        found.push(hh * 60 + mi);
+                        } else if (t.fromId && t.toId) {
+                            routeLabel = `${resolvePlaceNameById(t.fromId)} → ${resolvePlaceNameById(t.toId)}`;
+                        }
+                        const parentInfoLabel = t._parentKey && t._parentRoute ?
+                            `celkový presun ${t._parentRoute}` :
+                            null;
+                        const parseTimeLabelRange = (label) => {
+                            if (!label) return null;
+                            const s = String(label);
+                            const timeRe = /(\d{1,2}):(\d{2})/g;
+                            const found = [];
+                            let m;
+                            while ((m = timeRe.exec(s)) !== null) {
+                                const hh = Number(m[1]);
+                                const mi = Number(m[2]);
+                                if (hh >= 0 && hh <= 23 && mi >= 0 && mi <= 59) {
+                                    found.push(hh * 60 + mi);
+                                }
+                            }
+                            if (found.length === 0) return null;
+                            if (found.length === 1) return {
+                                startMin: found[0],
+                                endMin: found[0]
+                            };
+                            return {
+                                startMin: found[0],
+                                endMin: found[1]
+                            };
+                        };
+                        const computeRemainingMinutesFromLabel = () => {
+                            const parsed = parseTimeLabelRange(timeLabel);
+                            if (!parsed) return null;
+                            let endMin = parsed.endMin;
+                            if (t._parentKey) {
+                                const parentRec = savedTransfersRef.current.find((s) => s.key === t._parentKey);
+                                if (parentRec && Array.isArray(parentRec.segments)) {
+                                    const segIdx = findSegmentIndex(parentRec.segments, t.fromId, t.toId);
+                                    let nextAssignedStartMin = null;
+                                    for (let i = segIdx + 1; i < parentRec.segments.length; i++) {
+                                        const seg = parentRec.segments[i];
+                                        if (!seg) continue;
+                                        if (seg.isWalking === true) continue;
+                                        if (!(seg.busId && seg.boardingRowId && seg.alightingRowId)) continue;
+                                        if (seg.startTs == null) continue;
+                                        const startFmt = formatTsLocal(seg.startTs);
+                                        const startTime = startFmt ? /(\d{2}):(\d{2})$/.exec(startFmt) : null;
+                                        if (startTime) {
+                                            nextAssignedStartMin = Number(startTime[1]) * 60 + Number(startTime[2]);
+                                            break;
+                                        }
+                                    }
+                                    if (nextAssignedStartMin != null) {
+                                        endMin = nextAssignedStartMin;
                                     }
                                 }
-                                if (found.length === 0) return null;
-                                if (found.length === 1) return { startMin: found[0], endMin: found[0] };
-                                return { startMin: found[0], endMin: found[1] };
-                            };
-
-                            const computeRemainingMinutesFromLabel = () => {
-                                const parsed = parseTimeLabelRange(timeLabel);
-                                if (!parsed) return null;
-                                let endMin = parsed.endMin;
-                                if (t._parentKey) {
-                                    const parentRec = savedTransfersRef.current.find((s) => s.key === t._parentKey);
-                                    if (parentRec && Array.isArray(parentRec.segments)) {
-                                        const segIdx = findSegmentIndex(parentRec.segments, t.fromId, t.toId);
-                                        let nextAssignedStartMin = null;
-                                        for (let i = segIdx + 1; i < parentRec.segments.length; i++) {
-                                            const seg = parentRec.segments[i];
-                                            if (!seg) continue;
-                                            if (seg.isWalking === true) continue;
-                                            if (!(seg.busId && seg.boardingRowId && seg.alightingRowId)) continue;
-                                            if (seg.startTs == null) continue;
-                                            const startFmt = formatTsLocal(seg.startTs);
-                                            const startTime = startFmt ? /(\d{2}):(\d{2})$/.exec(startFmt) : null;
-                                            if (startTime) {
-                                                nextAssignedStartMin = Number(startTime[1]) * 60 + Number(startTime[2]);
-                                                break;
-                                            }
-                                        }
-                                        if (nextAssignedStartMin != null) {
-                                            endMin = nextAssignedStartMin;
-                                        }
-                                    }
-                                }
-                                let diff = endMin - parsed.startMin;
-                                if (diff < 0) diff += 24 * 60;
-                                return diff;
-                            };
-
-                            const remainingMinutesFromLabel = computeRemainingMinutesFromLabel();
-                            const remainingLabel = (remainingMinutesFromLabel != null)
-                                ? `zvyšný čas na presun: ${remainingMinutesFromLabel} min`
-                                : null;
-
-                            const stableKey = t._parentKey
-                                ? `${t._parentKey}||${t.fromId || ''}||${t.toId || ''}`
-                                : `solo||${t.key}`;
-
-                            return React.createElement(
-                                'li',
-                                {
-                                    key: stableKey,
-                                    onClick: () => {
-                                        logTransferDbDocument(t);
-                                        setTransferActionModal({ transfer: t });
-                                    },
-                                    className: 'relative text-sm text-gray-700 flex flex-col leading-snug rounded-md px-2 py-1.5 cursor-pointer hover:shadow-md transition-shadow' +
-                                        (boxBg ? '' : ' bg-violet-50/40'),
-                                    style: {
-                                        position: 'relative',
-                                        borderLeft: transportColor
-                                            ? `6px solid ${transportColor}`
-                                            : '2px solid #c4b5fd',
-                                        ...(boxBg ? { backgroundColor: boxBg } : {}),
-                                    }
+                            }
+                            let diff = endMin - parsed.startMin;
+                            if (diff < 0) diff += 24 * 60;
+                            return diff;
+                        };
+                        const remainingMinutesFromLabel = computeRemainingMinutesFromLabel();
+                        const remainingLabel = (remainingMinutesFromLabel != null) ?
+                            `zvyšný čas na presun: ${remainingMinutesFromLabel} min` :
+                            null;
+                        const stableKey = t._parentKey ?
+                            `${t._parentKey}||${t.fromId || ''}||${t.toId || ''}` :
+                            `solo||${t.key}`;
+                        return React.createElement(
+                            'li', {
+                                key: stableKey,
+                                onClick: () => {
+                                    logTransferDbDocument(t);
+                                    setTransferActionModal({
+                                        transfer: t
+                                    });
                                 },
-                                (() => {
-                                    const counts = getTeamCountsForTransfer(t.category, t.teamName);
-                                    const totalMembers = counts
-                                        ? counts.players + counts.menRT + counts.womenRT + counts.menDrivers + counts.womenDrivers
-                                        : null;
-                                    let valueText = null;
-                                    let displayTitle = null;
-                                    if (totalMembers != null) {
-                                        valueText = `${totalMembers}`;
-                                    } else {
-                                        const avg = getCategoryAverageForTransfer(t.category);
-                                        if (avg != null) {
-                                            valueText = `${avg}`;
-                                            displayTitle = `Priemer členov tímu v kategórii ${t.category} (zaokrúhlené nahor)`;
-                                        }
+                                className: 'relative text-sm text-gray-700 flex flex-col leading-snug rounded-md px-2 py-1.5 cursor-pointer hover:shadow-md transition-shadow' +
+                                    (boxBg ? '' : ' bg-violet-50/40'),
+                                style: {
+                                    position: 'relative',
+                                    borderLeft: transportColor ?
+                                        `6px solid ${transportColor}` :
+                                        '2px solid #c4b5fd',
+                                    ...(boxBg ? {
+                                        backgroundColor: boxBg
+                                    } : {}),
+                                }
+                            },
+                            (() => {
+                                const counts = getTeamCountsForTransfer(t.category, t.teamName);
+                                const totalMembers = counts ?
+                                    counts.players + counts.menRT + counts.womenRT + counts.menDrivers + counts.womenDrivers :
+                                    null;
+                                let valueText = null;
+                                let displayTitle = null;
+                                if (totalMembers != null) {
+                                    valueText = `${totalMembers}`;
+                                } else {
+                                    const avg = getCategoryAverageForTransfer(t.category);
+                                    if (avg != null) {
+                                        valueText = `${avg}`;
+                                        displayTitle = `Priemer členov tímu v kategórii ${t.category} (zaokrúhlené nahor)`;
                                     }
-                                    const teamLabel = stripCategoryFromTeamName(t.teamName, t.category) || '(neznámy tím)';
-                                    const fullText = valueText ? `${teamLabel} ● ${valueText} členov` : teamLabel;
-                                    return React.createElement(
-                                        'span',
-                                        {
-                                            className: 'font-semibold',
-                                            style: { color: transportColor || '#5b21b6' },
-                                            title: displayTitle || ''
+                                }
+                                const teamLabel = stripCategoryFromTeamName(t.teamName, t.category) || '(neznámy tím)';
+                                const fullText = valueText ? `${teamLabel} ● ${valueText} členov` : teamLabel;
+                                return React.createElement(
+                                    'span', {
+                                        className: 'font-semibold',
+                                        style: {
+                                            color: transportColor || '#5b21b6'
                                         },
-                                        fullText
-                                    );
-                                })(),
-                                dateLabel &&
-                                    React.createElement(
-                                        'span',
-                                        { className: 'text-sm text-gray-500' },
-                                        dateLabel
-                                    ),
-                                timeLabel &&
-                                    React.createElement(
-                                        'span',
-                                        { className: 'text-sm text-gray-600' },
-                                        timeLabel
-                                    ),
-                                routeLabel &&
-                                    React.createElement(
-                                        'span',
-                                        { className: 'text-sm text-gray-900 font-medium' },
-                                        routeLabel
-                                    ),
-                                parentInfoLabel &&
-                                    React.createElement(
-                                        'span',
-                                        { className: 'text-sm text-violet-600 italic mt-0.5 inline-flex items-center gap-1' },
-                                        parentInfoLabel
-                                    ),
-                                remainingLabel &&
-                                    React.createElement(
-                                        'span',
-                                        { className: 'text-xs text-amber-700 font-semibold mt-0.5 inline-flex items-center gap-1' },
-                                        React.createElement('i', { className: 'fa-solid fa-hourglass-half' }),
-                                        remainingLabel
-                                    ),
-                                t.isWalking === true &&
-                                    React.createElement(
-                                        'span',
-                                        { className: 'text-xs font-semibold text-emerald-700 mt-0.5 inline-flex items-center gap-1' },
-                                        React.createElement('i', { className: 'fa-solid fa-person-walking' }),
-                                        'PEŠI'
-                                    ),
-                                React.createElement(
-                                    'button',
-                                    {
-                                        type: 'button',
-                                        onClick: (e) => {
-                                            e.stopPropagation();
-                                            setDeleteTransferModal({ transfer: t });
-                                        },
-                                        title: 'Odstrániť tento presun',
-                                        className: 'absolute top-1.5 right-1.5 rounded-full w-8 h-8 flex items-center justify-center transition-colors bg-red-600 text-white hover:bg-red-700',
+                                        title: displayTitle || ''
                                     },
-                                    React.createElement('i', { className: 'fa-solid fa-trash' })
-                                ),
-                                (!dateLabel && !timeLabel && !routeLabel) &&
-                                    React.createElement(
-                                        'span',
-                                        { className: 'text-sm text-gray-800' },
-                                        String(t.text || '')
-                                            .replace(/^Presun z /, '')
-                                            .replace(/\bubytovania\b/gi, 'ubytovňa')
-                                            .replace(/\bubytovanie\b/gi, 'ubytovňa')
-                                            .replace(/\bzastávky\b/gi, 'zastávka')
-                                            .replace(/\bzastávok\b/gi, 'zastávka')
-                                    )
-                            );
-                        })
-                    )
+                                    fullText
+                                );
+                            })(),
+                            dateLabel &&
+                            React.createElement(
+                                'span', {
+                                    className: 'text-sm text-gray-500'
+                                },
+                                dateLabel
+                            ),
+                            timeLabel &&
+                            React.createElement(
+                                'span', {
+                                    className: 'text-sm text-gray-600'
+                                },
+                                timeLabel
+                            ),
+                            routeLabel &&
+                            React.createElement(
+                                'span', {
+                                    className: 'text-sm text-gray-900 font-medium'
+                                },
+                                routeLabel
+                            ),
+                            parentInfoLabel &&
+                            React.createElement(
+                                'span', {
+                                    className: 'text-sm text-violet-600 italic mt-0.5 inline-flex items-center gap-1'
+                                },
+                                parentInfoLabel
+                            ),
+                            remainingLabel &&
+                            React.createElement(
+                                'span', {
+                                    className: 'text-xs text-amber-700 font-semibold mt-0.5 inline-flex items-center gap-1'
+                                },
+                                React.createElement('i', {
+                                    className: 'fa-solid fa-hourglass-half'
+                                }),
+                                remainingLabel
+                            ),
+                            t.isWalking === true &&
+                            React.createElement(
+                                'span', {
+                                    className: 'text-xs font-semibold text-emerald-700 mt-0.5 inline-flex items-center gap-1'
+                                },
+                                React.createElement('i', {
+                                    className: 'fa-solid fa-person-walking'
+                                }),
+                                'PEŠI'
+                            ),
+                            React.createElement(
+                                'button', {
+                                    type: 'button',
+                                    onClick: (e) => {
+                                        e.stopPropagation();
+                                        setDeleteTransferModal({
+                                            transfer: t
+                                        });
+                                    },
+                                    title: 'Odstrániť tento presun',
+                                    className: 'absolute top-1.5 right-1.5 rounded-full w-8 h-8 flex items-center justify-center transition-colors bg-red-600 text-white hover:bg-red-700',
+                                },
+                                React.createElement('i', {
+                                    className: 'fa-solid fa-trash'
+                                })
+                            ),
+                            (!dateLabel && !timeLabel && !routeLabel) &&
+                            React.createElement(
+                                'span', {
+                                    className: 'text-sm text-gray-800'
+                                },
+                                String(t.text || '')
+                                .replace(/^Presun z /, '')
+                                .replace(/\bubytovania\b/gi, 'ubytovňa')
+                                .replace(/\bubytovanie\b/gi, 'ubytovňa')
+                                .replace(/\bzastávky\b/gi, 'zastávka')
+                                .replace(/\bzastávok\b/gi, 'zastávka')
+                            )
+                        );
+                    })
                 )
+            )
         );
     };
-    
     const renderWalkingTransfersBox = () => {
         const walkingTransfers = [];
         savedTransfers.forEach((t) => {
@@ -10128,14 +9654,14 @@ const TransportApp = ({ userProfileData }) => {
             if (!m) return '';
             const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
             if (isNaN(d.getTime())) return '';
-            return d.toLocaleDateString('sk-SK', { weekday: 'long' });
+            return d.toLocaleDateString('sk-SK', {
+                weekday: 'long'
+            });
         };
         const enrichedWalking = walkingTransfers.map((t) => {
             if (!t._parentKey) {
                 const parentRec = savedTransfers.find((s) => s.key === t.key) || t;
-
                 let parsed = parseWhenRangeToTs(parentRec.when);
-
                 if (!parsed && Array.isArray(parentRec.segments) && parentRec.segments.length > 0) {
                     let earliestStart = null;
                     let latestEnd = null;
@@ -10148,21 +9674,31 @@ const TransportApp = ({ userProfileData }) => {
                         }
                     });
                     if (earliestStart != null && latestEnd != null) {
-                        parsed = { startTs: earliestStart, endTs: latestEnd };
+                        parsed = {
+                            startTs: earliestStart,
+                            endTs: latestEnd
+                        };
                     } else if (earliestStart != null) {
-                        parsed = { startTs: earliestStart, endTs: earliestStart };
+                        parsed = {
+                            startTs: earliestStart,
+                            endTs: earliestStart
+                        };
                     } else if (latestEnd != null) {
-                        parsed = { startTs: latestEnd, endTs: latestEnd };
+                        parsed = {
+                            startTs: latestEnd,
+                            endTs: latestEnd
+                        };
                     }
                 }
-
                 if (!parsed && parentRec.dayKey) {
                     const dayTs = dayKeyAndSlotToTimestamp(parentRec.dayKey, '00:00');
                     if (dayTs != null) {
-                        parsed = { startTs: dayTs, endTs: dayTs + 24 * 60 * 60 * 1000 - 60000 };
+                        parsed = {
+                            startTs: dayTs,
+                            endTs: dayTs + 24 * 60 * 60 * 1000 - 60000
+                        };
                     }
                 }
-
                 const startTs = parsed && parsed.startTs != null ? parsed.startTs : null;
                 const endTs = parsed && parsed.endTs != null ? parsed.endTs : null;
                 let whenStr = null;
@@ -10174,9 +9710,9 @@ const TransportApp = ({ userProfileData }) => {
                     whenStr = formatTsLocal(endTs);
                 }
                 const remainingMinutes =
-                    startTs != null && endTs != null && endTs > startTs
-                        ? Math.round((endTs - startTs) / 60000)
-                        : null;
+                    startTs != null && endTs != null && endTs > startTs ?
+                    Math.round((endTs - startTs) / 60000) :
+                    null;
                 return {
                     ...t,
                     when: whenStr,
@@ -10188,7 +9724,6 @@ const TransportApp = ({ userProfileData }) => {
             }
             const parentKey = t._parentKey;
             const parent = savedTransfers.find((s) => s.key === parentKey);
-
             if (!parent) {
                 return {
                     ...t,
@@ -10199,18 +9734,15 @@ const TransportApp = ({ userProfileData }) => {
                     _hasAnyBus: false,
                 };
             }
-            const parentSegments = Array.isArray(parent.segments)
-                ? parent.segments
-                : [];
-
+            const parentSegments = Array.isArray(parent.segments) ?
+                parent.segments :
+                [];
             const walkingRange = getWalkingSegmentDisplayRange(
                 parent,
                 t._segmentIndex
             );
-
             let displayStartTs = walkingRange?.startTs ?? null;
             let displayEndTs = walkingRange?.endTs ?? null;
-
             if (
                 displayStartTs != null &&
                 displayEndTs != null &&
@@ -10218,7 +9750,6 @@ const TransportApp = ({ userProfileData }) => {
             ) {
                 displayEndTs = displayStartTs + 60 * 1000;
             }
-            
             let whenStr = null;
             if (displayStartTs != null && displayEndTs != null) {
                 whenStr = `${formatTsLocal(displayStartTs)} – ${formatTsLocal(displayEndTs)}`;
@@ -10227,7 +9758,6 @@ const TransportApp = ({ userProfileData }) => {
             } else if (displayEndTs != null) {
                 whenStr = formatTsLocal(displayEndTs);
             }
-            
             let remainingMinutes = null;
             if (
                 displayStartTs != null &&
@@ -10236,7 +9766,6 @@ const TransportApp = ({ userProfileData }) => {
             ) {
                 remainingMinutes = Math.round((displayEndTs - displayStartTs) / 60000);
             }
-            
             return {
                 ...t,
                 when: whenStr,
@@ -10244,276 +9773,327 @@ const TransportApp = ({ userProfileData }) => {
                 _displayEndTs: displayEndTs,
                 _displayRemainingMinutes: remainingMinutes,
                 _hasAnyBus: true,
-            };            
+            };
         });
         const filteredWalking = enrichedWalking;
         const sorted = [...filteredWalking].sort((a, b) => {
             const aStart = a._displayStartTs != null ? a._displayStartTs : Number.POSITIVE_INFINITY;
             const bStart = b._displayStartTs != null ? b._displayStartTs : Number.POSITIVE_INFINITY;
             if (aStart !== bStart) return aStart - bStart;
-
             const aTeam = String(a.teamName || '');
             const bTeam = String(b.teamName || '');
-            return aTeam.localeCompare(bTeam, 'sk', { sensitivity: 'base' });
+            return aTeam.localeCompare(bTeam, 'sk', {
+                sensitivity: 'base'
+            });
         });
         return React.createElement(
-            'div',
-            {
+            'div', {
                 className: 'bg-white rounded-xl border border-gray-200 shadow-md overflow-hidden flex-shrink-0 pb-4',
-                style: { width: '720px', maxWidth: '100%' }
+                style: {
+                    width: '720px',
+                    maxWidth: '100%'
+                }
             },
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'relative px-5 py-3 flex items-center justify-center text-white',
-                    style: { backgroundColor: '#059669' }
+                    style: {
+                        backgroundColor: '#059669'
+                    }
                 },
-                React.createElement('i', { className: 'fa-solid fa-person-walking mr-2' }),
+                React.createElement('i', {
+                    className: 'fa-solid fa-person-walking mr-2'
+                }),
                 React.createElement(
-                    'h3',
-                    { className: 'text-lg font-bold text-center' },
+                    'h3', {
+                        className: 'text-lg font-bold text-center'
+                    },
                     'Peši'
                 ),
                 React.createElement(
-                    'span',
-                    { className: 'absolute right-3 text-xs bg-white/20 rounded-full px-2 py-0.5' },
+                    'span', {
+                        className: 'absolute right-3 text-xs bg-white/20 rounded-full px-2 py-0.5'
+                    },
                     `${sorted.length}`
                 )
             ),
-            sorted.length === 0
-                ? React.createElement(
-                    'p',
-                    { className: 'text-center text-gray-500 py-6 text-sm italic px-3' },
-                    'Žiadne pešie presuny pre zvolený deň.'
-                )
-                : React.createElement(
-                    'div',
-                    { className: 'w-full' },
-                    React.createElement(
-                        'table',
-                        { className: 'w-full border-collapse text-sm' },
-                        React.createElement(
-                            'tbody',
-                            null,
-                            (() => {
-                                const groupsByDay = new Map();
-                                sorted.forEach((t) => {
-                                    const dayKey = t.dayKey || '';
-                                    if (!groupsByDay.has(dayKey)) groupsByDay.set(dayKey, []);
-                                    groupsByDay.get(dayKey).push(t);
-                                });
-
-                                const sortedDayKeys = [...groupsByDay.keys()].sort();
-
-                                const elements = [];
-
-                                sortedDayKeys.forEach((dayKey, dayIdx) => {
-                                    const items = groupsByDay.get(dayKey) || [];
-
-                                    const dateLabel = dayKey
-                                        ? (formatDateDDMMYYYY(dayKey) || dayKey)
-                                        : '—';
-                                    const dayName = dayKey ? getDayNameFromDayKey(dayKey) : '';
-                                    const capitalizedDayName = dayName
-                                        ? dayName.charAt(0).toUpperCase() + dayName.slice(1)
-                                        : '';
-
-                                    elements.push(
-                                        React.createElement(
-                                            'tr',
-                                            {
-                                                key: `day-${dayKey || 'unknown'}`,
-                                                className: dayIdx % 2 === 0 ? 'bg-white' : 'bg-gray-50'
-                                            },
-                                            React.createElement(
-                                                'td',
-                                                {
-                                                    colSpan: 7,
-                                                    className: 'border border-gray-200 px-4 py-2 text-gray-800 text-center text-sm'
-                                                },
-                                                capitalizedDayName &&
-                                                    React.createElement(
-                                                        'span',
-                                                        { className: 'font-semibold capitalize' },
-                                                        capitalizedDayName
-                                                    ),
-                                                capitalizedDayName &&
-                                                    React.createElement(
-                                                        'span',
-                                                        { className: 'text-gray-500 mx-2' },
-                                                        '–'
-                                                    ),
-                                                React.createElement(
-                                                    'span',
-                                                    null,
-                                                    dateLabel
-                                                )
-                                            )
-                                        )
-                                    );
-
-                                    elements.push(
-                                        React.createElement(
-                                            'tr',
-                                            {
-                                                key: `header-${dayKey || 'unknown'}`,
-                                                className: 'bg-gray-100 text-xs font-semibold text-gray-700'
-                                            },
-                                            React.createElement('th', { className: 'border border-gray-300 px-2 py-1', style: { width: '70px' } }, 'Od'),
-                                            React.createElement('th', { className: 'border border-gray-300 px-2 py-1', style: { width: '70px' } }, 'Do'),
-                                            React.createElement('th', { className: 'border border-gray-300 px-2 py-1', style: { width: '200px' } }, 'Miesto od'),
-                                            React.createElement('th', { className: 'border border-gray-300 px-2 py-1', style: { width: '200px' } }, 'Miesto do'),
-                                            React.createElement('th', { className: 'border border-gray-300 px-2 py-1' }, 'Tím'),
-                                            React.createElement('th', { className: 'border border-gray-300 px-2 py-1', style: { width: '80px' } }, 'Min'),
-                                            React.createElement('th', { className: 'border border-gray-300 px-2 py-1', style: { width: '36px' } }, '')
-                                        )
-                                    );
-
-                                    items.forEach((t) => {
-                                        const info = parseTransferText(t.text);
-
-                                        let timeFrom = '';
-                                        let timeTo = '';
-
-                                        if (t._displayStartTs != null) {
-                                            const startFmt = formatTsLocal(t._displayStartTs);
-                                            const startTimeMatch = startFmt ? /(\d{2}:\d{2})$/.exec(startFmt) : null;
-                                            if (startTimeMatch) timeFrom = startTimeMatch[1];
-                                        }
-                                        if (t._displayEndTs != null) {
-                                            const endFmt = formatTsLocal(t._displayEndTs);
-                                            const endTimeMatch = endFmt ? /(\d{2}:\d{2})$/.exec(endFmt) : null;
-                                            if (endTimeMatch) timeTo = endTimeMatch[1];
-                                        }
-                                        const placeFrom = info?.from || t._displayFromLocation || '';
-                                        const placeTo = info?.to || t._displayToLocation || '';
-                                        const textColor = getCategoryTextColor(t.category);
-                                        const remainingMinutes = t._displayRemainingMinutes;
-                                        elements.push(
-                                            React.createElement(
-                                                'tr',
-                                                { key: t.key, className: 'hover:bg-gray-50' },
-                                                React.createElement(
-                                                    'td',
-                                                    { className: 'border border-gray-300 p-1 text-center text-sm font-semibold text-blue-700' },
-                                                    timeFrom || '—'
-                                                ),
-                                                React.createElement(
-                                                    'td',
-                                                    { className: 'border border-gray-300 p-1 text-center text-sm font-semibold text-blue-700' },
-                                                    timeTo || '—'
-                                                ),
-                                                React.createElement(
-                                                    'td',
-                                                    { className: 'border border-gray-300 p-1 text-sm text-gray-800' },
-                                                    placeFrom || '—'
-                                                ),
-                                                React.createElement(
-                                                    'td',
-                                                    { className: 'border border-gray-300 p-1 text-sm text-gray-800' },
-                                                    placeTo || '—'
-                                                ),
-                                                React.createElement(
-                                                    'td',
-                                                    {
-                                                        className: 'border border-gray-300 p-1 text-sm font-semibold align-middle whitespace-nowrap',
-                                                        style: { color: textColor }
-                                                    },
-                                                    (() => {
-                                                        const shortcut = getTeamShortcut(t.category, t.teamName);
-                                                        return shortcut || stripCategoryFromTeamName(t.teamName, t.category) || '(neznámy tím)';
-                                                    })()
-                                                ),
-                                                React.createElement(
-                                                    'td',
-                                                    {
-                                                        className: 'border border-gray-300 p-1 text-center text-xs font-semibold',
-                                                        style: { color: remainingMinutes != null ? '#b45309' : '#9ca3af' },
-                                                        title: 'Zvyšný čas na presun (od konca predchádzajúceho busu po začiatok nasledujúceho busu)'
-                                                    },
-                                                    remainingMinutes != null ? `${remainingMinutes}` : '—'
-                                                ),
-                                                React.createElement(
-                                                    'td',
-                                                    { className: 'border border-gray-300 p-1 text-center' },
-                                                    React.createElement(
-                                                        'button',
-                                                        {
-                                                            type: 'button',
-                                                            onClick: () => setRemoveWalkingModal({ transfer: t }),
-                                                            title: 'Odstrániť príznak peši (presun sa vráti medzi vygenerované)',
-                                                            className: 'text-red-600 hover:text-red-800 hover:bg-red-50 rounded w-7 h-7 inline-flex items-center justify-center'
-                                                        },
-                                                        React.createElement('i', { className: 'fa-solid fa-xmark' })
-                                                    )
-                                                )
-                                            )
-                                        );
-                                    });
-                                });
-
-                                return elements;
-                            })()
-                        )
-                    )
-                )
-        );
-    };    
-    return React.createElement(
-        'div',
-        { className: 'w-full flex-1 flex flex-col' },
-        missingTravelTimeWarning.length > 0 &&
+            sorted.length === 0 ?
             React.createElement(
-                'div',
-                {
-                    className: 'fixed top-0 left-0 right-0 z-[99999] bg-red-600 text-white shadow-xl px-4 py-2 flex items-start gap-3',
-                    role: 'alert'
+                'p', {
+                    className: 'text-center text-gray-500 py-6 text-sm italic px-3'
                 },
-                React.createElement('i', {
-                    className: 'fa-solid fa-triangle-exclamation text-xl mt-0.5 flex-shrink-0'
-                }),
+                'Žiadne pešie presuny pre zvolený deň.'
+            ) :
+            React.createElement(
+                'div', {
+                    className: 'w-full'
+                },
                 React.createElement(
-                    'div',
-                    { className: 'flex-1 text-sm' },
+                    'table', {
+                        className: 'w-full border-collapse text-sm'
+                    },
                     React.createElement(
-                        'div',
-                        { className: 'font-bold mb-1' },
-                        'Chýba trvanie jazdy autobusu medzi zastávkami:'
-                    ),
-                    React.createElement(
-                        'ul',
-                        { className: 'list-disc list-inside space-y-0.5' },
-                        missingTravelTimeWarning.map((m, idx) =>
-                            React.createElement(
-                                'li',
-                                { key: `${m.from}|${m.to}|${idx}` },
-                                `Medzi zastávkami ${m.from} a ${m.to} nie je nastavené trvanie jazdy autobusu.`
-                            )
-                        )
-                    ),
-                    React.createElement(
-                        'div',
-                        { className: 'mt-1 text-xs opacity-90 italic' },
-                        'Nastavte trvanie v záložke Nastavenia → Trvania jazdy medzi zastávkami.'
+                        'tbody',
+                        null,
+                        (() => {
+                            const groupsByDay = new Map();
+                            sorted.forEach((t) => {
+                                const dayKey = t.dayKey || '';
+                                if (!groupsByDay.has(dayKey)) groupsByDay.set(dayKey, []);
+                                groupsByDay.get(dayKey).push(t);
+                            });
+                            const sortedDayKeys = [...groupsByDay.keys()].sort();
+                            const elements = [];
+                            sortedDayKeys.forEach((dayKey, dayIdx) => {
+                                const items = groupsByDay.get(dayKey) || [];
+                                const dateLabel = dayKey ?
+                                    (formatDateDDMMYYYY(dayKey) || dayKey) :
+                                    '—';
+                                const dayName = dayKey ? getDayNameFromDayKey(dayKey) : '';
+                                const capitalizedDayName = dayName ?
+                                    dayName.charAt(0).toUpperCase() + dayName.slice(1) :
+                                    '';
+                                elements.push(
+                                    React.createElement(
+                                        'tr', {
+                                            key: `day-${dayKey || 'unknown'}`,
+                                            className: dayIdx % 2 === 0 ? 'bg-white' : 'bg-gray-50'
+                                        },
+                                        React.createElement(
+                                            'td', {
+                                                colSpan: 7,
+                                                className: 'border border-gray-200 px-4 py-2 text-gray-800 text-center text-sm'
+                                            },
+                                            capitalizedDayName &&
+                                            React.createElement(
+                                                'span', {
+                                                    className: 'font-semibold capitalize'
+                                                },
+                                                capitalizedDayName
+                                            ),
+                                            capitalizedDayName &&
+                                            React.createElement(
+                                                'span', {
+                                                    className: 'text-gray-500 mx-2'
+                                                },
+                                                '–'
+                                            ),
+                                            React.createElement(
+                                                'span',
+                                                null,
+                                                dateLabel
+                                            )
+                                        )
+                                    )
+                                );
+                                elements.push(
+                                    React.createElement(
+                                        'tr', {
+                                            key: `header-${dayKey || 'unknown'}`,
+                                            className: 'bg-gray-100 text-xs font-semibold text-gray-700'
+                                        },
+                                        React.createElement('th', {
+                                            className: 'border border-gray-300 px-2 py-1',
+                                            style: {
+                                                width: '70px'
+                                            }
+                                        }, 'Od'),
+                                        React.createElement('th', {
+                                            className: 'border border-gray-300 px-2 py-1',
+                                            style: {
+                                                width: '70px'
+                                            }
+                                        }, 'Do'),
+                                        React.createElement('th', {
+                                            className: 'border border-gray-300 px-2 py-1',
+                                            style: {
+                                                width: '200px'
+                                            }
+                                        }, 'Miesto od'),
+                                        React.createElement('th', {
+                                            className: 'border border-gray-300 px-2 py-1',
+                                            style: {
+                                                width: '200px'
+                                            }
+                                        }, 'Miesto do'),
+                                        React.createElement('th', {
+                                            className: 'border border-gray-300 px-2 py-1'
+                                        }, 'Tím'),
+                                        React.createElement('th', {
+                                            className: 'border border-gray-300 px-2 py-1',
+                                            style: {
+                                                width: '80px'
+                                            }
+                                        }, 'Min'),
+                                        React.createElement('th', {
+                                            className: 'border border-gray-300 px-2 py-1',
+                                            style: {
+                                                width: '36px'
+                                            }
+                                        }, '')
+                                    )
+                                );
+                                items.forEach((t) => {
+                                    const info = parseTransferText(t.text);
+                                    let timeFrom = '';
+                                    let timeTo = '';
+                                    if (t._displayStartTs != null) {
+                                        const startFmt = formatTsLocal(t._displayStartTs);
+                                        const startTimeMatch = startFmt ? /(\d{2}:\d{2})$/.exec(startFmt) : null;
+                                        if (startTimeMatch) timeFrom = startTimeMatch[1];
+                                    }
+                                    if (t._displayEndTs != null) {
+                                        const endFmt = formatTsLocal(t._displayEndTs);
+                                        const endTimeMatch = endFmt ? /(\d{2}:\d{2})$/.exec(endFmt) : null;
+                                        if (endTimeMatch) timeTo = endTimeMatch[1];
+                                    }
+                                    const placeFrom = info?.from || t._displayFromLocation || '';
+                                    const placeTo = info?.to || t._displayToLocation || '';
+                                    const textColor = getCategoryTextColor(t.category);
+                                    const remainingMinutes = t._displayRemainingMinutes;
+                                    elements.push(
+                                        React.createElement(
+                                            'tr', {
+                                                key: t.key,
+                                                className: 'hover:bg-gray-50'
+                                            },
+                                            React.createElement(
+                                                'td', {
+                                                    className: 'border border-gray-300 p-1 text-center text-sm font-semibold text-blue-700'
+                                                },
+                                                timeFrom || '—'
+                                            ),
+                                            React.createElement(
+                                                'td', {
+                                                    className: 'border border-gray-300 p-1 text-center text-sm font-semibold text-blue-700'
+                                                },
+                                                timeTo || '—'
+                                            ),
+                                            React.createElement(
+                                                'td', {
+                                                    className: 'border border-gray-300 p-1 text-sm text-gray-800'
+                                                },
+                                                placeFrom || '—'
+                                            ),
+                                            React.createElement(
+                                                'td', {
+                                                    className: 'border border-gray-300 p-1 text-sm text-gray-800'
+                                                },
+                                                placeTo || '—'
+                                            ),
+                                            React.createElement(
+                                                'td', {
+                                                    className: 'border border-gray-300 p-1 text-sm font-semibold align-middle whitespace-nowrap',
+                                                    style: {
+                                                        color: textColor
+                                                    }
+                                                },
+                                                (() => {
+                                                    const shortcut = getTeamShortcut(t.category, t.teamName);
+                                                    return shortcut || stripCategoryFromTeamName(t.teamName, t.category) || '(neznámy tím)';
+                                                })()
+                                            ),
+                                            React.createElement(
+                                                'td', {
+                                                    className: 'border border-gray-300 p-1 text-center text-xs font-semibold',
+                                                    style: {
+                                                        color: remainingMinutes != null ? '#b45309' : '#9ca3af'
+                                                    },
+                                                    title: 'Zvyšný čas na presun (od konca predchádzajúceho busu po začiatok nasledujúceho busu)'
+                                                },
+                                                remainingMinutes != null ? `${remainingMinutes}` : '—'
+                                            ),
+                                            React.createElement(
+                                                'td', {
+                                                    className: 'border border-gray-300 p-1 text-center'
+                                                },
+                                                React.createElement(
+                                                    'button', {
+                                                        type: 'button',
+                                                        onClick: () => setRemoveWalkingModal({
+                                                            transfer: t
+                                                        }),
+                                                        title: 'Odstrániť príznak peši (presun sa vráti medzi vygenerované)',
+                                                        className: 'text-red-600 hover:text-red-800 hover:bg-red-50 rounded w-7 h-7 inline-flex items-center justify-center'
+                                                    },
+                                                    React.createElement('i', {
+                                                        className: 'fa-solid fa-xmark'
+                                                    })
+                                                )
+                                            )
+                                        )
+                                    );
+                                });
+                            });
+                            return elements;
+                        })()
                     )
                 )
-            ),
+            )
+        );
+    };
+    return React.createElement(
+        'div', {
+            className: 'w-full flex-1 flex flex-col'
+        },
+        missingTravelTimeWarning.length > 0 &&
         React.createElement(
-            'div',
-            {
+            'div', {
+                className: 'fixed top-0 left-0 right-0 z-[99999] bg-red-600 text-white shadow-xl px-4 py-2 flex items-start gap-3',
+                role: 'alert'
+            },
+            React.createElement('i', {
+                className: 'fa-solid fa-triangle-exclamation text-xl mt-0.5 flex-shrink-0'
+            }),
+            React.createElement(
+                'div', {
+                    className: 'flex-1 text-sm'
+                },
+                React.createElement(
+                    'div', {
+                        className: 'font-bold mb-1'
+                    },
+                    'Chýba trvanie jazdy autobusu medzi zastávkami:'
+                ),
+                React.createElement(
+                    'ul', {
+                        className: 'list-disc list-inside space-y-0.5'
+                    },
+                    missingTravelTimeWarning.map((m, idx) =>
+                        React.createElement(
+                            'li', {
+                                key: `${m.from}|${m.to}|${idx}`
+                            },
+                            `Medzi zastávkami ${m.from} a ${m.to} nie je nastavené trvanie jazdy autobusu.`
+                        )
+                    )
+                ),
+                React.createElement(
+                    'div', {
+                        className: 'mt-1 text-xs opacity-90 italic'
+                    },
+                    'Nastavte trvanie v záložke Nastavenia → Trvania jazdy medzi zastávkami.'
+                )
+            )
+        ),
+        React.createElement(
+            'div', {
                 className: 'bg-white rounded-xl shadow-xl p-8 flex flex-col items-start justify-start w-max min-w-full transition-all duration-500'
             },
             React.createElement(
-                'div',
-                { className: 'w-full flex flex-col items-center mb-6' },
-                React.createElement('h2', { className: 'text-3xl font-bold tracking-tight text-center mb-4' }, 'Doprava')
+                'div', {
+                    className: 'w-full flex flex-col items-center mb-6'
+                },
+                React.createElement('h2', {
+                    className: 'text-3xl font-bold tracking-tight text-center mb-4'
+                }, 'Doprava')
             ),
             React.createElement(
-                'div',
-                { className: 'w-full flex flex-wrap items-center justify-center gap-3 mb-6' },
+                'div', {
+                    className: 'w-full flex flex-wrap items-center justify-center gap-3 mb-6'
+                },
                 React.createElement(
-                    'button',
-                    {
+                    'button', {
                         onClick: () => setActiveView('planovanie'),
                         className: `px-5 py-2.5 rounded-lg font-medium border-2 transition-colors duration-200 flex items-center gap-2 ${
                             activeView === 'planovanie'
@@ -10521,12 +10101,13 @@ const TransportApp = ({ userProfileData }) => {
                                 : 'bg-white text-green-600 border-green-600 hover:bg-green-50'
                         }`
                     },
-                    React.createElement('i', { className: 'fa-solid fa-calendar-days' }),
+                    React.createElement('i', {
+                        className: 'fa-solid fa-calendar-days'
+                    }),
                     'Plánovanie'
                 ),
                 React.createElement(
-                    'button',
-                    {
+                    'button', {
                         onClick: () => setActiveView('nastavenia'),
                         className: `px-5 py-2.5 rounded-lg font-medium border-2 transition-colors duration-200 flex items-center gap-2 ${
                             activeView === 'nastavenia'
@@ -10534,162 +10115,192 @@ const TransportApp = ({ userProfileData }) => {
                                 : 'bg-white text-blue-600 border-blue-600 hover:bg-blue-50'
                         }`
                     },
-                    React.createElement('i', { className: 'fa-solid fa-gear' }),
+                    React.createElement('i', {
+                        className: 'fa-solid fa-gear'
+                    }),
                     'Nastavenia'
                 )
             ),
             activeView === 'planovanie' && React.createElement(
-                'div',
-                { className: 'w-full flex flex-wrap items-center justify-center gap-3 mb-6' },            
+                'div', {
+                    className: 'w-full flex flex-wrap items-center justify-center gap-3 mb-6'
+                },
                 React.createElement(
-                    'select',
-                    {
+                    'select', {
                         value: selectedBusId,
                         onChange: (e) => setSelectedBusId(e.target.value),
                         disabled: buses.length === 0,
                         className: 'px-4 py-2 rounded-lg border-2 border-gray-300 bg-white text-gray-800 font-medium focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-colors disabled:opacity-60 disabled:cursor-not-allowed'
                     },
-                    React.createElement('option', { value: '' }, 'Všetky autobusy'),
+                    React.createElement('option', {
+                        value: ''
+                    }, 'Všetky autobusy'),
                     buses.map((bus) =>
                         React.createElement(
-                            'option',
-                            { key: bus.id, value: bus.id },
+                            'option', {
+                                key: bus.id,
+                                value: bus.id
+                            },
                             bus.name
                         )
                     )
-                ),            
+                ),
                 React.createElement(
-                    'select',
-                    {
+                    'select', {
                         value: selectedCategoryFilter,
                         onChange: (e) => setSelectedCategoryFilter(e.target.value),
                         disabled: getAvailableCategories().length === 0,
                         className: 'px-4 py-2 rounded-lg border-2 border-gray-300 bg-white text-gray-800 font-medium focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-colors disabled:opacity-60 disabled:cursor-not-allowed'
                     },
-                    React.createElement('option', { value: '' }, 'Všetky kategórie'),
+                    React.createElement('option', {
+                        value: ''
+                    }, 'Všetky kategórie'),
                     getAvailableCategories().map((cat) =>
                         React.createElement(
-                            'option',
-                            { key: cat, value: cat },
+                            'option', {
+                                key: cat,
+                                value: cat
+                            },
                             cat
                         )
                     )
-                ),            
+                ),
                 React.createElement(
-                    'select',
-                    {
+                    'select', {
                         value: selectedDayKey,
                         onChange: (e) => setSelectedDayKey(e.target.value),
                         disabled: tournamentDays.length === 0,
                         className: 'px-4 py-2 rounded-lg border-2 border-gray-300 bg-white text-gray-800 font-medium focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-colors disabled:opacity-60 disabled:cursor-not-allowed'
                     },
-                    React.createElement('option', { value: '' }, 'Všetky dni'),
+                    React.createElement('option', {
+                        value: ''
+                    }, 'Všetky dni'),
                     tournamentDays.map((day) =>
                         React.createElement(
-                            'option',
-                            { key: day.dayKey, value: day.dayKey },
+                            'option', {
+                                key: day.dayKey,
+                                value: day.dayKey
+                            },
                             `${day.dayName.charAt(0).toUpperCase() + day.dayName.slice(1)} – ${day.dateLabel}`
                         )
                     )
                 )
             ),
             React.createElement(
-                'div',
-                { className: 'w-full flex-1' },
-                activeView === 'nastavenia'
-                    ? React.createElement(
-                        'div',
-                        { className: 'w-full' },
+                'div', {
+                    className: 'w-full flex-1'
+                },
+                activeView === 'nastavenia' ?
+                React.createElement(
+                    'div', {
+                        className: 'w-full'
+                    },
+                    React.createElement(
+                        'div', {
+                            className: 'flex flex-wrap items-center justify-center gap-3 mb-6'
+                        },
                         React.createElement(
-                            'div',
-                            { className: 'flex flex-wrap items-center justify-center gap-3 mb-6' },
-                            React.createElement(
-                                'button',
-                                {
-                                    type: 'button',
-                                    onClick: () => setSettingsTab('travelTimes'),
-                                    className: `px-4 py-2 rounded-lg font-medium border-2 transition-colors duration-200 flex items-center gap-2 ${
+                            'button', {
+                                type: 'button',
+                                onClick: () => setSettingsTab('travelTimes'),
+                                className: `px-4 py-2 rounded-lg font-medium border-2 transition-colors duration-200 flex items-center gap-2 ${
                                         settingsTab === 'travelTimes'
                                             ? 'bg-purple-600 text-white border-purple-600 hover:bg-purple-700'
                                             : 'bg-white text-purple-600 border-purple-600 hover:bg-purple-50'
                                     }`
-                                },
-                                React.createElement('i', { className: 'fa-solid fa-clock' }),
-                                'Trvania jazdy medzi zastávkami'
-                            ),
-                            React.createElement(
-                                'button',
-                                {
-                                    type: 'button',
-                                    onClick: () => setSettingsTab('teamShortcuts'),
-                                    className: `px-4 py-2 rounded-lg font-medium border-2 transition-colors duration-200 flex items-center gap-2 ${
+                            },
+                            React.createElement('i', {
+                                className: 'fa-solid fa-clock'
+                            }),
+                            'Trvania jazdy medzi zastávkami'
+                        ),
+                        React.createElement(
+                            'button', {
+                                type: 'button',
+                                onClick: () => setSettingsTab('teamShortcuts'),
+                                className: `px-4 py-2 rounded-lg font-medium border-2 transition-colors duration-200 flex items-center gap-2 ${
                                         settingsTab === 'teamShortcuts'
                                             ? 'bg-orange-600 text-white border-orange-600 hover:bg-orange-700'
                                             : 'bg-white text-orange-600 border-orange-600 hover:bg-orange-50'
                                     }`
-                                },
-                                React.createElement('i', { className: 'fa-solid fa-tag' }),
-                                'Skratky názvov tímov'
-                            ),
-                            React.createElement(
-                                'button',
-                                {
-                                    type: 'button',
-                                    onClick: () => setSettingsTab('walking'),
-                                    className: `px-4 py-2 rounded-lg font-medium border-2 transition-colors duration-200 flex items-center gap-2 ${
+                            },
+                            React.createElement('i', {
+                                className: 'fa-solid fa-tag'
+                            }),
+                            'Skratky názvov tímov'
+                        ),
+                        React.createElement(
+                            'button', {
+                                type: 'button',
+                                onClick: () => setSettingsTab('walking'),
+                                className: `px-4 py-2 rounded-lg font-medium border-2 transition-colors duration-200 flex items-center gap-2 ${
                                         settingsTab === 'walking'
                                             ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
                                             : 'bg-white text-emerald-600 border-emerald-600 hover:bg-emerald-50'
                                     }`
+                            },
+                            React.createElement('i', {
+                                className: 'fa-solid fa-person-walking'
+                            }),
+                            'Peši'
+                        )
+                    ),
+                    settingsTab === 'travelTimes' ?
+                    React.createElement(
+                        'div', {
+                            className: 'w-full'
+                        },
+                        React.createElement(
+                            'div', {
+                                className: 'flex items-center justify-between mb-4 pb-3 border-b border-gray-200'
+                            },
+                            React.createElement('h3', {
+                                className: 'text-xl font-semibold text-gray-700'
+                            }, 'Trvania jazdy medzi zastávkami'),
+                        ),
+                        renderTravelTimes()
+                    ) :
+                    settingsTab === 'teamShortcuts' ?
+                    React.createElement(
+                        'div', {
+                            className: 'w-full'
+                        },
+                        React.createElement(
+                            'div', {
+                                className: 'flex items-center justify-between mb-4 pb-3 border-b border-gray-200'
+                            },
+                            React.createElement('h3', {
+                                className: 'text-xl font-semibold text-gray-700'
+                            }, 'Skratky názvov tímov'),
+                            React.createElement(
+                                'span', {
+                                    className: 'text-sm text-gray-500'
                                 },
-                                React.createElement('i', { className: 'fa-solid fa-person-walking' }),
-                                'Peši'
+                                `Definovaných skratiek: ${Object.keys(teamShortcuts).length}`
                             )
                         ),
-                        settingsTab === 'travelTimes'
-                            ? React.createElement(
-                                'div',
-                                { className: 'w-full' },
-                                React.createElement(
-                                    'div',
-                                    { className: 'flex items-center justify-between mb-4 pb-3 border-b border-gray-200' },
-                                    React.createElement('h3', { className: 'text-xl font-semibold text-gray-700' }, 'Trvania jazdy medzi zastávkami'),
-                                ),
-                                renderTravelTimes()
-                            )
-                            : settingsTab === 'teamShortcuts'
-                            ? React.createElement(
-                                'div',
-                                { className: 'w-full' },
-                                React.createElement(
-                                    'div',
-                                    { className: 'flex items-center justify-between mb-4 pb-3 border-b border-gray-200' },
-                                    React.createElement('h3', { className: 'text-xl font-semibold text-gray-700' }, 'Skratky názvov tímov'),
-                                    React.createElement(
-                                        'span',
-                                        { className: 'text-sm text-gray-500' },
-                                        `Definovaných skratiek: ${Object.keys(teamShortcuts).length}`
-                                    )
-                                ),
-                                renderTeamShortcuts()
-                            )
-                            : React.createElement(
-                                'div',
-                                { className: 'w-full' },
-                                React.createElement(
-                                    'div',
-                                    { className: 'flex items-center justify-between mb-4 pb-3 border-b border-gray-200' },
-                                    React.createElement('h3', { className: 'text-xl font-semibold text-gray-700' }, 'Peši – priradenie miest'),
-                                ),
-                                renderWalkingAssignments()
-                            )
+                        renderTeamShortcuts()
+                    ) :
+                    React.createElement(
+                        'div', {
+                            className: 'w-full'
+                        },
+                        React.createElement(
+                            'div', {
+                                className: 'flex items-center justify-between mb-4 pb-3 border-b border-gray-200'
+                            },
+                            React.createElement('h3', {
+                                className: 'text-xl font-semibold text-gray-700'
+                            }, 'Peši – priradenie miest'),
+                        ),
+                        renderWalkingAssignments()
                     )
-                    : renderPlanning()
+                ) :
+                renderPlanning()
             ),
         ),
         activeView === 'planovanie' && React.createElement(
-            'div',
-            {
+            'div', {
                 className: 'fixed bottom-8 right-8 z-[9999]',
                 style: {
                     filter: 'drop-shadow(0 10px 15px rgba(0,0,0,0.2))',
@@ -10698,8 +10309,7 @@ const TransportApp = ({ userProfileData }) => {
                 }
             },
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'absolute rounded-full overflow-hidden',
                     style: {
                         width: '64px',
@@ -10710,8 +10320,7 @@ const TransportApp = ({ userProfileData }) => {
                     }
                 },
                 React.createElement(
-                    'button',
-                    {
+                    'button', {
                         onClick: () => {
                             const cats = getAvailableCategories();
                             if (cats.length === 0) {
@@ -10719,16 +10328,12 @@ const TransportApp = ({ userProfileData }) => {
                                 return;
                             }
                             setShowTransferTypeModal(true);
-//                            setSelectedCategoryForTimeline(cats[0]);
-//                            setSelectedDayForTimeline('');
-//                            setShowCategoryModal(true);
                         },
                         className: 'w-full h-full bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 transition-all duration-200 outline-none ring-0 focus:outline-none focus:ring-0',
                         title: 'Vygenerovať presuny'
                     },
                     React.createElement(
-                        'div',
-                        {
+                        'div', {
                             style: {
                                 display: 'flex',
                                 alignItems: 'center',
@@ -10751,8 +10356,7 @@ const TransportApp = ({ userProfileData }) => {
                 )
             ),
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'absolute rounded-full overflow-hidden',
                     style: {
                         width: '64px',
@@ -10763,8 +10367,7 @@ const TransportApp = ({ userProfileData }) => {
                     }
                 },
                 React.createElement(
-                    'button',
-                    {
+                    'button', {
                         onClick: () => {
                             const cats = getAvailableCategories();
                             if (cats.length === 0) {
@@ -10778,8 +10381,7 @@ const TransportApp = ({ userProfileData }) => {
                         title: 'Zmazať presuny'
                     },
                     React.createElement(
-                        'div',
-                        {
+                        'div', {
                             style: {
                                 display: 'flex',
                                 alignItems: 'center',
@@ -10803,8 +10405,7 @@ const TransportApp = ({ userProfileData }) => {
             )
         ),
         showAddWalkingRuleModal && React.createElement(
-            'div',
-            {
+            'div', {
                 className: 'fixed inset-0 bg-black/50 flex items-center justify-center z-[100002] p-4',
                 onClick: () => {
                     if (newWalkingRuleSaving) return;
@@ -10812,42 +10413,43 @@ const TransportApp = ({ userProfileData }) => {
                 }
             },
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'bg-white rounded-xl shadow-2xl max-w-md w-full p-6',
                     onClick: (e) => e.stopPropagation()
                 },
                 React.createElement(
-                    'div',
-                    { className: 'flex items-start gap-3 mb-4' },
+                    'div', {
+                        className: 'flex items-start gap-3 mb-4'
+                    },
                     React.createElement('i', {
                         className: 'fa-solid fa-person-walking text-emerald-600 text-2xl mt-0.5'
                     }),
                     React.createElement(
-                        'div',
-                        { className: 'flex-1' },
+                        'div', {
+                            className: 'flex-1'
+                        },
                         React.createElement(
-                            'h3',
-                            { className: 'text-lg font-semibold text-gray-800' },
+                            'h3', {
+                                className: 'text-lg font-semibold text-gray-800'
+                            },
                             'Pridať pravidlo peši'
                         ),
                         React.createElement(
-                            'p',
-                            { className: 'text-xs text-gray-500 mt-0.5' },
+                            'p', {
+                                className: 'text-xs text-gray-500 mt-0.5'
+                            },
                             'Presuny z miesta A do miesta B budú automaticky označené ako peši.'
                         )
                     )
                 ),
                 (() => {
                     const placesOptions = getWalkablePlacesOptions();
-
                     const typeLabelMap = {
                         sportova_hala: 'Športová hala',
                         stravovanie: 'Stravovanie',
                         ubytovanie: 'Ubytovňa',
                         zastavka: 'Zastávka',
                     };
-
                     const distinctTypes = (() => {
                         const set = new Set();
                         placesOptions.forEach((p) => {
@@ -10857,46 +10459,42 @@ const TransportApp = ({ userProfileData }) => {
                         return [...set].sort((a, b) => {
                             const la = typeLabelMap[a] || a;
                             const lb = typeLabelMap[b] || b;
-                            return la.localeCompare(lb, 'sk', { sensitivity: 'base' });
+                            return la.localeCompare(lb, 'sk', {
+                                sensitivity: 'base'
+                            });
                         });
                     })();
-
                     const filterPlacesByType = (type) => {
                         const t = String(type || '').trim();
                         if (!t) return placesOptions;
                         return placesOptions.filter((p) => String(p.type || '').trim() === t);
                     };
-
                     const fromId = newWalkingRuleFromId;
                     const toId = newWalkingRuleToId;
                     const fromPlace = placesOptions.find((p) => p.id === fromId) || null;
                     const toPlace = placesOptions.find((p) => p.id === toId) || null;
                     const isSame = !!fromPlace && !!toPlace && fromPlace.nameNorm === toPlace.nameNorm;
-
-                    const duplicate = (fromPlace && toPlace)
-                        ? walkingRules.find(
+                    const duplicate = (fromPlace && toPlace) ?
+                        walkingRules.find(
                             (r) => r.fromPlaceNameNorm === fromPlace.nameNorm && r.toPlaceNameNorm === toPlace.nameNorm
-                        )
-                        : null;
-                    
+                        ) :
+                        null;
                     const fromOptionsFiltered = filterPlacesByType(newWalkingRuleFromType);
                     const toOptionsFiltered = filterPlacesByType(newWalkingRuleToType);
-
                     return React.createElement(
                         React.Fragment,
                         null,
                         React.createElement(
-                            'label',
-                            { className: 'block text-sm font-medium text-gray-700 mb-1' },
+                            'label', {
+                                className: 'block text-sm font-medium text-gray-700 mb-1'
+                            },
                             'Typ miesta – odkiaľ'
                         ),
                         React.createElement(
-                            'select',
-                            {
+                            'select', {
                                 value: newWalkingRuleFromType,
                                 onChange: (e) => {
                                     setNewWalkingRuleFromType(e.target.value);
-                                    // Ak aktuálne vybrané miesto nezodpovedá novému filtru, zrušíme ho
                                     const newType = e.target.value;
                                     if (newType && fromPlace) {
                                         if (String(fromPlace.type || '').trim() !== newType) {
@@ -10907,50 +10505,57 @@ const TransportApp = ({ userProfileData }) => {
                                 disabled: newWalkingRuleSaving,
                                 className: 'w-full px-4 py-2 rounded-lg border-2 border-gray-300 bg-white text-gray-800 font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-colors mb-2 disabled:opacity-60'
                             },
-                            React.createElement('option', { value: '' }, 'Všetky typy'),
+                            React.createElement('option', {
+                                value: ''
+                            }, 'Všetky typy'),
                             distinctTypes.map((t) =>
                                 React.createElement(
-                                    'option',
-                                    { key: t, value: t },
+                                    'option', {
+                                        key: t,
+                                        value: t
+                                    },
                                     typeLabelMap[t] || t
                                 )
                             )
                         ),
                         React.createElement(
-                            'label',
-                            { className: 'block text-sm font-medium text-gray-700 mb-1' },
+                            'label', {
+                                className: 'block text-sm font-medium text-gray-700 mb-1'
+                            },
                             'Odkiaľ'
                         ),
                         React.createElement(
-                            'select',
-                            {
+                            'select', {
                                 value: fromId,
                                 onChange: (e) => setNewWalkingRuleFromId(e.target.value),
                                 disabled: newWalkingRuleSaving || !String(newWalkingRuleFromType || '').trim(),
                                 title: (!String(newWalkingRuleFromType || '').trim()) ? 'Najprv vyberte typ miesta – odkiaľ.' : undefined,
                                 className: `w-full px-4 py-2 rounded-lg border-2 border-gray-300 bg-white text-gray-800 font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-colors mb-4 disabled:opacity-60 ${(!String(newWalkingRuleFromType || '').trim()) ? 'cursor-not-allowed' : ''}`
                             },
-                            React.createElement('option', { value: '' }, '— vyber miesto —'),
+                            React.createElement('option', {
+                                value: ''
+                            }, '— vyber miesto —'),
                             fromOptionsFiltered.map((p) =>
                                 React.createElement(
-                                    'option',
-                                    { key: p.id, value: p.id },
+                                    'option', {
+                                        key: p.id,
+                                        value: p.id
+                                    },
                                     p.displayLabel
                                 )
                             )
                         ),
                         React.createElement(
-                            'label',
-                            { className: 'block text-sm font-medium text-gray-700 mb-1' },
+                            'label', {
+                                className: 'block text-sm font-medium text-gray-700 mb-1'
+                            },
                             'Typ miesta – kam'
                         ),
                         React.createElement(
-                            'select',
-                            {
+                            'select', {
                                 value: newWalkingRuleToType,
                                 onChange: (e) => {
                                     setNewWalkingRuleToType(e.target.value);
-                                    // Ak aktuálne vybrané miesto nezodpovedá novému filtru, zrušíme ho
                                     const newType = e.target.value;
                                     if (newType && toPlace) {
                                         if (String(toPlace.type || '').trim() !== newType) {
@@ -10961,45 +10566,53 @@ const TransportApp = ({ userProfileData }) => {
                                 disabled: newWalkingRuleSaving,
                                 className: 'w-full px-4 py-2 rounded-lg border-2 border-gray-300 bg-white text-gray-800 font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-colors mb-2 disabled:opacity-60'
                             },
-                            React.createElement('option', { value: '' }, 'Všetky typy'),
+                            React.createElement('option', {
+                                value: ''
+                            }, 'Všetky typy'),
                             distinctTypes.map((t) =>
                                 React.createElement(
-                                    'option',
-                                    { key: t, value: t },
+                                    'option', {
+                                        key: t,
+                                        value: t
+                                    },
                                     typeLabelMap[t] || t
                                 )
                             )
                         ),
-                        // Kam
                         React.createElement(
-                            'label',
-                            { className: 'block text-sm font-medium text-gray-700 mb-1' },
+                            'label', {
+                                className: 'block text-sm font-medium text-gray-700 mb-1'
+                            },
                             'Kam'
                         ),
                         React.createElement(
-                            'select',
-                            {
+                            'select', {
                                 value: toId,
                                 onChange: (e) => setNewWalkingRuleToId(e.target.value),
                                 disabled: newWalkingRuleSaving || !String(newWalkingRuleToType || '').trim(),
                                 title: (!String(newWalkingRuleToType || '').trim()) ? 'Najprv vyberte typ miesta – kam.' : undefined,
                                 className: `w-full px-4 py-2 rounded-lg border-2 border-gray-300 bg-white text-gray-800 font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-colors mb-4 disabled:opacity-60 ${(!String(newWalkingRuleToType || '').trim()) ? 'cursor-not-allowed' : ''}`
                             },
-                            React.createElement('option', { value: '' }, '— vyber miesto —'),
+                            React.createElement('option', {
+                                value: ''
+                            }, '— vyber miesto —'),
                             toOptionsFiltered.map((p) =>
                                 React.createElement(
-                                    'option',
-                                    { key: p.id, value: p.id },
+                                    'option', {
+                                        key: p.id,
+                                        value: p.id
+                                    },
                                     p.displayLabel
                                 )
                             )
                         ),
                         isSame && React.createElement(
-                            'div',
-                            {
+                            'div', {
                                 className: 'mb-3 p-2 rounded-md bg-amber-50 border border-amber-300 text-sm text-amber-800 flex items-start gap-2'
                             },
-                            React.createElement('i', { className: 'fa-solid fa-triangle-exclamation mt-0.5' }),
+                            React.createElement('i', {
+                                className: 'fa-solid fa-triangle-exclamation mt-0.5'
+                            }),
                             React.createElement(
                                 'span',
                                 null,
@@ -11007,11 +10620,12 @@ const TransportApp = ({ userProfileData }) => {
                             )
                         ),
                         duplicate && !isSame && React.createElement(
-                            'div',
-                            {
+                            'div', {
                                 className: 'mb-3 p-2 rounded-md bg-red-50 border border-red-300 text-sm text-red-700 flex items-start gap-2'
                             },
-                            React.createElement('i', { className: 'fa-solid fa-triangle-exclamation mt-0.5' }),
+                            React.createElement('i', {
+                                className: 'fa-solid fa-triangle-exclamation mt-0.5'
+                            }),
                             React.createElement(
                                 'span',
                                 null,
@@ -11023,11 +10637,11 @@ const TransportApp = ({ userProfileData }) => {
                             )
                         ),
                         React.createElement(
-                            'div',
-                            { className: 'flex justify-end gap-3 mt-2' },
+                            'div', {
+                                className: 'flex justify-end gap-3 mt-2'
+                            },
                             React.createElement(
-                                'button',
-                                {
+                                'button', {
                                     type: 'button',
                                     onClick: () => {
                                         if (newWalkingRuleSaving) return;
@@ -11049,13 +10663,12 @@ const TransportApp = ({ userProfileData }) => {
                                 const enabledCls = 'bg-emerald-600 text-white hover:bg-emerald-700';
                                 const blockedCls = 'bg-white border-2 border-emerald-600 text-emerald-600 cursor-not-allowed hover:cursor-not-allowed';
                                 return React.createElement(
-                                    'button',
-                                    {
+                                    'button', {
                                         type: 'button',
                                         disabled: isBlocked,
-                                        title: duplicate
-                                            ? `Pravidlo ${fromPlace.name} → ${toPlace.name} už existuje.`
-                                            : undefined,
+                                        title: duplicate ?
+                                            `Pravidlo ${fromPlace.name} → ${toPlace.name} už existuje.` :
+                                            undefined,
                                         className: `${baseCls} ${isBlocked ? blockedCls : enabledCls}`,
                                         onClick: async () => {
                                             if (isBlocked) return;
@@ -11069,7 +10682,6 @@ const TransportApp = ({ userProfileData }) => {
                                             }
                                             setNewWalkingRuleSaving(true);
                                             try {
-                                                // 1) Pôvodné pravidlo (A → B)
                                                 await setDoc(doc(window.db, 'transport', docId), {
                                                     type: 'walkingRule',
                                                     docKey: docId,
@@ -11079,9 +10691,9 @@ const TransportApp = ({ userProfileData }) => {
                                                     toPlaceName: toPlace.name,
                                                     fromPlaceNameNorm: fromNorm,
                                                     toPlaceNameNorm: toNorm,
-                                                }, { merge: true });
-                                            
-                                                // 2) Obrátené pravidlo (B → A)
+                                                }, {
+                                                    merge: true
+                                                });
                                                 const reverseDocId = buildWalkingRuleDocId(toNorm, fromNorm);
                                                 if (reverseDocId) {
                                                     const reverseDuplicate = walkingRules.find(
@@ -11097,10 +10709,11 @@ const TransportApp = ({ userProfileData }) => {
                                                             toPlaceName: fromPlace.name,
                                                             fromPlaceNameNorm: toNorm,
                                                             toPlaceNameNorm: fromNorm,
-                                                        }, { merge: true });
+                                                        }, {
+                                                            merge: true
+                                                        });
                                                     }
                                                 }
-                                            
                                                 window.showGlobalNotification(
                                                     `Pravidlá ${fromPlace.name} → ${toPlace.name} a ${toPlace.name} → ${fromPlace.name} boli pridané.`,
                                                     'success'
@@ -11113,7 +10726,9 @@ const TransportApp = ({ userProfileData }) => {
                                             }
                                         }
                                     },
-                                    newWalkingRuleSaving && React.createElement('i', { className: 'fa-solid fa-spinner fa-spin' }),
+                                    newWalkingRuleSaving && React.createElement('i', {
+                                        className: 'fa-solid fa-spinner fa-spin'
+                                    }),
                                     'Pridať'
                                 );
                             })()
@@ -11123,8 +10738,7 @@ const TransportApp = ({ userProfileData }) => {
             )
         ),
         deleteWalkingRuleModal && React.createElement(
-            'div',
-            {
+            'div', {
                 className: 'fixed inset-0 bg-black/50 flex items-center justify-center z-[100002] p-4',
                 onClick: () => {
                     if (deleteWalkingRuleSaving) return;
@@ -11132,55 +10746,63 @@ const TransportApp = ({ userProfileData }) => {
                 }
             },
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'bg-white rounded-xl shadow-2xl max-w-md w-full p-6',
                     onClick: (e) => e.stopPropagation()
                 },
                 React.createElement(
-                    'div',
-                    { className: 'flex items-start gap-3 mb-4' },
+                    'div', {
+                        className: 'flex items-start gap-3 mb-4'
+                    },
                     React.createElement('i', {
                         className: 'fa-solid fa-trash text-red-600 text-2xl mt-0.5'
                     }),
                     React.createElement(
-                        'h3',
-                        { className: 'text-lg font-semibold text-gray-800' },
+                        'h3', {
+                            className: 'text-lg font-semibold text-gray-800'
+                        },
                         'Odstrániť pravidlo peši'
                     )
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'mb-4 p-3 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700' },
+                    'div', {
+                        className: 'mb-4 p-3 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700'
+                    },
                     React.createElement(
-                        'div',
-                        { className: 'font-medium inline-flex items-center flex-wrap gap-x-1' },
+                        'div', {
+                            className: 'font-medium inline-flex items-center flex-wrap gap-x-1'
+                        },
                         React.createElement(
-                            'span',
-                            { className: 'inline-flex items-center' },
+                            'span', {
+                                className: 'inline-flex items-center'
+                            },
                             getPlaceIconForName(deleteWalkingRuleModal.rule.fromPlaceName),
                             deleteWalkingRuleModal.rule.fromPlaceName
                         ),
-                        React.createElement('span', { className: 'mx-1' }, '→'),
+                        React.createElement('span', {
+                            className: 'mx-1'
+                        }, '→'),
                         React.createElement(
-                            'span',
-                            { className: 'inline-flex items-center' },
+                            'span', {
+                                className: 'inline-flex items-center'
+                            },
                             getPlaceIconForName(deleteWalkingRuleModal.rule.toPlaceName),
                             deleteWalkingRuleModal.rule.toPlaceName
                         )
                     )
                 ),
                 React.createElement(
-                    'p',
-                    { className: 'text-sm text-gray-600 mb-4' },
+                    'p', {
+                        className: 'text-sm text-gray-600 mb-4'
+                    },
                     'Naozaj chcete odstrániť toto pravidlo? Táto akcia je nenávratná.'
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-end gap-3' },
+                    'div', {
+                        className: 'flex justify-end gap-3'
+                    },
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => setDeleteWalkingRuleModal(null),
                             disabled: deleteWalkingRuleSaving,
@@ -11189,8 +10811,7 @@ const TransportApp = ({ userProfileData }) => {
                         'Zrušiť'
                     ),
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: async () => {
                                 if (deleteWalkingRuleSaving) return;
@@ -11202,21 +10823,19 @@ const TransportApp = ({ userProfileData }) => {
                                 setDeleteWalkingRuleSaving(true);
                                 try {
                                     await deleteDoc(doc(window.db, 'transport', rule.docId));
-
                                     const reverseRule = (walkingRules || []).find(
                                         (r) =>
-                                            r.docId !== rule.docId &&
-                                            r.fromPlaceNameNorm === rule.toPlaceNameNorm &&
-                                            r.toPlaceNameNorm === rule.fromPlaceNameNorm
+                                        r.docId !== rule.docId &&
+                                        r.fromPlaceNameNorm === rule.toPlaceNameNorm &&
+                                        r.toPlaceNameNorm === rule.fromPlaceNameNorm
                                     );
                                     if (reverseRule && reverseRule.docId) {
                                         await deleteDoc(doc(window.db, 'transport', reverseRule.docId));
                                     }
-
                                     window.showGlobalNotification(
-                                        reverseRule
-                                            ? `Pravidlá ${rule.fromPlaceName} → ${rule.toPlaceName} a ${rule.toPlaceName} → ${rule.fromPlaceName} boli odstránené.`
-                                            : 'Pravidlo bolo odstránené.',
+                                        reverseRule ?
+                                        `Pravidlá ${rule.fromPlaceName} → ${rule.toPlaceName} a ${rule.toPlaceName} → ${rule.fromPlaceName} boli odstránené.` :
+                                        'Pravidlo bolo odstránené.',
                                         'success'
                                     );
                                     setDeleteWalkingRuleModal(null);
@@ -11229,7 +10848,9 @@ const TransportApp = ({ userProfileData }) => {
                             disabled: deleteWalkingRuleSaving,
                             className: 'px-4 py-2 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 transition-colors disabled:opacity-60 flex items-center gap-2'
                         },
-                        deleteWalkingRuleSaving && React.createElement('i', { className: 'fa-solid fa-spinner fa-spin' }),
+                        deleteWalkingRuleSaving && React.createElement('i', {
+                            className: 'fa-solid fa-spinner fa-spin'
+                        }),
                         'Odstrániť'
                     )
                 )
@@ -11242,7 +10863,6 @@ const TransportApp = ({ userProfileData }) => {
             );
             const selectedStopId = bulkIntermediateStopId;
             const selectedStopName = selectedStopId ? (resolvePlaceNameById(selectedStopId) || '') : '';
-
             const candidateParents = computeBulkCandidateParents({
                 dayKeyFilter: selectedDayKey || null,
                 categoryFilter: selectedCategoryFilter ? cleanCategory(selectedCategoryFilter) : null,
@@ -11251,18 +10871,14 @@ const TransportApp = ({ userProfileData }) => {
                 currentStopId: bulkIntermediateStopId,
                 side,
             });
-        
             const totalCandidates = candidateParents.length;
-
-            console.log('[BULK-MODAL] totalCandidates =', totalCandidates, 
+            console.log('[BULK-MODAL] totalCandidates =', totalCandidates,
                 'fromPlaceFilter =', selectedFromPlaceFilter,
                 'fromPlaceFilter name =', resolvePlaceNameById(selectedFromPlaceFilter),
                 'toPlaceFilter =', selectedToPlaceFilter,
                 'toPlaceFilter name =', resolvePlaceNameById(selectedToPlaceFilter));
-        
             return React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'fixed inset-0 bg-black/50 flex items-center justify-center z-[100002] p-4',
                     onClick: () => {
                         if (bulkIntermediateSaving) return;
@@ -11271,98 +10887,105 @@ const TransportApp = ({ userProfileData }) => {
                     }
                 },
                 React.createElement(
-                    'div',
-                    {
+                    'div', {
                         className: 'bg-white rounded-xl shadow-2xl max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto',
                         onClick: (e) => e.stopPropagation()
                     },
                     React.createElement(
-                        'div',
-                        { className: 'flex items-start gap-3 mb-4' },
+                        'div', {
+                            className: 'flex items-start gap-3 mb-4'
+                        },
                         React.createElement('i', {
                             className: 'fa-solid fa-layer-group text-violet-600 text-2xl mt-0.5'
                         }),
                         React.createElement(
-                            'div',
-                            { className: 'flex-1' },
+                            'div', {
+                                className: 'flex-1'
+                            },
                             React.createElement(
-                                'h3',
-                                { className: 'text-lg font-semibold text-gray-800' },
+                                'h3', {
+                                    className: 'text-lg font-semibold text-gray-800'
+                                },
                                 'Hromadne nastaviť prestupnú zastávku'
                             ),
                             React.createElement(
-                                'p',
-                                { className: 'text-xs text-gray-500 mt-0.5' },
-                                side === 'from'
-                                    ? 'Vybraná zastávka sa pridá hneď za miesto začiatku do každého zobrazeného presunu.'
-                                    : 'Vybraná zastávka sa pridá pred miesto konca do každého zobrazeného presunu.'
+                                'p', {
+                                    className: 'text-xs text-gray-500 mt-0.5'
+                                },
+                                side === 'from' ?
+                                'Vybraná zastávka sa pridá hneď za miesto začiatku do každého zobrazeného presunu.' :
+                                'Vybraná zastávka sa pridá pred miesto konca do každého zobrazeného presunu.'
                             )
                         )
                     ),
                     React.createElement(
-                        'label',
-                        { className: 'block text-sm font-medium text-gray-700 mb-2' },
+                        'label', {
+                            className: 'block text-sm font-medium text-gray-700 mb-2'
+                        },
                         'Vyberte prestupnú zastávku'
                     ),
-                    stopsOnlyForBulk.length === 0
-                        ? React.createElement(
-                            'p',
-                            { className: 'text-sm text-gray-500 italic mb-4' },
-                            'Nie sú dostupné žiadne zastávky.'
-                        )
-                        : React.createElement(
-                            'div',
-                            {
-                                className: 'border border-gray-300 rounded-lg max-h-[320px] overflow-y-auto mb-4 bg-white'
-                            },
-                            stopsOnlyForBulk.map((s) => {
-                                const isChecked = String(selectedStopId) === String(s.id);
-                                return React.createElement(
-                                    'label',
-                                    {
-                                        key: s.id,
-                                        className: `flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors border-b border-gray-100 last:border-b-0 ${
+                    stopsOnlyForBulk.length === 0 ?
+                    React.createElement(
+                        'p', {
+                            className: 'text-sm text-gray-500 italic mb-4'
+                        },
+                        'Nie sú dostupné žiadne zastávky.'
+                    ) :
+                    React.createElement(
+                        'div', {
+                            className: 'border border-gray-300 rounded-lg max-h-[320px] overflow-y-auto mb-4 bg-white'
+                        },
+                        stopsOnlyForBulk.map((s) => {
+                            const isChecked = String(selectedStopId) === String(s.id);
+                            return React.createElement(
+                                'label', {
+                                    key: s.id,
+                                    className: `flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors border-b border-gray-100 last:border-b-0 ${
                                             isChecked ? 'bg-violet-50' : 'hover:bg-gray-50'
                                         }`
+                                },
+                                React.createElement('input', {
+                                    type: 'radio',
+                                    name: 'bulkIntermediateStop',
+                                    checked: isChecked,
+                                    onChange: () => setBulkIntermediateStopId(s.id),
+                                    disabled: bulkIntermediateSaving,
+                                    className: 'w-4 h-4 accent-violet-600 cursor-pointer',
+                                }),
+                                React.createElement(
+                                    'span', {
+                                        className: 'inline-flex items-center text-sm text-gray-800'
                                     },
-                                    React.createElement('input', {
-                                        type: 'radio',
-                                        name: 'bulkIntermediateStop',
-                                        checked: isChecked,
-                                        onChange: () => setBulkIntermediateStopId(s.id),
-                                        disabled: bulkIntermediateSaving,
-                                        className: 'w-4 h-4 accent-violet-600 cursor-pointer',
+                                    React.createElement('i', {
+                                        className: 'fa-solid fa-bus text-blue-600 mr-2'
                                     }),
-                                    React.createElement(
-                                        'span',
-                                        { className: 'inline-flex items-center text-sm text-gray-800' },
-                                        React.createElement('i', { className: 'fa-solid fa-bus text-blue-600 mr-2' }),
-                                        s.name
-                                    )
-                                );
-                            })
-                        ),
+                                    s.name
+                                )
+                            );
+                        })
+                    ),
                     selectedStopName &&
-                        React.createElement(
-                            'div',
-                            {
-                                className: 'mb-4 p-3 bg-violet-50 border border-violet-200 rounded-lg text-sm text-violet-800 flex items-start gap-2'
-                            },
-                            React.createElement('i', { className: 'fa-solid fa-circle-info mt-0.5' }),
-                            React.createElement(
-                                'span',
-                                null,
-                                side === 'from'
-                                    ? `Zastávka ${selectedStopName} sa vloží hneď za miesto začiatku presunu.`
-                                    : `Zastávka ${selectedStopName} sa vloží pred miesto konca presunu.`
-                            )
-                        ),
                     React.createElement(
-                        'div',
-                        { className: 'flex justify-end gap-3' },
+                        'div', {
+                            className: 'mb-4 p-3 bg-violet-50 border border-violet-200 rounded-lg text-sm text-violet-800 flex items-start gap-2'
+                        },
+                        React.createElement('i', {
+                            className: 'fa-solid fa-circle-info mt-0.5'
+                        }),
                         React.createElement(
-                            'button',
-                            {
+                            'span',
+                            null,
+                            side === 'from' ?
+                            `Zastávka ${selectedStopName} sa vloží hneď za miesto začiatku presunu.` :
+                            `Zastávka ${selectedStopName} sa vloží pred miesto konca presunu.`
+                        )
+                    ),
+                    React.createElement(
+                        'div', {
+                            className: 'flex justify-end gap-3'
+                        },
+                        React.createElement(
+                            'button', {
                                 type: 'button',
                                 onClick: () => {
                                     if (bulkIntermediateSaving) return;
@@ -11379,26 +11002,23 @@ const TransportApp = ({ userProfileData }) => {
                             const baseCls = 'px-4 py-2 rounded-lg font-medium transition-colors flex items-center gap-2';
                             const enabledCls = 'bg-violet-600 text-white hover:bg-violet-700';
                             const blockedCls = 'bg-white border-2 border-violet-600 text-violet-600 cursor-not-allowed';
-
                             const countText = totalCandidates > 0 ? ` (${totalCandidates})` : '';
-
-                            // NOVÉ: počas spracovania zobraz "Ostáva: N", inak "Pridať ku všetkým (N)"
-                            const buttonLabel = bulkIntermediateSaving
-                                ? `Ostáva: ${bulkIntermediateRemaining}`
-                                : `Pridať ku všetkým ${countText}`;
-
+                            const buttonLabel = bulkIntermediateSaving ?
+                                `Ostáva: ${bulkIntermediateRemaining}` :
+                                `Pridať ku všetkým ${countText}`;
                             return React.createElement(
-                                'button',
-                                {
+                                'button', {
                                     type: 'button',
                                     onClick: applyBulkIntermediateStop,
                                     disabled: isBlocked,
-                                    title: bulkIntermediateSaving
-                                        ? undefined
-                                        : (isBlocked ? 'Najprv vyberte zastávku.' : undefined),
+                                    title: bulkIntermediateSaving ?
+                                        undefined :
+                                        (isBlocked ? 'Najprv vyberte zastávku.' : undefined),
                                     className: `${baseCls} ${isBlocked ? blockedCls : enabledCls}`,
                                 },
-                                bulkIntermediateSaving && React.createElement('i', { className: 'fa-solid fa-spinner fa-spin' }),
+                                bulkIntermediateSaving && React.createElement('i', {
+                                    className: 'fa-solid fa-spinner fa-spin'
+                                }),
                                 buttonLabel
                             );
                         })()
@@ -11407,40 +11027,41 @@ const TransportApp = ({ userProfileData }) => {
             );
         })(),
         confirmModal && React.createElement(
-            'div',
-            {
+            'div', {
                 className: 'fixed inset-0 bg-black/50 flex items-center justify-center z-[100000] p-4',
                 onClick: () => closeConfirmModal(false)
             },
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'bg-white rounded-xl shadow-2xl max-w-md w-full p-6',
                     onClick: (e) => e.stopPropagation()
                 },
                 React.createElement(
-                    'div',
-                    { className: 'flex items-start gap-3 mb-4' },
+                    'div', {
+                        className: 'flex items-start gap-3 mb-4'
+                    },
                     React.createElement('i', {
                         className: 'fa-solid fa-circle-question text-blue-600 text-2xl mt-0.5'
                     }),
                     React.createElement(
-                        'h3',
-                        { className: 'text-lg font-semibold text-gray-800' },
+                        'h3', {
+                            className: 'text-lg font-semibold text-gray-800'
+                        },
                         'Potvrdenie'
                     )
                 ),
                 React.createElement(
-                    'p',
-                    { className: 'text-gray-700 mb-6 whitespace-pre-line' },
+                    'p', {
+                        className: 'text-gray-700 mb-6 whitespace-pre-line'
+                    },
                     confirmModal.message
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-end gap-3' },
+                    'div', {
+                        className: 'flex justify-end gap-3'
+                    },
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => closeConfirmModal(false),
                             className: 'px-4 py-2 rounded-lg border-2 border-gray-300 text-gray-700 font-medium hover:bg-gray-100 transition-colors'
@@ -11448,8 +11069,7 @@ const TransportApp = ({ userProfileData }) => {
                         'Zrušiť'
                     ),
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => closeConfirmModal(true),
                             className: 'px-4 py-2 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 transition-colors'
@@ -11460,40 +11080,41 @@ const TransportApp = ({ userProfileData }) => {
             )
         ),
         stopTypeModal && React.createElement(
-            'div',
-            {
+            'div', {
                 className: 'fixed inset-0 bg-black/50 flex items-center justify-center z-[100000] p-4',
                 onClick: () => setStopTypeModal(null)
             },
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'bg-white rounded-xl shadow-2xl max-w-md w-full p-6',
                     onClick: (e) => e.stopPropagation()
                 },
                 React.createElement(
-                    'div',
-                    { className: 'flex items-start gap-3 mb-4' },
+                    'div', {
+                        className: 'flex items-start gap-3 mb-4'
+                    },
                     React.createElement('i', {
                         className: 'fa-solid fa-bus text-blue-600 text-2xl mt-0.5'
                     }),
                     React.createElement(
-                        'h3',
-                        { className: 'text-lg font-semibold text-gray-800' },
+                        'h3', {
+                            className: 'text-lg font-semibold text-gray-800'
+                        },
                         'Nastaviť typ zastávky'
                     )
                 ),
                 React.createElement(
-                    'p',
-                    { className: 'text-gray-700 mb-4 text-sm' },
+                    'p', {
+                        className: 'text-gray-700 mb-4 text-sm'
+                    },
                     `Zastávka: ${stopTypeModal.stop.name}`
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'space-y-2 mb-4' },
+                    'div', {
+                        className: 'space-y-2 mb-4'
+                    },
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             disabled: stopTypeModal.stop.isExternalArrivalStop === true,
                             onClick: async () => {
@@ -11511,23 +11132,28 @@ const TransportApp = ({ userProfileData }) => {
                                     : 'border-amber-200 bg-amber-50 hover:bg-amber-100'
                             }`
                         },
-                        React.createElement('i', { className: 'fa-solid fa-right-to-bracket text-amber-600 text-xl w-6 text-center' }),
+                        React.createElement('i', {
+                            className: 'fa-solid fa-right-to-bracket text-amber-600 text-xl w-6 text-center'
+                        }),
                         React.createElement(
-                            'div',
-                            { className: 'flex-1' },
-                            React.createElement('div', { className: 'font-semibold text-gray-800' }, 'Nástupná/výstupná zastávka'),
+                            'div', {
+                                className: 'flex-1'
+                            },
+                            React.createElement('div', {
+                                className: 'font-semibold text-gray-800'
+                            }, 'Nástupná/výstupná zastávka'),
                             React.createElement(
-                                'div',
-                                { className: 'text-xs text-gray-500' },
-                                stopTypeModal.stop.isExternalArrivalStop === true
-                                    ? 'Táto zastávka je už nastavená ako nástupná/výstupná.'
-                                    : 'Pre externé tímy (príchod/odchod).'
+                                'div', {
+                                    className: 'text-xs text-gray-500'
+                                },
+                                stopTypeModal.stop.isExternalArrivalStop === true ?
+                                'Táto zastávka je už nastavená ako nástupná/výstupná.' :
+                                'Pre externé tímy (príchod/odchod).'
                             )
                         )
                     ),
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             disabled: stopTypeModal.stop.isMeetingPointStop === true,
                             onClick: async () => {
@@ -11545,27 +11171,33 @@ const TransportApp = ({ userProfileData }) => {
                                     : 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100'
                             }`
                         },
-                        React.createElement('i', { className: 'fa-solid fa-people-group text-emerald-600 text-xl w-6 text-center' }),
+                        React.createElement('i', {
+                            className: 'fa-solid fa-people-group text-emerald-600 text-xl w-6 text-center'
+                        }),
                         React.createElement(
-                            'div',
-                            { className: 'flex-1' },
-                            React.createElement('div', { className: 'font-semibold text-gray-800' }, 'Miesto zrazu'),
+                            'div', {
+                                className: 'flex-1'
+                            },
+                            React.createElement('div', {
+                                className: 'font-semibold text-gray-800'
+                            }, 'Miesto zrazu'),
                             React.createElement(
-                                'div',
-                                { className: 'text-xs text-gray-500' },
-                                stopTypeModal.stop.isMeetingPointStop === true
-                                    ? 'Táto zastávka je už nastavená ako miesto zrazu.'
-                                    : 'Miesto, kde sa tím/tímy stretávajú.'
+                                'div', {
+                                    className: 'text-xs text-gray-500'
+                                },
+                                stopTypeModal.stop.isMeetingPointStop === true ?
+                                'Táto zastávka je už nastavená ako miesto zrazu.' :
+                                'Miesto, kde sa tím/tímy stretávajú.'
                             )
                         )
                     )
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-end' },
+                    'div', {
+                        className: 'flex justify-end'
+                    },
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => setStopTypeModal(null),
                             className: 'px-4 py-2 rounded-lg border-2 border-gray-300 text-gray-700 font-medium hover:bg-gray-100 transition-colors'
@@ -11576,70 +11208,77 @@ const TransportApp = ({ userProfileData }) => {
             )
         ),
         showDeleteTransfersModal && React.createElement(
-            'div',
-            {
+            'div', {
                 className: 'fixed inset-0 bg-black/50 flex items-center justify-center z-[100000] p-4',
                 onClick: () => setShowDeleteTransfersModal(false)
             },
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'bg-white rounded-xl shadow-2xl max-w-md w-full p-6',
                     onClick: (e) => e.stopPropagation()
                 },
                 React.createElement(
-                    'div',
-                    { className: 'flex items-start gap-3 mb-4' },
+                    'div', {
+                        className: 'flex items-start gap-3 mb-4'
+                    },
                     React.createElement('i', {
                         className: 'fa-solid fa-trash-can text-red-600 text-2xl mt-0.5'
                     }),
                     React.createElement(
-                        'h3',
-                        { className: 'text-lg font-semibold text-gray-800' },
+                        'h3', {
+                            className: 'text-lg font-semibold text-gray-800'
+                        },
                         'Zmazať presuny'
                     )
                 ),
                 React.createElement(
-                    'p',
-                    { className: 'text-gray-700 mb-4 text-sm' },
+                    'p', {
+                        className: 'text-gray-700 mb-4 text-sm'
+                    },
                     'Vyberte kategóriu, pre ktorú sa majú zmazať všetky vygenerované presuny z databázy.'
                 ),
                 React.createElement(
-                    'label',
-                    { className: 'block text-sm font-medium text-gray-700 mb-1' },
+                    'label', {
+                        className: 'block text-sm font-medium text-gray-700 mb-1'
+                    },
                     'Kategória'
                 ),
                 React.createElement(
-                    'select',
-                    {
+                    'select', {
                         value: selectedCategoryForDelete,
                         onChange: (e) => setSelectedCategoryForDelete(e.target.value),
                         className: 'w-full px-4 py-2 rounded-lg border-2 border-gray-300 bg-white text-gray-800 font-medium focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500 transition-colors mb-4'
                     },
                     getAvailableCategories().map((cat) =>
                         React.createElement(
-                            'option',
-                            { key: cat, value: cat },
+                            'option', {
+                                key: cat,
+                                value: cat
+                            },
                             cat
                         )
                     )
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'mb-4 p-3 bg-red-50 border border-red-200 rounded-lg' },
+                    'div', {
+                        className: 'mb-4 p-3 bg-red-50 border border-red-200 rounded-lg'
+                    },
                     React.createElement(
-                        'p',
-                        { className: 'text-xs text-red-600 flex items-center gap-2' },
-                        React.createElement('i', { className: 'fa-solid fa-exclamation-triangle' }),
+                        'p', {
+                            className: 'text-xs text-red-600 flex items-center gap-2'
+                        },
+                        React.createElement('i', {
+                            className: 'fa-solid fa-exclamation-triangle'
+                        }),
                         'Táto akcia je nenávratná. Všetky presuny pre vybranú kategóriu budú natrvalo odstránené z databázy.'
                     )
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-end gap-3' },
+                    'div', {
+                        className: 'flex justify-end gap-3'
+                    },
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => setShowDeleteTransfersModal(false),
                             className: 'px-4 py-2 rounded-lg border-2 border-gray-300 text-gray-700 font-medium hover:bg-gray-100 transition-colors'
@@ -11647,8 +11286,7 @@ const TransportApp = ({ userProfileData }) => {
                         'Zrušiť'
                     ),
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: async () => {
                                 const cat = selectedCategoryForDelete;
@@ -11656,7 +11294,9 @@ const TransportApp = ({ userProfileData }) => {
                                     window.showGlobalNotification('Najprv vyberte kategóriu.', 'error');
                                     return;
                                 }
-                                await deleteTransfers({ categoryName: cat });
+                                await deleteTransfers({
+                                    categoryName: cat
+                                });
                                 setShowDeleteTransfersModal(false);
                             },
                             className: 'px-4 py-2 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 transition-colors'
@@ -11667,8 +11307,7 @@ const TransportApp = ({ userProfileData }) => {
             )
         ),
         showCategoryModal && React.createElement(
-            'div',
-            {
+            'div', {
                 className: 'fixed inset-0 bg-black/50 flex items-center justify-center z-[100000] p-4',
                 onClick: () => {
                     if (isGeneratingTransfers) return;
@@ -11677,80 +11316,89 @@ const TransportApp = ({ userProfileData }) => {
                 }
             },
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'bg-white rounded-xl shadow-2xl max-w-md w-full p-6',
                     onClick: (e) => e.stopPropagation()
                 },
                 React.createElement(
-                    'div',
-                    { className: 'flex items-start gap-3 mb-4' },
+                    'div', {
+                        className: 'flex items-start gap-3 mb-4'
+                    },
                     React.createElement('i', {
                         className: 'fa-solid fa-list-check text-green-600 text-2xl mt-0.5'
                     }),
                     React.createElement(
-                        'h3',
-                        { className: 'text-lg font-semibold text-gray-800' },
+                        'h3', {
+                            className: 'text-lg font-semibold text-gray-800'
+                        },
                         'Vygenerovať presuny'
                     )
                 ),
                 React.createElement(
-                    'p',
-                    { className: 'text-gray-700 mb-4 text-sm' },
+                    'p', {
+                        className: 'text-gray-700 mb-4 text-sm'
+                    },
                     'Vyberte kategóriu, pre ktorú sa majú vygenerovať presuny.'
                 ),
                 React.createElement(
-                    'label',
-                    { className: 'block text-sm font-medium text-gray-700 mb-1' },
+                    'label', {
+                        className: 'block text-sm font-medium text-gray-700 mb-1'
+                    },
                     'Kategória'
                 ),
                 React.createElement(
-                    'select',
-                    {
+                    'select', {
                         value: selectedCategoryForTimeline,
                         onChange: (e) => setSelectedCategoryForTimeline(e.target.value),
                         className: 'w-full px-4 py-2 rounded-lg border-2 border-gray-300 bg-white text-gray-800 font-medium focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-colors mb-4'
                     },
                     getAvailableCategories().map((cat) =>
                         React.createElement(
-                            'option',
-                            { key: cat, value: cat },
+                            'option', {
+                                key: cat,
+                                value: cat
+                            },
                             cat
                         )
                     )
                 ),
                 React.createElement(
-                    'p',
-                    { className: 'text-xs text-gray-600 mb-1 italic leading-snug' },
+                    'p', {
+                        className: 'text-xs text-gray-600 mb-1 italic leading-snug'
+                    },
                     'Vyberte deň, pre ktorý sa po poslednej udalosti každého tímu vygenerujú presuny pre všetky tímy na miesto zrazu a z miesta zrazu sa vygenerujú presuny na miesta ubytovania.'
                 ),
                 React.createElement(
-                    'label',
-                    { className: 'block text-sm font-medium text-gray-700 mb-1' },
+                    'label', {
+                        className: 'block text-sm font-medium text-gray-700 mb-1'
+                    },
                     'Deň (voliteľné)'
                 ),
                 React.createElement(
-                    'select',
-                    {
+                    'select', {
                         value: selectedDayForTimeline,
                         onChange: (e) => setSelectedDayForTimeline(e.target.value),
                         className: 'w-full px-4 py-2 rounded-lg border-2 border-gray-300 bg-white text-gray-800 font-medium focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-colors mb-6'
                     },
-                    React.createElement('option', { value: '' }, '— žiadny (bežné generovanie) —'),
+                    React.createElement('option', {
+                        value: ''
+                    }, '— žiadny (bežné generovanie) —'),
                     tournamentDays.map((day) =>
                         React.createElement(
-                            'option',
-                            { key: day.dayKey, value: day.dayKey },
+                            'option', {
+                                key: day.dayKey,
+                                value: day.dayKey
+                            },
                             `${day.dayName.charAt(0).toUpperCase() + day.dayName.slice(1)} – ${day.dateLabel}`
                         )
                     )
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-end gap-3' },
+                    'div', {
+                        className: 'flex justify-end gap-3'
+                    },
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => {
                                 if (isGeneratingTransfers) return;
@@ -11762,8 +11410,7 @@ const TransportApp = ({ userProfileData }) => {
                         'Zrušiť'
                     ),
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             disabled: isGeneratingTransfers,
                             onClick: async () => {
@@ -11772,14 +11419,10 @@ const TransportApp = ({ userProfileData }) => {
                                     window.showGlobalNotification('Najprv vyberte kategóriu.', 'error');
                                     return;
                                 }
-                    
-                                // Zabráň dvojkliku
                                 if (isGeneratingTransfers) return;
-                    
                                 const existingForCat = savedTransfers.filter(
                                     (t) => cleanCategory(t.category || '') === cleanCategory(cat)
                                 );
-                    
                                 if (existingForCat.length > 0) {
                                     setRegenTransfersModal({
                                         category: cat,
@@ -11789,10 +11432,7 @@ const TransportApp = ({ userProfileData }) => {
                                     setShowCategoryModal(false);
                                     return;
                                 }
-                    
-                                // Nastav indikáciu generovania
                                 setIsGeneratingTransfers(true);
-                    
                                 try {
                                     await TransportGenerator.generateTransfers({
                                         category: cat,
@@ -11805,7 +11445,6 @@ const TransportApp = ({ userProfileData }) => {
                                 } finally {
                                     setIsGeneratingTransfers(false);
                                 }
-
                                 if (isGeneratingTransfers) return;
                                 setShowCategoryModal(false);
                                 setSelectedDayForTimeline('');
@@ -11816,48 +11455,50 @@ const TransportApp = ({ userProfileData }) => {
                                     : 'bg-green-600 text-white hover:bg-green-700'
                             }`
                         },
-                        isGeneratingTransfers
-                            ? React.createElement(
-                                React.Fragment,
-                                null,
-                                React.createElement('i', { className: 'fa-solid fa-spinner fa-spin' }),
-                                React.createElement('span', null, 'Generujem...')
-                            )
-                            : React.createElement('span', null, 'Vygenerovať')
+                        isGeneratingTransfers ?
+                        React.createElement(
+                            React.Fragment,
+                            null,
+                            React.createElement('i', {
+                                className: 'fa-solid fa-spinner fa-spin'
+                            }),
+                            React.createElement('span', null, 'Generujem...')
+                        ) :
+                        React.createElement('span', null, 'Vygenerovať')
                     )
                 )
             )
         ),
         showTransferTypeModal && React.createElement(
-            'div',
-            {
+            'div', {
                 className: 'fixed inset-0 bg-black/50 flex items-center justify-center z-[100001] p-4',
                 onClick: () => setShowTransferTypeModal(false)
             },
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'bg-white rounded-xl shadow-2xl max-w-md w-full p-6',
                     onClick: (e) => e.stopPropagation()
                 },
                 React.createElement(
-                    'div',
-                    { className: 'flex items-start gap-3 mb-4' },
+                    'div', {
+                        className: 'flex items-start gap-3 mb-4'
+                    },
                     React.createElement('i', {
                         className: 'fa-solid fa-plus text-green-600 text-2xl mt-0.5'
                     }),
                     React.createElement(
-                        'h3',
-                        { className: 'text-lg font-semibold text-gray-800' },
+                        'h3', {
+                            className: 'text-lg font-semibold text-gray-800'
+                        },
                         'Vyberte typ presunu'
                     )
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'space-y-2 mb-4' },
+                    'div', {
+                        className: 'space-y-2 mb-4'
+                    },
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => {
                                 setShowTransferTypeModal(false);
@@ -11872,17 +11513,23 @@ const TransportApp = ({ userProfileData }) => {
                             },
                             className: 'w-full text-left px-4 py-3 rounded-lg border-2 border-green-200 bg-green-50 hover:bg-green-100 transition-colors flex items-center gap-3'
                         },
-                        React.createElement('i', { className: 'fa-solid fa-wand-magic-sparkles text-green-600 text-xl w-6 text-center' }),
+                        React.createElement('i', {
+                            className: 'fa-solid fa-wand-magic-sparkles text-green-600 text-xl w-6 text-center'
+                        }),
                         React.createElement(
-                            'div',
-                            { className: 'flex-1' },
-                            React.createElement('div', { className: 'font-semibold text-gray-800' }, 'Generovanie potrebných presunov'),
-                            React.createElement('div', { className: 'text-xs text-gray-500' }, 'Automaticky vygeneruje presuny z časovej osi')
+                            'div', {
+                                className: 'flex-1'
+                            },
+                            React.createElement('div', {
+                                className: 'font-semibold text-gray-800'
+                            }, 'Generovanie potrebných presunov'),
+                            React.createElement('div', {
+                                className: 'text-xs text-gray-500'
+                            }, 'Automaticky vygeneruje presuny z časovej osi')
                         )
                     ),
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => {
                                 setShowTransferTypeModal(false);
@@ -11893,21 +11540,28 @@ const TransportApp = ({ userProfileData }) => {
                             },
                             className: 'w-full text-left px-4 py-3 rounded-lg border-2 border-blue-200 bg-blue-50 hover:bg-blue-100 transition-colors flex items-center gap-3'
                         },
-                        React.createElement('i', { className: 'fa-solid fa-pen-to-square text-blue-600 text-xl w-6 text-center' }),
+                        React.createElement('i', {
+                            className: 'fa-solid fa-pen-to-square text-blue-600 text-xl w-6 text-center'
+                        }),
                         React.createElement(
-                            'div',
-                            { className: 'flex-1' },
-                            React.createElement('div', { className: 'font-semibold text-gray-800' }, 'Vytvoriť vlastný presun'),
-                            React.createElement('div', { className: 'text-xs text-gray-500' }, 'Manuálne zadáte trasu a čas presunu')
+                            'div', {
+                                className: 'flex-1'
+                            },
+                            React.createElement('div', {
+                                className: 'font-semibold text-gray-800'
+                            }, 'Vytvoriť vlastný presun'),
+                            React.createElement('div', {
+                                className: 'text-xs text-gray-500'
+                            }, 'Manuálne zadáte trasu a čas presunu')
                         )
                     )
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-end' },
+                    'div', {
+                        className: 'flex justify-end'
+                    },
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => setShowTransferTypeModal(false),
                             className: 'px-4 py-2 rounded-lg border-2 border-gray-300 text-gray-700 font-medium hover:bg-gray-100 transition-colors'
@@ -11927,11 +11581,13 @@ const TransportApp = ({ userProfileData }) => {
                     if (!t.teamName) return;
                     set.add(String(t.teamName).trim());
                 });
-                return [...set].sort((a, b) => a.localeCompare(b, 'sk', { sensitivity: 'base' }));
-            })();        
-            const teamEvents = customTransferTeamName
-                ? getTeamEventsForCustomTransfer(customTransferCategory, customTransferTeamName)
-                : [];        
+                return [...set].sort((a, b) => a.localeCompare(b, 'sk', {
+                    sensitivity: 'base'
+                }));
+            })();
+            const teamEvents = customTransferTeamName ?
+                getTeamEventsForCustomTransfer(customTransferCategory, customTransferTeamName) :
+                [];
             const arrivalTextForSelectedTeam = (() => {
                 if (!customTransferCategory || !customTransferTeamName) return null;
                 const cat = cleanCategory(customTransferCategory);
@@ -11943,48 +11599,50 @@ const TransportApp = ({ userProfileData }) => {
                 const display = String(teamInfo.arrivalDisplay || '').trim();
                 if (!display || display === '---') return null;
                 return display;
-            })();        
+            })();
             return React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'fixed inset-0 bg-black/50 flex items-center justify-center z-[100002] p-4',
                     onClick: () => setShowCustomTransferModal(false)
                 },
                 React.createElement(
-                    'div',
-                    {
+                    'div', {
                         className: 'bg-white rounded-xl shadow-2xl max-w-3xl w-full p-6 max-h-[90vh] overflow-y-auto',
                         onClick: (e) => e.stopPropagation()
                     },
                     React.createElement(
-                        'div',
-                        { className: 'flex items-start gap-3 mb-4' },
+                        'div', {
+                            className: 'flex items-start gap-3 mb-4'
+                        },
                         React.createElement('i', {
                             className: 'fa-solid fa-pen-to-square text-blue-600 text-2xl mt-0.5'
                         }),
                         React.createElement(
-                            'div',
-                            { className: 'flex-1' },
+                            'div', {
+                                className: 'flex-1'
+                            },
                             React.createElement(
-                                'h3',
-                                { className: 'text-lg font-semibold text-gray-800' },
+                                'h3', {
+                                    className: 'text-lg font-semibold text-gray-800'
+                                },
                                 'Vytvoriť vlastný presun'
                             ),
                             React.createElement(
-                                'p',
-                                { className: 'text-xs text-gray-500 mt-0.5' },
+                                'p', {
+                                    className: 'text-xs text-gray-500 mt-0.5'
+                                },
                                 'Zvoľte kategóriu a tím. Zobrazí sa zoznam udalostí tímu.'
                             )
                         )
                     ),
                     React.createElement(
-                        'label',
-                        { className: 'block text-sm font-medium text-gray-700 mb-1' },
+                        'label', {
+                            className: 'block text-sm font-medium text-gray-700 mb-1'
+                        },
                         'Kategória'
                     ),
                     React.createElement(
-                        'select',
-                        {
+                        'select', {
                             value: customTransferCategory,
                             onChange: (e) => {
                                 setCustomTransferCategory(e.target.value);
@@ -11992,644 +11650,738 @@ const TransportApp = ({ userProfileData }) => {
                             },
                             className: 'w-full px-4 py-2 rounded-lg border-2 border-gray-300 bg-white text-gray-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors mb-4'
                         },
-                        React.createElement('option', { value: '' }, '— vyber kategóriu —'),
+                        React.createElement('option', {
+                            value: ''
+                        }, '— vyber kategóriu —'),
                         getAvailableCategories().map((cat) =>
                             React.createElement(
-                                'option',
-                                { key: cat, value: cat },
+                                'option', {
+                                    key: cat,
+                                    value: cat
+                                },
                                 cat
                             )
                         )
                     ),
                     React.createElement(
-                        'label',
-                        { className: 'block text-sm font-medium text-gray-700 mb-1' },
+                        'label', {
+                            className: 'block text-sm font-medium text-gray-700 mb-1'
+                        },
                         'Tím'
                     ),
                     React.createElement(
-                        'select',
-                        {
+                        'select', {
                             value: customTransferTeamName,
                             onChange: (e) => setCustomTransferTeamName(e.target.value),
                             disabled: !customTransferCategory || teamsInCategory.length === 0,
                             className: 'w-full px-4 py-2 rounded-lg border-2 border-gray-300 bg-white text-gray-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors mb-4 disabled:opacity-60 disabled:cursor-not-allowed'
                         },
-                        React.createElement('option', { value: '' }, '— vyber tím —'),
+                        React.createElement('option', {
+                            value: ''
+                        }, '— vyber tím —'),
                         teamsInCategory.map((tn) =>
                             React.createElement(
-                                'option',
-                                { key: tn, value: tn },
+                                'option', {
+                                    key: tn,
+                                    value: tn
+                                },
                                 tn
                             )
                         )
                     ),
                     customTransferTeamName && React.createElement(
-                        'div',
-                        { className: 'mb-4' },
+                        'div', {
+                            className: 'mb-4'
+                        },
                         React.createElement(
-                            'div',
-                            { className: 'text-sm font-semibold text-gray-700 mb-2 flex items-center gap-2' },
-                            React.createElement('i', { className: 'fa-solid fa-list-ul text-blue-600' }),
+                            'div', {
+                                className: 'text-sm font-semibold text-gray-700 mb-2 flex items-center gap-2'
+                            },
+                            React.createElement('i', {
+                                className: 'fa-solid fa-list-ul text-blue-600'
+                            }),
                             'Udalosti tímu:',
                             React.createElement(
-                                'span',
-                                { className: 'text-xs font-normal text-gray-500' },
+                                'span', {
+                                    className: 'text-xs font-normal text-gray-500'
+                                },
                                 `(${teamEvents.length})`
                             )
                         ),
-                        teamEvents.length === 0
-                            ? React.createElement(
-                                'p',
-                                { className: 'text-xs text-gray-400 italic px-1' },
-                                'Tím nemá žiadne udalosti.'
-                            )
-                            : (() => {
-                                const extractDayKey = (when) => {
-                                    if (!when) return null;
-                                    const m = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(String(when));
-                                    if (!m) return null;
-                                    const d = String(m[1]).padStart(2, '0');
-                                    const mo = String(m[2]).padStart(2, '0');
-                                    const y = m[3];
-                                    return `${y}-${mo}-${d}`;
-                                };        
-                                const extractTimeLabel = (when) => {
-                                    if (!when) return '';
-                                    const s = String(when);
-                                    const times = [];
-                                    const regex = /(\d{1,2}):(\d{2})/g;
-                                    let m;
-                                    while ((m = regex.exec(s)) !== null) {
-                                        times.push(`${String(m[1]).padStart(2, '0')}:${m[2]}`);
+                        teamEvents.length === 0 ?
+                        React.createElement(
+                            'p', {
+                                className: 'text-xs text-gray-400 italic px-1'
+                            },
+                            'Tím nemá žiadne udalosti.'
+                        ) :
+                        (() => {
+                            const extractDayKey = (when) => {
+                                if (!when) return null;
+                                const m = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(String(when));
+                                if (!m) return null;
+                                const d = String(m[1]).padStart(2, '0');
+                                const mo = String(m[2]).padStart(2, '0');
+                                const y = m[3];
+                                return `${y}-${mo}-${d}`;
+                            };
+                            const extractTimeLabel = (when) => {
+                                if (!when) return '';
+                                const s = String(when);
+                                const times = [];
+                                const regex = /(\d{1,2}):(\d{2})/g;
+                                let m;
+                                while ((m = regex.exec(s)) !== null) {
+                                    times.push(`${String(m[1]).padStart(2, '0')}:${m[2]}`);
+                                }
+                                if (times.length === 0) return '';
+                                if (times.length === 1) return times[0];
+                                return `${times[0]} – ${times[1]}`;
+                            };
+                            const getEventMeta = (type, ev) => {
+                                switch (type) {
+                                    case 'match':
+                                        return {
+                                            icon: 'fa-futbol', color: '#2563eb', label: 'Zápas', bg: '#eff6ff', border: '#bfdbfe', placeIcon: 'fa-location-dot'
+                                        };
+                                    case 'catering':
+                                        return {
+                                            icon: 'fa-utensils', color: '#16a34a', label: 'Stravovanie', bg: '#f0fdf4', border: '#bbf7d0', placeIcon: 'fa-location-dot'
+                                        };
+                                    case 'arrival':
+                                        return {
+                                            icon: 'fa-bus', color: '#ea580c', label: 'Príchod', bg: '#fff7ed', border: '#fed7aa', placeIcon: 'fa-location-dot'
+                                        };
+                                    case 'accommodation':
+                                        return {
+                                            icon: 'fa-bed', color: '#7c3aed', label: 'Ubytovanie', bg: '#f5f3ff', border: '#ddd6fe', placeIcon: 'fa-location-dot'
+                                        };
+                                    case 'transfer': {
+                                        if (ev && ev._isWalking) {
+                                            return {
+                                                icon: 'fa-person-walking',
+                                                color: '#ea580c',
+                                                label: 'Presun',
+                                                bg: '#fff7ed',
+                                                border: '#fed7aa',
+                                                placeIcon: 'fa-location-dot'
+                                            };
+                                        }
+                                        if (ev && ev._isAssigned) {
+                                            return {
+                                                icon: 'fa-bus',
+                                                color: '#ea580c',
+                                                label: 'Presun',
+                                                bg: '#fff7ed',
+                                                border: '#fed7aa',
+                                                placeIcon: 'fa-location-dot'
+                                            };
+                                        }
+                                        return {
+                                            icon: 'fa-bus',
+                                            color: '#ea580c',
+                                            label: 'Presun',
+                                            bg: '#fff7ed',
+                                            border: '#fed7aa',
+                                            placeIcon: 'fa-location-dot'
+                                        };
                                     }
-                                    if (times.length === 0) return '';
-                                    if (times.length === 1) return times[0];
-                                    return `${times[0]} – ${times[1]}`;
-                                };
-                                const getEventMeta = (type, ev) => {
-                                    switch (type) {
-                                        case 'match':
-                                            return { icon: 'fa-futbol', color: '#2563eb', label: 'Zápas', bg: '#eff6ff', border: '#bfdbfe', placeIcon: 'fa-location-dot' };
-                                        case 'catering':
-                                            return { icon: 'fa-utensils', color: '#16a34a', label: 'Stravovanie', bg: '#f0fdf4', border: '#bbf7d0', placeIcon: 'fa-location-dot' };
-                                        case 'arrival':
-                                            return { icon: 'fa-bus', color: '#ea580c', label: 'Príchod', bg: '#fff7ed', border: '#fed7aa', placeIcon: 'fa-location-dot' };
-                                        case 'accommodation':
-                                            return { icon: 'fa-bed', color: '#7c3aed', label: 'Ubytovanie', bg: '#f5f3ff', border: '#ddd6fe', placeIcon: 'fa-location-dot' };
-                                        case 'transfer': {
-                                            if (ev && ev._isWalking) {
-                                                return { icon: 'fa-person-walking', color: '#ea580c', label: 'Presun', bg: '#fff7ed', border: '#fed7aa', placeIcon: 'fa-location-dot' };
-                                            }
-                                            if (ev && ev._isAssigned) {
-                                                return { icon: 'fa-bus', color: '#ea580c', label: 'Presun', bg: '#fff7ed', border: '#fed7aa', placeIcon: 'fa-location-dot' };
-                                            }
-                                            return { icon: 'fa-bus', color: '#ea580c', label: 'Presun', bg: '#fff7ed', border: '#fed7aa', placeIcon: 'fa-location-dot' };
-                                        }
-                                        default:
-                                            return { icon: 'fa-circle-dot', color: '#6b7280', label: 'Udalosť', bg: '#f9fafb', border: '#e5e7eb', placeIcon: 'fa-location-dot' };
+                                    default:
+                                        return {
+                                            icon: 'fa-circle-dot', color: '#6b7280', label: 'Udalosť', bg: '#f9fafb', border: '#e5e7eb', placeIcon: 'fa-location-dot'
+                                        };
+                                }
+                            };
+                            const extractPlaceFromEvent = (ev) => {
+                                if (!ev) return null;
+                                const text = String(ev.text || '').trim();
+                                if (!text) return null;
+                                if (ev.type === 'match') {
+                                    const idx = text.lastIndexOf('|');
+                                    if (idx !== -1) {
+                                        const hall = text.slice(idx + 1).trim();
+                                        if (hall) return hall;
                                     }
-                                };
-                                const extractPlaceFromEvent = (ev) => {
-                                    if (!ev) return null;
-                                    const text = String(ev.text || '').trim();
-                                    if (!text) return null;        
-                                    if (ev.type === 'match') {
-                                        const idx = text.lastIndexOf('|');
-                                        if (idx !== -1) {
-                                            const hall = text.slice(idx + 1).trim();
-                                            if (hall) return hall;
-                                        }
-                                        return ev.location || null;
-                                    }        
-                                    if (ev.type === 'catering') {
-                                        const idx = text.lastIndexOf('→');
-                                        if (idx !== -1) {
-                                            const place = text.slice(idx + 1).trim();
-                                            if (place) return place;
-                                        }
-                                        return ev.location || null;
-                                    }        
-                                    if (ev.type === 'accommodation') {
-                                        const m = /^Ubytovanie:\s*(.+?)(?:\s*\(typ:.*\))?$/i.exec(text);
-                                        if (m && m[1]) return m[1].trim();
-                                        return ev.location || null;
-                                    }        
                                     return ev.location || null;
-                                };        
-                                const extractMealTypeLabel = (ev) => {
-                                    if (!ev || ev.type !== 'catering') return null;
-                                    const raw = String(ev.text || '').trim();
-                                    if (!raw) return null;
-                                    let s = raw;
-                                    const arrowIdx = s.lastIndexOf('→');
-                                    if (arrowIdx !== -1) s = s.slice(0, arrowIdx).trim();
-                                    s = s.replace(/\s*\(\s*\d{1,2}:\d{2}(?:\s*[–-]\s*\d{1,2}:\d{2})?\s*\)\s*$/, '').trim();
-                                    return s || null;
-                                };        
-                                const extractPlacesForTransferEvent = (ev) => {
-                                    if (!ev || ev.type !== 'transfer') return [];
-                                    const places = [];                                
-                                    if (ev._isWalking === true) {
-                                        const fromLoc = String(ev._fromLocation || '').trim();
-                                        const toLoc = String(ev._toLocation || '').trim();
-                                        if (fromLoc) places.push(fromLoc);
-                                        if (toLoc) places.push(toLoc);
-                                        return places;
-                                    }                                
-                                    const isAssignedToBus = ev._isAssigned === true;
-                                    if (isAssignedToBus) {
-                                        const fromLoc = String(ev._fromLocation || '').trim();
-                                        const toLoc = String(ev._toLocation || '').trim();
-                                        if (fromLoc) places.push(fromLoc);
-                                        if (toLoc) places.push(toLoc);
-                                        return places;
+                                }
+                                if (ev.type === 'catering') {
+                                    const idx = text.lastIndexOf('→');
+                                    if (idx !== -1) {
+                                        const place = text.slice(idx + 1).trim();
+                                        if (place) return place;
                                     }
-                                    const routePlaces = Array.isArray(ev._routePlaces) ? ev._routePlaces : [];
-                                    if (routePlaces.length > 0) {
-                                        routePlaces.forEach((p) => {
-                                            const v = String(p || '').trim();
-                                            if (v) places.push(v);
-                                        });
-                                        return places;
-                                    }                                
+                                    return ev.location || null;
+                                }
+                                if (ev.type === 'accommodation') {
+                                    const m = /^Ubytovanie:\s*(.+?)(?:\s*\(typ:.*\))?$/i.exec(text);
+                                    if (m && m[1]) return m[1].trim();
+                                    return ev.location || null;
+                                }
+                                return ev.location || null;
+                            };
+                            const extractMealTypeLabel = (ev) => {
+                                if (!ev || ev.type !== 'catering') return null;
+                                const raw = String(ev.text || '').trim();
+                                if (!raw) return null;
+                                let s = raw;
+                                const arrowIdx = s.lastIndexOf('→');
+                                if (arrowIdx !== -1) s = s.slice(0, arrowIdx).trim();
+                                s = s.replace(/\s*\(\s*\d{1,2}:\d{2}(?:\s*[–-]\s*\d{1,2}:\d{2})?\s*\)\s*$/, '').trim();
+                                return s || null;
+                            };
+                            const extractPlacesForTransferEvent = (ev) => {
+                                if (!ev || ev.type !== 'transfer') return [];
+                                const places = [];
+                                if (ev._isWalking === true) {
                                     const fromLoc = String(ev._fromLocation || '').trim();
                                     const toLoc = String(ev._toLocation || '').trim();
                                     if (fromLoc) places.push(fromLoc);
                                     if (toLoc) places.push(toLoc);
                                     return places;
-                                };        
-                                const buildEventDescription = (ev) => {
-                                    if (!ev) return '';
-                                    const raw = String(ev.text || '').trim();        
-                                    if (ev.type === 'match') {
-                                        const idx = raw.lastIndexOf('|');
-                                        if (idx !== -1) return raw.slice(0, idx).trim();
-                                        return raw;
-                                    }        
-                                    if (ev.type === 'catering') {
-                                        let s = raw;
-                                        const arrowIdx = s.lastIndexOf('→');
-                                        if (arrowIdx !== -1) s = s.slice(0, arrowIdx).trim();        
-                                        s = s.replace(/\s*\(\s*\d{1,2}:\d{2}(?:\s*[–-]\s*\d{1,2}:\d{2})?\s*\)\s*$/, '').trim();        
-                                        return s;
-                                    }        
-                                    if (ev.type === 'accommodation') {
-                                        const m = /^Ubytovanie:\s*(.+?)\s*\(typ:\s*(.+?)\)\s*$/i.exec(raw);
-                                        if (m) {
-                                            return `Ubytovanie (typ: ${m[2].trim()})`;
-                                        }
-                                        const m2 = /^Ubytovanie:\s*(.+)$/i.exec(raw);
-                                        if (m2) {
-                                            const typMatch = /\(typ:\s*(.+?)\)/i.exec(m2[1]);
-                                            if (typMatch) {
-                                                return `Ubytovanie (typ: ${typMatch[1].trim()})`;
-                                            }
-                                            return 'Ubytovanie';
-                                        }
-                                        return raw;
-                                    }        
+                                }
+                                const isAssignedToBus = ev._isAssigned === true;
+                                if (isAssignedToBus) {
+                                    const fromLoc = String(ev._fromLocation || '').trim();
+                                    const toLoc = String(ev._toLocation || '').trim();
+                                    if (fromLoc) places.push(fromLoc);
+                                    if (toLoc) places.push(toLoc);
+                                    return places;
+                                }
+                                const routePlaces = Array.isArray(ev._routePlaces) ? ev._routePlaces : [];
+                                if (routePlaces.length > 0) {
+                                    routePlaces.forEach((p) => {
+                                        const v = String(p || '').trim();
+                                        if (v) places.push(v);
+                                    });
+                                    return places;
+                                }
+                                const fromLoc = String(ev._fromLocation || '').trim();
+                                const toLoc = String(ev._toLocation || '').trim();
+                                if (fromLoc) places.push(fromLoc);
+                                if (toLoc) places.push(toLoc);
+                                return places;
+                            };
+                            const buildEventDescription = (ev) => {
+                                if (!ev) return '';
+                                const raw = String(ev.text || '').trim();
+                                if (ev.type === 'match') {
+                                    const idx = raw.lastIndexOf('|');
+                                    if (idx !== -1) return raw.slice(0, idx).trim();
                                     return raw;
-                                };        
-                                const parseMatchTeams = (ev) => {
-                                    if (!ev || ev.type !== 'match') return null;
-                                    const raw = String(ev.text || '').trim();
+                                }
+                                if (ev.type === 'catering') {
                                     let s = raw;
-                                    const pipeIdx = s.lastIndexOf('|');
-                                    if (pipeIdx !== -1) s = s.slice(0, pipeIdx).trim();        
-                                    const vsMatch = /\s+vs\.?\s+/i.exec(s);
-                                    if (!vsMatch) return null;        
-                                    const home = s.slice(0, vsMatch.index).trim();
-                                    const away = s.slice(vsMatch.index + vsMatch[0].length).trim();
-                                    return { home, away };
-                                };        
-                                const groups = new Map();
-                                const order = [];
-                                teamEvents.forEach((ev) => {
-                                    const dk = ev._dayKey || extractDayKey(ev.when) || '__none__';
-                                    if (!groups.has(dk)) {
-                                        groups.set(dk, []);
-                                        order.push(dk);
+                                    const arrowIdx = s.lastIndexOf('→');
+                                    if (arrowIdx !== -1) s = s.slice(0, arrowIdx).trim();
+                                    s = s.replace(/\s*\(\s*\d{1,2}:\d{2}(?:\s*[–-]\s*\d{1,2}:\d{2})?\s*\)\s*$/, '').trim();
+                                    return s;
+                                }
+                                if (ev.type === 'accommodation') {
+                                    const m = /^Ubytovanie:\s*(.+?)\s*\(typ:\s*(.+?)\)\s*$/i.exec(raw);
+                                    if (m) {
+                                        return `Ubytovanie (typ: ${m[2].trim()})`;
                                     }
-                                    groups.get(dk).push(ev);
-                                });
-                                return React.createElement(
-                                    'div',
-                                    {
-                                        className: 'bg-gray-50 border border-gray-200 rounded-lg p-2 max-h-[340px] overflow-y-auto'
-                                    },
-                                    order.map((dk) => {
-                                        const items = groups.get(dk) || [];
-                                        const dayLabel = dk !== '__none__'
-                                            ? (formatDateDDMMYYYY(dk) || dk)
-                                            : 'Bez dátumu';
-                                        const isFirstDayGroup = dk === order[0];        
-                                        return React.createElement(
-                                            'div',
-                                            { key: dk, className: 'mb-2 last:mb-0' },
+                                    const m2 = /^Ubytovanie:\s*(.+)$/i.exec(raw);
+                                    if (m2) {
+                                        const typMatch = /\(typ:\s*(.+?)\)/i.exec(m2[1]);
+                                        if (typMatch) {
+                                            return `Ubytovanie (typ: ${typMatch[1].trim()})`;
+                                        }
+                                        return 'Ubytovanie';
+                                    }
+                                    return raw;
+                                }
+                                return raw;
+                            };
+                            const parseMatchTeams = (ev) => {
+                                if (!ev || ev.type !== 'match') return null;
+                                const raw = String(ev.text || '').trim();
+                                let s = raw;
+                                const pipeIdx = s.lastIndexOf('|');
+                                if (pipeIdx !== -1) s = s.slice(0, pipeIdx).trim();
+                                const vsMatch = /\s+vs\.?\s+/i.exec(s);
+                                if (!vsMatch) return null;
+                                const home = s.slice(0, vsMatch.index).trim();
+                                const away = s.slice(vsMatch.index + vsMatch[0].length).trim();
+                                return {
+                                    home,
+                                    away
+                                };
+                            };
+                            const groups = new Map();
+                            const order = [];
+                            teamEvents.forEach((ev) => {
+                                const dk = ev._dayKey || extractDayKey(ev.when) || '__none__';
+                                if (!groups.has(dk)) {
+                                    groups.set(dk, []);
+                                    order.push(dk);
+                                }
+                                groups.get(dk).push(ev);
+                            });
+                            return React.createElement(
+                                'div', {
+                                    className: 'bg-gray-50 border border-gray-200 rounded-lg p-2 max-h-[340px] overflow-y-auto'
+                                },
+                                order.map((dk) => {
+                                    const items = groups.get(dk) || [];
+                                    const dayLabel = dk !== '__none__' ?
+                                        (formatDateDDMMYYYY(dk) || dk) :
+                                        'Bez dátumu';
+                                    const isFirstDayGroup = dk === order[0];
+                                    return React.createElement(
+                                        'div', {
+                                            key: dk,
+                                            className: 'mb-2 last:mb-0'
+                                        },
+                                        React.createElement(
+                                            'div', {
+                                                className: 'flex items-center gap-2 px-2 py-1 mb-1 rounded bg-gray-200/70'
+                                            },
+                                            React.createElement('i', {
+                                                className: 'fa-regular fa-calendar text-gray-600 text-xs'
+                                            }),
                                             React.createElement(
-                                                'div',
-                                                {
-                                                    className: 'flex items-center gap-2 px-2 py-1 mb-1 rounded bg-gray-200/70'
+                                                'span', {
+                                                    className: 'text-xs font-bold text-gray-700'
                                                 },
-                                                React.createElement('i', { className: 'fa-regular fa-calendar text-gray-600 text-xs' }),
-                                                React.createElement(
-                                                    'span',
-                                                    { className: 'text-xs font-bold text-gray-700' },
-                                                    dayLabel
-                                                ),
-                                                React.createElement(
-                                                    'span',
-                                                    { className: 'text-[10px] text-gray-500 ml-2' },
-                                                    `${items.length} udalostí`
-                                                ),
-                                                React.createElement(
-                                                    'span',
-                                                    {
-                                                        className: 'ml-auto text-[10px] font-bold text-gray-600 uppercase tracking-wide flex items-center gap-1'
-                                                    },
-                                                    React.createElement('i', { className: 'fa-solid fa-location-dot' }),
-                                                    'Miesto'
-                                                )
+                                                dayLabel
                                             ),
                                             React.createElement(
-                                                'div',
-                                                { className: 'space-y-1' },
-                                                isFirstDayGroup && arrivalTextForSelectedTeam &&
+                                                'span', {
+                                                    className: 'text-[10px] text-gray-500 ml-2'
+                                                },
+                                                `${items.length} udalostí`
+                                            ),
+                                            React.createElement(
+                                                'span', {
+                                                    className: 'ml-auto text-[10px] font-bold text-gray-600 uppercase tracking-wide flex items-center gap-1'
+                                                },
+                                                React.createElement('i', {
+                                                    className: 'fa-solid fa-location-dot'
+                                                }),
+                                                'Miesto'
+                                            )
+                                        ),
+                                        React.createElement(
+                                            'div', {
+                                                className: 'space-y-1'
+                                            },
+                                            isFirstDayGroup && arrivalTextForSelectedTeam &&
+                                            React.createElement(
+                                                'div', {
+                                                    className: 'flex items-start gap-2 px-2 py-1.5 rounded border text-xs',
+                                                    style: {
+                                                        backgroundColor: '#fff7ed',
+                                                        borderColor: '#fed7aa',
+                                                    },
+                                                    title: `Príchod: ${arrivalTextForSelectedTeam}`
+                                                },
+                                                React.createElement(
+                                                    'div', {
+                                                        className: 'flex flex-col items-center justify-start flex-shrink-0 pt-0.5',
+                                                        style: {
+                                                            width: '54px',
+                                                            minWidth: '54px'
+                                                        }
+                                                    },
                                                     React.createElement(
-                                                        'div',
-                                                        {
-                                                            className: 'flex items-start gap-2 px-2 py-1.5 rounded border text-xs',
+                                                        'div', {
+                                                            className: 'w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0',
                                                             style: {
-                                                                backgroundColor: '#fff7ed',
-                                                                borderColor: '#fed7aa',
-                                                            },
-                                                            title: `Príchod: ${arrivalTextForSelectedTeam}`
+                                                                backgroundColor: '#ea580c22',
+                                                                color: '#ea580c',
+                                                            }
+                                                        },
+                                                        React.createElement('i', {
+                                                            className: 'fa-solid fa-bus text-[11px]'
+                                                        })
+                                                    ),
+                                                    React.createElement(
+                                                        'span', {
+                                                            className: 'text-[9px] font-semibold mt-0.5 text-center leading-tight',
+                                                            style: {
+                                                                color: '#ea580c'
+                                                            }
+                                                        },
+                                                        'Príchod'
+                                                    )
+                                                ),
+                                                React.createElement(
+                                                    'div', {
+                                                        className: 'flex-1 flex items-center justify-center pt-0.5',
+                                                        style: {
+                                                            minWidth: 0,
+                                                            color: '#000000'
+                                                        }
+                                                    },
+                                                    React.createElement(
+                                                        'span', {
+                                                            className: 'text-[11px] font-semibold text-center px-1.5 py-0.5 rounded',
+                                                            style: {
+                                                                color: '#000000',
+                                                                backgroundColor: '#fed7aa66',
+                                                                maxWidth: '100%',
+                                                                whiteSpace: 'normal',
+                                                            }
+                                                        },
+                                                        arrivalTextForSelectedTeam
+                                                    )
+                                                )
+                                            ),
+                                            items.map((ev, idx) => {
+                                                const meta = getEventMeta(ev.type, ev);
+                                                const timeLabel = extractTimeLabel(ev.when);
+                                                const text = buildEventDescription(ev);
+                                                const isTransferEvent = ev.type === 'transfer';
+                                                const isCateringEvent = ev.type === 'catering';
+                                                const transferPlaces = isTransferEvent ? extractPlacesForTransferEvent(ev) : [];
+                                                const placeName = !isTransferEvent ? extractPlaceFromEvent(ev) : null;
+                                                const hasAnyPlace = isTransferEvent ?
+                                                    transferPlaces.length > 0 :
+                                                    !!placeName;
+                                                const mealTypeLabel = isCateringEvent ? extractMealTypeLabel(ev) : null;
+                                                const textColor = isTransferEvent ? '#ea580c' : '#1f2937';
+                                                const metaTextColor = isTransferEvent ? '#ea580c' : meta.color;
+                                                const matchTeamsForRow = ev.type === 'match' ? parseMatchTeams(ev) : null;
+                                                return React.createElement(
+                                                    'div', {
+                                                        key: `${dk}-${idx}`,
+                                                        className: 'flex items-start gap-2 px-2 py-1.5 rounded border text-xs',
+                                                        style: {
+                                                            backgroundColor: meta.bg,
+                                                            borderColor: meta.border,
+                                                        },
+                                                        title: `${meta.label}: ${text}`
+                                                    },
+                                                    React.createElement(
+                                                        'div', {
+                                                            className: 'flex flex-col items-center justify-start flex-shrink-0 pt-0.5',
+                                                            style: {
+                                                                width: '54px',
+                                                                minWidth: '54px'
+                                                            }
                                                         },
                                                         React.createElement(
-                                                            'div',
-                                                            {
-                                                                className: 'flex flex-col items-center justify-start flex-shrink-0 pt-0.5',
-                                                                style: { width: '54px', minWidth: '54px' }
+                                                            'div', {
+                                                                className: 'w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0',
+                                                                style: {
+                                                                    backgroundColor: isTransferEvent ? '#ea580c22' : meta.color + '22',
+                                                                    color: metaTextColor,
+                                                                }
                                                             },
-                                                            React.createElement(
-                                                                'div',
-                                                                {
-                                                                    className: 'w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0',
-                                                                    style: {
-                                                                        backgroundColor: '#ea580c22',
-                                                                        color: '#ea580c',
-                                                                    }
-                                                                },
-                                                                React.createElement('i', { className: 'fa-solid fa-bus text-[11px]' })
-                                                            ),
-                                                            React.createElement(
-                                                                'span',
-                                                                {
-                                                                    className: 'text-[9px] font-semibold mt-0.5 text-center leading-tight',
-                                                                    style: { color: '#ea580c' }
-                                                                },
-                                                                'Príchod'
-                                                            )
+                                                            React.createElement('i', {
+                                                                className: `fa-solid ${meta.icon} text-[11px]`
+                                                            })
                                                         ),
                                                         React.createElement(
-                                                            'div',
-                                                            {
-                                                                className: 'flex-1 flex items-center justify-center pt-0.5',
-                                                                style: { minWidth: 0, color: '#000000' }
+                                                            'span', {
+                                                                className: 'text-[9px] font-semibold mt-0.5 text-center leading-tight',
+                                                                style: {
+                                                                    color: metaTextColor
+                                                                }
                                                             },
-                                                            React.createElement(
-                                                                'span',
-                                                                {
-                                                                    className: 'text-[11px] font-semibold text-center px-1.5 py-0.5 rounded',
-                                                                    style: {
-                                                                        color: '#000000',
-                                                                        backgroundColor: '#fed7aa66',
-                                                                        maxWidth: '100%',
-                                                                        whiteSpace: 'normal',
-                                                                    }
-                                                                },
-                                                                arrivalTextForSelectedTeam
-                                                            )
+                                                            meta.label
                                                         )
                                                     ),
-                                                items.map((ev, idx) => {
-                                                    const meta = getEventMeta(ev.type, ev);
-                                                    const timeLabel = extractTimeLabel(ev.when);
-                                                    const text = buildEventDescription(ev);        
-                                                    const isTransferEvent = ev.type === 'transfer';
-                                                    const isCateringEvent = ev.type === 'catering';
-                                                    const transferPlaces = isTransferEvent ? extractPlacesForTransferEvent(ev) : [];
-                                                    const placeName = !isTransferEvent ? extractPlaceFromEvent(ev) : null;
-                                                    const hasAnyPlace = isTransferEvent
-                                                        ? transferPlaces.length > 0
-                                                        : !!placeName;        
-                                                    const mealTypeLabel = isCateringEvent ? extractMealTypeLabel(ev) : null;        
-                                                    const textColor = isTransferEvent ? '#ea580c' : '#1f2937';
-                                                    const metaTextColor = isTransferEvent ? '#ea580c' : meta.color;        
-                                                    const matchTeamsForRow = ev.type === 'match' ? parseMatchTeams(ev) : null;        
-                                                    return React.createElement(
-                                                        'div',
-                                                        {
-                                                            key: `${dk}-${idx}`,
-                                                            className: 'flex items-start gap-2 px-2 py-1.5 rounded border text-xs',
+                                                    timeLabel ?
+                                                    React.createElement(
+                                                        'div', {
+                                                            className: 'flex-shrink-0 font-mono font-semibold pt-0.5 whitespace-nowrap text-center',
                                                             style: {
-                                                                backgroundColor: meta.bg,
-                                                                borderColor: meta.border,
-                                                            },
-                                                            title: `${meta.label}: ${text}`
+                                                                width: '84px',
+                                                                minWidth: '84px',
+                                                                color: textColor,
+                                                            }
                                                         },
-                                                        React.createElement(
-                                                            'div',
-                                                            {
-                                                                className: 'flex flex-col items-center justify-start flex-shrink-0 pt-0.5',
-                                                                style: { width: '54px', minWidth: '54px' }
-                                                            },
-                                                            React.createElement(
-                                                                'div',
-                                                                {
-                                                                    className: 'w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0',
-                                                                    style: {
-                                                                        backgroundColor: isTransferEvent ? '#ea580c22' : meta.color + '22',
-                                                                        color: metaTextColor,
-                                                                    }
-                                                                },
-                                                                React.createElement('i', { className: `fa-solid ${meta.icon} text-[11px]` })
-                                                            ),
-                                                            React.createElement(
-                                                                'span',
-                                                                {
-                                                                    className: 'text-[9px] font-semibold mt-0.5 text-center leading-tight',
-                                                                    style: { color: metaTextColor }
-                                                                },
-                                                                meta.label
-                                                            )
-                                                        ),
                                                         timeLabel
-                                                            ? React.createElement(
-                                                                'div',
-                                                                {
-                                                                    className: 'flex-shrink-0 font-mono font-semibold pt-0.5 whitespace-nowrap text-center',
-                                                                    style: {
-                                                                        width: '84px',
-                                                                        minWidth: '84px',
-                                                                        color: textColor,
-                                                                    }
-                                                                },
-                                                                timeLabel
-                                                            )
-                                                            : React.createElement(
-                                                                'div',
-                                                                {
-                                                                    className: 'flex-shrink-0 pt-0.5',
-                                                                    style: { width: '84px', minWidth: '84px' }
-                                                                }
-                                                            ),
-                                                        React.createElement(
-                                                            'div',
-                                                            {
-                                                                className: 'flex-1 flex items-start gap-2 pt-0.5',
-                                                                style: { minWidth: 0, color: textColor },
+                                                    ) :
+                                                    React.createElement(
+                                                        'div', {
+                                                            className: 'flex-shrink-0 pt-0.5',
+                                                            style: {
+                                                                width: '84px',
+                                                                minWidth: '84px'
+                                                            }
+                                                        }
+                                                    ),
+                                                    React.createElement(
+                                                        'div', {
+                                                            className: 'flex-1 flex items-start gap-2 pt-0.5',
+                                                            style: {
+                                                                minWidth: 0,
+                                                                color: textColor
                                                             },
-                                                            (() => {
-                                                                if (ev.type === 'match') {
-                                                                    const teams = matchTeamsForRow;
-                                                                    if (teams) {
-                                                                        const selectedTeam = String(customTransferTeamName || '').trim();
-                                                                        const isHomeSelected = teams.home === selectedTeam;
-                                                                        const isAwaySelected = teams.away === selectedTeam;        
-                                                                        const hallName = (() => {
-                                                                            const raw = String(ev.text || '').trim();
-                                                                            const idx = raw.lastIndexOf('|');
-                                                                            if (idx !== -1) {
-                                                                                const hall = raw.slice(idx + 1).trim();
-                                                                                if (hall) return hall;
-                                                                            }
-                                                                            return ev.location || null;
-                                                                        })();        
-                                                                        return React.createElement(
-                                                                            React.Fragment,
-                                                                            null,
-                                                                            React.createElement(
-                                                                                'div',
-                                                                                {
-                                                                                    className: 'flex-1 text-right truncate',
-                                                                                    style: {
-                                                                                        fontWeight: isHomeSelected ? '700' : '400',
-                                                                                        minWidth: 0,
-                                                                                    },
-                                                                                    title: teams.home,
-                                                                                },
-                                                                                teams.home
-                                                                            ),
-                                                                            React.createElement(
-                                                                                'div',
-                                                                                {
-                                                                                    className: 'flex-1 text-left truncate',
-                                                                                    style: {
-                                                                                        fontWeight: isAwaySelected ? '700' : '400',
-                                                                                        minWidth: 0,
-                                                                                    },
-                                                                                    title: teams.away,
-                                                                                },
-                                                                                teams.away
-                                                                            ),
-                                                                            hallName &&
-                                                                                React.createElement(
-                                                                                    'span',
-                                                                                    {
-                                                                                        className: 'inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded flex-shrink-0',
-                                                                                        style: {
-                                                                                            color: '#1f2937',
-                                                                                            backgroundColor: meta.color + '11',
-                                                                                            maxWidth: '140px',
-                                                                                        },
-                                                                                        title: hallName,
-                                                                                    },
-                                                                                    React.createElement(
-                                                                                        'span',
-                                                                                        { className: 'truncate', style: { maxWidth: '140px' } },
-                                                                                        hallName
-                                                                                    )
-                                                                                )
-                                                                        );
-                                                                    }
-                                                                }
-                                                                if (isCateringEvent) {
+                                                        },
+                                                        (() => {
+                                                            if (ev.type === 'match') {
+                                                                const teams = matchTeamsForRow;
+                                                                if (teams) {
+                                                                    const selectedTeam = String(customTransferTeamName || '').trim();
+                                                                    const isHomeSelected = teams.home === selectedTeam;
+                                                                    const isAwaySelected = teams.away === selectedTeam;
+                                                                    const hallName = (() => {
+                                                                        const raw = String(ev.text || '').trim();
+                                                                        const idx = raw.lastIndexOf('|');
+                                                                        if (idx !== -1) {
+                                                                            const hall = raw.slice(idx + 1).trim();
+                                                                            if (hall) return hall;
+                                                                        }
+                                                                        return ev.location || null;
+                                                                    })();
                                                                     return React.createElement(
-                                                                        'div',
-                                                                        {
-                                                                            className: 'flex-1 flex items-center justify-center relative',
-                                                                            style: { minWidth: 0 }
-                                                                        },
-                                                                        mealTypeLabel &&
-                                                                            React.createElement(
-                                                                                'span',
-                                                                                {
-                                                                                    className: 'inline-flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded',
-                                                                                    style: {
-                                                                                        backgroundColor: '#bbf7d0',
-                                                                                        color: '#15803d',
-                                                                                        maxWidth: '160px',
-                                                                                    },
-                                                                                    title: `Typ stravovania: ${mealTypeLabel}`
-                                                                                },
-                                                                                React.createElement(
-                                                                                    'span',
-                                                                                    { className: 'truncate', style: { maxWidth: '160px' } },
-                                                                                    mealTypeLabel
-                                                                                )
-                                                                            ),
-                                                                        hasAnyPlace &&
-                                                                            React.createElement(
-                                                                                'span',
-                                                                                {
-                                                                                    className: 'inline-flex items-center text-[11px] font-semibold px-1.5 py-0.5 rounded',
-                                                                                    style: {
-                                                                                        position: 'absolute',
-                                                                                        right: 0,
-                                                                                        transform: 'translateY(20%)',
-                                                                                        color: '#1f2937',
-                                                                                        backgroundColor: meta.color + '11',
-                                                                                        maxWidth: '220px',
-                                                                                    },
-                                                                                    title: placeName || ''
-                                                                                },
-                                                                                React.createElement(
-                                                                                    'span',
-                                                                                    { className: 'truncate', style: { maxWidth: '220px' } },
-                                                                                    placeName
-                                                                                )
-                                                                            )
-                                                                    );
-                                                                }
-                                                                if (ev.type === 'transfer') {
-                                                                    const places = extractPlacesForTransferEvent(ev);                                                                
-                                                                    return React.createElement(
-                                                                        'div',
-                                                                        {
-                                                                            className: 'flex-1 flex items-center justify-center relative',
-                                                                            style: { minWidth: 0 }
-                                                                        },
+                                                                        React.Fragment,
+                                                                        null,
                                                                         React.createElement(
-                                                                            'div',
-                                                                            {
-                                                                                className: 'flex items-center justify-center gap-1',
-                                                                                style: { minWidth: 0 }
-                                                                            },
-                                                                            ev._busName &&
-                                                                                React.createElement(
-                                                                                    'span',
-                                                                                    {
-                                                                                        className: 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold',
-                                                                                        style: { backgroundColor: '#fed7aa', color: '#9a3412' },
-                                                                                        title: 'Priradené k autobusu'
-                                                                                    },
-                                                                                    React.createElement('i', { className: 'fa-solid fa-bus text-[9px]' }),
-                                                                                    ev._busName
-                                                                                ),
-                                                                            ev._isWalking &&
-                                                                                React.createElement(
-                                                                                    'span',
-                                                                                    {
-                                                                                        className: 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold',
-                                                                                        style: { backgroundColor: '#fed7aa', color: '#9a3412' },
-                                                                                        title: 'Peší presun'
-                                                                                    },
-                                                                                    React.createElement('i', { className: 'fa-solid fa-person-walking text-[9px]' }),
-                                                                                    'PEŠI'
-                                                                                ),
-                                                                            !ev._isWalking && !ev._isAssigned &&
-                                                                                React.createElement(
-                                                                                    'span',
-                                                                                    {
-                                                                                        className: 'inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold',
-                                                                                        style: { backgroundColor: '#fef3c7', color: '#92400e' },
-                                                                                    },
-                                                                                    'nepriradený'
-                                                                                )
-                                                                        ),
-                                                                        places.length > 0 &&
-                                                                            React.createElement(
-                                                                                'div',
-                                                                                {
-                                                                                    className: 'flex flex-col items-end gap-0.5',
-                                                                                    style: {
-                                                                                        position: 'absolute',
-                                                                                        right: 0,
-                                                                                        transform: 'translateY(20%)',
-                                                                                        minWidth: 0,
-                                                                                        maxWidth: '220px',
-                                                                                    }
+                                                                            'div', {
+                                                                                className: 'flex-1 text-right truncate',
+                                                                                style: {
+                                                                                    fontWeight: isHomeSelected ? '700' : '400',
+                                                                                    minWidth: 0,
                                                                                 },
-                                                                                places.map((place, placeIdx) =>
-                                                                                    React.createElement(
-                                                                                        'span',
-                                                                                        {
-                                                                                            key: `place-${placeIdx}`,
-                                                                                            className: 'inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded',
-                                                                                            style: {
-                                                                                                color: '#1f2937',
-                                                                                                backgroundColor: '#fed7aa66',
-                                                                                                maxWidth: '220px',
-                                                                                            },
-                                                                                            title: place,
-                                                                                        },
-                                                                                        React.createElement(
-                                                                                            'span',
-                                                                                            { className: 'truncate', style: { maxWidth: '220px' } },
-                                                                                            place
-                                                                                        )
-                                                                                    )
-                                                                                )
-                                                                            )
-                                                                    );
-                                                                }
-                                                                return React.createElement(
-                                                                    'div',
-                                                                    {
-                                                                        className: 'flex-1 flex items-center justify-end gap-2',
-                                                                        style: { minWidth: 0 }
-                                                                    },
-                                                                    hasAnyPlace
-                                                                        ? React.createElement(
-                                                                            'span',
-                                                                            {
-                                                                                className: 'inline-flex items-center text-[11px] font-semibold px-1.5 py-0.5 rounded flex-shrink-0',
+                                                                                title: teams.home,
+                                                                            },
+                                                                            teams.home
+                                                                        ),
+                                                                        React.createElement(
+                                                                            'div', {
+                                                                                className: 'flex-1 text-left truncate',
+                                                                                style: {
+                                                                                    fontWeight: isAwaySelected ? '700' : '400',
+                                                                                    minWidth: 0,
+                                                                                },
+                                                                                title: teams.away,
+                                                                            },
+                                                                            teams.away
+                                                                        ),
+                                                                        hallName &&
+                                                                        React.createElement(
+                                                                            'span', {
+                                                                                className: 'inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded flex-shrink-0',
                                                                                 style: {
                                                                                     color: '#1f2937',
                                                                                     backgroundColor: meta.color + '11',
-                                                                                    maxWidth: '220px',
+                                                                                    maxWidth: '140px',
                                                                                 },
-                                                                                title: placeName || ''
+                                                                                title: hallName,
                                                                             },
                                                                             React.createElement(
-                                                                                'span',
-                                                                                { className: 'truncate', style: { maxWidth: '220px' } },
-                                                                                placeName
+                                                                                'span', {
+                                                                                    className: 'truncate',
+                                                                                    style: {
+                                                                                        maxWidth: '140px'
+                                                                                    }
+                                                                                },
+                                                                                hallName
                                                                             )
                                                                         )
-                                                                        : React.createElement(
-                                                                            'span',
-                                                                            { className: 'text-[11px] italic', style: { color: '#9ca3af' } },
-                                                                            '—'
+                                                                    );
+                                                                }
+                                                            }
+                                                            if (isCateringEvent) {
+                                                                return React.createElement(
+                                                                    'div', {
+                                                                        className: 'flex-1 flex items-center justify-center relative',
+                                                                        style: {
+                                                                            minWidth: 0
+                                                                        }
+                                                                    },
+                                                                    mealTypeLabel &&
+                                                                    React.createElement(
+                                                                        'span', {
+                                                                            className: 'inline-flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded',
+                                                                            style: {
+                                                                                backgroundColor: '#bbf7d0',
+                                                                                color: '#15803d',
+                                                                                maxWidth: '160px',
+                                                                            },
+                                                                            title: `Typ stravovania: ${mealTypeLabel}`
+                                                                        },
+                                                                        React.createElement(
+                                                                            'span', {
+                                                                                className: 'truncate',
+                                                                                style: {
+                                                                                    maxWidth: '160px'
+                                                                                }
+                                                                            },
+                                                                            mealTypeLabel
                                                                         )
+                                                                    ),
+                                                                    hasAnyPlace &&
+                                                                    React.createElement(
+                                                                        'span', {
+                                                                            className: 'inline-flex items-center text-[11px] font-semibold px-1.5 py-0.5 rounded',
+                                                                            style: {
+                                                                                position: 'absolute',
+                                                                                right: 0,
+                                                                                transform: 'translateY(20%)',
+                                                                                color: '#1f2937',
+                                                                                backgroundColor: meta.color + '11',
+                                                                                maxWidth: '220px',
+                                                                            },
+                                                                            title: placeName || ''
+                                                                        },
+                                                                        React.createElement(
+                                                                            'span', {
+                                                                                className: 'truncate',
+                                                                                style: {
+                                                                                    maxWidth: '220px'
+                                                                                }
+                                                                            },
+                                                                            placeName
+                                                                        )
+                                                                    )
                                                                 );
-                                                            })()
-                                                        ),
-                                                    );
-                                                })
-                                            )
-                                        );
-                                    })
-                                );
-                            })()
+                                                            }
+                                                            if (ev.type === 'transfer') {
+                                                                const places = extractPlacesForTransferEvent(ev);
+                                                                return React.createElement(
+                                                                    'div', {
+                                                                        className: 'flex-1 flex items-center justify-center relative',
+                                                                        style: {
+                                                                            minWidth: 0
+                                                                        }
+                                                                    },
+                                                                    React.createElement(
+                                                                        'div', {
+                                                                            className: 'flex items-center justify-center gap-1',
+                                                                            style: {
+                                                                                minWidth: 0
+                                                                            }
+                                                                        },
+                                                                        ev._busName &&
+                                                                        React.createElement(
+                                                                            'span', {
+                                                                                className: 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold',
+                                                                                style: {
+                                                                                    backgroundColor: '#fed7aa',
+                                                                                    color: '#9a3412'
+                                                                                },
+                                                                                title: 'Priradené k autobusu'
+                                                                            },
+                                                                            React.createElement('i', {
+                                                                                className: 'fa-solid fa-bus text-[9px]'
+                                                                            }),
+                                                                            ev._busName
+                                                                        ),
+                                                                        ev._isWalking &&
+                                                                        React.createElement(
+                                                                            'span', {
+                                                                                className: 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold',
+                                                                                style: {
+                                                                                    backgroundColor: '#fed7aa',
+                                                                                    color: '#9a3412'
+                                                                                },
+                                                                                title: 'Peší presun'
+                                                                            },
+                                                                            React.createElement('i', {
+                                                                                className: 'fa-solid fa-person-walking text-[9px]'
+                                                                            }),
+                                                                            'PEŠI'
+                                                                        ),
+                                                                        !ev._isWalking && !ev._isAssigned &&
+                                                                        React.createElement(
+                                                                            'span', {
+                                                                                className: 'inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold',
+                                                                                style: {
+                                                                                    backgroundColor: '#fef3c7',
+                                                                                    color: '#92400e'
+                                                                                },
+                                                                            },
+                                                                            'nepriradený'
+                                                                        )
+                                                                    ),
+                                                                    places.length > 0 &&
+                                                                    React.createElement(
+                                                                        'div', {
+                                                                            className: 'flex flex-col items-end gap-0.5',
+                                                                            style: {
+                                                                                position: 'absolute',
+                                                                                right: 0,
+                                                                                transform: 'translateY(20%)',
+                                                                                minWidth: 0,
+                                                                                maxWidth: '220px',
+                                                                            }
+                                                                        },
+                                                                        places.map((place, placeIdx) =>
+                                                                            React.createElement(
+                                                                                'span', {
+                                                                                    key: `place-${placeIdx}`,
+                                                                                    className: 'inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded',
+                                                                                    style: {
+                                                                                        color: '#1f2937',
+                                                                                        backgroundColor: '#fed7aa66',
+                                                                                        maxWidth: '220px',
+                                                                                    },
+                                                                                    title: place,
+                                                                                },
+                                                                                React.createElement(
+                                                                                    'span', {
+                                                                                        className: 'truncate',
+                                                                                        style: {
+                                                                                            maxWidth: '220px'
+                                                                                        }
+                                                                                    },
+                                                                                    place
+                                                                                )
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                );
+                                                            }
+                                                            return React.createElement(
+                                                                'div', {
+                                                                    className: 'flex-1 flex items-center justify-end gap-2',
+                                                                    style: {
+                                                                        minWidth: 0
+                                                                    }
+                                                                },
+                                                                hasAnyPlace ?
+                                                                React.createElement(
+                                                                    'span', {
+                                                                        className: 'inline-flex items-center text-[11px] font-semibold px-1.5 py-0.5 rounded flex-shrink-0',
+                                                                        style: {
+                                                                            color: '#1f2937',
+                                                                            backgroundColor: meta.color + '11',
+                                                                            maxWidth: '220px',
+                                                                        },
+                                                                        title: placeName || ''
+                                                                    },
+                                                                    React.createElement(
+                                                                        'span', {
+                                                                            className: 'truncate',
+                                                                            style: {
+                                                                                maxWidth: '220px'
+                                                                            }
+                                                                        },
+                                                                        placeName
+                                                                    )
+                                                                ) :
+                                                                React.createElement(
+                                                                    'span', {
+                                                                        className: 'text-[11px] italic',
+                                                                        style: {
+                                                                            color: '#9ca3af'
+                                                                        }
+                                                                    },
+                                                                    '—'
+                                                                )
+                                                            );
+                                                        })()
+                                                    ),
+                                                );
+                                            })
+                                        )
+                                    );
+                                })
+                            );
+                        })()
                     ),
                     React.createElement(
-                        'div',
-                        { className: 'flex justify-end gap-3' },
+                        'div', {
+                            className: 'flex justify-end gap-3'
+                        },
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 type: 'button',
                                 onClick: () => {
                                     setShowCustomTransferModal(false);
@@ -12643,8 +12395,7 @@ const TransportApp = ({ userProfileData }) => {
             );
         })(),
         editingTransfer && React.createElement(
-            'div',
-            {
+            'div', {
                 className: 'fixed inset-0 bg-black/50 flex items-center justify-center z-[100000] p-4',
                 onClick: () => {
                     setEditingTransfer(null);
@@ -12653,23 +12404,25 @@ const TransportApp = ({ userProfileData }) => {
                 }
             },
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'bg-white rounded-xl shadow-2xl max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto',
                     onClick: (e) => e.stopPropagation()
                 },
                 React.createElement(
-                    'div',
-                    { className: 'flex items-start gap-3 mb-4' },
+                    'div', {
+                        className: 'flex items-start gap-3 mb-4'
+                    },
                     React.createElement('i', {
                         className: 'fa-solid fa-route text-blue-600 text-2xl mt-0.5'
                     }),
                     React.createElement(
-                        'div',
-                        { className: 'flex-1' },
+                        'div', {
+                            className: 'flex-1'
+                        },
                         React.createElement(
-                            'h3',
-                            { className: 'text-lg font-semibold text-gray-800' },
+                            'h3', {
+                                className: 'text-lg font-semibold text-gray-800'
+                            },
                             'Upraviť presun'
                         )
                     )
@@ -12678,25 +12431,19 @@ const TransportApp = ({ userProfileData }) => {
                     const tr = editingTransfer;
                     const parentKeyForTotal = tr._parentKey || tr.key;
                     const parentRecForTotal = savedTransfersRef.current.find((s) => s.key === parentKeyForTotal);
-                    
                     let totalWhenLabel = null;
-                    
                     if (parentRecForTotal && parentRecForTotal.when && String(parentRecForTotal.when).trim() !== '') {
                         totalWhenLabel = String(parentRecForTotal.when).trim();
                     }
-                    
                     if (!totalWhenLabel && tr.when && String(tr.when).trim() !== '') {
                         totalWhenLabel = String(tr.when).trim();
                     }
-                    
                     if (!totalWhenLabel && parentRecForTotal && Array.isArray(parentRecForTotal.segments) && parentRecForTotal.segments.length > 0) {
                         let earliestStart = null;
                         let latestEnd = null;
-                    
                         parentRecForTotal.segments.forEach((s) => {
                             let segStartTs = s.startTs != null ? s.startTs : null;
                             let segEndTs = s.endTs != null ? s.endTs : null;
-                    
                             if (segStartTs == null && segEndTs == null) {
                                 try {
                                     const provisional = computeProvisionalSegmentRange({
@@ -12709,9 +12456,8 @@ const TransportApp = ({ userProfileData }) => {
                                         if (provisional.startTs != null) segStartTs = provisional.startTs;
                                         if (provisional.endTs != null) segEndTs = provisional.endTs;
                                     }
-                                } catch (e) { /* ignore */ }
+                                } catch (e) {}
                             }
-                    
                             if (segStartTs != null && (earliestStart == null || segStartTs < earliestStart)) {
                                 earliestStart = segStartTs;
                             }
@@ -12719,7 +12465,6 @@ const TransportApp = ({ userProfileData }) => {
                                 latestEnd = segEndTs;
                             }
                         });
-                    
                         if (earliestStart != null && latestEnd != null) {
                             totalWhenLabel = `${formatTsLocal(earliestStart)} – ${formatTsLocal(latestEnd)}`;
                         } else if (earliestStart != null) {
@@ -12728,7 +12473,6 @@ const TransportApp = ({ userProfileData }) => {
                             totalWhenLabel = formatTsLocal(latestEnd);
                         }
                     }
-                    
                     if (!totalWhenLabel && Array.isArray(tr.segments) && tr.segments.length > 0) {
                         let earliestStart = null;
                         let latestEnd = null;
@@ -12748,7 +12492,6 @@ const TransportApp = ({ userProfileData }) => {
                             totalWhenLabel = formatTsLocal(latestEnd);
                         }
                     }
-                    
                     if (!totalWhenLabel) {
                         const provisionalForTotal = computeProvisionalSegmentRange({
                             ...tr,
@@ -12758,7 +12501,6 @@ const TransportApp = ({ userProfileData }) => {
                             totalWhenLabel = `${formatTsLocal(provisionalForTotal.startTs)} – ${formatTsLocal(provisionalForTotal.endTs)}`;
                         }
                     }
-                                        
                     const counts = getTeamCountsForTransfer(tr.category, tr.teamName);
                     let membersCount = null;
                     let membersTitle = '';
@@ -12777,62 +12519,72 @@ const TransportApp = ({ userProfileData }) => {
                             membersTitle = `Priemer členov tímu v kategórii ${tr.category} (zaokrúhlené nahor)`;
                         }
                     }
-        
                     const transportColor = getTransportColorForCategory(tr.category);
                     const boxBg = transportColor ? lightenHex(transportColor, 0.15) : null;
-        
                     return React.createElement(
-                        'div',
-                        {
+                        'div', {
                             className: 'mb-4 text-sm text-gray-700 flex flex-col leading-snug rounded-md px-3 py-2',
                             style: {
                                 position: 'relative',
                                 borderLeft: transportColor ? `6px solid ${transportColor}` : '2px solid #c4b5fd',
-                                ...(boxBg ? { backgroundColor: boxBg } : { backgroundColor: '#f5f3ff' }),
+                                ...(boxBg ? {
+                                    backgroundColor: boxBg
+                                } : {
+                                    backgroundColor: '#f5f3ff'
+                                }),
                             },
                         },
                         tr.category &&
-                            React.createElement(
-                                'span',
-                                {
-                                    className: 'text-xs font-semibold uppercase tracking-wide mb-0.5',
-                                    style: { color: transportColor || '#5b21b6', opacity: 0.8 },
-                                },
-                                tr.category
-                            ),
                         React.createElement(
-                            'div',
-                            { className: 'flex flex-wrap items-center gap-x-2 gap-y-1' },
-                            tr.teamName &&
-                                React.createElement(
-                                    'span',
-                                    {
-                                        className: 'text-sm font-semibold',
-                                        style: { color: transportColor || '#5b21b6' },
-                                        title: 'Tím',
-                                    },
-                                    tr.teamName
-                                ),
-                            membersCount != null &&
-                                React.createElement(
-                                    'span',
-                                    {
-                                        className: 'text-sm font-semibold',
-                                        style: { color: transportColor || '#5b21b6' },
-                                        title: membersTitle,
-                                    },
-                                    `• ${membersCount} členov`
-                                )
+                            'span', {
+                                className: 'text-xs font-semibold uppercase tracking-wide mb-0.5',
+                                style: {
+                                    color: transportColor || '#5b21b6',
+                                    opacity: 0.8
+                                },
+                            },
+                            tr.category
                         ),
                         React.createElement(
-                            'span',
-                            { className: 'text-sm text-gray-900 font-medium' },
+                            'div', {
+                                className: 'flex flex-wrap items-center gap-x-2 gap-y-1'
+                            },
+                            tr.teamName &&
+                            React.createElement(
+                                'span', {
+                                    className: 'text-sm font-semibold',
+                                    style: {
+                                        color: transportColor || '#5b21b6'
+                                    },
+                                    title: 'Tím',
+                                },
+                                tr.teamName
+                            ),
+                            membersCount != null &&
+                            React.createElement(
+                                'span', {
+                                    className: 'text-sm font-semibold',
+                                    style: {
+                                        color: transportColor || '#5b21b6'
+                                    },
+                                    title: membersTitle,
+                                },
+                                `• ${membersCount} členov`
+                            )
+                        ),
+                        React.createElement(
+                            'span', {
+                                className: 'text-sm text-gray-900 font-medium'
+                            },
                             `${resolvePlaceNameById(tr.fromId) || '?'} → ${resolvePlaceNameById(tr.toId) || '?'}`
                         ),
                         React.createElement(
-                            'span',
-                            { className: 'text-sm text-gray-600 inline-flex items-center gap-1 mt-0.5' },
-                            React.createElement('span', { className: 'font-semibold' }, 'Celkový čas:'),
+                            'span', {
+                                className: 'text-sm text-gray-600 inline-flex items-center gap-1 mt-0.5'
+                            },
+                            React.createElement('span', {
+                                className: 'font-semibold'
+                            }, 'Celkový čas:'),
                             React.createElement(
                                 'span',
                                 null,
@@ -12842,347 +12594,322 @@ const TransportApp = ({ userProfileData }) => {
                     );
                 })(),
                 editingTransferStops.length > 0 && React.createElement(
-                    'div',
-                    { className: 'mb-4 p-3 bg-indigo-50 border border-indigo-200 rounded-lg text-sm' },
+                    'div', {
+                        className: 'mb-4 p-3 bg-indigo-50 border border-indigo-200 rounded-lg text-sm'
+                    },
                     React.createElement(
-                        'div',
-                        { className: 'font-medium text-indigo-700 mb-1' },
+                        'div', {
+                            className: 'font-medium text-indigo-700 mb-1'
+                        },
                         'Medzizastávky:'
                     ),
                     React.createElement(
-                        'div',
-                        { className: 'text-indigo-800' },
+                        'div', {
+                            className: 'text-indigo-800'
+                        },
                         editingTransferStops.join(', ')
                     )
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'mb-4' },
+                    'div', {
+                        className: 'mb-4'
+                    },
                     React.createElement(
-                        'label',
-                        { className: 'block text-sm font-medium text-gray-700 mb-2' },
+                        'label', {
+                            className: 'block text-sm font-medium text-gray-700 mb-2'
+                        },
                         'Medzizastávky (voliteľné)'
                     ),
                     editingTransferStops.length === 0 &&
-                        React.createElement(
-                            'p',
-                            { className: 'text-xs text-gray-400 italic mb-2' },
-                            'Žiadne medzizastávky. Presun pôjde priamo z ' + (resolvePlaceNameById(editingTransfer.fromId) || '?') + ' do ' + (resolvePlaceNameById(editingTransfer.toId) || '?') + '.'
-                        ),
+                    React.createElement(
+                        'p', {
+                            className: 'text-xs text-gray-400 italic mb-2'
+                        },
+                        'Žiadne medzizastávky. Presun pôjde priamo z ' + (resolvePlaceNameById(editingTransfer.fromId) || '?') + ' do ' + (resolvePlaceNameById(editingTransfer.toId) || '?') + '.'
+                    ),
                     editingTransferStops.length > 0 &&
-                        React.createElement(
-                            'ul',
-                            { className: 'space-y-2' },
-                            editingTransferStops.map((stopValue, idx) => {
-                                const previousStopIndex = idx - 1;
-
-                                const previousStopName = previousStopIndex >= 0
-                                    ? String(editingTransferStops[previousStopIndex] || '').trim()
-                                    : '';
-                                
-                                const previousStopType = previousStopIndex >= 0
-                                    ? String(
-                                        editingTransferStopTypes[previousStopIndex] || 'zastavka'
-                                    ).trim()
-                                    : '';
-                                
-                                const previousStopId = previousStopName
-                                    ? resolvePlaceIdByName(previousStopName)
-                                    : null;
-                                
-                                const previousStopNameNorm = normalizePlaceName(previousStopName);
-                                
-                                const parentFromNameNorm = normalizePlaceName(
-                                    resolvePlaceNameById(editingTransfer.fromId) || ''
-                                );
-                                
-                                const parentToNameNorm = normalizePlaceName(
-                                    resolvePlaceNameById(editingTransfer.toId) || ''
-                                );
-                                
-                                const selectedType = editingTransferStopTypes[idx] || 'zastavka';
-                                
-                                const currentStopId = stopValue
-                                    ? resolvePlaceIdByName(stopValue)
-                                    : null;
-                                
-                                const currentStopNameNorm = normalizePlaceName(stopValue || '');
-                                
-                                const availablePlacesForType = (allPlaces || [])
-                                    .filter(
-                                        (place) =>
-                                            String(place.type || '').trim() === selectedType
-                                    )
-                                    .filter((place) => {
-                                        const placeName = String(place.name || '').trim();
-                                        const placeNameNorm = normalizePlaceName(placeName);
-                                        const placeId = place.id ? String(place.id) : null;
-                                
-                                        // Začiatočné a koncové miesto trasy nesmie byť medzizastávkou.
-                                        if (
-                                            parentFromNameNorm &&
-                                            placeNameNorm === parentFromNameNorm
-                                        ) {
-                                            return false;
-                                        }
-                                
-                                        if (
-                                            parentToNameNorm &&
-                                            placeNameNorm === parentToNameNorm
-                                        ) {
-                                            return false;
-                                        }
-                                
-                                        // Aktuálne vybrané miesto musí zostať v tomto selectboxe,
-                                        // aby sa po prekreslení nestratila jeho hodnota.
-                                        const isCurrentPlace =
+                    React.createElement(
+                        'ul', {
+                            className: 'space-y-2'
+                        },
+                        editingTransferStops.map((stopValue, idx) => {
+                            const previousStopIndex = idx - 1;
+                            const previousStopName = previousStopIndex >= 0 ?
+                                String(editingTransferStops[previousStopIndex] || '').trim() :
+                                '';
+                            const previousStopType = previousStopIndex >= 0 ?
+                                String(
+                                    editingTransferStopTypes[previousStopIndex] || 'zastavka'
+                                ).trim() :
+                                '';
+                            const previousStopId = previousStopName ?
+                                resolvePlaceIdByName(previousStopName) :
+                                null;
+                            const previousStopNameNorm = normalizePlaceName(previousStopName);
+                            const parentFromNameNorm = normalizePlaceName(
+                                resolvePlaceNameById(editingTransfer.fromId) || ''
+                            );
+                            const parentToNameNorm = normalizePlaceName(
+                                resolvePlaceNameById(editingTransfer.toId) || ''
+                            );
+                            const selectedType = editingTransferStopTypes[idx] || 'zastavka';
+                            const currentStopId = stopValue ?
+                                resolvePlaceIdByName(stopValue) :
+                                null;
+                            const currentStopNameNorm = normalizePlaceName(stopValue || '');
+                            const availablePlacesForType = (allPlaces || [])
+                                .filter(
+                                    (place) =>
+                                    String(place.type || '').trim() === selectedType
+                                )
+                                .filter((place) => {
+                                    const placeName = String(place.name || '').trim();
+                                    const placeNameNorm = normalizePlaceName(placeName);
+                                    const placeId = place.id ? String(place.id) : null;
+                                    if (
+                                        parentFromNameNorm &&
+                                        placeNameNorm === parentFromNameNorm
+                                    ) {
+                                        return false;
+                                    }
+                                    if (
+                                        parentToNameNorm &&
+                                        placeNameNorm === parentToNameNorm
+                                    ) {
+                                        return false;
+                                    }
+                                    const isCurrentPlace =
+                                        (
+                                            currentStopId &&
+                                            placeId &&
+                                            String(currentStopId) === placeId
+                                        ) ||
+                                        (
+                                            currentStopNameNorm &&
+                                            placeNameNorm === currentStopNameNorm
+                                        );
+                                    if (isCurrentPlace) {
+                                        return true;
+                                    }
+                                    const isSameAsPreviousPlace =
+                                        previousStopIndex >= 0 &&
+                                        previousStopName &&
+                                        previousStopType === selectedType &&
+                                        (
                                             (
-                                                currentStopId &&
+                                                previousStopId &&
                                                 placeId &&
-                                                String(currentStopId) === placeId
+                                                String(previousStopId) === placeId
                                             ) ||
                                             (
-                                                currentStopNameNorm &&
-                                                placeNameNorm === currentStopNameNorm
-                                            );
-                                
-                                        if (isCurrentPlace) {
-                                            return true;
-                                        }
-                                
-                                        // Kontroluje sa iba bezprostredne predchádzajúci riadok.
-                                        // Miesta použité v ďalších riadkoch zostávajú dostupné.
-                                        const isSameAsPreviousPlace =
-                                            previousStopIndex >= 0 &&
-                                            previousStopName &&
-                                            previousStopType === selectedType &&
-                                            (
-                                                (
-                                                    previousStopId &&
-                                                    placeId &&
-                                                    String(previousStopId) === placeId
-                                                ) ||
-                                                (
-                                                    previousStopNameNorm &&
-                                                    previousStopNameNorm === placeNameNorm
-                                                )
-                                            );
-                                
-                                        return !isSameAsPreviousPlace;
-                                    });
-                                
-                                const placeTypeOptions = Object.entries(placeTypeIcons)
-                                    .filter(([type]) =>
-                                        (allPlaces || []).some(
-                                            (place) =>
-                                                String(place.type || '').trim() === type
-                                        )
-                                    );
-                                
-                                return React.createElement(
-                                    'li',
-                                    {
-                                        key: `stop-${idx}`,
-                                        className: 'grid w-full items-center gap-2',
-                                        style: {
-                                            gridTemplateColumns:
-                                                '1.5rem 1.75rem minmax(0, 1fr) minmax(0, 1.3fr) 1.75rem 1.75rem',
-                                        },
-                                    },
-                                    React.createElement(
-                                        'span',
-                                        {
-                                            className: 'text-xs text-gray-500 w-6 text-right'
-                                        },
-                                        `${idx + 1}.`
-                                    ),
-                                
-                                    React.createElement(
-                                        'button',
-                                        {
-                                            type: 'button',
-                                            onClick: () => {
-                                                setEditingTransferStops((prev) => {
-                                                    const copy = [...prev];
-                                                    copy.splice(idx, 0, '');
-                                                    return copy;
-                                                });
-                                
-                                                setEditingTransferStopTypes((prev) => {
-                                                    const copy = [...prev];
-                                                    copy.splice(idx, 0, 'zastavka');
-                                                    return copy;
-                                                });
-                                            },
-                                            className: 'text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded w-7 h-7 flex items-center justify-center',
-                                            title: 'Vložiť medzizastávku nad tento riadok'
-                                        },
-                                        React.createElement('i', { className: 'fa-solid fa-plus text-xs' })
-                                    ),
-                                
-                                    React.createElement(
-                                        'select',
-                                        {
-                                            value: selectedType,
-                                            onChange: (e) => {
-                                                const newType = e.target.value;
-                                
-                                                setEditingTransferStopTypes((prev) => {
-                                                    const copy = [...prev];
-                                                    copy[idx] = newType;
-                                                    return copy;
-                                                });
-                                
-                                                const currentPlaceStillMatches = (allPlaces || []).some(
-                                                    (place) =>
-                                                        String(place.name || '').trim() === String(stopValue || '').trim() &&
-                                                        String(place.type || '').trim() === newType
-                                                );
-                                
-                                                if (!currentPlaceStillMatches) {
-                                                    setEditingTransferStops((prev) => {
-                                                        const copy = [...prev];
-                                                        copy[idx] = '';
-                                                        return copy;
-                                                    });
-                                                }
-                                            },
-                                            className: 'w-full min-w-0 px-2 py-1.5 text-sm border border-gray-300 rounded bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500'
-                                        },
-                                        React.createElement(
-                                            'option',
-                                            { value: '' },
-                                            '— typ miesta —'
-                                        ),
-                                        placeTypeOptions.map(([type, meta]) =>
-                                            React.createElement(
-                                                'option',
-                                                {
-                                                    key: type,
-                                                    value: type
-                                                },
-                                                meta.label
+                                                previousStopNameNorm &&
+                                                previousStopNameNorm === placeNameNorm
                                             )
-                                        )
-                                    ),
-                                
-                                    React.createElement(
-                                        'select',
-                                        {
-                                            value: stopValue,
-                                            onChange: (e) => {
-                                                const value = e.target.value;
-                                
-                                                setEditingTransferStops((prev) => {
-                                                    const copy = [...prev];
-                                                    copy[idx] = value;
-                                                    return copy;
-                                                });
-                                            },
-                                            className: 'w-full min-w-0 px-2 py-1.5 text-sm border border-gray-300 rounded bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500'
-                                        },
-                                        React.createElement(
-                                            'option',
-                                            { value: '' },
-                                            '— vyber miesto —'
-                                        ),
-                                        availablePlacesForType.map((place) =>
-                                            React.createElement(
-                                                'option',
-                                                {
-                                                    key: place.id,
-                                                    value: place.name
-                                                },
-                                                place.name
-                                            )
-                                        )
-                                    ),
-                                
-                                    React.createElement(
-                                        'button',
-                                        {
-                                            type: 'button',
-                                            onClick: () => {
-                                                setEditingTransferStops((prev) => {
-                                                    const copy = [...prev];
-                                                    copy.splice(idx + 1, 0, '');
-                                                    return copy;
-                                                });
-                                
-                                                setEditingTransferStopTypes((prev) => {
-                                                    const copy = [...prev];
-                                                    copy.splice(idx + 1, 0, 'zastavka');
-                                                    return copy;
-                                                });
-                                            },
-                                            className: 'text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded w-7 h-7 flex items-center justify-center',
-                                            title: 'Vložiť medzizastávku pod tento riadok'
-                                        },
-                                        React.createElement('i', { className: 'fa-solid fa-plus text-xs' })
-                                    ),
-                                
-                                    React.createElement(
-                                        'button',
-                                        {
-                                            type: 'button',
-                                            onClick: () => {
-                                                setEditingTransferStops((prev) =>
-                                                    prev.filter((_, i) => i !== idx)
-                                                );
-                                
-                                                setEditingTransferStopTypes((prev) =>
-                                                    prev.filter((_, i) => i !== idx)
-                                                );
-                                            },
-                                            className: 'text-red-600 hover:text-red-800 hover:bg-red-50 rounded w-7 h-7 flex items-center justify-center',
-                                            title: 'Odstrániť medzizastávku'
-                                        },
-                                        React.createElement('i', { className: 'fa-solid fa-xmark' })
+                                        );
+                                    return !isSameAsPreviousPlace;
+                                });
+                            const placeTypeOptions = Object.entries(placeTypeIcons)
+                                .filter(([type]) =>
+                                    (allPlaces || []).some(
+                                        (place) =>
+                                        String(place.type || '').trim() === type
                                     )
                                 );
-                            })
-                        ),
-                    editingTransferStops.length === 0 &&
-                        React.createElement(
-                            'div',
-                            { className: 'mt-3 flex justify-center' },
-                            React.createElement(
-                                'button',
-                                {
-                                    type: 'button',
-                                    onClick: () => {
-                                        setEditingTransferStops((prev) => [...prev, '']);
-                                        setEditingTransferStopTypes((prev) => [...prev, 'zastavka']);
+                            return React.createElement(
+                                'li', {
+                                    key: `stop-${idx}`,
+                                    className: 'grid w-full items-center gap-2',
+                                    style: {
+                                        gridTemplateColumns: '1.5rem 1.75rem minmax(0, 1fr) minmax(0, 1.3fr) 1.75rem 1.75rem',
                                     },
-                                    className: 'text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded w-7 h-7 flex items-center justify-center',
-                                    title: 'Pridať medzizastávku'
                                 },
-                                React.createElement('i', { className: 'fa-solid fa-plus text-xs' })
-                            )
-                        )
-                ),
-                React.createElement(
-                    'div',
-                    { className: 'mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm' },
-                    React.createElement(
-                        'div',
-                        { className: 'font-medium text-blue-700 mb-1' },
-                        'Nová trasa:'
+                                React.createElement(
+                                    'span', {
+                                        className: 'text-xs text-gray-500 w-6 text-right'
+                                    },
+                                    `${idx + 1}.`
+                                ),
+                                React.createElement(
+                                    'button', {
+                                        type: 'button',
+                                        onClick: () => {
+                                            setEditingTransferStops((prev) => {
+                                                const copy = [...prev];
+                                                copy.splice(idx, 0, '');
+                                                return copy;
+                                            });
+                                            setEditingTransferStopTypes((prev) => {
+                                                const copy = [...prev];
+                                                copy.splice(idx, 0, 'zastavka');
+                                                return copy;
+                                            });
+                                        },
+                                        className: 'text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded w-7 h-7 flex items-center justify-center',
+                                        title: 'Vložiť medzizastávku nad tento riadok'
+                                    },
+                                    React.createElement('i', {
+                                        className: 'fa-solid fa-plus text-xs'
+                                    })
+                                ),
+                                React.createElement(
+                                    'select', {
+                                        value: selectedType,
+                                        onChange: (e) => {
+                                            const newType = e.target.value;
+                                            setEditingTransferStopTypes((prev) => {
+                                                const copy = [...prev];
+                                                copy[idx] = newType;
+                                                return copy;
+                                            });
+                                            const currentPlaceStillMatches = (allPlaces || []).some(
+                                                (place) =>
+                                                String(place.name || '').trim() === String(stopValue || '').trim() &&
+                                                String(place.type || '').trim() === newType
+                                            );
+                                            if (!currentPlaceStillMatches) {
+                                                setEditingTransferStops((prev) => {
+                                                    const copy = [...prev];
+                                                    copy[idx] = '';
+                                                    return copy;
+                                                });
+                                            }
+                                        },
+                                        className: 'w-full min-w-0 px-2 py-1.5 text-sm border border-gray-300 rounded bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500'
+                                    },
+                                    React.createElement(
+                                        'option', {
+                                            value: ''
+                                        },
+                                        '— typ miesta —'
+                                    ),
+                                    placeTypeOptions.map(([type, meta]) =>
+                                        React.createElement(
+                                            'option', {
+                                                key: type,
+                                                value: type
+                                            },
+                                            meta.label
+                                        )
+                                    )
+                                ),
+                                React.createElement(
+                                    'select', {
+                                        value: stopValue,
+                                        onChange: (e) => {
+                                            const value = e.target.value;
+                                            setEditingTransferStops((prev) => {
+                                                const copy = [...prev];
+                                                copy[idx] = value;
+                                                return copy;
+                                            });
+                                        },
+                                        className: 'w-full min-w-0 px-2 py-1.5 text-sm border border-gray-300 rounded bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500'
+                                    },
+                                    React.createElement(
+                                        'option', {
+                                            value: ''
+                                        },
+                                        '— vyber miesto —'
+                                    ),
+                                    availablePlacesForType.map((place) =>
+                                        React.createElement(
+                                            'option', {
+                                                key: place.id,
+                                                value: place.name
+                                            },
+                                            place.name
+                                        )
+                                    )
+                                ),
+                                React.createElement(
+                                    'button', {
+                                        type: 'button',
+                                        onClick: () => {
+                                            setEditingTransferStops((prev) => {
+                                                const copy = [...prev];
+                                                copy.splice(idx + 1, 0, '');
+                                                return copy;
+                                            });
+                                            setEditingTransferStopTypes((prev) => {
+                                                const copy = [...prev];
+                                                copy.splice(idx + 1, 0, 'zastavka');
+                                                return copy;
+                                            });
+                                        },
+                                        className: 'text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded w-7 h-7 flex items-center justify-center',
+                                        title: 'Vložiť medzizastávku pod tento riadok'
+                                    },
+                                    React.createElement('i', {
+                                        className: 'fa-solid fa-plus text-xs'
+                                    })
+                                ),
+                                React.createElement(
+                                    'button', {
+                                        type: 'button',
+                                        onClick: () => {
+                                            setEditingTransferStops((prev) =>
+                                                prev.filter((_, i) => i !== idx)
+                                            );
+                                            setEditingTransferStopTypes((prev) =>
+                                                prev.filter((_, i) => i !== idx)
+                                            );
+                                        },
+                                        className: 'text-red-600 hover:text-red-800 hover:bg-red-50 rounded w-7 h-7 flex items-center justify-center',
+                                        title: 'Odstrániť medzizastávku'
+                                    },
+                                    React.createElement('i', {
+                                        className: 'fa-solid fa-xmark'
+                                    })
+                                )
+                            );
+                        })
                     ),
+                    editingTransferStops.length === 0 &&
                     React.createElement(
-                        'div',
-                        { className: 'text-blue-800' },
-                        [resolvePlaceNameById(editingTransfer.fromId), ...(editingTransferStops || []).filter(Boolean), resolvePlaceNameById(editingTransfer.toId)]
-                            .filter(Boolean)
-                            .join(' → ')
+                        'div', {
+                            className: 'mt-3 flex justify-center'
+                        },
+                        React.createElement(
+                            'button', {
+                                type: 'button',
+                                onClick: () => {
+                                    setEditingTransferStops((prev) => [...prev, '']);
+                                    setEditingTransferStopTypes((prev) => [...prev, 'zastavka']);
+                                },
+                                className: 'text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded w-7 h-7 flex items-center justify-center',
+                                title: 'Pridať medzizastávku'
+                            },
+                            React.createElement('i', {
+                                className: 'fa-solid fa-plus text-xs'
+                            })
+                        )
                     )
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-end gap-3' },
+                    'div', {
+                        className: 'mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm'
+                    },
                     React.createElement(
-                        'button',
-                        {
+                        'div', {
+                            className: 'font-medium text-blue-700 mb-1'
+                        },
+                        'Nová trasa:'
+                    ),
+                    React.createElement(
+                        'div', {
+                            className: 'text-blue-800'
+                        },
+                        [resolvePlaceNameById(editingTransfer.fromId), ...(editingTransferStops || []).filter(Boolean), resolvePlaceNameById(editingTransfer.toId)]
+                        .filter(Boolean)
+                        .join(' → ')
+                    )
+                ),
+                React.createElement(
+                    'div', {
+                        className: 'flex justify-end gap-3'
+                    },
+                    React.createElement(
+                        'button', {
                             type: 'button',
                             onClick: () => {
                                 setEditingTransfer(null);
@@ -13202,19 +12929,22 @@ const TransportApp = ({ userProfileData }) => {
                         const enabledCls = 'bg-blue-600 text-white hover:bg-blue-700';
                         const blockedCls = 'bg-white border-2 border-blue-600 text-blue-600 cursor-not-allowed';
                         return React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 type: 'button',
                                 onClick: saveEditedTransfer,
                                 disabled: isBlocked,
-                                title: hasEmptyStop
-                                    ? 'Najprv vyberte medzizastávku vo všetkých selectboxoch.'
-                                    : undefined,
+                                title: hasEmptyStop ?
+                                    'Najprv vyberte medzizastávku vo všetkých selectboxoch.' :
+                                    undefined,
                                 className: `${baseCls} ${isBlocked ? blockedCls : enabledCls}`,
-                                style: isBlocked ? { cursor: 'not-allowed' } : undefined,
+                                style: isBlocked ? {
+                                    cursor: 'not-allowed'
+                                } : undefined,
                             },
                             editingTransferSaving &&
-                                React.createElement('i', { className: 'fa-solid fa-spinner fa-spin' }),
+                            React.createElement('i', {
+                                className: 'fa-solid fa-spinner fa-spin'
+                            }),
                             'Uložiť'
                         );
                     })()
@@ -13222,49 +12952,45 @@ const TransportApp = ({ userProfileData }) => {
             )
         ),
         transferActionModal && React.createElement(
-            'div',
-            {
+            'div', {
                 className: 'fixed inset-0 bg-black/50 flex items-center justify-center z-[100000] p-4',
                 onClick: () => setTransferActionModal(null)
             },
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'bg-white rounded-xl shadow-2xl max-w-md w-full p-6',
                     onClick: (e) => e.stopPropagation()
                 },
                 React.createElement(
-                    'div',
-                    { className: 'flex-1' },
+                    'div', {
+                        className: 'flex-1'
+                    },
                     React.createElement(
-                        'h3',
-                        { className: 'text-lg font-semibold text-gray-800' },
+                        'h3', {
+                            className: 'text-lg font-semibold text-gray-800'
+                        },
                         'Upraviť presun'
                     )
                 ),
                 (() => {
                     const tr = transferActionModal.transfer;
-
                     try {
                         const dbgParentKey = tr._parentKey || tr.key;
                         const dbgParent = (savedTransfersRef.current || []).find((s) => s.key === dbgParentKey);
-                    } catch (e) {
-                    }
-                    
+                    } catch (e) {}
                     let displayWhen = null;
                     if (tr._parentKey) {
                         const parentRec = savedTransfersRef.current.find((s) => s.key === tr._parentKey);
                         const segFromId = tr.fromId || null;
                         const segToId = tr.toId || null;
-
                         const parentSeg = (() => {
                             if (!parentRec || !Array.isArray(parentRec.segments)) return null;
                             if (!segFromId || !segToId) return null;
                             const idx = findSegmentIndex(parentRec.segments, segFromId, segToId);
                             return idx !== -1 ? parentRec.segments[idx] : null;
                         })();
-                        if (parentSeg && parentSeg.busId && parentSeg.boardingRowId && parentSeg.alightingRowId
-                            && parentSeg.startTs != null && parentSeg.endTs != null && parentSeg.endTs > parentSeg.startTs) {
+                        if (parentSeg && parentSeg.busId && parentSeg.boardingRowId && parentSeg.alightingRowId &&
+                            parentSeg.startTs != null && parentSeg.endTs != null && parentSeg.endTs > parentSeg.startTs) {
                             displayWhen = `${formatTsLocal(parentSeg.startTs)} – ${formatTsLocal(parentSeg.endTs)}`;
                         }
                         if (!displayWhen) {
@@ -13302,7 +13028,7 @@ const TransportApp = ({ userProfileData }) => {
                                 displayWhen = `${formatTsLocal(provisional.startTs)} – ${formatTsLocal(provisional.endTs)}`;
                             }
                         }
-                    }                
+                    }
                     const counts = getTeamCountsForTransfer(tr.category, tr.teamName);
                     let membersCount = null;
                     let membersTitle = '';
@@ -13320,67 +13046,75 @@ const TransportApp = ({ userProfileData }) => {
                             membersCount = avg;
                             membersTitle = `Priemer členov tímu v kategórii ${tr.category} (zaokrúhlené nahor)`;
                         }
-                    }                
+                    }
                     const transportColor = getTransportColorForCategory(tr.category);
-                    const boxBg = transportColor ? lightenHex(transportColor, 0.15) : null;                
+                    const boxBg = transportColor ? lightenHex(transportColor, 0.15) : null;
                     return React.createElement(
-                        'div',
-                        {
+                        'div', {
                             className: 'mb-4 text-sm text-gray-700 flex flex-col leading-snug rounded-md px-3 py-2',
                             style: {
                                 position: 'relative',
                                 borderLeft: transportColor ? `6px solid ${transportColor}` : '2px solid #c4b5fd',
-                                ...(boxBg ? { backgroundColor: boxBg } : { backgroundColor: '#f5f3ff' }),
+                                ...(boxBg ? {
+                                    backgroundColor: boxBg
+                                } : {
+                                    backgroundColor: '#f5f3ff'
+                                }),
                             },
                         },
                         React.createElement(
-                            'div',
-                            { className: 'flex flex-wrap items-center gap-x-2 gap-y-1' },
+                            'div', {
+                                className: 'flex flex-wrap items-center gap-x-2 gap-y-1'
+                            },
                             tr.teamName &&
-                                React.createElement(
-                                    'span',
-                                    {
-                                        className: 'text-sm font-semibold',
-                                        style: { color: transportColor || '#5b21b6' },
-                                        title: 'Tím',
+                            React.createElement(
+                                'span', {
+                                    className: 'text-sm font-semibold',
+                                    style: {
+                                        color: transportColor || '#5b21b6'
                                     },
-                                    tr.teamName
-                                ),
+                                    title: 'Tím',
+                                },
+                                tr.teamName
+                            ),
                             membersCount != null &&
-                                React.createElement(
-                                    'span',
-                                    {
-                                        className: 'text-sm font-semibold',
-                                        style: { color: transportColor || '#5b21b6' },
-                                        title: membersTitle,
+                            React.createElement(
+                                'span', {
+                                    className: 'text-sm font-semibold',
+                                    style: {
+                                        color: transportColor || '#5b21b6'
                                     },
-                                    `• ${membersCount} členov`
-                                )
+                                    title: membersTitle,
+                                },
+                                `• ${membersCount} členov`
+                            )
                         ),
                         React.createElement(
-                            'span',
-                            { className: 'text-sm text-gray-900 font-medium' },
+                            'span', {
+                                className: 'text-sm text-gray-900 font-medium'
+                            },
                             `${resolvePlaceNameById(tr.fromId) || '?'} → ${resolvePlaceNameById(tr.toId) || '?'}`
                         ),
                         displayWhen &&
-                            React.createElement(
-                                'span',
-                                { className: 'text-sm text-gray-600' },
-                                displayWhen
-                            )
+                        React.createElement(
+                            'span', {
+                                className: 'text-sm text-gray-600'
+                            },
+                            displayWhen
+                        )
                     );
                 })(),
                 React.createElement(
-                    'div',
-                    { className: 'space-y-2 mb-4' },
+                    'div', {
+                        className: 'space-y-2 mb-4'
+                    },
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => {
-                                const t = transferActionModal.transfer;                                
+                                const t = transferActionModal.transfer;
                                 let transferToEdit = t;
-                                let existingStops = [];    
+                                let existingStops = [];
                                 if (t._parentKey) {
                                     const parent = savedTransfers.find((s) => s.key === t._parentKey);
                                     if (parent) {
@@ -13394,15 +13128,13 @@ const TransportApp = ({ userProfileData }) => {
                                     }
                                 } else if (Array.isArray(t.intermediateStops)) {
                                     existingStops = [...t.intermediateStops];
-                                }    
+                                }
                                 const existingStopTypes = existingStops.map((stopName) => {
                                     const place = (allPlacesRef.current || []).find(
                                         (p) => String(p.name || '').trim() === String(stopName || '').trim()
                                     );
-                                
                                     return place?.type || 'zastavka';
                                 });
-
                                 setEditingTransfer(transferToEdit);
                                 setEditingTransferStops(existingStops);
                                 setEditingTransferStopTypes(existingStopTypes);
@@ -13410,26 +13142,29 @@ const TransportApp = ({ userProfileData }) => {
                             },
                             className: 'w-full text-left px-4 py-3 rounded-lg border-2 border-blue-200 bg-blue-50 hover:bg-blue-100 transition-colors flex items-center gap-3'
                         },
-                        React.createElement('i', { className: 'fa-solid fa-route text-blue-600 text-xl w-6 text-center' }),
+                        React.createElement('i', {
+                            className: 'fa-solid fa-route text-blue-600 text-xl w-6 text-center'
+                        }),
                         React.createElement(
-                            'div',
-                            { className: 'flex-1' },
-                            React.createElement('div', { className: 'font-semibold text-gray-800' }, 'Upraviť presun'),
-                            React.createElement('div', { className: 'text-xs text-gray-500' }, 'Rozdeliť trasu na viac segmentov')
+                            'div', {
+                                className: 'flex-1'
+                            },
+                            React.createElement('div', {
+                                className: 'font-semibold text-gray-800'
+                            }, 'Upraviť presun'),
+                            React.createElement('div', {
+                                className: 'text-xs text-gray-500'
+                            }, 'Rozdeliť trasu na viac segmentov')
                         )
                     ),
                     (() => {
                         const matchingBusRows = findMatchingBusRows(transferActionModal.transfer);
-
                         const hasMatches = Array.isArray(matchingBusRows) && matchingBusRows.length > 0;
-
                         if (!hasMatches) {
                             return null;
                         }
-
                         return React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 type: 'button',
                                 onClick: () => {
                                     const transferToAssign = transferActionModal.transfer;
@@ -13442,41 +13177,56 @@ const TransportApp = ({ userProfileData }) => {
                                 },
                                 className: 'w-full text-left px-4 py-3 rounded-lg border-2 border-amber-200 bg-amber-50 hover:bg-amber-100 transition-colors flex items-center gap-3'
                             },
-                            React.createElement('i', { className: 'fa-solid fa-bus text-amber-600 text-xl w-6 text-center' }),
+                            React.createElement('i', {
+                                className: 'fa-solid fa-bus text-amber-600 text-xl w-6 text-center'
+                            }),
                             React.createElement(
-                                'div',
-                                { className: 'flex-1' },
-                                React.createElement('div', { className: 'font-semibold text-gray-800' }, 'Priradiť presun k autobusu'),
-                                React.createElement('div', { className: 'text-xs text-gray-500' }, 'Vytvoriť riadok v plánovaní autobusu')
+                                'div', {
+                                    className: 'flex-1'
+                                },
+                                React.createElement('div', {
+                                    className: 'font-semibold text-gray-800'
+                                }, 'Priradiť presun k autobusu'),
+                                React.createElement('div', {
+                                    className: 'text-xs text-gray-500'
+                                }, 'Vytvoriť riadok v plánovaní autobusu')
                             )
                         );
                     })(),
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => {
                                 const t = transferActionModal.transfer;
-                                setSetWalkingConfirmModal({ transfer: t });
+                                setSetWalkingConfirmModal({
+                                    transfer: t
+                                });
                                 setTransferActionModal(null);
                             },
                             className: 'w-full text-left px-4 py-3 rounded-lg border-2 border-emerald-200 bg-emerald-50 hover:bg-emerald-100 transition-colors flex items-center gap-3'
                         },
-                        React.createElement('i', { className: 'fa-solid fa-person-walking text-emerald-600 text-xl w-6 text-center' }),
+                        React.createElement('i', {
+                            className: 'fa-solid fa-person-walking text-emerald-600 text-xl w-6 text-center'
+                        }),
                         React.createElement(
-                            'div',
-                            { className: 'flex-1' },
-                            React.createElement('div', { className: 'font-semibold text-gray-800' }, 'Nastaviť presun peši'),
-                            React.createElement('div', { className: 'text-xs text-gray-500' }, 'Označiť, že tím ide peši')
+                            'div', {
+                                className: 'flex-1'
+                            },
+                            React.createElement('div', {
+                                className: 'font-semibold text-gray-800'
+                            }, 'Nastaviť presun peši'),
+                            React.createElement('div', {
+                                className: 'text-xs text-gray-500'
+                            }, 'Označiť, že tím ide peši')
                         )
                     )
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-end' },
+                    'div', {
+                        className: 'flex justify-end'
+                    },
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => setTransferActionModal(null),
                             className: 'px-4 py-2 rounded-lg border-2 border-gray-300 text-gray-700 font-medium hover:bg-gray-100 transition-colors'
@@ -13489,7 +13239,6 @@ const TransportApp = ({ userProfileData }) => {
         showAssignBusModal && assignBusTransfer && (() => {
             const parentKey = assignBusTransfer._parentKey || assignBusTransfer.key;
             const currentParent = savedTransfers.find((s) => s.key === parentKey);
-            
             const currentTransfer = (() => {
                 if (!currentParent) return assignBusTransfer;
                 if (assignBusTransfer._parentKey) {
@@ -13509,10 +13258,9 @@ const TransportApp = ({ userProfileData }) => {
                     ...assignBusTransfer,
                     segments: currentParent.segments,
                 };
-            })();        
+            })();
             return React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'fixed inset-0 bg-black/50 flex items-center justify-center z-[100001] p-4',
                     onClick: () => {
                         setShowAssignBusModal(false);
@@ -13520,28 +13268,31 @@ const TransportApp = ({ userProfileData }) => {
                     },
                 },
                 React.createElement(
-                    'div',
-                    {
+                    'div', {
                         className: 'bg-white rounded-xl shadow-2xl max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto',
                         onClick: (e) => e.stopPropagation()
                     },
                     React.createElement(
-                        'div',
-                        { className: 'flex items-start gap-3 mb-4' },
+                        'div', {
+                            className: 'flex items-start gap-3 mb-4'
+                        },
                         React.createElement('i', {
                             className: 'fa-solid fa-bus text-amber-600 text-2xl mt-0.5'
                         }),
                         React.createElement(
-                            'div',
-                            { className: 'flex-1' },
+                            'div', {
+                                className: 'flex-1'
+                            },
                             React.createElement(
-                                'h3',
-                                { className: 'text-lg font-semibold text-gray-800' },
+                                'h3', {
+                                    className: 'text-lg font-semibold text-gray-800'
+                                },
                                 'Priradiť presun k autobusu'
                             ),
                             React.createElement(
-                                'p',
-                                { className: 'text-xs text-gray-500 mt-0.5' },
+                                'p', {
+                                    className: 'text-xs text-gray-500 mt-0.5'
+                                },
                                 'Zobrazujú sa len autobusy s riadkom, ktorý zodpovedá trase a času presunu.'
                             )
                         )
@@ -13553,15 +13304,14 @@ const TransportApp = ({ userProfileData }) => {
                             const parentRec = savedTransfersRef.current.find((s) => s.key === tr._parentKey);
                             const segFromId = tr.fromId || null;
                             const segToId = tr.toId || null;
-        
                             const parentSeg = (() => {
                                 if (!parentRec || !Array.isArray(parentRec.segments)) return null;
                                 if (!segFromId || !segToId) return null;
                                 const idx = findSegmentIndex(parentRec.segments, segFromId, segToId);
                                 return idx !== -1 ? parentRec.segments[idx] : null;
                             })();
-                            if (parentSeg && parentSeg.busId && parentSeg.boardingRowId && parentSeg.alightingRowId
-                                && parentSeg.startTs != null && parentSeg.endTs != null && parentSeg.endTs > parentSeg.startTs) {
+                            if (parentSeg && parentSeg.busId && parentSeg.boardingRowId && parentSeg.alightingRowId &&
+                                parentSeg.startTs != null && parentSeg.endTs != null && parentSeg.endTs > parentSeg.startTs) {
                                 displayWhen = `${formatTsLocal(parentSeg.startTs)} – ${formatTsLocal(parentSeg.endTs)}`;
                             }
                             if (!displayWhen) {
@@ -13599,7 +13349,7 @@ const TransportApp = ({ userProfileData }) => {
                                     displayWhen = `${formatTsLocal(provisional.startTs)} – ${formatTsLocal(provisional.endTs)}`;
                                 }
                             }
-                        }        
+                        }
                         const counts = getTeamCountsForTransfer(tr.category, tr.teamName);
                         let membersCount = null;
                         let membersTitle = '';
@@ -13617,66 +13367,78 @@ const TransportApp = ({ userProfileData }) => {
                                 membersCount = avg;
                                 membersTitle = `Priemer členov tímu v kategórii ${tr.category} (zaokrúhlené nahor)`;
                             }
-                        }        
+                        }
                         const transportColor = getTransportColorForCategory(tr.category);
-                        const boxBg = transportColor ? lightenHex(transportColor, 0.15) : null;        
+                        const boxBg = transportColor ? lightenHex(transportColor, 0.15) : null;
                         return React.createElement(
-                            'div',
-                            {
+                            'div', {
                                 className: 'mb-4 text-sm text-gray-700 flex flex-col leading-snug rounded-md px-3 py-2',
                                 style: {
                                     position: 'relative',
                                     borderLeft: transportColor ? `6px solid ${transportColor}` : '2px solid #c4b5fd',
-                                    ...(boxBg ? { backgroundColor: boxBg } : { backgroundColor: '#f5f3ff' }),
+                                    ...(boxBg ? {
+                                        backgroundColor: boxBg
+                                    } : {
+                                        backgroundColor: '#f5f3ff'
+                                    }),
                                 },
                             },
                             React.createElement(
-                                'div',
-                                { className: 'flex flex-wrap items-center gap-x-2 gap-y-1' },
+                                'div', {
+                                    className: 'flex flex-wrap items-center gap-x-2 gap-y-1'
+                                },
                                 tr.teamName &&
-                                    React.createElement(
-                                        'span',
-                                        {
-                                            className: 'text-sm font-semibold',
-                                            style: { color: transportColor || '#5b21b6' },
-                                            title: 'Tím',
+                                React.createElement(
+                                    'span', {
+                                        className: 'text-sm font-semibold',
+                                        style: {
+                                            color: transportColor || '#5b21b6'
                                         },
-                                        tr.teamName
-                                    ),
+                                        title: 'Tím',
+                                    },
+                                    tr.teamName
+                                ),
                                 membersCount != null &&
-                                    React.createElement(
-                                        'span',
-                                        {
-                                            className: 'text-sm font-semibold',
-                                            style: { color: transportColor || '#5b21b6' },
-                                            title: membersTitle,
+                                React.createElement(
+                                    'span', {
+                                        className: 'text-sm font-semibold',
+                                        style: {
+                                            color: transportColor || '#5b21b6'
                                         },
-                                        `• ${membersCount} členov`
-                                    )
+                                        title: membersTitle,
+                                    },
+                                    `• ${membersCount} členov`
+                                )
                             ),
                             React.createElement(
-                                'span',
-                                { className: 'text-sm text-gray-900 font-medium' },
+                                'span', {
+                                    className: 'text-sm text-gray-900 font-medium'
+                                },
                                 `${resolvePlaceNameById(tr.fromId) || '?'} → ${resolvePlaceNameById(tr.toId) || '?'}`
-                            ), 
+                            ),
                             displayWhen &&
-                                React.createElement(
-                                    'span',
-                                    { className: 'text-sm text-gray-600' },
-                                    displayWhen
-                                )
+                            React.createElement(
+                                'span', {
+                                    className: 'text-sm text-gray-600'
+                                },
+                                displayWhen
+                            )
                         );
                     })(),
                     (() => {
-                        const currentMatches = findMatchingBusRows(currentTransfer);        
+                        const currentMatches = findMatchingBusRows(currentTransfer);
                         if (currentMatches.length === 0) {
                             return React.createElement(
-                                'div',
-                                { className: 'mb-4 p-4 bg-red-50 border border-red-200 rounded-lg text-sm' },
+                                'div', {
+                                    className: 'mb-4 p-4 bg-red-50 border border-red-200 rounded-lg text-sm'
+                                },
                                 React.createElement(
-                                    'p',
-                                    { className: 'text-red-700 flex items-start gap-2' },
-                                    React.createElement('i', { className: 'fa-solid fa-triangle-exclamation mt-0.5' }),
+                                    'p', {
+                                        className: 'text-red-700 flex items-start gap-2'
+                                    },
+                                    React.createElement('i', {
+                                        className: 'fa-solid fa-triangle-exclamation mt-0.5'
+                                    }),
                                     React.createElement(
                                         'span',
                                         null,
@@ -13685,18 +13447,21 @@ const TransportApp = ({ userProfileData }) => {
                                     )
                                 )
                             );
-                        }        
+                        }
                         return React.createElement(
-                            'div',
-                            { className: 'mb-4' },
+                            'div', {
+                                className: 'mb-4'
+                            },
                             React.createElement(
-                                'label',
-                                { className: 'block text-sm font-medium text-gray-700 mb-2' },
+                                'label', {
+                                    className: 'block text-sm font-medium text-gray-700 mb-2'
+                                },
                                 'Vyberte autobus / trasu:'
                             ),
                             React.createElement(
-                                'ul',
-                                { className: 'space-y-2' },
+                                'ul', {
+                                    className: 'space-y-2'
+                                },
                                 (() => {
                                     const normalizeTeamNameForCompare = (name) => {
                                         if (!name) return '';
@@ -13707,27 +13472,23 @@ const TransportApp = ({ userProfileData }) => {
                                             .replace(/[\u0300-\u036f]/g, '')
                                             .replace(/\s+/g, ' ');
                                     };
-
                                     const currentTransferTeamName = String(currentTransfer.teamName || '').trim();
                                     const currentTransferCategory = cleanCategory(currentTransfer.category || '');
                                     const currentTransferDayKey = currentTransfer.dayKey || null;
-
                                     const getTeamLastChar = (teamName) => {
                                         if (!teamName) return null;
                                         const m = /([A-ZÁ-Ž])(?=[^A-ZÁ-Ž]*$)/.exec(String(teamName).trim().toUpperCase());
                                         return m ? m[1] : null;
                                     };
-
                                     const currentTeamLastChar = getTeamLastChar(currentTransferTeamName);
-
                                     const isTeamSuperstructure = (teamName, category) => {
                                         if (!teamName) return false;
                                         const tnNorm = normalizeTeamNameForCompare(teamName);
                                         if (!tnNorm) return false;
                                         const cat = cleanCategory(category || '');
                                         const info = (teamsArrivalBufferRef.current || []).find(
-                                            (t) => cleanCategory(t.category) === cat
-                                                && normalizeTeamNameForCompare(t.teamName) === tnNorm
+                                            (t) => cleanCategory(t.category) === cat &&
+                                            normalizeTeamNameForCompare(t.teamName) === tnNorm
                                         );
                                         if (info && info.isSuperstructure === true) return true;
                                         if (!info) return true;
@@ -13735,22 +13496,27 @@ const TransportApp = ({ userProfileData }) => {
                                         if (/\d[A-ZÁ-Ž]\s*$/.test(String(teamName).trim())) return true;
                                         return false;
                                     };
-
                                     const matchesWithPreferredFlag = currentMatches.map((m) => {
                                         let isPreferred = false;
                                         try {
-                                            if (!currentTeamLastChar) return { match: m, isPreferred: false };
-                                            if (!currentTransferDayKey) return { match: m, isPreferred: false };
-                                            if (!m || !m.bus || !m.trip) return { match: m, isPreferred: false };
-
+                                            if (!currentTeamLastChar) return {
+                                                match: m,
+                                                isPreferred: false
+                                            };
+                                            if (!currentTransferDayKey) return {
+                                                match: m,
+                                                isPreferred: false
+                                            };
+                                            if (!m || !m.bus || !m.trip) return {
+                                                match: m,
+                                                isPreferred: false
+                                            };
                                             const busId = m.bus.id;
                                             const dayKey = m.trip.dayKey;
-
                                             (savedTransfersRef.current || []).forEach((parent) => {
                                                 if (isPreferred) return;
                                                 if (parent.dayKey !== dayKey) return;
                                                 if (parent.isWalking === true) return;
-
                                                 const parentCategory = cleanCategory(parent.category || '');
                                                 let parentTeamName = String(parent.teamName || '').trim();
                                                 if (!parentTeamName && parent.teamUid != null && parent.teamIndex != null) {
@@ -13759,32 +13525,28 @@ const TransportApp = ({ userProfileData }) => {
                                                     if (info && info.teamName) parentTeamName = info.teamName;
                                                 }
                                                 if (!parentTeamName) return;
-
                                                 if (!isTeamSuperstructure(parentTeamName, parentCategory)) return;
-
                                                 const parentLastChar = getTeamLastChar(parentTeamName);
                                                 if (!parentLastChar || parentLastChar !== currentTeamLastChar) return;
-
                                                 const hasSegmentOnBus = (parent.segments || []).some((seg) => {
                                                     if (!seg) return false;
                                                     if (seg.isWalking === true) return false;
                                                     if (seg.busId !== busId) return false;
                                                     return !!(seg.boardingRowId && seg.alightingRowId);
                                                 });
-
                                                 if (hasSegmentOnBus) {
                                                     isPreferred = true;
                                                 }
                                             });
-                                        } catch (e) {
-                                        }
-                                        return { match: m, isPreferred };
+                                        } catch (e) {}
+                                        return {
+                                            match: m,
+                                            isPreferred
+                                        };
                                     });
-
-                                    if (!assignBusSelectedKey) {                                    
+                                    if (!assignBusSelectedKey) {
                                         const currentHeaderTeamName = String(currentTransfer.teamName || '').trim();
                                         const currentHeaderCategory = cleanCategory(currentTransfer.category || '');
-                                    
                                         const parentTeamNamesForCurrentTransfer = (() => {
                                             if (!currentHeaderTeamName) return new Set();
                                             const set = new Set();
@@ -13802,30 +13564,43 @@ const TransportApp = ({ userProfileData }) => {
                                             });
                                             if (set.size === 0) set.add(currentHeaderTeamName);
                                             return set;
-                                        })();                                    
-                                        const matchingKeys = [];                                    
-                                        const matchesWithRowMatch = matchesWithPreferredFlag.map(({ match: m, isPreferred }) => {
-                                            if (!m || !m.bus || !m.trip) return { match: m, isPreferred, rowMatches: false };
-                                    
+                                        })();
+                                        const matchingKeys = [];
+                                        const matchesWithRowMatch = matchesWithPreferredFlag.map(({
+                                            match: m,
+                                            isPreferred
+                                        }) => {
+                                            if (!m || !m.bus || !m.trip) return {
+                                                match: m,
+                                                isPreferred,
+                                                rowMatches: false
+                                            };
                                             const busId = m.bus.id;
                                             const dayKey = m.trip.dayKey;
-                                            if (!busId || !dayKey) return { match: m, isPreferred, rowMatches: false };
-                                    
+                                            if (!busId || !dayKey) return {
+                                                match: m,
+                                                isPreferred,
+                                                rowMatches: false
+                                            };
                                             const boardingRow = m.boardingRow;
                                             const alightingRow = m.alightingRow;
-                                            if (!boardingRow || !alightingRow) return { match: m, isPreferred, rowMatches: false };
-                                    
+                                            if (!boardingRow || !alightingRow) return {
+                                                match: m,
+                                                isPreferred,
+                                                rowMatches: false
+                                            };
                                             const bOrder = parseOrderFromRowId(boardingRow.rowId);
                                             const aOrder = parseOrderFromRowId(alightingRow.rowId);
-                                            if (bOrder == null || aOrder == null) return { match: m, isPreferred, rowMatches: false };
-                                    
+                                            if (bOrder == null || aOrder == null) return {
+                                                match: m,
+                                                isPreferred,
+                                                rowMatches: false
+                                            };
                                             const teamsAtBoarding = new Set();
                                             const teamsAtAlighting = new Set();
-                                    
                                             (savedTransfersRef.current || []).forEach((parent) => {
                                                 if (parent.dayKey !== dayKey) return;
                                                 if (parent.isWalking === true) return;
-                                    
                                                 const effectiveCategory = cleanCategory(parent.category || '');
                                                 let effectiveTeamName = String(parent.teamName || '').trim();
                                                 if (!effectiveTeamName && parent.teamUid != null && parent.teamIndex != null) {
@@ -13841,40 +13616,31 @@ const TransportApp = ({ userProfileData }) => {
                                                     }
                                                 }
                                                 if (!effectiveTeamName) return;
-                                    
                                                 const teamKeyStr = `${effectiveTeamName}|${effectiveCategory}`;
-                                    
                                                 (parent.segments || []).forEach((seg) => {
                                                     if (seg.busId !== busId) return;
                                                     if (seg.isWalking === true) return;
-                                    
                                                     const segBOrder = parseOrderFromRowId(seg.boardingRowId);
                                                     const segAOrder = parseOrderFromRowId(seg.alightingRowId);
                                                     if (segBOrder == null || segAOrder == null) return;
-                                    
                                                     const isAtBoarding =
                                                         (segBOrder === bOrder) ||
                                                         (segBOrder < bOrder && segAOrder > bOrder);
                                                     if (isAtBoarding) teamsAtBoarding.add(teamKeyStr);
-                                    
                                                     const isAtAlighting =
                                                         (segAOrder === aOrder) ||
                                                         (segBOrder < aOrder && segAOrder > aOrder);
                                                     if (isAtAlighting) teamsAtAlighting.add(teamKeyStr);
                                                 });
                                             });
-                                    
                                             const teamsInTooltip = new Set([...teamsAtBoarding, ...teamsAtAlighting]);
-                                    
                                             let rowMatches = false;
-                                    
                                             for (const teamKeyStr of teamsInTooltip) {
                                                 const parts = String(teamKeyStr).split('|');
                                                 const fullTeamName = (parts[0] || '').trim();
                                                 const cat = cleanCategory(parts[1] || '');
                                                 if (!fullTeamName) continue;
                                                 if (cat !== currentHeaderCategory) continue;
-                                    
                                                 for (const parentTeamName of parentTeamNamesForCurrentTransfer) {
                                                     if (fullTeamName === parentTeamName) {
                                                         rowMatches = true;
@@ -13883,7 +13649,6 @@ const TransportApp = ({ userProfileData }) => {
                                                 }
                                                 if (rowMatches) break;
                                             }
-                                    
                                             if (rowMatches) {
                                                 matchingKeys.push({
                                                     busId,
@@ -13893,15 +13658,13 @@ const TransportApp = ({ userProfileData }) => {
                                                     key: `${m.bus.id}|${m.boardingRow?.id || ''}|${m.alightingRow?.id || ''}|${m.side}`,
                                                 });
                                             }
-                                    
-                                            return { match: m, isPreferred, rowMatches };
+                                            return {
+                                                match: m,
+                                                isPreferred,
+                                                rowMatches
+                                            };
                                         });
-                                    
                                         if (matchingKeys.length > 0) {
-                                            // NOVÉ: Namiesto výberu prvého "preferred" matchu vyberieme ten
-                                            // s NAJKRATŠOU jazdnou dobou (rozdiel medzi nástupom a výstupom).
-                                            // Ak má viac matchov rovnakú (najkratšiu) dobu, uprednostníme
-                                            // preferred match (superstructure tím) – inak prvý v poradí.
                                             const computeMatchDuration = (matchItem) => {
                                                 if (!matchItem || !matchItem.match) return Number.POSITIVE_INFINITY;
                                                 const m = matchItem.match;
@@ -13917,23 +13680,16 @@ const TransportApp = ({ userProfileData }) => {
                                                 if (diff < 0) diff += 24 * 60;
                                                 return diff > 0 ? diff : Number.POSITIVE_INFINITY;
                                             };
-                                        
-                                            // Kandidáti, ktorí zodpovedajú riadku (rowMatches === true)
                                             const rowMatchCandidates = matchesWithRowMatch.filter(
                                                 (item) => item.rowMatches && item.match
                                             );
-                                        
-                                            // Zoradiť podľa: 1) najkratšia jazdná doba, 2) preferred (superstructure), 3) pôvodné poradie
                                             const sortedCandidates = [...rowMatchCandidates].sort((a, b) => {
                                                 const durA = computeMatchDuration(a);
                                                 const durB = computeMatchDuration(b);
                                                 if (durA !== durB) return durA - durB;
-                                                // Rovnaká doba – uprednostniť preferred (superstructure)
                                                 if (a.isPreferred !== b.isPreferred) return a.isPreferred ? -1 : 1;
                                                 return 0;
                                             });
-                                        
-                                            // Fallback: ak žiadny rowMatch nie je, použi preferred match alebo prvý
                                             let chosen = sortedCandidates[0] || null;
                                             if (!chosen) {
                                                 const preferredMatch = matchesWithRowMatch.find(
@@ -13941,7 +13697,6 @@ const TransportApp = ({ userProfileData }) => {
                                                 );
                                                 chosen = preferredMatch || matchesWithRowMatch.find((item) => item.match);
                                             }
-                                        
                                             if (chosen && chosen.match) {
                                                 const dm = chosen.match;
                                                 const defaultKey = `${dm.bus.id}|${dm.boardingRow?.id || ''}|${dm.alightingRow?.id || ''}|${dm.side}`;
@@ -13951,21 +13706,23 @@ const TransportApp = ({ userProfileData }) => {
                                             }
                                         }
                                     }
-
-                                    return matchesWithPreferredFlag.map(({ match: m, isPreferred }) => {
+                                    return matchesWithPreferredFlag.map(({
+                                        match: m,
+                                        isPreferred
+                                    }) => {
                                         if (!m || !m.bus || !m.trip) {
                                             return null;
-                                        }        
+                                        }
                                         const key = `${m.bus.id}|${m.boardingRow?.id || ''}|${m.alightingRow?.id || ''}|${m.side}`;
-                                        const isSelected = assignBusSelectedKey === key;        
+                                        const isSelected = assignBusSelectedKey === key;
                                         const hasBoarding = !!m.boardingRow;
-                                        const hasAlighting = !!m.alightingRow;        
+                                        const hasAlighting = !!m.alightingRow;
                                         return React.createElement(
-                                            'li',
-                                            { key },
+                                            'li', {
+                                                key
+                                            },
                                             React.createElement(
-                                                'button',
-                                                {
+                                                'button', {
                                                     type: 'button',
                                                     onClick: () => setAssignBusSelectedKey(key),
                                                     className: `w-full text-left px-3 py-2 rounded-lg border-2 transition-colors ${
@@ -13975,22 +13732,24 @@ const TransportApp = ({ userProfileData }) => {
                                                     }`
                                                 },
                                                 React.createElement(
-                                                    'div',
-                                                    { className: 'flex items-center justify-between gap-2' },
+                                                    'div', {
+                                                        className: 'flex items-center justify-between gap-2'
+                                                    },
                                                     React.createElement(
-                                                        'div',
-                                                        { className: 'flex-1' },
+                                                        'div', {
+                                                            className: 'flex-1'
+                                                        },
                                                         React.createElement(
-                                                            'div',
-                                                            { className: 'flex-1' },
+                                                            'div', {
+                                                                className: 'flex-1'
+                                                            },
                                                             React.createElement(
-                                                                'div',
-                                                                { className: 'font-semibold text-gray-800 text-sm flex items-center gap-2 flex-wrap' },
+                                                                'div', {
+                                                                    className: 'font-semibold text-gray-800 text-sm flex items-center gap-2 flex-wrap'
+                                                                },
                                                                 m.bus.name,
                                                             ),
                                                             (() => {
-                                                                // Zostav zoznam všetkých zastávok, cez ktoré bus prechádza
-                                                                // (od boardingRow až po alightingRow vrátane oboch).
                                                                 const stopsThrough = (() => {
                                                                     const rowsInTrip = Array.isArray(m.trip?.rows) ? m.trip.rows : [];
                                                                     const boardingRow = m.boardingRow;
@@ -13998,126 +13757,117 @@ const TransportApp = ({ userProfileData }) => {
                                                                     if (!boardingRow || !alightingRow || rowsInTrip.length === 0) {
                                                                         return [];
                                                                     }
-                                                        
                                                                     const bOrder = parseOrderFromRowId(boardingRow.rowId);
                                                                     const aOrder = parseOrderFromRowId(alightingRow.rowId);
                                                                     if (bOrder == null || aOrder == null) return [];
-                                                        
                                                                     const sortedRows = [...rowsInTrip]
                                                                         .slice()
                                                                         .sort((x, y) => (x.order || 0) - (y.order || 0));
-                                                        
                                                                     const out = [];
                                                                     sortedRows.forEach((row) => {
                                                                         const order = parseOrderFromRowId(row.rowId);
                                                                         if (order == null) return;
                                                                         if (order < bOrder || order > aOrder) return;
-                                                        
-                                                                        const fromName = row.placeFrom
-                                                                            || (placesMapRef.current[row.placeFromId] || '')
-                                                                            || resolvePlaceNameById(row.placeFromId) || '';
-                                                                        const toName = row.placeTo
-                                                                            || (placesMapRef.current[row.placeToId] || '')
-                                                                            || resolvePlaceNameById(row.placeToId) || '';
-                                                        
+                                                                        const fromName = row.placeFrom ||
+                                                                            (placesMapRef.current[row.placeFromId] || '') ||
+                                                                            resolvePlaceNameById(row.placeFromId) || '';
+                                                                        const toName = row.placeTo ||
+                                                                            (placesMapRef.current[row.placeToId] || '') ||
+                                                                            resolvePlaceNameById(row.placeToId) || '';
                                                                         if (fromName) out.push(fromName);
                                                                         if (toName) out.push(toName);
                                                                     });
-                                                        
-                                                                    // Deduplikácia po sebe idúcich rovnakých názvov
                                                                     const dedup = [];
                                                                     out.forEach((name) => {
                                                                         if (!name) return;
                                                                         if (dedup.length > 0 && dedup[dedup.length - 1] === name) return;
                                                                         dedup.push(name);
                                                                     });
-                                                        
                                                                     return dedup;
                                                                 })();
-                                                        
-                                                                const tooltipText = stopsThrough.length > 0
-                                                                    ? stopsThrough.join(' → ')
-                                                                    : `${m.trip.fromPlace} → ${m.trip.toPlace}`;
-                                                        
+                                                                const tooltipText = stopsThrough.length > 0 ?
+                                                                    stopsThrough.join(' → ') :
+                                                                    `${m.trip.fromPlace} → ${m.trip.toPlace}`;
                                                                 return React.createElement(
-                                                                    'div',
-                                                                    {
+                                                                    'div', {
                                                                         className: 'text-xs text-gray-600 mt-0.5 relative group/busroute inline-block',
                                                                     },
                                                                     React.createElement(
-                                                                        'span',
-                                                                        { className: 'cursor-pointer' },
+                                                                        'span', {
+                                                                            className: 'cursor-pointer'
+                                                                        },
                                                                         `${m.trip.fromPlace} → ${m.trip.toPlace}`
                                                                     ),
                                                                     stopsThrough.length > 1 &&
-                                                                        React.createElement(
-                                                                            'div',
-                                                                            {
-                                                                                className:
-                                                                                    'absolute z-[9999] left-0 bottom-full mb-2 ' +
-                                                                                    'hidden group-hover/busroute:block ' +
-                                                                                    'bg-gray-900 text-white text-[11px] rounded-md shadow-xl px-2.5 py-2 ' +
-                                                                                    'whitespace-normal pointer-events-none',
-                                                                                style: { minWidth: '180px', maxWidth: '360px' },
+                                                                    React.createElement(
+                                                                        'div', {
+                                                                            className: 'absolute z-[9999] left-0 bottom-full mb-2 ' +
+                                                                                'hidden group-hover/busroute:block ' +
+                                                                                'bg-gray-900 text-white text-[11px] rounded-md shadow-xl px-2.5 py-2 ' +
+                                                                                'whitespace-normal pointer-events-none',
+                                                                            style: {
+                                                                                minWidth: '180px',
+                                                                                maxWidth: '360px'
                                                                             },
-                                                                            // NOVÉ: Prvý riadok tooltipu – názov autobusu
-                                                                            React.createElement(
-                                                                                'div',
-                                                                                {
-                                                                                    className: 'font-bold mb-1 text-white flex items-center gap-1.5 border-b border-gray-700 pb-1',
-                                                                                },
-                                                                                m.bus.name
-                                                                            ),
-                                                                            // Hlavička zoznamu zastávok
-                                                                            React.createElement(
-                                                                                'div',
-                                                                                { className: 'font-semibold mb-1 text-gray-200' },
-                                                                                `Zastávky (${stopsThrough.length}):`
-                                                                            ),
-                                                                            React.createElement(
-                                                                                'ul',
-                                                                                { className: 'space-y-0.5' },
-                                                                                stopsThrough.map((name, idx) =>
-                                                                                    React.createElement(
-                                                                                        'li',
-                                                                                        {
-                                                                                            key: `stop-${idx}`,
-                                                                                            className: 'flex items-start gap-1.5',
-                                                                                        },
-                                                                                        React.createElement('span', {
-                                                                                            className: 'inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 flex-shrink-0 mt-1',
-                                                                                        }),
-                                                                                        React.createElement('span', null, name)
-                                                                                    )
+                                                                        },
+                                                                        React.createElement(
+                                                                            'div', {
+                                                                                className: 'font-bold mb-1 text-white flex items-center gap-1.5 border-b border-gray-700 pb-1',
+                                                                            },
+                                                                            m.bus.name
+                                                                        ),
+                                                                        React.createElement(
+                                                                            'div', {
+                                                                                className: 'font-semibold mb-1 text-gray-200'
+                                                                            },
+                                                                            `Zastávky (${stopsThrough.length}):`
+                                                                        ),
+                                                                        React.createElement(
+                                                                            'ul', {
+                                                                                className: 'space-y-0.5'
+                                                                            },
+                                                                            stopsThrough.map((name, idx) =>
+                                                                                React.createElement(
+                                                                                    'li', {
+                                                                                        key: `stop-${idx}`,
+                                                                                        className: 'flex items-start gap-1.5',
+                                                                                    },
+                                                                                    React.createElement('span', {
+                                                                                        className: 'inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 flex-shrink-0 mt-1',
+                                                                                    }),
+                                                                                    React.createElement('span', null, name)
                                                                                 )
-                                                                            ),
-                                                                            React.createElement('div', {
-                                                                                className:
-                                                                                    'absolute left-4 top-full w-0 h-0 ' +
-                                                                                    'border-l-4 border-r-4 border-t-4 ' +
-                                                                                    'border-l-transparent border-r-transparent border-t-gray-900',
-                                                                                style: { marginTop: '-1px' },
-                                                                            })
-                                                                        )
+                                                                            )
+                                                                        ),
+                                                                        React.createElement('div', {
+                                                                            className: 'absolute left-4 top-full w-0 h-0 ' +
+                                                                                'border-l-4 border-r-4 border-t-4 ' +
+                                                                                'border-l-transparent border-r-transparent border-t-gray-900',
+                                                                            style: {
+                                                                                marginTop: '-1px'
+                                                                            },
+                                                                        })
+                                                                    )
                                                                 );
                                                             })(),
                                                             React.createElement(
-                                                                'div',
-                                                                { className: 'text-xs text-gray-500 mt-0.5' },
+                                                                'div', {
+                                                                    className: 'text-xs text-gray-500 mt-0.5'
+                                                                },
                                                                 `Odchod: ${m.boardingTime || '—'}${m.alightingTime ? ` · Príchod: ${m.alightingTime}` : ''}`
                                                             )
                                                         )
                                                     ),
                                                     React.createElement(
-                                                        'div',
-                                                        { className: 'flex flex-row items-center gap-6 text-xs font-semibold' },
+                                                        'div', {
+                                                            className: 'flex flex-row items-center gap-6 text-xs font-semibold'
+                                                        },
                                                         (() => {
                                                             const busId = m.bus.id;
                                                             const dayKey = m.trip?.dayKey;
                                                             const boardingRow = m.boardingRow;
                                                             const alightingRow = m.alightingRow;
                                                             if (!busId || !dayKey || !boardingRow || !alightingRow) return null;
-                                                
                                                             const computeTripDuration = () => {
                                                                 const timeRe = /^\d{1,2}:\d{2}$/;
                                                                 const boardStr = String(m.boardingTime || '').trim();
@@ -14129,52 +13879,37 @@ const TransportApp = ({ userProfileData }) => {
                                                                 if (diff < 0) diff += 24 * 60;
                                                                 return diff > 0 ? diff : null;
                                                             };
-                                                
                                                             const tripDurationMin = computeTripDuration();
-        
                                                             const computeBusOccupancy = () => {
                                                                 const bOrder = parseOrderFromRowId(boardingRow.rowId);
                                                                 const aOrder = parseOrderFromRowId(alightingRow.rowId);
                                                                 if (bOrder == null || aOrder == null) {
-                                                                    return { total: 0, teams: [] };
+                                                                    return {
+                                                                        total: 0,
+                                                                        teams: []
+                                                                    };
                                                                 }
-                                                            
-                                                                // NOVÉ: Zisti, či je tento riadok práve vybraný v modálnom okne.
-                                                                // Ak áno, priraďovaný tím sa ešte nenachádza v savedTransfers,
-                                                                // preto ho musíme do výpočtu pridať manuálne.
                                                                 const selectedKeyForThisMatch = `${m.bus.id}|${m.boardingRow?.id || ''}|${m.alightingRow?.id || ''}|${m.side}`;
                                                                 const isThisMatchSelected = assignBusSelectedKey === selectedKeyForThisMatch;
-                                                            
                                                                 const currentTransferCategory = cleanCategory(currentTransfer.category || '');
                                                                 const currentTransferTeamName = String(currentTransfer.teamName || '').trim();
                                                                 const currentTransferKeyStr = `${currentTransferTeamName}|${currentTransferCategory}`;
                                                                 const currentTransferMembers = getTeamMembersCount(currentTransferKeyStr);
-                                                            
-                                                                // Zoznam všetkých busRows pre daný bus a deň, zoradený podľa order
                                                                 const rowsKey = `${busId}|${dayKey}`;
                                                                 const rowsForBus = (busRows[rowsKey] || [])
                                                                     .slice()
                                                                     .sort((a, b) => (a.order || 0) - (b.order || 0));
-                                                            
-                                                                // Pre každý riadok na trase (od boardingRow po alightingRow vrátane)
-                                                                // vypočítame obsadenosť rovnakým spôsobom ako v renderBusRow
-                                                                // a vezmeme maximum.
                                                                 let maxTotal = 0;
                                                                 let maxTeams = [];
-                                                            
                                                                 for (const row of rowsForBus) {
                                                                     const currentOrder = parseOrderFromRowId(row.rowId);
                                                                     if (currentOrder == null) continue;
                                                                     if (currentOrder < bOrder) continue;
                                                                     if (currentOrder > aOrder) continue;
-                                                            
-                                                                    // Presne rovnaký výpočet ako v renderBusRow (stĺpec "Počet")
                                                                     const teamsAtThisStop = new Set();
-                                                            
                                                                     (savedTransfersRef.current || []).forEach((parent) => {
                                                                         if (parent.dayKey !== dayKey) return;
                                                                         if (parent.isWalking === true) return;
-                                                            
                                                                         const effectiveCategory = cleanCategory(parent.category || '');
                                                                         let effectiveTeamName = String(parent.teamName || '').trim();
                                                                         if (!effectiveTeamName && parent.teamUid != null && parent.teamIndex != null) {
@@ -14190,58 +13925,46 @@ const TransportApp = ({ userProfileData }) => {
                                                                             }
                                                                         }
                                                                         if (!effectiveTeamName) return;
-                                                            
                                                                         const teamKeyStr = `${effectiveTeamName}|${effectiveCategory}`;
-                                                            
                                                                         (parent.segments || []).forEach((seg) => {
                                                                             if (seg.busId !== busId) return;
                                                                             if (seg.isWalking === true) return;
-                                                            
                                                                             const segBOrder = parseOrderFromRowId(seg.boardingRowId);
                                                                             const segAOrder = parseOrderFromRowId(seg.alightingRowId);
                                                                             if (segBOrder == null || segAOrder == null) return;
-                                                            
                                                                             const isBoardingHere = (seg.boardingRowId === row.rowId) || (segBOrder === currentOrder);
                                                                             const isAlightingHere = (seg.alightingRowId === row.rowId) || (segAOrder === currentOrder);
                                                                             const isStillInBus = (segBOrder < currentOrder && segAOrder > currentOrder);
-                                                            
                                                                             if (isBoardingHere || isAlightingHere || isStillInBus) {
                                                                                 teamsAtThisStop.add(teamKeyStr);
                                                                             }
                                                                         });
                                                                     });
-                                                            
-                                                                    // NOVÉ: Ak je tento match práve vybraný, pridaj do výpočtu aj priraďovaný tím.
-                                                                    // Tím sa totiž ešte nenachádza v savedTransfers (priradí sa až po kliknutí na "Priradiť").
                                                                     if (isThisMatchSelected && currentTransferTeamName) {
                                                                         teamsAtThisStop.add(currentTransferKeyStr);
                                                                     }
-                                                            
                                                                     const totalAtThisStop = [...teamsAtThisStop].reduce(
                                                                         (sum, tk) => sum + getTeamMembersCount(tk),
                                                                         0
                                                                     );
-                                                            
                                                                     if (totalAtThisStop > maxTotal) {
                                                                         maxTotal = totalAtThisStop;
                                                                         maxTeams = [...teamsAtThisStop];
                                                                     }
                                                                 }
-                                                            
-                                                                return { total: maxTotal, teams: maxTeams };
+                                                                return {
+                                                                    total: maxTotal,
+                                                                    teams: maxTeams
+                                                                };
                                                             };
-                                                        
                                                             const occupancy = computeBusOccupancy();
                                                             const total = occupancy.total;
                                                             const teamsInBus = occupancy.teams;
-                                                        
                                                             const currentTransferKeyStr = `${String(currentTransfer.teamName || '').trim()}|${cleanCategory(currentTransfer.category || '')}`;
                                                             const teamsForTooltip = new Set(teamsInBus || []);
-                                                            
                                                             if (isSelected) {
                                                                 teamsForTooltip.add(currentTransferKeyStr);
                                                             }
-                                                        
                                                             const teamTooltipItems = [...teamsForTooltip]
                                                                 .map((tk) => {
                                                                     const parts = String(tk).split('|');
@@ -14251,93 +13974,106 @@ const TransportApp = ({ userProfileData }) => {
                                                                     const cleanTeamName = stripCategoryFromTeamName(tn, cat);
                                                                     const label = shortcut || cleanTeamName;
                                                                     const color = getCategoryTextColor(cat);
-                                                                    return { label, teamName: cleanTeamName, color };
+                                                                    return {
+                                                                        label,
+                                                                        teamName: cleanTeamName,
+                                                                        color
+                                                                    };
                                                                 })
                                                                 .filter((x) => !!x.label)
                                                                 .sort((a, b) => {
                                                                     const la = String(a.label || '').toLocaleUpperCase('sk-SK');
                                                                     const lb = String(b.label || '').toLocaleUpperCase('sk-SK');
-                                                                    if (la !== lb) return la.localeCompare(lb, 'sk', { sensitivity: 'base' });
+                                                                    if (la !== lb) return la.localeCompare(lb, 'sk', {
+                                                                        sensitivity: 'base'
+                                                                    });
                                                                     const ta = String(a.teamName || '').toLocaleUpperCase('sk-SK');
                                                                     const tb = String(b.teamName || '').toLocaleUpperCase('sk-SK');
-                                                                    return ta.localeCompare(tb, 'sk', { sensitivity: 'base' });
+                                                                    return ta.localeCompare(tb, 'sk', {
+                                                                        sensitivity: 'base'
+                                                                    });
                                                                 });
-                                                        
                                                             return React.createElement(
                                                                 React.Fragment,
                                                                 null,
                                                                 total > 0 &&
+                                                                React.createElement(
+                                                                    'span', {
+                                                                        className: 'relative flex items-center gap-1 text-blue-700 group/occupancy',
+                                                                    },
+                                                                    React.createElement('i', {
+                                                                        className: 'fa-solid fa-users'
+                                                                    }),
+                                                                    `${total}`,
                                                                     React.createElement(
-                                                                        'span',
-                                                                        {
-                                                                            className: 'relative flex items-center gap-1 text-blue-700 group/occupancy',
-                                                                        },
-                                                                        React.createElement('i', { className: 'fa-solid fa-users' }),
-                                                                        `${total}`,
-                                                                        React.createElement(
-                                                                            'div',
-                                                                            {
-                                                                                className:
-                                                                                    'absolute z-[9999] left-1/2 -translate-x-1/2 bottom-full mb-2 ' +
-                                                                                    'hidden group-hover/occupancy:block ' +
-                                                                                    'bg-gray-900 text-white text-[11px] rounded-md shadow-xl px-2.5 py-2 ' +
-                                                                                    'whitespace-nowrap pointer-events-none',
-                                                                                style: { minWidth: '140px' },
+                                                                        'div', {
+                                                                            className: 'absolute z-[9999] left-1/2 -translate-x-1/2 bottom-full mb-2 ' +
+                                                                                'hidden group-hover/occupancy:block ' +
+                                                                                'bg-gray-900 text-white text-[11px] rounded-md shadow-xl px-2.5 py-2 ' +
+                                                                                'whitespace-nowrap pointer-events-none',
+                                                                            style: {
+                                                                                minWidth: '140px'
                                                                             },
-                                                                            React.createElement(
-                                                                                'div',
-                                                                                { className: 'font-semibold mb-1 text-gray-200' },
-                                                                                `V autobuse: ${teamTooltipItems.length} ${formatTimovLabel(teamTooltipItems.length)}`
-                                                                            ),
-                                                                            React.createElement(
-                                                                                'ul',
-                                                                                { className: 'space-y-0.5' },
-                                                                                teamTooltipItems.map((item, idx) =>
-                                                                                    React.createElement(
-                                                                                        'li',
-                                                                                        {
-                                                                                            key: `occ-${idx}`,
-                                                                                            className: 'flex items-center gap-1.5',
+                                                                        },
+                                                                        React.createElement(
+                                                                            'div', {
+                                                                                className: 'font-semibold mb-1 text-gray-200'
+                                                                            },
+                                                                            `V autobuse: ${teamTooltipItems.length} ${formatTimovLabel(teamTooltipItems.length)}`
+                                                                        ),
+                                                                        React.createElement(
+                                                                            'ul', {
+                                                                                className: 'space-y-0.5'
+                                                                            },
+                                                                            teamTooltipItems.map((item, idx) =>
+                                                                                React.createElement(
+                                                                                    'li', {
+                                                                                        key: `occ-${idx}`,
+                                                                                        className: 'flex items-center gap-1.5',
+                                                                                    },
+                                                                                    React.createElement('span', {
+                                                                                        className: 'inline-block w-2 h-2 rounded-full flex-shrink-0',
+                                                                                        style: {
+                                                                                            backgroundColor: item.color
                                                                                         },
-                                                                                        React.createElement('span', {
-                                                                                            className: 'inline-block w-2 h-2 rounded-full flex-shrink-0',
-                                                                                            style: { backgroundColor: item.color },
-                                                                                        }),
-                                                                                        React.createElement(
-                                                                                            'span',
-                                                                                            {
-                                                                                                className: 'font-semibold',
-                                                                                                style: { color: item.color },
+                                                                                    }),
+                                                                                    React.createElement(
+                                                                                        'span', {
+                                                                                            className: 'font-semibold',
+                                                                                            style: {
+                                                                                                color: item.color
                                                                                             },
-                                                                                            item.label
-                                                                                        ),
-                                                                                        item.members > 0 &&
-                                                                                            React.createElement(
-                                                                                                'span',
-                                                                                                { className: 'text-gray-400' },
-                                                                                                `(${item.members})`
-                                                                                            )
+                                                                                        },
+                                                                                        item.label
+                                                                                    ),
+                                                                                    item.members > 0 &&
+                                                                                    React.createElement(
+                                                                                        'span', {
+                                                                                            className: 'text-gray-400'
+                                                                                        },
+                                                                                        `(${item.members})`
                                                                                     )
                                                                                 )
-                                                                            ),
-                                                                            React.createElement('div', {
-                                                                                className:
-                                                                                    'absolute left-1/2 -translate-x-1/2 top-full w-0 h-0 ' +
-                                                                                    'border-l-4 border-r-4 border-t-4 ' +
-                                                                                    'border-l-transparent border-r-transparent border-t-gray-900',
-                                                                            })
-                                                                        )
-                                                                    ),
-                                                                tripDurationMin != null &&
-                                                                    React.createElement(
-                                                                        'span',
-                                                                        {
-                                                                            className: 'flex items-center gap-1 text-amber-700',
-                                                                            title: `Dĺžka jazdy: ${tripDurationMin} min (${boardingRow.timeFrom} → ${alightingRow.timeTo})`,
-                                                                        },
-                                                                        React.createElement('i', { className: 'fa-solid fa-clock' }),
-                                                                        `${tripDurationMin} min`
+                                                                            )
+                                                                        ),
+                                                                        React.createElement('div', {
+                                                                            className: 'absolute left-1/2 -translate-x-1/2 top-full w-0 h-0 ' +
+                                                                                'border-l-4 border-r-4 border-t-4 ' +
+                                                                                'border-l-transparent border-r-transparent border-t-gray-900',
+                                                                        })
                                                                     )
+                                                                ),
+                                                                tripDurationMin != null &&
+                                                                React.createElement(
+                                                                    'span', {
+                                                                        className: 'flex items-center gap-1 text-amber-700',
+                                                                        title: `Dĺžka jazdy: ${tripDurationMin} min (${boardingRow.timeFrom} → ${alightingRow.timeTo})`,
+                                                                    },
+                                                                    React.createElement('i', {
+                                                                        className: 'fa-solid fa-clock'
+                                                                    }),
+                                                                    `${tripDurationMin} min`
+                                                                )
                                                             );
                                                         })()
                                                     )
@@ -14350,11 +14086,11 @@ const TransportApp = ({ userProfileData }) => {
                         );
                     })(),
                     React.createElement(
-                        'div',
-                        { className: 'flex justify-end gap-3' },
+                        'div', {
+                            className: 'flex justify-end gap-3'
+                        },
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 type: 'button',
                                 onClick: () => {
                                     setShowAssignBusModal(false);
@@ -14369,24 +14105,25 @@ const TransportApp = ({ userProfileData }) => {
                             const isBlocked =
                                 assignBusSaving ||
                                 !assignBusSelectedKey ||
-                                assignBusMatches.length === 0;                        
+                                assignBusMatches.length === 0;
                             const baseCls =
                                 'px-4 py-2 rounded-lg font-medium transition-colors flex items-center gap-2';
                             const enabledCls = 'bg-amber-600 text-white hover:bg-amber-700';
                             const blockedCls =
-                                'bg-white border-2 border-amber-600 text-amber-600 cursor-not-allowed';                        
+                                'bg-white border-2 border-amber-600 text-amber-600 cursor-not-allowed';
                             return React.createElement(
-                                'button',
-                                {
+                                'button', {
                                     type: 'button',
                                     onClick: assignTransferToBus,
                                     disabled: isBlocked,
-                                    title: isBlocked
-                                        ? 'Najprv vyberte autobus.'
-                                        : undefined,
+                                    title: isBlocked ?
+                                        'Najprv vyberte autobus.' :
+                                        undefined,
                                     className: `${baseCls} ${isBlocked ? blockedCls : enabledCls}`,
                                 },
-                                assignBusSaving && React.createElement('i', { className: 'fa-solid fa-spinner fa-spin' }),
+                                assignBusSaving && React.createElement('i', {
+                                    className: 'fa-solid fa-spinner fa-spin'
+                                }),
                                 'Priradiť'
                             );
                         })()
@@ -14395,8 +14132,7 @@ const TransportApp = ({ userProfileData }) => {
             );
         })() || null,
         setWalkingConfirmModal && React.createElement(
-            'div',
-            {
+            'div', {
                 className: 'fixed inset-0 bg-black/50 flex items-center justify-center z-[100001] p-4',
                 onClick: () => {
                     if (setWalkingConfirmSaving) return;
@@ -14404,20 +14140,21 @@ const TransportApp = ({ userProfileData }) => {
                 }
             },
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'bg-white rounded-xl shadow-2xl max-w-md w-full p-6',
                     onClick: (e) => e.stopPropagation()
                 },
                 React.createElement(
-                    'div',
-                    { className: 'flex items-start gap-3 mb-4' },
+                    'div', {
+                        className: 'flex items-start gap-3 mb-4'
+                    },
                     React.createElement('i', {
                         className: 'fa-solid fa-person-walking text-emerald-600 text-2xl mt-0.5'
                     }),
                     React.createElement(
-                        'h3',
-                        { className: 'text-lg font-semibold text-gray-800' },
+                        'h3', {
+                            className: 'text-lg font-semibold text-gray-800'
+                        },
                         'Nastaviť presun peši'
                     )
                 ),
@@ -14426,49 +14163,56 @@ const TransportApp = ({ userProfileData }) => {
                     const transportColor = getTransportColorForCategory(tr.category);
                     const boxBg = transportColor ? lightenHex(transportColor, 0.15) : null;
                     return React.createElement(
-                        'div',
-                        {
+                        'div', {
                             className: 'mb-4 text-sm text-gray-700 flex flex-col leading-snug rounded-md px-3 py-2',
                             style: {
                                 position: 'relative',
                                 borderLeft: transportColor ? `6px solid ${transportColor}` : '2px solid #c4b5fd',
-                                ...(boxBg ? { backgroundColor: boxBg } : { backgroundColor: '#f5f3ff' }),
+                                ...(boxBg ? {
+                                    backgroundColor: boxBg
+                                } : {
+                                    backgroundColor: '#f5f3ff'
+                                }),
                             },
                         },
                         tr.teamName &&
-                            React.createElement(
-                                'span',
-                                {
-                                    className: 'text-sm font-semibold',
-                                    style: { color: transportColor || '#5b21b6' },
-                                    title: 'Tím',
-                                },
-                                tr.teamName
-                            ),
                         React.createElement(
-                            'span',
-                            { className: 'text-sm text-gray-900 font-medium' },
+                            'span', {
+                                className: 'text-sm font-semibold',
+                                style: {
+                                    color: transportColor || '#5b21b6'
+                                },
+                                title: 'Tím',
+                            },
+                            tr.teamName
+                        ),
+                        React.createElement(
+                            'span', {
+                                className: 'text-sm text-gray-900 font-medium'
+                            },
                             `${resolvePlaceNameById(tr.fromId) || '?'} → ${resolvePlaceNameById(tr.toId) || '?'}`
                         ),
                         tr.when &&
-                            React.createElement(
-                                'span',
-                                { className: 'text-sm text-gray-600' },
-                                tr.when
-                            )
+                        React.createElement(
+                            'span', {
+                                className: 'text-sm text-gray-600'
+                            },
+                            tr.when
+                        )
                     );
                 })(),
                 React.createElement(
-                    'p',
-                    { className: 'text-sm text-gray-600 mb-4' },
+                    'p', {
+                        className: 'text-sm text-gray-600 mb-4'
+                    },
                     'Naozaj chcete nastaviť tento presun peši?'
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-end gap-3' },
+                    'div', {
+                        className: 'flex justify-end gap-3'
+                    },
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => setSetWalkingConfirmModal(null),
                             disabled: setWalkingConfirmSaving,
@@ -14477,15 +14221,16 @@ const TransportApp = ({ userProfileData }) => {
                         'Zrušiť'
                     ),
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: async () => {
                                 if (setWalkingConfirmSaving) return;
                                 const tr = setWalkingConfirmModal.transfer;
                                 setSetWalkingConfirmSaving(true);
                                 try {
-                                    await setTransferAsWalking(tr, { silent: true });
+                                    await setTransferAsWalking(tr, {
+                                        silent: true
+                                    });
                                     setSetWalkingConfirmModal(null);
                                 } finally {
                                     setSetWalkingConfirmSaving(false);
@@ -14494,55 +14239,63 @@ const TransportApp = ({ userProfileData }) => {
                             disabled: setWalkingConfirmSaving,
                             className: 'px-4 py-2 rounded-lg bg-emerald-600 text-white font-medium hover:bg-emerald-700 transition-colors disabled:opacity-60 flex items-center gap-2'
                         },
-                        setWalkingConfirmSaving && React.createElement('i', { className: 'fa-solid fa-spinner fa-spin' }),
+                        setWalkingConfirmSaving && React.createElement('i', {
+                            className: 'fa-solid fa-spinner fa-spin'
+                        }),
                         'Áno, nastaviť peši'
                     )
                 )
             )
         ),
         removeWalkingModal && React.createElement(
-            'div',
-            {
+            'div', {
                 className: 'fixed inset-0 bg-black/50 flex items-center justify-center z-[100001] p-4',
                 onClick: () => setRemoveWalkingModal(null)
             },
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'bg-white rounded-xl shadow-2xl max-w-md w-full p-6',
                     onClick: (e) => e.stopPropagation()
                 },
                 React.createElement(
-                    'div',
-                    { className: 'flex items-start gap-3 mb-4' },
+                    'div', {
+                        className: 'flex items-start gap-3 mb-4'
+                    },
                     React.createElement('i', {
                         className: 'fa-solid fa-person-walking text-emerald-600 text-2xl mt-0.5'
                     }),
                     React.createElement(
-                        'h3',
-                        { className: 'text-lg font-semibold text-gray-800' },
+                        'h3', {
+                            className: 'text-lg font-semibold text-gray-800'
+                        },
                         'Odstrániť príznak peši'
                     )
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'mb-4 p-3 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700' },
-                    React.createElement('div', { className: 'font-medium' },
+                    'div', {
+                        className: 'mb-4 p-3 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700'
+                    },
+                    React.createElement('div', {
+                            className: 'font-medium'
+                        },
                         `${resolvePlaceNameById(removeWalkingModal.transfer.fromId) || '?'} → ${resolvePlaceNameById(removeWalkingModal.transfer.toId) || '?'}`),
-                    React.createElement('div', { className: 'text-xs text-gray-500 mt-1' },
+                    React.createElement('div', {
+                            className: 'text-xs text-gray-500 mt-1'
+                        },
                         `${removeWalkingModal.transfer.teamName || ''}${removeWalkingModal.transfer.when ? ' • ' + removeWalkingModal.transfer.when : ''}`)
                 ),
                 React.createElement(
-                    'p',
-                    { className: 'text-sm text-gray-600 mb-4' },
+                    'p', {
+                        className: 'text-sm text-gray-600 mb-4'
+                    },
                     'Presun sa tým vráti späť medzi vygenerované presuny a bude ho možné znova upraviť, priradiť autobusu alebo označiť ako peši.'
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-end gap-3' },
+                    'div', {
+                        className: 'flex justify-end gap-3'
+                    },
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => setRemoveWalkingModal(null),
                             disabled: removeWalkingSaving,
@@ -14551,62 +14304,69 @@ const TransportApp = ({ userProfileData }) => {
                         'Zrušiť'
                     ),
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: removeWalkingFlag,
                             disabled: removeWalkingSaving,
                             className: 'px-4 py-2 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 transition-colors disabled:opacity-60 flex items-center gap-2'
                         },
-                        removeWalkingSaving && React.createElement('i', { className: 'fa-solid fa-spinner fa-spin' }),
+                        removeWalkingSaving && React.createElement('i', {
+                            className: 'fa-solid fa-spinner fa-spin'
+                        }),
                         'Odstrániť'
                     )
                 )
             )
         ),
         deleteTransferModal && React.createElement(
-            'div',
-            {
+            'div', {
                 className: 'fixed inset-0 bg-black/50 flex items-center justify-center z-[100001] p-4',
                 onClick: () => setDeleteTransferModal(null)
             },
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'bg-white rounded-xl shadow-2xl max-w-md w-full p-6',
                     onClick: (e) => e.stopPropagation()
                 },
                 React.createElement(
-                    'div',
-                    { className: 'flex items-start gap-3 mb-4' },
+                    'div', {
+                        className: 'flex items-start gap-3 mb-4'
+                    },
                     React.createElement('i', {
                         className: 'fa-solid fa-trash text-red-600 text-2xl mt-0.5'
                     }),
                     React.createElement(
-                        'h3',
-                        { className: 'text-lg font-semibold text-gray-800' },
+                        'h3', {
+                            className: 'text-lg font-semibold text-gray-800'
+                        },
                         'Odstrániť presun'
                     )
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'mb-4 p-3 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700' },
-                    React.createElement('div', { className: 'font-medium' },
+                    'div', {
+                        className: 'mb-4 p-3 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700'
+                    },
+                    React.createElement('div', {
+                            className: 'font-medium'
+                        },
                         `${resolvePlaceNameById(deleteTransferModal.transfer.fromId) || '?'} → ${resolvePlaceNameById(deleteTransferModal.transfer.toId) || '?'}`),
-                    React.createElement('div', { className: 'text-xs text-gray-500 mt-1' },
+                    React.createElement('div', {
+                            className: 'text-xs text-gray-500 mt-1'
+                        },
                         `${deleteTransferModal.transfer.teamName || ''}${deleteTransferModal.transfer.when ? ' • ' + deleteTransferModal.transfer.when : ''}`)
                 ),
                 React.createElement(
-                    'p',
-                    { className: 'text-sm text-gray-600 mb-4' },
+                    'p', {
+                        className: 'text-sm text-gray-600 mb-4'
+                    },
                     'Naozaj chcete odstrániť tento konkrétny presun? Táto akcia je nenávratná.'
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-end gap-3' },
+                    'div', {
+                        className: 'flex justify-end gap-3'
+                    },
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => setDeleteTransferModal(null),
                             disabled: deleteTransferSaving,
@@ -14615,46 +14375,48 @@ const TransportApp = ({ userProfileData }) => {
                         'Zrušiť'
                     ),
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => deleteSingleTransfer(deleteTransferModal.transfer),
                             disabled: deleteTransferSaving,
                             className: 'px-4 py-2 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 transition-colors disabled:opacity-60 flex items-center gap-2'
                         },
-                        deleteTransferSaving && React.createElement('i', { className: 'fa-solid fa-spinner fa-spin' }),
+                        deleteTransferSaving && React.createElement('i', {
+                            className: 'fa-solid fa-spinner fa-spin'
+                        }),
                         'Odstrániť'
                     )
                 )
             )
         ),
         regenTransfersModal && React.createElement(
-            'div',
-            {
+            'div', {
                 className: 'fixed inset-0 bg-black/50 flex items-center justify-center z-[100001] p-4',
                 onClick: () => setRegenTransfersModal(null)
             },
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'bg-white rounded-xl shadow-2xl max-w-md w-full p-6',
                     onClick: (e) => e.stopPropagation()
                 },
                 React.createElement(
-                    'div',
-                    { className: 'flex items-start gap-3 mb-4' },
+                    'div', {
+                        className: 'flex items-start gap-3 mb-4'
+                    },
                     React.createElement('i', {
                         className: 'fa-solid fa-triangle-exclamation text-amber-500 text-2xl mt-0.5'
                     }),
                     React.createElement(
-                        'h3',
-                        { className: 'text-lg font-semibold text-gray-800' },
+                        'h3', {
+                            className: 'text-lg font-semibold text-gray-800'
+                        },
                         'Presuny už boli vygenerované'
                     )
                 ),
                 React.createElement(
-                    'p',
-                    { className: 'text-sm text-gray-700 mb-4' },
+                    'p', {
+                        className: 'text-sm text-gray-700 mb-4'
+                    },
                     `Pre kategóriu ${regenTransfersModal.category} už existuje ${regenTransfersModal.existingCount} presunov.`,
                     ' ',
                     'Chcete časovú os vygenerovať znova?',
@@ -14662,12 +14424,16 @@ const TransportApp = ({ userProfileData }) => {
                     'Existujúce presuny (s rovnakým tímom, časom a trasou) zostanú zachované a dogenerujú sa len tie, ktoré chýbajú.'
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg' },
+                    'div', {
+                        className: 'mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg'
+                    },
                     React.createElement(
-                        'p',
-                        { className: 'text-xs text-amber-700 flex items-start gap-2' },
-                        React.createElement('i', { className: 'fa-solid fa-circle-info mt-0.5' }),
+                        'p', {
+                            className: 'text-xs text-amber-700 flex items-start gap-2'
+                        },
+                        React.createElement('i', {
+                            className: 'fa-solid fa-circle-info mt-0.5'
+                        }),
                         React.createElement(
                             'span',
                             null,
@@ -14676,11 +14442,11 @@ const TransportApp = ({ userProfileData }) => {
                     )
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-end gap-3' },
+                    'div', {
+                        className: 'flex justify-end gap-3'
+                    },
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => {
                                 if (isGeneratingTransfers) return;
@@ -14692,8 +14458,7 @@ const TransportApp = ({ userProfileData }) => {
                         'Zrušiť'
                     ),
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             disabled: isGeneratingTransfers,
                             onClick: async () => {
@@ -14719,54 +14484,59 @@ const TransportApp = ({ userProfileData }) => {
                                     : 'bg-amber-600 text-white hover:bg-amber-700'
                             }`
                         },
-                        isGeneratingTransfers
-                            ? React.createElement(
-                                React.Fragment,
-                                null,
-                                React.createElement('i', { className: 'fa-solid fa-spinner fa-spin' }),
-                                React.createElement('span', null, 'Generujem...')
-                            )
-                            : React.createElement('span', null, 'Vygenerovať znova')
+                        isGeneratingTransfers ?
+                        React.createElement(
+                            React.Fragment,
+                            null,
+                            React.createElement('i', {
+                                className: 'fa-solid fa-spinner fa-spin'
+                            }),
+                            React.createElement('span', null, 'Generujem...')
+                        ) :
+                        React.createElement('span', null, 'Vygenerovať znova')
                     )
                 )
             )
         ),
         shortcutEditModal && React.createElement(
-            'div',
-            {
+            'div', {
                 className: 'fixed inset-0 bg-black/50 flex items-center justify-center z-[100001] p-4',
                 onClick: () => setShortcutEditModal(null)
             },
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'bg-white rounded-xl shadow-2xl max-w-md w-full p-6',
                     onClick: (e) => e.stopPropagation()
                 },
                 React.createElement(
-                    'div',
-                    { className: 'flex items-start gap-3 mb-4' },
+                    'div', {
+                        className: 'flex items-start gap-3 mb-4'
+                    },
                     React.createElement('i', {
                         className: 'fa-solid fa-tag text-orange-600 text-2xl mt-0.5'
                     }),
                     React.createElement(
-                        'div',
-                        { className: 'flex-1' },
+                        'div', {
+                            className: 'flex-1'
+                        },
                         React.createElement(
-                            'h3',
-                            { className: 'text-lg font-semibold text-gray-800' },
+                            'h3', {
+                                className: 'text-lg font-semibold text-gray-800'
+                            },
                             shortcutEditModal.shortcut ? 'Upraviť skratku tímu' : 'Pridať skratku tímu'
                         ),
                         React.createElement(
-                            'p',
-                            { className: 'text-xs text-gray-500 mt-0.5' },
+                            'p', {
+                                className: 'text-xs text-gray-500 mt-0.5'
+                            },
                             `${shortcutEditModal.category} • ${shortcutEditModal.teamName}`
                         )
                     )
                 ),
                 React.createElement(
-                    'label',
-                    { className: 'block text-sm font-medium text-gray-700 mb-1' },
+                    'label', {
+                        className: 'block text-sm font-medium text-gray-700 mb-1'
+                    },
                     'Skratka'
                 ),
                 React.createElement('input', {
@@ -14778,14 +14548,16 @@ const TransportApp = ({ userProfileData }) => {
                         const selectionStart = input.selectionStart;
                         const rawValue = input.value;
                         const v = rawValue.toLocaleUpperCase('sk-SK');
-                        setShortcutEditModal((prev) => prev ? { ...prev, shortcut: v } : prev);
+                        setShortcutEditModal((prev) => prev ? {
+                            ...prev,
+                            shortcut: v
+                        } : prev);
                         const lengthDelta = v.length - rawValue.length;
                         const newPos = Math.max(0, selectionStart + lengthDelta);
                         requestAnimationFrame(() => {
                             try {
                                 input.setSelectionRange(newPos, newPos);
-                            } catch (err) {
-                            }
+                            } catch (err) {}
                         });
                         const trimmed = String(v || '').trim();
                         if (!trimmed) {
@@ -14823,35 +14595,37 @@ const TransportApp = ({ userProfileData }) => {
                     className: 'w-full px-3 py-2 text-sm border border-gray-300 rounded text-gray-800 focus:outline-none focus:ring-2 focus:ring-orange-500 mb-4'
                 }),
                 shortcutConflict &&
-                    React.createElement(
-                        'div',
-                        {
-                            className: 'mb-3 p-2 rounded-md bg-red-50 border border-red-300 text-sm text-red-700 flex items-start gap-2'
-                        },
-                        React.createElement('i', { className: 'fa-solid fa-triangle-exclamation mt-0.5' }),
-                        React.createElement(
-                            'span',
-                            null,
-                            'Táto skratka ',
-                            String(shortcutEditModal.shortcut || '').trim(),
-                            ' už existuje pre tím ',
-                            shortcutConflict.conflictingTeamName,
-                            ' v kategórii ',
-                            shortcutConflict.conflictingCategory,
-                            '. Zvoľte inú skratku.'
-                        )
-                    ),
                 React.createElement(
-                    'p',
-                    { className: 'text-xs text-gray-500 mb-4 italic' },
+                    'div', {
+                        className: 'mb-3 p-2 rounded-md bg-red-50 border border-red-300 text-sm text-red-700 flex items-start gap-2'
+                    },
+                    React.createElement('i', {
+                        className: 'fa-solid fa-triangle-exclamation mt-0.5'
+                    }),
+                    React.createElement(
+                        'span',
+                        null,
+                        'Táto skratka ',
+                        String(shortcutEditModal.shortcut || '').trim(),
+                        ' už existuje pre tím ',
+                        shortcutConflict.conflictingTeamName,
+                        ' v kategórii ',
+                        shortcutConflict.conflictingCategory,
+                        '. Zvoľte inú skratku.'
+                    )
+                ),
+                React.createElement(
+                    'p', {
+                        className: 'text-xs text-gray-500 mb-4 italic'
+                    },
                     'Prázdna hodnota skratku odstráni (zobrazí sa plný názov tímu).'
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-end gap-3' },
+                    'div', {
+                        className: 'flex justify-end gap-3'
+                    },
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => {
                                 setShortcutEditModal(null);
@@ -14863,13 +14637,12 @@ const TransportApp = ({ userProfileData }) => {
                         'Zrušiť'
                     ),
                     (() => {
-                        const isBlocked = shortcutSaving || !!shortcutConflict;        
+                        const isBlocked = shortcutSaving || !!shortcutConflict;
                         const baseCls = 'px-4 py-2 rounded-lg font-medium transition-colors flex items-center gap-2';
                         const enabledCls = 'bg-orange-600 text-white hover:bg-orange-700';
-                        const blockedCls = 'bg-white border-2 border-orange-600 text-orange-600 cursor-not-allowed';        
+                        const blockedCls = 'bg-white border-2 border-orange-600 text-orange-600 cursor-not-allowed';
                         return React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 type: 'button',
                                 onClick: async () => {
                                     if (isBlocked) return;
@@ -14879,12 +14652,14 @@ const TransportApp = ({ userProfileData }) => {
                                     setShortcutEditModal(null);
                                 },
                                 disabled: isBlocked,
-                                title: shortcutConflict
-                                    ? 'Skratka už existuje pre iný tím v tejto kategórii.'
-                                    : undefined,
+                                title: shortcutConflict ?
+                                    'Skratka už existuje pre iný tím v tejto kategórii.' :
+                                    undefined,
                                 className: `${baseCls} ${isBlocked ? blockedCls : enabledCls}`,
                             },
-                            shortcutSaving && React.createElement('i', { className: 'fa-solid fa-spinner fa-spin' }),
+                            shortcutSaving && React.createElement('i', {
+                                className: 'fa-solid fa-spinner fa-spin'
+                            }),
                             'Uložiť'
                         );
                     })()
@@ -14892,8 +14667,7 @@ const TransportApp = ({ userProfileData }) => {
             )
         ),
         deleteShortcutModal && React.createElement(
-            'div',
-            {
+            'div', {
                 className: 'fixed inset-0 bg-black/50 flex items-center justify-center z-[100002] p-4',
                 onClick: () => {
                     if (deleteShortcutSaving) return;
@@ -14901,58 +14675,65 @@ const TransportApp = ({ userProfileData }) => {
                 }
             },
             React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'bg-white rounded-xl shadow-2xl max-w-md w-full p-6',
                     onClick: (e) => e.stopPropagation()
                 },
                 React.createElement(
-                    'div',
-                    { className: 'flex items-start gap-3 mb-4' },
+                    'div', {
+                        className: 'flex items-start gap-3 mb-4'
+                    },
                     React.createElement('i', {
                         className: 'fa-solid fa-tag text-red-600 text-2xl mt-0.5'
                     }),
                     React.createElement(
-                        'h3',
-                        { className: 'text-lg font-semibold text-gray-800' },
+                        'h3', {
+                            className: 'text-lg font-semibold text-gray-800'
+                        },
                         'Odstrániť skratku tímu'
                     )
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'mb-4 p-3 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700' },
+                    'div', {
+                        className: 'mb-4 p-3 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700'
+                    },
                     React.createElement(
-                        'div',
-                        { className: 'font-medium' },
+                        'div', {
+                            className: 'font-medium'
+                        },
                         `${deleteShortcutModal.teamName}`
                     ),
                     React.createElement(
-                        'div',
-                        { className: 'text-xs text-gray-500 mt-1' },
+                        'div', {
+                            className: 'text-xs text-gray-500 mt-1'
+                        },
                         `Kategória: ${deleteShortcutModal.category}`
                     ),
                     React.createElement(
-                        'div',
-                        { className: 'text-xs text-gray-500 mt-1' },
+                        'div', {
+                            className: 'text-xs text-gray-500 mt-1'
+                        },
                         `Aktuálna skratka: `,
                         React.createElement(
-                            'span',
-                            { className: 'font-semibold text-orange-600' },
+                            'span', {
+                                className: 'font-semibold text-orange-600'
+                            },
                             deleteShortcutModal.shortcut
                         )
                     )
                 ),
                 React.createElement(
-                    'p',
-                    { className: 'text-sm text-gray-600 mb-4' },
+                    'p', {
+                        className: 'text-sm text-gray-600 mb-4'
+                    },
                     'Naozaj chcete odstrániť túto skratku? V plánovaní sa potom pre tím zobrazí plný názov. Táto akcia je nenávratná.'
                 ),
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-end gap-3' },
+                    'div', {
+                        className: 'flex justify-end gap-3'
+                    },
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => setDeleteShortcutModal(null),
                             disabled: deleteShortcutSaving,
@@ -14961,8 +14742,7 @@ const TransportApp = ({ userProfileData }) => {
                         'Zrušiť'
                     ),
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             type: 'button',
                             onClick: () => deleteTeamShortcut(
                                 deleteShortcutModal.category,
@@ -14971,7 +14751,9 @@ const TransportApp = ({ userProfileData }) => {
                             disabled: deleteShortcutSaving,
                             className: 'px-4 py-2 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 transition-colors disabled:opacity-60 flex items-center gap-2'
                         },
-                        deleteShortcutSaving && React.createElement('i', { className: 'fa-solid fa-spinner fa-spin' }),
+                        deleteShortcutSaving && React.createElement('i', {
+                            className: 'fa-solid fa-spinner fa-spin'
+                        }),
                         'Odstrániť'
                     )
                 )
@@ -14993,7 +14775,9 @@ const handleDataUpdateAndRender = (event) => {
                         if (privateSnap.exists()) {
                             const privateFirestoreEmail = privateSnap.data().email;
                             if (user.email !== privateFirestoreEmail) {
-                                await updateDoc(userPrivateRef, { email: user.email });
+                                await updateDoc(userPrivateRef, {
+                                    email: user.email
+                                });
                                 const notificationsCollectionRef = collection(window.db, 'notifications');
                                 await addDoc(notificationsCollectionRef, {
                                     userEmail: user.email,
@@ -15003,7 +14787,11 @@ const handleDataUpdateAndRender = (event) => {
                                 window.showGlobalNotification('E-mailová adresa bola automaticky aktualizovaná v usersprivate.', 'success');
                             }
                         } else {
-                            await setDoc(userPrivateRef, { email: user.email }, { merge: true });
+                            await setDoc(userPrivateRef, {
+                                email: user.email
+                            }, {
+                                merge: true
+                            });
                         }
                     } catch (error) {
                         window.showGlobalNotification('Nastala chyba pri synchronizácii e-mailovej adresy.', 'error');
@@ -15014,16 +14802,21 @@ const handleDataUpdateAndRender = (event) => {
         }
         if (rootElement && typeof ReactDOM !== 'undefined' && typeof React !== 'undefined') {
             const root = ReactDOM.createRoot(rootElement);
-            root.render(React.createElement(TransportApp, { userProfileData }));
+            root.render(React.createElement(TransportApp, {
+                userProfileData
+            }));
         }
     } else {
         if (rootElement && typeof ReactDOM !== 'undefined' && typeof React !== 'undefined') {
             const root = ReactDOM.createRoot(rootElement);
             root.render(
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-center items-center h-full pt-16' },
-                    React.createElement('div', { className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500' })
+                    'div', {
+                        className: 'flex justify-center items-center h-full pt-16'
+                    },
+                    React.createElement('div', {
+                        className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500'
+                    })
                 )
             );
         }
@@ -15087,7 +14880,9 @@ window.listAccommodationsByCategoryAndGroup = async (categoryName, groupName, vi
                 if (accoms) accoms.forEach((a) => directAccommodations.add(a));
             });
             const sorted = [...directAccommodations].sort((a, b) =>
-                a.localeCompare(b, 'sk', { sensitivity: 'base' })
+                a.localeCompare(b, 'sk', {
+                    sensitivity: 'base'
+                })
             );
             return sorted;
         }
@@ -15165,11 +14960,12 @@ window.listAccommodationsByCategoryAndGroup = async (categoryName, groupName, vi
                 if (Array.isArray(recursiveResult)) {
                     recursiveResult.forEach((a) => fallbackAccommodations.add(a));
                 }
-            } catch (recursiveErr) {
-            }
+            } catch (recursiveErr) {}
         }
         const sorted = [...fallbackAccommodations].sort((a, b) =>
-            a.localeCompare(b, 'sk', { sensitivity: 'base' })
+            a.localeCompare(b, 'sk', {
+                sensitivity: 'base'
+            })
         );
         return sorted;
     } catch (err) {
@@ -15178,16 +14974,21 @@ window.listAccommodationsByCategoryAndGroup = async (categoryName, groupName, vi
 };
 window.addEventListener('globalDataUpdated', handleDataUpdateAndRender);
 if (window.globalUserProfileData) {
-    handleDataUpdateAndRender({ detail: window.globalUserProfileData });
+    handleDataUpdateAndRender({
+        detail: window.globalUserProfileData
+    });
 } else {
     const rootElement = document.getElementById('root');
     if (rootElement && typeof ReactDOM !== 'undefined' && typeof React !== 'undefined') {
         const root = ReactDOM.createRoot(rootElement);
         root.render(
             React.createElement(
-                'div',
-                { className: 'flex justify-center items-center h-full pt-16' },
-                React.createElement('div', { className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500' })
+                'div', {
+                    className: 'flex justify-center items-center h-full pt-16'
+                },
+                React.createElement('div', {
+                    className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500'
+                })
             )
         );
     }
@@ -15244,10 +15045,11 @@ window.listTeamsByCategoryAndGroup = async (categoryName, groupName) => {
             });
         });
         const sortedTeams = [...teamsSet].sort((a, b) =>
-            a.localeCompare(b, 'sk', { sensitivity: 'base' })
+            a.localeCompare(b, 'sk', {
+                sensitivity: 'base'
+            })
         );
-        if (sortedTeams.length === 0) {
-        } else {
+        if (sortedTeams.length === 0) {} else {
             sortedTeams.forEach((name) => {
                 const isRegistered = registeredTeamNames.has(name);
                 const tag = isRegistered ? '' : ' [superstructure]';
