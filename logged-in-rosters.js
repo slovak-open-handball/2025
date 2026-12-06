@@ -2845,7 +2845,6 @@ function RostersApp() {
             }
             showLocalNotification('Údaje tímu boli aktualizované!', 'success');
         } catch (error) {
-            console.error('Chyba pri aktualizácii tímu:', error);
             showLocalNotification('Nastala chyba pri aktualizácii údajov tímu.', 'error');
         }
     };
@@ -2944,7 +2943,6 @@ function RostersApp() {
             setShowEditTeamModal(false);
             setSelectedTeam(null);
         } catch (error) {
-            console.error('Chyba pri mazaní tímu:', error);
             showLocalNotification('Nastala chyba pri mazaní tímu.', 'error');
         }
     };
@@ -3204,7 +3202,6 @@ function RostersApp() {
             setTeamToAddMemberTo(null);
             setMemberTypeToAdd(null);
         } catch (error) {
-            console.error('Chyba pri pridávaní člena:', error);
             showLocalNotification('Nastala chyba pri pridávaní člena tímu.', 'error');
         }
     };
@@ -3365,7 +3362,6 @@ function RostersApp() {
             }
             showLocalNotification('Člen bol odstránený.', 'success');
         } catch (error) {
-            console.error('Chyba pri odstraňovaní člena:', error);
             showLocalNotification('Nepodarilo sa odstrániť člena.', 'error');
         }
     };
@@ -3524,7 +3520,6 @@ function RostersApp() {
             setTeamOfMemberToEdit(null);
             setShowMemberDetailsModal(false);
         } catch (error) {
-            console.error('Chyba pri aktualizácii člena tímu:', error);
             showLocalNotification('Nastala chyba pri aktualizácii údajov člena tímu.', 'error');
         }
     };
