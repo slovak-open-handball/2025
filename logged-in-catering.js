@@ -1,13 +1,26 @@
 // logged-in-catering.js
-// Importy pre Firebase funkcie
-import { doc, getDoc, setDoc, onSnapshot, updateDoc, addDoc, collection, Timestamp, query, getDocs, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-
-const { useState, useEffect, useRef, useSyncExternalStore } = React;
-
-/**
- * Globálna funkcia pre zobrazenie notifikácií
- */
+import {
+    doc,
+    getDoc,
+    setDoc,
+    onSnapshot,
+    updateDoc,
+    addDoc,
+    collection,
+    Timestamp,
+    query,
+    getDocs,
+    deleteDoc
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import {
+    onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+const {
+    useState,
+    useEffect,
+    useRef,
+    useSyncExternalStore
+} = React;
 window.showGlobalNotification = (message, type = 'success') => {
     let notificationElement = document.getElementById('global-notification');
     if (!notificationElement) {
@@ -16,7 +29,6 @@ window.showGlobalNotification = (message, type = 'success') => {
         notificationElement.className = 'fixed top-4 left-1/2 -translate-x-1/2 px-6 py-3 rounded-lg shadow-xl z-[99999] opacity-0 transition-opacity duration-300';
         document.body.appendChild(notificationElement);
     }
-
     const baseClasses = 'fixed top-4 left-1/2 -translate-x-1/2 px-6 py-3 rounded-lg shadow-xl z-[99999] transition-all duration-500 ease-in-out transform';
     let typeClasses = '';
     switch (type) {
@@ -32,44 +44,30 @@ window.showGlobalNotification = (message, type = 'success') => {
         default:
             typeClasses = 'bg-gray-700 text-white';
     }
-
     notificationElement.className = `${baseClasses} ${typeClasses} opacity-0 scale-95`;
     notificationElement.textContent = message;
-
     setTimeout(() => {
         notificationElement.className = `${baseClasses} ${typeClasses} opacity-100 scale-100`;
     }, 10);
-
     setTimeout(() => {
         notificationElement.className = `${baseClasses} ${typeClasses} opacity-0 scale-95`;
     }, 5000);
 };
-
-/**
- * Pomocná funkcia: vráti zoznam všetkých dní medzi arrivalDate a tournamentEnd.
- */
 const buildTournamentDays = (arrivalDate, tournamentEnd) => {
     if (!arrivalDate || !tournamentEnd) return [];
-
     const start = new Date(arrivalDate);
     const end = new Date(tournamentEnd);
-
     if (isNaN(start.getTime()) || isNaN(end.getTime())) return [];
-
     start.setHours(0, 0, 0, 0);
     end.setHours(0, 0, 0, 0);
-
     if (start > end) return [];
-
     const days = [];
     const current = new Date(start);
-
     while (current <= end) {
         const y = current.getFullYear();
         const m = String(current.getMonth() + 1).padStart(2, '0');
         const d = String(current.getDate()).padStart(2, '0');
         const key = `${y}-${m}-${d}`;
-
         days.push({
             date: new Date(current),
             key,
@@ -88,18 +86,12 @@ const buildTournamentDays = (arrivalDate, tournamentEnd) => {
         });
         current.setDate(current.getDate() + 1);
     }
-
     return days;
 };
-
 const cleanCategory = (cat) => String(cat || '')
     .replace(/\u00A0/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-
-// ============================================================
-// Pomocná funkcia: zistí, či má člen tímu daný typ stravovania v danom dni
-// ============================================================
 const memberHasMeal = (member, dayKey, mealType, teamPackageDetails) => {
     const memberMealSetting = member?.packageDetails?.meals?.[dayKey]?.[mealType];
     if (memberMealSetting !== undefined) {
@@ -111,60 +103,45 @@ const memberHasMeal = (member, dayKey, mealType, teamPackageDetails) => {
     }
     return true;
 };
-
-// ============================================================
-// Pomocná funkcia: spočíta koľko členov tímu má daný typ stravovania
-// ============================================================
 const countMembersWithMeal = (teamData, dayKey, mealType) => {
-    if (!teamData) return { players: 0, others: 0 };
-
+    if (!teamData) return {
+        players: 0,
+        others: 0
+    };
     const teamPackageDetails = teamData.packageDetails || null;
-
     const countInArray = (arr) => {
         if (!Array.isArray(arr)) return 0;
         return arr.filter((member) => memberHasMeal(member, dayKey, mealType, teamPackageDetails)).length;
     };
-
     const players = countInArray(teamData.playerDetails);
     const menTeamMembers = countInArray(teamData.menTeamMemberDetails);
     const womenTeamMembers = countInArray(teamData.womenTeamMemberDetails);
     const menDrivers = countInArray(teamData.driverDetailsMale);
     const womenDrivers = countInArray(teamData.driverDetailsFemale);
-
     return {
         players,
         others: menTeamMembers + womenTeamMembers + menDrivers + womenDrivers,
     };
 };
-
 const loadUserTeams = async (db) => {
     if (!db) return [];
-
     const usersRef = collection(db, 'users');
     const snapshot = await getDocs(usersRef);
-
     const teams = [];
-
     snapshot.forEach((userDoc) => {
         const userData = userDoc.data() || {};
         const userTeams = userData.teams;
-
         if (!userTeams || typeof userTeams !== 'object') return;
-
         Object.entries(userTeams).forEach(([categoryName, teamArray]) => {
             if (!Array.isArray(teamArray)) return;
-
             teamArray.forEach((team, teamIndex) => {
                 if (!team?.teamName) return;
-
                 const playersCount = Array.isArray(team.playerDetails) ? team.playerDetails.length : 0;
                 const menTeamMembersCount = Array.isArray(team.menTeamMemberDetails) ? team.menTeamMemberDetails.length : 0;
                 const womenTeamMembersCount = Array.isArray(team.womenTeamMemberDetails) ? team.womenTeamMemberDetails.length : 0;
                 const menDriversCount = Array.isArray(team.driverDetailsMale) ? team.driverDetailsMale.length : 0;
                 const womenDriversCount = Array.isArray(team.driverDetailsFemale) ? team.driverDetailsFemale.length : 0;
-
                 const cleanCat = cleanCategory(categoryName);
-
                 teams.push({
                     uid: userDoc.id,
                     teamIndex: teamIndex,
@@ -173,27 +150,24 @@ const loadUserTeams = async (db) => {
                     category: cleanCat,
                     playersCount,
                     othersCount: menTeamMembersCount + womenTeamMembersCount + menDriversCount + womenDriversCount,
-                    rawTeamData: team, 
+                    rawTeamData: team,
                     accommodationName: team.accommodation?.name || null,
                     packageName: team.packageDetails?.name || null,
                 });
             });
         });
     });
-
     teams.sort((a, b) => {
-        const catCompare = (a.category || '').localeCompare(b.category || '', 'sk', { sensitivity: 'base' });
+        const catCompare = (a.category || '').localeCompare(b.category || '', 'sk', {
+            sensitivity: 'base'
+        });
         if (catCompare !== 0) return catCompare;
-        return (a.teamName || '').localeCompare(b.teamName || '', 'sk', { sensitivity: 'base' });
+        return (a.teamName || '').localeCompare(b.teamName || '', 'sk', {
+            sensitivity: 'base'
+        });
     });
-
     return teams;
 };
-
-// ============================================================
-// Pomocné funkcie pre delenie stravovacích slotov
-// ============================================================
-
 const timeToMinutes = (t) => {
     if (!t || typeof t !== 'string') return null;
     const parts = t.split(':');
@@ -203,40 +177,31 @@ const timeToMinutes = (t) => {
     if (isNaN(h) || isNaN(m)) return null;
     return h * 60 + m;
 };
-
 const minutesToTime = (mins) => {
     const h = Math.floor(mins / 60);
     const m = mins % 60;
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 };
-
 const hasValidMealRange = (mealTimes, unitMinutes) => {
     if (!mealTimes) return false;
     const fromMin = timeToMinutes(mealTimes.from);
     const toMin = timeToMinutes(mealTimes.to);
     const unit = parseInt(unitMinutes, 10);
-
     if (fromMin == null || toMin == null) return false;
     if (isNaN(unit) || unit <= 0) return false;
     if (toMin - fromMin < unit) return false;
-
     return true;
 };
-
 const buildMealSlots = (from, to, unitMinutes) => {
     const fromMin = timeToMinutes(from);
     const toMin = timeToMinutes(to);
     const unit = parseInt(unitMinutes, 10);
-
     if (fromMin == null || toMin == null) return [];
     if (isNaN(unit) || unit <= 0) return [];
-
     const total = toMin - fromMin;
     if (total <= 0) return [];
-
     const count = Math.floor(total / unit);
     if (count <= 0) return [];
-
     const slots = [];
     for (let i = 0; i < count; i++) {
         const slotFrom = fromMin + i * unit;
@@ -249,11 +214,9 @@ const buildMealSlots = (from, to, unitMinutes) => {
     }
     return slots;
 };
-
-const cateringApp = ({ userProfileData }) => {
-    // ============================================================
-    // 1) VŠETKY useState – na začiatku, bez výnimky
-    // ============================================================
+const cateringApp = ({
+    userProfileData
+}) => {
     const [tournamentDays, setTournamentDays] = useState([]);
     const [userTeams, setUserTeams] = useState([]);
     const [cateringTimes, setCateringTimes] = useState({});
@@ -262,12 +225,10 @@ const cateringApp = ({ userProfileData }) => {
     const [accommodations, setAccommodations] = useState([]);
     const [cateringPlaces, setCateringPlaces] = useState([]);
     const [cateringAssignments, setCateringAssignments] = useState([]);
-
     const [showCateringModal, setShowCateringModal] = useState(false);
     const [selectedCateringCell, setSelectedCateringCell] = useState(null);
     const [selectedCateringPlaceId, setSelectedCateringPlaceId] = useState('');
     const [savingCatering, setSavingCatering] = useState(false);
-
     const [showChangeConfirm, setShowChangeConfirm] = useState(false);
     const [pendingChange, setPendingChange] = useState(null);
     const [packagesList, setPackagesList] = useState([]);
@@ -290,46 +251,42 @@ const cateringApp = ({ userProfileData }) => {
     const [categoriesReady, setCategoriesReady] = useState(false);
     const [categories, setCategories] = useState([]);
     const [scheduledMatches, setScheduledMatches] = useState([]);
-
-    // ============================================================
-    // 2) useMemo – odvodené hodnoty (všetky pred return-mi)
-    // ============================================================
     const availableCategories = React.useMemo(() => {
         return Array.from(
             new Set(
                 userTeams.map((t) => t.category).filter(Boolean)
             )
-        ).sort((a, b) => a.localeCompare(b, 'sk', { sensitivity: 'base' }));
+        ).sort((a, b) => a.localeCompare(b, 'sk', {
+            sensitivity: 'base'
+        }));
     }, [userTeams]);
-
     const visibleDays = React.useMemo(() => {
         if (!tournamentDays || tournamentDays.length === 0) return [];
         return tournamentDays.filter((day) => {
             const t = cateringTimes[day.key] || {};
             const lunchTimes = t.lunch || null;
             const dinnerTimes = t.dinner || null;
-            const lunchSlots = hasValidMealRange(lunchTimes, unitMinutes)
-                ? buildMealSlots(lunchTimes.from, lunchTimes.to, unitMinutes)
-                : [];
-            const dinnerSlots = hasValidMealRange(dinnerTimes, unitMinutes)
-                ? buildMealSlots(dinnerTimes.from, dinnerTimes.to, unitMinutes)
-                : [];
+            const lunchSlots = hasValidMealRange(lunchTimes, unitMinutes) ?
+                buildMealSlots(lunchTimes.from, lunchTimes.to, unitMinutes) :
+                [];
+            const dinnerSlots = hasValidMealRange(dinnerTimes, unitMinutes) ?
+                buildMealSlots(dinnerTimes.from, dinnerTimes.to, unitMinutes) :
+                [];
             return lunchSlots.length + dinnerSlots.length > 0;
         });
     }, [tournamentDays, cateringTimes, unitMinutes]);
-
-    // ============================================================
-    // 3) URL filtre – pomocné funkcie
-    // ============================================================
     const loadFiltersFromURL = () => {
         const params = new URLSearchParams(window.location.search);
         const categoryRaw = params.get('category') || '';
         const categoryName = categoryRaw ? categoryRaw.replace(/-/g, ' ') : '';
         const dayKey = params.get('day') || '';
         const mealType = params.get('mealType') || '';
-        return { category: categoryName, day: dayKey, mealType };
+        return {
+            category: categoryName,
+            day: dayKey,
+            mealType
+        };
     };
-
     const updateURLWithFilters = (filters) => {
         const params = new URLSearchParams();
         if (filters.category) {
@@ -340,36 +297,22 @@ const cateringApp = ({ userProfileData }) => {
         const newUrl = `${window.location.pathname}${params.toString() ? '?' + params.toString() : ''}${window.location.hash}`;
         window.history.replaceState({}, '', newUrl);
     };
-
-    // ============================================================
-    // 4) URL useEffect-y
-    // ============================================================
     useEffect(() => {
-        // Počkáme, kým sú načítané všetky potrebné dáta
         if (availableCategories.length === 0 && tournamentDays.length === 0) return;
         if (!unitMinutes && Object.keys(cateringTimes).length === 0) return;
-
         const filters = loadFiltersFromURL();
-
         if (filters.category && availableCategories.includes(filters.category)) {
             setFilterCategory(filters.category);
         }
-
-        // Pre deň kontrolujeme priamo tournamentDays (nie visibleDays),
-        // pretože visibleDays závisí od cateringTimes a unitMinutes,
-        // ktoré sa môžu načítať neskôr.
         if (filters.day && tournamentDays.some((d) => d.key === filters.day)) {
             setFilterDayKey(filters.day);
         }
-
         if (filters.mealType === 'lunch' || filters.mealType === 'dinner') {
             setFilterMealType(filters.mealType);
         }
     }, [availableCategories, tournamentDays, cateringTimes, unitMinutes]);
-
     useEffect(() => {
         if (availableCategories.length === 0 && tournamentDays.length === 0) return;
-
         const timeoutId = setTimeout(() => {
             updateURLWithFilters({
                 category: filterCategory,
@@ -377,21 +320,14 @@ const cateringApp = ({ userProfileData }) => {
                 mealType: filterMealType,
             });
         }, 300);
-
         return () => clearTimeout(timeoutId);
     }, [filterCategory, filterDayKey, filterMealType, availableCategories, tournamentDays]);
-
-    // ============================================================
-    // 5) Data useEffect-y – Firestore
-    // ============================================================
     useEffect(() => {
         if (!window.db) {
             setLoading(false);
             return;
         }
-
         const settingsDocRef = doc(window.db, 'settings', 'registration');
-
         const unsubscribe = onSnapshot(
             settingsDocRef,
             (docSnapshot) => {
@@ -411,15 +347,11 @@ const cateringApp = ({ userProfileData }) => {
                 setLoading(false);
             }
         );
-
         return () => unsubscribe();
     }, []);
-
     useEffect(() => {
         if (!window.db) return;
-
         const cateringDocRef = doc(window.db, 'settings', 'catering');
-
         const unsubscribe = onSnapshot(
             cateringDocRef,
             (snap) => {
@@ -436,34 +368,27 @@ const cateringApp = ({ userProfileData }) => {
                 window.showGlobalNotification('Nepodarilo sa načítať nastavenia stravovania.', 'error');
             }
         );
-
         return () => unsubscribe();
     }, []);
-
     useEffect(() => {
         if (!window.db) return;
-
         const usersRef = collection(window.db, 'users');
-
         const unsubscribe = onSnapshot(
             usersRef,
             async () => {
-                try {
-                    const teams = await loadUserTeams(window.db);
-                    setUserTeams(teams);
-                } catch (err) {
-                    window.showGlobalNotification('Nepodarilo sa načítať tímy.', 'error');
-                }
-            },
-            (error) => { }
+                    try {
+                        const teams = await loadUserTeams(window.db);
+                        setUserTeams(teams);
+                    } catch (err) {
+                        window.showGlobalNotification('Nepodarilo sa načítať tímy.', 'error');
+                    }
+                },
+                (error) => {}
         );
-
         return () => unsubscribe();
     }, []);
-
     useEffect(() => {
         if (!window.db) return;
-
         const unsubscribe = onSnapshot(
             collection(window.db, 'places'),
             (snapshot) => {
@@ -480,15 +405,12 @@ const cateringApp = ({ userProfileData }) => {
                 });
                 setAccommodations(places);
             },
-            (error) => { }
+            (error) => {}
         );
-
         return () => unsubscribe();
     }, []);
-
     useEffect(() => {
         if (!window.db) return;
-
         const unsubscribe = onSnapshot(
             collection(window.db, 'places'),
             (snapshot) => {
@@ -504,18 +426,17 @@ const cateringApp = ({ userProfileData }) => {
                         capacity: data.capacity != null ? Number(data.capacity) : null,
                     });
                 });
-                places.sort((a, b) => a.name.localeCompare(b.name, 'sk', { sensitivity: 'base' }));
+                places.sort((a, b) => a.name.localeCompare(b.name, 'sk', {
+                    sensitivity: 'base'
+                }));
                 setCateringPlaces(places);
             },
-            (error) => { }
+            (error) => {}
         );
-
         return () => unsubscribe();
     }, []);
-
     useEffect(() => {
         if (!window.db) return;
-
         const unsubscribe = onSnapshot(
             collection(window.db, 'catering'),
             (snapshot) => {
@@ -529,17 +450,13 @@ const cateringApp = ({ userProfileData }) => {
                 });
                 setCateringAssignments(items);
             },
-            (error) => { }
+            (error) => {}
         );
-
         return () => unsubscribe();
     }, []);
-
     useEffect(() => {
         if (!window.db) return;
-
         const packagesCollectionRef = collection(window.db, 'settings', 'packages', 'list');
-
         const unsubscribe = onSnapshot(
             packagesCollectionRef,
             (snapshot) => {
@@ -555,17 +472,13 @@ const cateringApp = ({ userProfileData }) => {
                 });
                 setPackagesList(items);
             },
-            (error) => { }
+            (error) => {}
         );
-
         return () => unsubscribe();
     }, []);
-
     useEffect(() => {
         if (!window.db) return;
-
         const superstructureDocRef = doc(window.db, 'settings', 'superstructureGroups');
-
         const unsubscribe = onSnapshot(
             superstructureDocRef,
             (docSnap) => {
@@ -588,15 +501,12 @@ const cateringApp = ({ userProfileData }) => {
                 }
                 setSuperstructureTeams(teams);
             },
-            (error) => { }
+            (error) => {}
         );
-
         return () => unsubscribe();
     }, []);
-
     useEffect(() => {
         if (!window.db) return;
-
         const loadCategories = async () => {
             try {
                 const categoriesDocRef = doc(window.db, 'settings', 'categories');
@@ -605,7 +515,6 @@ const cateringApp = ({ userProfileData }) => {
                     const data = snap.data() || {};
                     const categoriesMap = {};
                     const categoriesList = [];
-
                     Object.entries(data).forEach(([catId, catData]) => {
                         if (catData?.name) {
                             categoriesMap[catId] = catData.name;
@@ -626,45 +535,35 @@ const cateringApp = ({ userProfileData }) => {
                             });
                         }
                     });
-
                     window.categoriesData = categoriesMap;
                     setCategories(categoriesList);
                 }
             } catch (err) {
-                console.error('[Stravovanie] Chyba pri načítaní kategórií:', err);
             } finally {
                 setCategoriesReady(true);
             }
         };
-
         loadCategories();
     }, []);
-
     useEffect(() => {
         if (!window.db || !categoriesReady) return;
-
         const unsubscribe = onSnapshot(
             collection(window.db, 'matches'),
             (snapshot) => {
                 const teamsMap = new Map();
-
                 snapshot.forEach((docSnap) => {
                     const data = docSnap.data() || {};
-
                     let categoryName = data.categoryName || '';
                     if (!categoryName && data.categoryId && window.categoriesData) {
                         categoryName = window.categoriesData[data.categoryId] || '';
                     }
                     categoryName = cleanCategory(categoryName);
                     if (!categoryName) return;
-
                     const groupName = data.groupName || null;
-
                     const addTeam = (identifierFromMatch, teamNameFromMatch) => {
                         if (!identifierFromMatch) return;
                         const key = `${categoryName}||${identifierFromMatch}`;
                         if (teamsMap.has(key)) return;
-
                         let displayName = null;
                         if (
                             window.teamManager &&
@@ -673,11 +572,10 @@ const cateringApp = ({ userProfileData }) => {
                             try {
                                 const resolved = window.teamManager.getTeamNameByDisplayIdSync(identifierFromMatch);
                                 if (resolved) displayName = resolved;
-                            } catch (e) { /* ignore */ }
+                            } catch (e) {}
                         }
                         if (!displayName && teamNameFromMatch) displayName = teamNameFromMatch;
                         if (!displayName) displayName = identifierFromMatch;
-
                         displayName = String(displayName).trim();
                         if (!displayName) return;
                         if (displayName === 'null' || displayName === 'undefined') {
@@ -690,7 +588,6 @@ const cateringApp = ({ userProfileData }) => {
                                 displayName = `${categoryName} ${identifierFromMatch}`;
                             }
                         }
-
                         teamsMap.set(key, {
                             id: identifierFromMatch,
                             teamName: displayName,
@@ -699,37 +596,29 @@ const cateringApp = ({ userProfileData }) => {
                             groupName: groupName,
                         });
                     };
-
                     addTeam(data.homeTeamIdentifier, data.homeTeamName);
                     addTeam(data.awayTeamIdentifier, data.awayTeamName);
                 });
-
                 setMatchTeams(Array.from(teamsMap.values()));
             },
-            (error) => { }
+            (error) => {}
         );
-
         return () => unsubscribe();
     }, [categoriesReady]);
-
     useEffect(() => {
         if (!window.db) return;
-
         const unsubscribe = onSnapshot(
             collection(window.db, 'matches'),
             (snapshot) => {
                 const scheduledMatchesLocal = [];
-
                 snapshot.forEach((docSnap) => {
                     const data = docSnap.data() || {};
                     if (!data.hallId) return;
                     if (!data.scheduledTime) return;
-
                     let categoryName = data.categoryName || '';
                     if (!categoryName && data.categoryId && window.categoriesData) {
                         categoryName = window.categoriesData[data.categoryId] || '';
                     }
-
                     scheduledMatchesLocal.push({
                         id: docSnap.id,
                         homeTeamIdentifier: data.homeTeamIdentifier || null,
@@ -749,63 +638,62 @@ const cateringApp = ({ userProfileData }) => {
                         matchType: data.matchType || null,
                     });
                 });
-
                 scheduledMatchesLocal.sort((a, b) => {
                     try {
                         const ta = a.scheduledTime?.toDate ? a.scheduledTime.toDate().getTime() : 0;
                         const tb = b.scheduledTime?.toDate ? b.scheduledTime.toDate().getTime() : 0;
                         if (ta !== tb) return ta - tb;
-                    } catch (e) { /* ignore */ }
+                    } catch (e) {}
                     return String(a.id).localeCompare(String(b.id));
                 });
-
                 const cateringSlotsByDay = {};
                 (tournamentDays || []).forEach((day) => {
                     const t = cateringTimes[day.key] || {};
                     const daySlots = [];
-
                     if (hasValidMealRange(t.lunch, unitMinutes)) {
                         const built = buildMealSlots(t.lunch.from, t.lunch.to, unitMinutes);
                         built.forEach((s) => {
                             const fromMin = timeToMinutes(s.from);
                             const toMin = timeToMinutes(s.to);
-                            if (fromMin != null && toMin != null) daySlots.push({ fromMin, toMin });
+                            if (fromMin != null && toMin != null) daySlots.push({
+                                fromMin,
+                                toMin
+                            });
                         });
                     }
-
                     if (hasValidMealRange(t.dinner, unitMinutes)) {
                         const built = buildMealSlots(t.dinner.from, t.dinner.to, unitMinutes);
                         built.forEach((s) => {
                             const fromMin = timeToMinutes(s.from);
                             const toMin = timeToMinutes(s.to);
-                            if (fromMin != null && toMin != null) daySlots.push({ fromMin, toMin });
+                            if (fromMin != null && toMin != null) daySlots.push({
+                                fromMin,
+                                toMin
+                            });
                         });
                     }
-
                     cateringSlotsByDay[day.key] = daySlots;
                 });
-
                 const filteredScheduledMatches = scheduledMatchesLocal.filter((match) => {
                     if (!match.scheduledTime) return false;
                     let matchDate;
                     try {
-                        matchDate = match.scheduledTime.toDate
-                            ? match.scheduledTime.toDate()
-                            : new Date(match.scheduledTime.seconds * 1000);
-                    } catch (e) { return false; }
-
+                        matchDate = match.scheduledTime.toDate ?
+                            match.scheduledTime.toDate() :
+                            new Date(match.scheduledTime.seconds * 1000);
+                    } catch (e) {
+                        return false;
+                    }
                     const matchDay = String(matchDate.getDate()).padStart(2, '0');
                     const matchMonth = String(matchDate.getMonth() + 1).padStart(2, '0');
                     const matchYear = matchDate.getFullYear();
                     const matchDayKey = `${matchYear}-${matchMonth}-${matchDay}`;
-
                     const slotsForDay = cateringSlotsByDay[matchDayKey];
                     if (!slotsForDay || slotsForDay.length === 0) return false;
-
                     let matchDurationMin = match.duration;
                     if (matchDurationMin == null) {
-                        const category = categories.find((c) => c.name === match.categoryName)
-                            || categories.find((c) => c.id === match.categoryId);
+                        const category = categories.find((c) => c.name === match.categoryName) ||
+                            categories.find((c) => c.id === match.categoryId);
                         if (category) {
                             const periods = category.periods || 2;
                             const periodDuration = category.periodDuration || 20;
@@ -815,28 +703,19 @@ const cateringApp = ({ userProfileData }) => {
                             matchDurationMin = 0;
                         }
                     }
-
                     const matchStartMin = matchDate.getHours() * 60 + matchDate.getMinutes();
                     const matchEndMin = matchStartMin + matchDurationMin;
-
                     return slotsForDay.some(
                         (slot) => matchStartMin < slot.toMin && matchEndMin > slot.fromMin
                     );
                 });
-
                 setScheduledMatches(filteredScheduledMatches);
             },
             (error) => {
-                console.error('[Stravovanie] Chyba pri načítavaní naplánovaných zápasov:', error);
             }
         );
-
         return () => unsubscribe();
     }, [categories, cateringTimes, unitMinutes, tournamentDays]);
-
-    // ============================================================
-    // 6) Zvyšné useMemo – všetky pred return-mi!
-    // ============================================================
     const assignmentsBySlot = React.useMemo(() => {
         const map = new Map();
         (cateringAssignments || []).forEach((a) => {
@@ -849,7 +728,6 @@ const cateringApp = ({ userProfileData }) => {
         });
         return map;
     }, [cateringAssignments]);
-
     const daySlots = React.useMemo(() => {
         const result = {};
         (tournamentDays || []).forEach((day) => {
@@ -857,30 +735,23 @@ const cateringApp = ({ userProfileData }) => {
             const lunchTimes = t.lunch || null;
             const dinnerTimes = t.dinner || null;
             result[day.key] = {
-                lunch: hasValidMealRange(lunchTimes, unitMinutes)
-                    ? buildMealSlots(lunchTimes.from, lunchTimes.to, unitMinutes)
-                    : [],
-                dinner: hasValidMealRange(dinnerTimes, unitMinutes)
-                    ? buildMealSlots(dinnerTimes.from, dinnerTimes.to, unitMinutes)
-                    : [],
+                lunch: hasValidMealRange(lunchTimes, unitMinutes) ?
+                    buildMealSlots(lunchTimes.from, lunchTimes.to, unitMinutes) :
+                    [],
+                dinner: hasValidMealRange(dinnerTimes, unitMinutes) ?
+                    buildMealSlots(dinnerTimes.from, dinnerTimes.to, unitMinutes) :
+                    [],
             };
         });
         return result;
     }, [tournamentDays, cateringTimes, unitMinutes]);
-
-    // ============================================================
-    // Pomocná funkcia: priemer členov kategórie pre konkrétny deň a typ jedla
-    // ============================================================
     const getSuperstructureAvg = (category, dayKey, mealType) => {
         const cat = cleanCategory(category);
         if (!cat) return null;
-
         const teamsInCategory = (userTeams || []).filter(
             (t) => cleanCategory(t.category) === cat
         );
         if (teamsInCategory.length === 0) return null;
-
-        // Ak nemáme daySlots pre tento deň/typ, použijeme celkové počty
         const slots = daySlots?.[dayKey]?.[mealType] || [];
         if (slots.length === 0) {
             const total = teamsInCategory.reduce(
@@ -889,82 +760,66 @@ const cateringApp = ({ userProfileData }) => {
             );
             return Math.ceil(total / teamsInCategory.length);
         }
-
-        // 🔥 Vypočítame priemer z efektívnych počtov pre konkrétny deň a typ jedla
         const total = teamsInCategory.reduce((acc, t) => {
             const effective = countMembersWithMeal(t.rawTeamData, dayKey, mealType);
             return acc + effective.players + effective.others;
         }, 0);
-
         return Math.ceil(total / teamsInCategory.length);
     };
-
-    // ============================================================
-    // 7) POMOCNÉ FUNKCIE – musia byť PRED skorými return-mi,
-    //    pretože placeCountsBySlot ich používa.
-    // ============================================================
-
-    // Farby ubytovne pre tím
     const getTeamAccommodationColor = (team) => {
         if (!team.accommodationName) return '#FFFF00';
         const accommodation = accommodations.find(place => place.name === team.accommodationName);
         if (!accommodation) return '#FFFF00';
         return accommodation.headerColor || '#FFFF00';
     };
-
     const getTeamAccommodationTextColor = (team) => {
         if (!team.accommodationName) return '#000000';
         const accommodation = accommodations.find(place => place.name === team.accommodationName);
         if (!accommodation) return '#000000';
         return accommodation.headerTextColor || '#000000';
     };
-
     const findCateringAssignment = (team, dayKey, mealType, slotFrom) => {
         const cat = cleanCategory(team.category);
         const key = `${team.uid}|${team.teamIndex}|${cat}|${dayKey}|${mealType}|${slotFrom}`;
         return assignmentsBySlot.get(key) || null;
     };
-
     const findSuperstructureAssignmentForCell = (team, dayKey, mealType, slotFrom) => {
         const teamCat = cleanCategory(team.category);
         return cateringAssignments.find(
             (a) =>
-                a.isSuperstructure === true &&
-                a.clickedTeamUid === team.uid &&
-                a.clickedTeamIndex === team.teamIndex &&
-                cleanCategory(a.clickedTeamCategory) === teamCat &&
-                a.dayKey === dayKey &&
-                a.mealType === mealType &&
-                a.slotFrom === slotFrom
+            a.isSuperstructure === true &&
+            a.clickedTeamUid === team.uid &&
+            a.clickedTeamIndex === team.teamIndex &&
+            cleanCategory(a.clickedTeamCategory) === teamCat &&
+            a.dayKey === dayKey &&
+            a.mealType === mealType &&
+            a.slotFrom === slotFrom
         );
     };
-
     const findSuperstructureAssignmentForRow = (team, dayKey, mealType) => {
         const teamCat = cleanCategory(team.category);
         return cateringAssignments.find(
             (a) =>
-                a.isSuperstructure === true &&
-                a.clickedTeamUid === team.uid &&
-                a.clickedTeamIndex === team.teamIndex &&
-                cleanCategory(a.clickedTeamCategory) === teamCat &&
-                a.dayKey === dayKey &&
-                a.mealType === mealType
+            a.isSuperstructure === true &&
+            a.clickedTeamUid === team.uid &&
+            a.clickedTeamIndex === team.teamIndex &&
+            cleanCategory(a.clickedTeamCategory) === teamCat &&
+            a.dayKey === dayKey &&
+            a.mealType === mealType
         );
     };
-
     const findAllSuperstructureAssignmentsForRow = (team, dayKey, mealType) => {
         const teamCat = cleanCategory(team.category);
         return cateringAssignments.filter(
             (a) =>
-                a.isSuperstructure === true &&
-                a.clickedTeamUid === team.uid &&
-                a.clickedTeamIndex === team.teamIndex &&
-                cleanCategory(a.clickedTeamCategory) === teamCat &&
-                a.dayKey === dayKey &&
-                a.mealType === mealType
+            a.isSuperstructure === true &&
+            a.clickedTeamUid === team.uid &&
+            a.clickedTeamIndex === team.teamIndex &&
+            cleanCategory(a.clickedTeamCategory) === teamCat &&
+            a.dayKey === dayKey &&
+            a.mealType === mealType
         );
     };
-
     const getPlaceTeamDisplayName = (teamName, category) => {
         if (!teamName) return '';
         if (category && teamName.startsWith(category + ' ')) {
@@ -972,95 +827,82 @@ const cateringApp = ({ userProfileData }) => {
         }
         return teamName;
     };
-
     const isSuperstructureTeamAlreadyAssigned = (placeTeamName, dayKey, mealType, category) => {
         const cat = category ? cleanCategory(category) : null;
         return cateringAssignments.some(
             (a) =>
-                a.isSuperstructure === true &&
-                (a.teamName === placeTeamName || a.teamIdentifier === placeTeamName) &&
-                (cat == null || cleanCategory(a.category || a.categoryName) === cat) &&
-                a.dayKey === dayKey &&
-                a.mealType === mealType
+            a.isSuperstructure === true &&
+            (a.teamName === placeTeamName || a.teamIdentifier === placeTeamName) &&
+            (cat == null || cleanCategory(a.category || a.categoryName) === cat) &&
+            a.dayKey === dayKey &&
+            a.mealType === mealType
         );
     };
-
     const getCateringPlaceColors = (placeId) => {
         const place = cateringPlaces.find((p) => p.id === placeId);
-        if (!place) return { bg: '#1e40af', text: '#000000' };
+        if (!place) return {
+            bg: '#1e40af',
+            text: '#000000'
+        };
         return {
             bg: place.headerColor || '#1e40af',
             text: place.headerTextColor || '#000000',
         };
     };
-
     const getCateringPlaceCapacity = (placeId) => {
         const place = cateringPlaces.find((p) => p.id === placeId);
         if (!place) return null;
         return place.capacity != null ? Number(place.capacity) : null;
     };
-
     const teamPlaysDuringSlot = (team, dayKey, slotFrom, slotTo) => {
         if (!team || !dayKey || !slotFrom || !slotTo) return false;
-
         const slotFromMin = timeToMinutes(slotFrom);
         const slotToMin = timeToMinutes(slotTo);
         if (slotFromMin == null || slotToMin == null) return false;
-
         const slotMidMin = slotFromMin + (slotToMin - slotFromMin) / 2;
-
         const teamCategory = cleanCategory(team.category);
         const teamShortName = String(team.teamName || '').trim();
-        const teamFullName = teamCategory && teamShortName
-            ? `${teamCategory} ${teamShortName}`
-            : teamShortName;
-
+        const teamFullName = teamCategory && teamShortName ?
+            `${teamCategory} ${teamShortName}` :
+            teamShortName;
         const teamNameVariants = new Set();
         if (teamShortName) teamNameVariants.add(teamShortName);
         if (teamFullName) teamNameVariants.add(teamFullName);
         if (teamCategory && teamShortName.startsWith(teamCategory + ' ')) {
             teamNameVariants.add(teamShortName.substring(teamCategory.length + 1).trim());
         }
-
         for (const match of scheduledMatches) {
             if (!match.scheduledTime) continue;
-
             let matchDate;
             try {
-                matchDate = match.scheduledTime.toDate
-                    ? match.scheduledTime.toDate()
-                    : new Date(match.scheduledTime.seconds * 1000);
-            } catch (e) { continue; }
-
+                matchDate = match.scheduledTime.toDate ?
+                    match.scheduledTime.toDate() :
+                    new Date(match.scheduledTime.seconds * 1000);
+            } catch (e) {
+                continue;
+            }
             const matchDay = String(matchDate.getDate()).padStart(2, '0');
             const matchMonth = String(matchDate.getMonth() + 1).padStart(2, '0');
             const matchYear = matchDate.getFullYear();
             const matchDayKey = `${matchYear}-${matchMonth}-${matchDay}`;
-
             if (matchDayKey !== dayKey) continue;
-
             const matchCategory = cleanCategory(
                 match.categoryName ||
-                (match.categoryId && window.categoriesData
-                    ? window.categoriesData[match.categoryId]
-                    : '')
+                (match.categoryId && window.categoriesData ?
+                    window.categoriesData[match.categoryId] :
+                    '')
             );
-
             if (matchCategory && teamCategory && matchCategory !== teamCategory) continue;
-
             const matchTeamIdentifiers = [
                 match.homeTeamIdentifier,
                 match.awayTeamIdentifier,
                 match.homeTeamName,
                 match.awayTeamName,
             ].filter(Boolean);
-
             const isTeamInMatch = matchTeamIdentifiers.some((identifier) => {
                 const idStr = String(identifier).trim();
                 if (!idStr) return false;
-
                 if (teamNameVariants.has(idStr)) return true;
-
                 if (
                     window.teamManager &&
                     typeof window.teamManager.getTeamNameByDisplayIdSync === 'function'
@@ -1074,22 +916,17 @@ const cateringApp = ({ userProfileData }) => {
                                 return true;
                             }
                         }
-                    } catch (e) { /* ignore */ }
+                    } catch (e) {}
                 }
-
                 if (teamShortName && teamCategory) {
                     const idStartsWithCategory = idStr.startsWith(teamCategory + ' ') || idStr === teamCategory;
                     const idEndsWithShort = idStr.endsWith(teamShortName) || idStr.includes(` ${teamShortName}`);
                     if (idStartsWithCategory && idEndsWithShort) return true;
                 }
-
                 return false;
             });
-
             if (!isTeamInMatch) continue;
-
             const matchStartMin = matchDate.getHours() * 60 + matchDate.getMinutes();
-
             let matchDurationMin = match.duration;
             if (matchDurationMin == null) {
                 const category = categories.find((c) => c.name === matchCategory);
@@ -1102,19 +939,14 @@ const cateringApp = ({ userProfileData }) => {
                     matchDurationMin = 0;
                 }
             }
-
             const matchEndMin = matchStartMin + matchDurationMin;
-
             if (matchEndMin > slotFromMin && matchEndMin < slotToMin && matchEndMin <= slotMidMin) continue;
             if (matchStartMin >= slotMidMin && matchStartMin < slotToMin && matchEndMin > slotToMin) continue;
-
             const overlaps = matchStartMin < slotToMin && matchEndMin > slotFromMin;
             if (overlaps) return true;
         }
-
         return false;
     };
-
     const superstructureTeamPlaysDuringSlot = (
         placeTeamName,
         placeTeamCategory,
@@ -1123,67 +955,54 @@ const cateringApp = ({ userProfileData }) => {
         slotTo
     ) => {
         if (!placeTeamName || !dayKey || !slotFrom || !slotTo) return false;
-
         const slotFromMin = timeToMinutes(slotFrom);
         const slotToMin = timeToMinutes(slotTo);
         if (slotFromMin == null || slotToMin == null) return false;
-
         const slotMidMin = slotFromMin + (slotToMin - slotFromMin) / 2;
-
         const targetCategory = cleanCategory(placeTeamCategory);
         const targetNameRaw = String(placeTeamName || '').trim();
         const targetShortName = targetNameRaw.split(/\s+/).pop();
-
-        const targetFullName = targetCategory && targetShortName
-            ? `${targetCategory} ${targetShortName}`
-            : targetNameRaw;
-
+        const targetFullName = targetCategory && targetShortName ?
+            `${targetCategory} ${targetShortName}` :
+            targetNameRaw;
         const targetVariants = new Set();
         if (targetNameRaw) targetVariants.add(targetNameRaw);
         if (targetFullName) targetVariants.add(targetFullName);
         if (targetCategory && targetNameRaw.startsWith(targetCategory + ' ')) {
             targetVariants.add(targetNameRaw.substring(targetCategory.length + 1).trim());
         }
-
         for (const match of scheduledMatches) {
             if (!match.scheduledTime) continue;
-
             let matchDate;
             try {
-                matchDate = match.scheduledTime.toDate
-                    ? match.scheduledTime.toDate()
-                    : new Date(match.scheduledTime.seconds * 1000);
-            } catch (e) { continue; }
-
+                matchDate = match.scheduledTime.toDate ?
+                    match.scheduledTime.toDate() :
+                    new Date(match.scheduledTime.seconds * 1000);
+            } catch (e) {
+                continue;
+            }
             const matchDay = String(matchDate.getDate()).padStart(2, '0');
             const matchMonth = String(matchDate.getMonth() + 1).padStart(2, '0');
             const matchYear = matchDate.getFullYear();
             const matchDayKey = `${matchYear}-${matchMonth}-${matchDay}`;
-
             if (matchDayKey !== dayKey) continue;
-
             const matchCategory = cleanCategory(
                 match.categoryName ||
-                (match.categoryId && window.categoriesData
-                    ? window.categoriesData[match.categoryId]
-                    : '')
+                (match.categoryId && window.categoriesData ?
+                    window.categoriesData[match.categoryId] :
+                    '')
             );
-
             if (matchCategory && targetCategory && matchCategory !== targetCategory) continue;
-
             const matchTeamIdentifiers = [
                 match.homeTeamIdentifier,
                 match.awayTeamIdentifier,
                 match.homeTeamName,
                 match.awayTeamName,
             ].filter(Boolean);
-
             const isTeamInMatch = matchTeamIdentifiers.some((identifier) => {
                 const idStr = String(identifier).trim();
                 if (!idStr) return false;
-
                 if (targetVariants.has(idStr)) return true;
-
                 if (
                     window.teamManager &&
                     typeof window.teamManager.getTeamNameByDisplayIdSync === 'function'
@@ -1197,22 +1016,17 @@ const cateringApp = ({ userProfileData }) => {
                                 return true;
                             }
                         }
-                    } catch (e) { /* ignore */ }
+                    } catch (e) {}
                 }
-
                 if (targetShortName && targetCategory) {
                     const idStartsWithCategory = idStr.startsWith(targetCategory + ' ') || idStr === targetCategory;
                     const idEndsWithShort = idStr.endsWith(targetShortName) || idStr.includes(` ${targetShortName}`);
                     if (idStartsWithCategory && idEndsWithShort) return true;
                 }
-
                 return false;
             });
-
             if (!isTeamInMatch) continue;
-
             const matchStartMin = matchDate.getHours() * 60 + matchDate.getMinutes();
-
             let matchDurationMin = match.duration;
             if (matchDurationMin == null) {
                 const category = categories.find((c) => c.name === matchCategory);
@@ -1225,19 +1039,14 @@ const cateringApp = ({ userProfileData }) => {
                     matchDurationMin = 0;
                 }
             }
-
             const matchEndMin = matchStartMin + matchDurationMin;
-
             if (matchEndMin > slotFromMin && matchEndMin < slotToMin && matchEndMin <= slotMidMin) continue;
             if (matchStartMin >= slotMidMin && matchStartMin < slotToMin && matchEndMin > slotToMin) continue;
-
             const overlaps = matchStartMin < slotToMin && matchEndMin > slotFromMin;
             if (overlaps) return true;
         }
-
         return false;
     };
-
     const teamHasMealInPackage = (team, dayKey, mealType) => {
         if (!team) return false;
         if (!team.packageName) return true;
@@ -1248,53 +1057,43 @@ const cateringApp = ({ userProfileData }) => {
         const val = mealsForDay[mealType];
         return val === 1 || val === true;
     };
-
     const teamHasAnyPackage = (team) => {
         if (!team) return false;
         if (!team.packageName) return false;
         const pkg = packagesList.find(p => p.name === team.packageName);
         return !!pkg;
     };
-
     const getAssignedCountForPlace = (placeId, dayKey, mealType, slotFrom) => {
         const key = `${placeId}|${dayKey}|${mealType}|${slotFrom}`;
         const raw = placeCountsBySlot.get(key) || 0;
         return Number.isInteger(raw) ? raw : Math.ceil(raw);
     };
-
     const teamHasAnyAssignmentInRow = (team, dayKey, mealType) => {
         if (!team) return false;
-
         const teamCat = cleanCategory(team.category);
-
         const hasClassic = (cateringAssignments || []).some(
             (a) =>
-                a.isSuperstructure !== true &&
-                a.teamUid === team.uid &&
-                a.teamIndex === team.teamIndex &&
-                cleanCategory(a.category || a.categoryName) === teamCat &&
-                a.dayKey === dayKey &&
-                a.mealType === mealType
+            a.isSuperstructure !== true &&
+            a.teamUid === team.uid &&
+            a.teamIndex === team.teamIndex &&
+            cleanCategory(a.category || a.categoryName) === teamCat &&
+            a.dayKey === dayKey &&
+            a.mealType === mealType
         );
         if (hasClassic) return true;
-
         const hasSS = (cateringAssignments || []).some(
             (a) =>
-                a.isSuperstructure === true &&
-                a.clickedTeamUid === team.uid &&
-                a.clickedTeamIndex === team.teamIndex &&
-                cleanCategory(a.clickedTeamCategory) === teamCat &&
-                a.dayKey === dayKey &&
-                a.mealType === mealType
+            a.isSuperstructure === true &&
+            a.clickedTeamUid === team.uid &&
+            a.clickedTeamIndex === team.teamIndex &&
+            cleanCategory(a.clickedTeamCategory) === teamCat &&
+            a.dayKey === dayKey &&
+            a.mealType === mealType
         );
         return hasSS;
     };
-
-    // 🔥 placeCountsBySlot – useMemo, ktorý je teraz PRED return-mi
-    //    a má k dispozícii všetky funkcie vyššie.
     const placeCountsBySlot = React.useMemo(() => {
         const counts = new Map();
-
         const superstructurePlaysInSlot = (ss, dayKey, slotFrom, slotTo) => {
             return superstructureTeamPlaysDuringSlot(
                 ss.teamName || ss.teamIdentifier,
@@ -1304,60 +1103,49 @@ const cateringApp = ({ userProfileData }) => {
                 slotTo
             );
         };
-
         const findSS = (team, dayKey, mealType, slotFrom) => {
             const teamCat = cleanCategory(team.category);
             return cateringAssignments.find(
                 (a) =>
-                    a.isSuperstructure === true &&
-                    a.clickedTeamUid === team.uid &&
-                    a.clickedTeamIndex === team.teamIndex &&
-                    cleanCategory(a.clickedTeamCategory) === teamCat &&
-                    a.dayKey === dayKey &&
-                    a.mealType === mealType &&
-                    a.slotFrom === slotFrom
+                a.isSuperstructure === true &&
+                a.clickedTeamUid === team.uid &&
+                a.clickedTeamIndex === team.teamIndex &&
+                cleanCategory(a.clickedTeamCategory) === teamCat &&
+                a.dayKey === dayKey &&
+                a.mealType === mealType &&
+                a.slotFrom === slotFrom
             );
         };
-
         const findCL = (team, dayKey, mealType, slotFrom) => {
             const cat = cleanCategory(team.category);
             const key = `${team.uid}|${team.teamIndex}|${cat}|${dayKey}|${mealType}|${slotFrom}`;
             return assignmentsBySlot.get(key) || null;
         };
-
         (userTeams || []).forEach((team) => {
             Object.entries(daySlots).forEach(([dayKey, meals]) => {
                 ['lunch', 'dinner'].forEach((mealType) => {
                     const hasAnyAssignmentInRow = teamHasAnyAssignmentInRow(team, dayKey, mealType);
-
                     const allSuperstructureInRow = findAllSuperstructureAssignmentsForRow(
                         team, dayKey, mealType
                     );
-
                     (meals[mealType] || []).forEach((slot) => {
                         const isPlaying = teamPlaysDuringSlot(team, dayKey, slot.from, slot.to);
-
                         const superstructureIsPlayingForForceDash = allSuperstructureInRow.some(
                             (ss) => superstructurePlaysInSlot(ss, dayKey, slot.from, slot.to)
                         );
-
                         const forceDash =
                             (isPlaying && hasAnyAssignmentInRow) ||
                             superstructureIsPlayingForForceDash;
-
                         if (forceDash) return;
-
                         const ss = findSS(team, dayKey, mealType, slot.from);
                         if (ss) {
                             const ssCategory = cleanCategory(ss.categoryName || ss.category);
-                            // 🔥 Priemer sa počíta pre konkrétny deň a typ jedla
                             const avg = getSuperstructureAvg(ssCategory, dayKey, mealType);
                             if (avg == null) return;
                             const key = `${ss.placeId}|${dayKey}|${mealType}|${slot.from}`;
                             counts.set(key, (counts.get(key) || 0) + avg);
                             return;
                         }
-
                         const cl = findCL(team, dayKey, mealType, slot.from);
                         if (cl) {
                             const effectiveCounts = countMembersWithMeal(team.rawTeamData, dayKey, mealType);
@@ -1369,7 +1157,6 @@ const cateringApp = ({ userProfileData }) => {
                 });
             });
         });
-
         return counts;
     }, [
         cateringAssignments,
@@ -1380,7 +1167,6 @@ const cateringApp = ({ userProfileData }) => {
         scheduledMatches,
         categories,
     ]);
-
     const getDailyAssignedCountForPlace = (placeId, dayKey, mealType) => {
         const slots = daySlots[dayKey]?.[mealType] || [];
         let total = 0;
@@ -1390,79 +1176,74 @@ const cateringApp = ({ userProfileData }) => {
         });
         return Number.isInteger(total) ? total : Math.ceil(total);
     };
-
-    // ============================================================
-    // 8) Až TERAZ môžu prísť skoré return-y
-    // ============================================================
     if (loading) {
         return React.createElement(
-            'div',
-            { className: 'flex justify-center items-center h-full pt-16' },
-            React.createElement('div', { className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500' })
+            'div', {
+                className: 'flex justify-center items-center h-full pt-16'
+            },
+            React.createElement('div', {
+                className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500'
+            })
         );
     }
-
     if (tournamentDays.length === 0) {
         return React.createElement(
-            'div',
-            { className: 'flex-grow flex justify-center items-start p-6' },
+            'div', {
+                className: 'flex-grow flex justify-center items-start p-6'
+            },
             React.createElement(
-                'div',
-                { className: 'w-full max-w-7xl bg-white rounded-xl shadow-xl p-8' },
-                React.createElement('h2', { className: 'text-3xl font-bold tracking-tight text-center mb-6' }, 'Stravovanie'),
+                'div', {
+                    className: 'w-full max-w-7xl bg-white rounded-xl shadow-xl p-8'
+                },
+                React.createElement('h2', {
+                    className: 'text-3xl font-bold tracking-tight text-center mb-6'
+                }, 'Stravovanie'),
                 React.createElement(
-                    'p',
-                    { className: 'text-center text-gray-500' },
+                    'p', {
+                        className: 'text-center text-gray-500'
+                    },
                     'Nie sú dostupné žiadne dátumy turnaja. Nastavte prosím dátum príchodu a koniec turnaja.'
                 )
             )
         );
     }
-
-    // ============================================================
-    // 9) Zvyšné pomocné funkcie pre render
-    // ============================================================
     const slotCountFor = (dayKey, mealType) => {
         const slots = daySlots[dayKey]?.[mealType] || [];
         return slots.length;
     };
-
     const shouldShowMealType = (mealType) => {
         if (!filterMealType) return true;
         return filterMealType === mealType;
     };
-
     const visibleColumnCountForDay = (dayKey) => {
-        const slots = daySlots[dayKey] || { lunch: [], dinner: [] };
+        const slots = daySlots[dayKey] || {
+            lunch: [],
+            dinner: []
+        };
         let count = 0;
         if (shouldShowMealType('lunch')) count += slots.lunch.length;
         if (shouldShowMealType('dinner')) count += slots.dinner.length;
         return count;
     };
-
     const dailySummaryColumnsForDay = (dayKey) => {
-        const slots = daySlots[dayKey] || { lunch: [], dinner: [] };
+        const slots = daySlots[dayKey] || {
+            lunch: [],
+            dinner: []
+        };
         let count = 0;
         if (shouldShowMealType('lunch') && slots.lunch.length > 0) count += 1;
         if (shouldShowMealType('dinner') && slots.dinner.length > 0) count += 1;
         return count;
     };
-
-    const filteredDays = (filterDayKey
-        ? visibleDays.filter((d) => d.key === filterDayKey)
-        : visibleDays
+    const filteredDays = (filterDayKey ?
+        visibleDays.filter((d) => d.key === filterDayKey) :
+        visibleDays
     ).filter((d) => visibleColumnCountForDay(d.key) > 0);
-
     const categoryHasVisibleColumns = () => true;
-
-    const filteredTeams = (filterCategory
-        ? userTeams.filter((t) => t.category === filterCategory)
-        : userTeams
+    const filteredTeams = (filterCategory ?
+        userTeams.filter((t) => t.category === filterCategory) :
+        userTeams
     ).filter((t) => categoryHasVisibleColumns(t.category));
-
-    // ============================================================
-    // 10) Handlery
-    // ============================================================
     const openCateringModal = (team, day, mealType, slot) => {
         const allSuperstructureInRow = findAllSuperstructureAssignmentsForRow(
             team, day.key, mealType
@@ -1470,15 +1251,14 @@ const cateringApp = ({ userProfileData }) => {
         const teamCat = cleanCategory(team.category);
         const allClassicInRow = cateringAssignments.filter(
             (a) =>
-                a.isSuperstructure !== true &&
-                a.teamUid === team.uid &&
-                a.teamIndex === team.teamIndex &&
-                cleanCategory(a.category || a.categoryName) === teamCat &&
-                a.dayKey === day.key &&
-                a.mealType === mealType
+            a.isSuperstructure !== true &&
+            a.teamUid === team.uid &&
+            a.teamIndex === team.teamIndex &&
+            cleanCategory(a.category || a.categoryName) === teamCat &&
+            a.dayKey === day.key &&
+            a.mealType === mealType
         );
         const totalAssignedInRow = allSuperstructureInRow.length + allClassicInRow.length;
-
         const superstructureExisting = findSuperstructureAssignmentForCell(
             team, day.key, mealType, slot.from
         );
@@ -1491,12 +1271,10 @@ const cateringApp = ({ userProfileData }) => {
                 category: superstructureExisting.category,
                 groupName: superstructureExisting.groupName || null,
             };
-
             const otherSuperstructureInRow = allSuperstructureInRow.filter(
                 (a) => a.id !== superstructureExisting.id
             );
             const hasOtherSuperstructureInRow = otherSuperstructureInRow.length > 0;
-
             setSelectedCateringCell({
                 team,
                 dayKey: day.key,
@@ -1515,7 +1293,6 @@ const cateringApp = ({ userProfileData }) => {
             setShowCateringModal(true);
             return;
         }
-
         const existingClassic = findCateringAssignment(team, day.key, mealType, slot.from);
         if (existingClassic) {
             setSelectedCateringCell({
@@ -1534,10 +1311,8 @@ const cateringApp = ({ userProfileData }) => {
             setShowCateringModal(true);
             return;
         }
-
         if (totalAssignedInRow >= 2) {
             const items = [];
-
             allSuperstructureInRow.forEach((a) => {
                 const placeTeam = superstructureTeams.find((t) => t.id === a.teamIndex) || {
                     id: a.teamIndex,
@@ -1545,9 +1320,12 @@ const cateringApp = ({ userProfileData }) => {
                     category: a.category,
                     groupName: a.groupName || null,
                 };
-                items.push({ assignment: a, placeTeam, isClassic: false });
+                items.push({
+                    assignment: a,
+                    placeTeam,
+                    isClassic: false
+                });
             });
-
             allClassicInRow.forEach((a) => {
                 items.push({
                     assignment: a,
@@ -1560,7 +1338,6 @@ const cateringApp = ({ userProfileData }) => {
                     isClassic: true,
                 });
             });
-
             setPendingSuperstructureDecision({
                 type: 'row',
                 team,
@@ -1571,12 +1348,10 @@ const cateringApp = ({ userProfileData }) => {
                 placeTeam: null,
                 existingAssignment: null,
             });
-
             setSuperstructureReplanPickerItems(items);
             setShowSuperstructureReplanPickerModal(true);
             return;
         }
-
         const superstructureInRow = findSuperstructureAssignmentForRow(
             team, day.key, mealType
         );
@@ -1589,7 +1364,6 @@ const cateringApp = ({ userProfileData }) => {
                 category: superstructureInRow.category,
                 groupName: superstructureInRow.groupName || null,
             };
-
             setPendingSuperstructureDecision({
                 type: 'row',
                 team,
@@ -1603,32 +1377,48 @@ const cateringApp = ({ userProfileData }) => {
             setShowSuperstructureDecisionModal(true);
             return;
         }
-
         if (!teamHasAnyPackage(team)) {
-            setPendingAssignmentCell({ team, day, mealType, slot });
+            setPendingAssignmentCell({
+                team,
+                day,
+                mealType,
+                slot
+            });
             setSelectedPlaceTeamId('');
             setPlaceAssignmentSearch('');
             setShowAssignmentTypeModal(false);
             setShowPlaceAssignmentModal(true);
             return;
         }
-
         if (!teamHasMealInPackage(team, day.key, mealType)) {
-            setPendingAssignmentCell({ team, day, mealType, slot });
+            setPendingAssignmentCell({
+                team,
+                day,
+                mealType,
+                slot
+            });
             setSelectedPlaceTeamId('');
             setPlaceAssignmentSearch('');
             setShowAssignmentTypeModal(false);
             setShowPlaceAssignmentModal(true);
             return;
         }
-
-        setPendingAssignmentCell({ team, day, mealType, slot });
+        setPendingAssignmentCell({
+            team,
+            day,
+            mealType,
+            slot
+        });
         setShowAssignmentTypeModal(true);
     };
-
     const handleAssignForTeam = () => {
         if (!pendingAssignmentCell) return;
-        const { team, day, mealType, slot } = pendingAssignmentCell;
+        const {
+            team,
+            day,
+            mealType,
+            slot
+        } = pendingAssignmentCell;
         const existing = findCateringAssignment(team, day.key, mealType, slot.from);
         setSelectedCateringCell({
             team,
@@ -1645,7 +1435,6 @@ const cateringApp = ({ userProfileData }) => {
         setShowAssignmentTypeModal(false);
         setShowCateringModal(true);
     };
-
     const handleAssignByPlace = () => {
         if (!pendingAssignmentCell) return;
         setSelectedPlaceTeamId('');
@@ -1654,22 +1443,18 @@ const cateringApp = ({ userProfileData }) => {
         setShowAssignmentTypeModal(false);
         setShowPlaceAssignmentModal(true);
     };
-
     const cancelAssignmentType = () => {
         setShowAssignmentTypeModal(false);
         setPendingAssignmentCell(null);
     };
-
     const buildCateringPayload = (placeId) => {
         const place = cateringPlaces.find((p) => p.id === placeId);
         const cell = selectedCateringCell;
-
         if (cell.isSuperstructure && cell.placeTeam) {
             return {
                 clickedTeamUid: cell.team.uid,
                 clickedTeamIndex: cell.team.teamIndex,
                 clickedTeamCategory: cell.team.category,
-
                 teamUid: 'global',
                 teamIndex: cell.placeTeam.id,
                 category: cell.placeTeam.category,
@@ -1678,18 +1463,15 @@ const cateringApp = ({ userProfileData }) => {
                 groupName: cell.placeTeam.groupName || null,
                 isSuperstructure: true,
                 isPriority: !!cateringModalIsPriority,
-
                 dayKey: cell.dayKey,
                 dayLabel: cell.dayLabel,
                 mealType: cell.mealType,
                 slotFrom: cell.slotFrom,
                 slotTo: cell.slotTo,
-
                 placeId: placeId,
                 placeName: place?.name || '',
             };
         }
-
         const teamCat = cleanCategory(cell.team.category);
         return {
             teamUid: cell.team.uid,
@@ -1705,7 +1487,6 @@ const cateringApp = ({ userProfileData }) => {
             placeName: place?.name || '',
         };
     };
-
     const performSaveCateringAssignment = async (payload, isChange, oldIds) => {
         try {
             if (isChange && Array.isArray(oldIds) && oldIds.length > 0) {
@@ -1718,7 +1499,6 @@ const cateringApp = ({ userProfileData }) => {
                 await addDoc(collection(window.db, 'catering'), payload);
                 window.showGlobalNotification('Priradenie bolo uložené.', 'success');
             }
-
             setShowCateringModal(false);
             setSelectedCateringCell(null);
             setSelectedCateringPlaceId('');
@@ -1729,30 +1509,29 @@ const cateringApp = ({ userProfileData }) => {
             setSavingCatering(false);
         }
     };
-
     const handleSuperstructureReplan = () => {
         if (!pendingSuperstructureDecision) return;
-
-        const { team, day, mealType, slot } = pendingSuperstructureDecision;
-
+        const {
+            team,
+            day,
+            mealType,
+            slot
+        } = pendingSuperstructureDecision;
         const allInRow = findAllSuperstructureAssignmentsForRow(
             team, day.key, mealType
         );
-
         if (allInRow.length <= 1) {
             const existingAssignment = allInRow[0] || null;
             const existingId = existingAssignment?.id || null;
             const teamIndex = existingAssignment?.teamIndex || null;
-
-            const placeTeam = teamIndex
-                ? (superstructureTeams.find((t) => t.id === teamIndex) || {
-                      id: teamIndex,
-                      teamName: existingAssignment.teamName,
-                      category: existingAssignment.category,
-                      groupName: existingAssignment.groupName || null,
-                  })
-                : null;
-
+            const placeTeam = teamIndex ?
+                (superstructureTeams.find((t) => t.id === teamIndex) || {
+                    id: teamIndex,
+                    teamName: existingAssignment.teamName,
+                    category: existingAssignment.category,
+                    groupName: existingAssignment.groupName || null,
+                }) :
+                null;
             setSelectedCateringCell({
                 team,
                 dayKey: day.key,
@@ -1773,7 +1552,6 @@ const cateringApp = ({ userProfileData }) => {
             setShowCateringModal(true);
             return;
         }
-
         const items = allInRow.map((a) => {
             const placeTeam = superstructureTeams.find((t) => t.id === a.teamIndex) || {
                 id: a.teamIndex,
@@ -1786,18 +1564,23 @@ const cateringApp = ({ userProfileData }) => {
                 placeTeam,
             };
         });
-
         setSuperstructureReplanPickerItems(items);
         setShowSuperstructureDecisionModal(false);
         setShowSuperstructureReplanPickerModal(true);
     };
-
     const handlePickSuperstructureReplan = (item) => {
         if (!pendingSuperstructureDecision || !item) return;
-
-        const { team, day, mealType, slot } = pendingSuperstructureDecision;
-        const { assignment, placeTeam, isClassic } = item;
-
+        const {
+            team,
+            day,
+            mealType,
+            slot
+        } = pendingSuperstructureDecision;
+        const {
+            assignment,
+            placeTeam,
+            isClassic
+        } = item;
         if (isClassic) {
             setSelectedCateringCell({
                 team,
@@ -1816,7 +1599,6 @@ const cateringApp = ({ userProfileData }) => {
             setShowCateringModal(true);
             return;
         }
-
         setSelectedCateringCell({
             team,
             dayKey: day.key,
@@ -1837,18 +1619,25 @@ const cateringApp = ({ userProfileData }) => {
         setPendingSuperstructureDecision(null);
         setShowCateringModal(true);
     };
-
     const cancelSuperstructureReplanPicker = () => {
         setShowSuperstructureReplanPickerModal(false);
         setSuperstructureReplanPickerItems([]);
         setPendingSuperstructureDecision(null);
     };
-
     const handleSuperstructurePriority = () => {
         if (!pendingSuperstructureDecision) return;
-        const { team, day, mealType, slot } = pendingSuperstructureDecision;
-
-        setPendingAssignmentCell({ team, day, mealType, slot });
+        const {
+            team,
+            day,
+            mealType,
+            slot
+        } = pendingSuperstructureDecision;
+        setPendingAssignmentCell({
+            team,
+            day,
+            mealType,
+            slot
+        });
         setSelectedPlaceTeamId('');
         setPlaceAssignmentSearch('');
         setShowSuperstructureDecisionModal(false);
@@ -1856,47 +1645,40 @@ const cateringApp = ({ userProfileData }) => {
         setShowAssignmentTypeModal(false);
         setShowPlaceAssignmentModal(true);
     };
-
     const cancelSuperstructureDecision = () => {
         setShowSuperstructureDecisionModal(false);
         setPendingSuperstructureDecision(null);
     };
-
     const saveCateringAssignment = async () => {
         if (!selectedCateringCell || !selectedCateringPlaceId || !window.db) return;
-
         const payload = buildCateringPayload(selectedCateringPlaceId);
-
         if (selectedCateringCell.isSuperstructure) {
             setSavingCatering(true);
-
             if (selectedCateringCell.existingId) {
                 const oldAssignment = cateringAssignments.find(
                     (a) => a.id === selectedCateringCell.existingId
                 );
                 const oldWasPriority = oldAssignment?.isPriority === true;
-
                 const newIsPriority = !!cateringModalIsPriority;
-
-                const updatePayload = { ...payload, isPriority: newIsPriority };
-
+                const updatePayload = {
+                    ...payload,
+                    isPriority: newIsPriority
+                };
                 await updateDoc(
                     doc(window.db, 'catering', selectedCateringCell.existingId),
                     updatePayload
                 );
-
                 const payloadClickedCat = cleanCategory(payload.clickedTeamCategory);
                 const siblings = cateringAssignments.filter(
                     (a) =>
-                        a.isSuperstructure === true &&
-                        a.id !== selectedCateringCell.existingId &&
-                        a.clickedTeamUid === payload.clickedTeamUid &&
-                        a.clickedTeamIndex === payload.clickedTeamIndex &&
-                        cleanCategory(a.clickedTeamCategory) === payloadClickedCat &&
-                        a.dayKey === payload.dayKey &&
-                        a.mealType === payload.mealType
+                    a.isSuperstructure === true &&
+                    a.id !== selectedCateringCell.existingId &&
+                    a.clickedTeamUid === payload.clickedTeamUid &&
+                    a.clickedTeamIndex === payload.clickedTeamIndex &&
+                    cleanCategory(a.clickedTeamCategory) === payloadClickedCat &&
+                    a.dayKey === payload.dayKey &&
+                    a.mealType === payload.mealType
                 );
-
                 if (newIsPriority) {
                     for (const sib of siblings) {
                         if (sib.isPriority === true) {
@@ -1918,7 +1700,6 @@ const cateringApp = ({ userProfileData }) => {
                 } else {
                     window.showGlobalNotification('Priradenie bolo preplánované.', 'success');
                 }
-
                 setShowCateringModal(false);
                 setSelectedCateringCell(null);
                 setSelectedCateringPlaceId('');
@@ -1927,24 +1708,21 @@ const cateringApp = ({ userProfileData }) => {
                 return;
             } else {
                 const newIsPriority = !!cateringModalIsPriority;
-
                 await addDoc(collection(window.db, 'catering'), {
                     ...payload,
                     isPriority: newIsPriority,
                 });
-
                 if (!newIsPriority) {
                     const payloadClickedCat = cleanCategory(payload.clickedTeamCategory);
                     const siblings = cateringAssignments.filter(
                         (a) =>
-                            a.isSuperstructure === true &&
-                            a.clickedTeamUid === payload.clickedTeamUid &&
-                            a.clickedTeamIndex === payload.clickedTeamIndex &&
-                            cleanCategory(a.clickedTeamCategory) === payloadClickedCat &&
-                            a.dayKey === payload.dayKey &&
-                            a.mealType === payload.mealType
+                        a.isSuperstructure === true &&
+                        a.clickedTeamUid === payload.clickedTeamUid &&
+                        a.clickedTeamIndex === payload.clickedTeamIndex &&
+                        cleanCategory(a.clickedTeamCategory) === payloadClickedCat &&
+                        a.dayKey === payload.dayKey &&
+                        a.mealType === payload.mealType
                     );
-
                     if (siblings.length > 0) {
                         await updateDoc(doc(window.db, 'catering', siblings[0].id), {
                             isPriority: true,
@@ -1956,7 +1734,6 @@ const cateringApp = ({ userProfileData }) => {
                 } else {
                     window.showGlobalNotification('Priradenie bolo uložené.', 'success');
                 }
-
                 setShowCateringModal(false);
                 setSelectedCateringCell(null);
                 setSelectedCateringPlaceId('');
@@ -1965,28 +1742,25 @@ const cateringApp = ({ userProfileData }) => {
                 return;
             }
         }
-
         const currentCat = cleanCategory(selectedCateringCell.team.category);
         const existingForTeamDayMeal = cateringAssignments.filter(
             (a) =>
-                a.isSuperstructure !== true &&
-                a.teamUid === selectedCateringCell.team.uid &&
-                a.teamIndex === selectedCateringCell.team.teamIndex &&
-                cleanCategory(a.category || a.categoryName) === currentCat &&
-                a.dayKey === selectedCateringCell.dayKey &&
-                a.mealType === selectedCateringCell.mealType
+            a.isSuperstructure !== true &&
+            a.teamUid === selectedCateringCell.team.uid &&
+            a.teamIndex === selectedCateringCell.team.teamIndex &&
+            cleanCategory(a.category || a.categoryName) === currentCat &&
+            a.dayKey === selectedCateringCell.dayKey &&
+            a.mealType === selectedCateringCell.mealType
         );
-
         if (existingForTeamDayMeal.length === 0) {
             setSavingCatering(true);
             await performSaveCateringAssignment(payload, false, null);
             return;
         }
-
         const identical = existingForTeamDayMeal.find(
             (a) =>
-                a.slotFrom === selectedCateringCell.slotFrom &&
-                a.placeId === selectedCateringPlaceId
+            a.slotFrom === selectedCateringCell.slotFrom &&
+            a.placeId === selectedCateringPlaceId
         );
         if (identical) {
             setShowCateringModal(false);
@@ -1995,51 +1769,45 @@ const cateringApp = ({ userProfileData }) => {
             setCateringModalIsPriority(false);
             return;
         }
-
         setPendingChange({
             payload,
             oldIds: existingForTeamDayMeal.map((a) => a.id),
         });
         setShowChangeConfirm(true);
     };
-
     const confirmChangeAssignment = async () => {
         if (!pendingChange || !window.db) return;
         setSavingCatering(true);
         setShowChangeConfirm(false);
-
         await performSaveCateringAssignment(
             pendingChange.payload,
             true,
             pendingChange.oldIds
         );
-
         setPendingChange(null);
     };
-
     const cancelChangeAssignment = () => {
         setShowChangeConfirm(false);
         setPendingChange(null);
         setSavingCatering(false);
     };
-
     const savePlaceAssignment = async () => {
         if (!pendingAssignmentCell || !selectedPlaceTeamId) return;
-
-        const { team, day, mealType, slot } = pendingAssignmentCell;
-
+        const {
+            team,
+            day,
+            mealType,
+            slot
+        } = pendingAssignmentCell;
         const placeTeam = matchTeams.find((t) => t.id === selectedPlaceTeamId);
         if (!placeTeam) {
             window.showGlobalNotification('Vybraný tím sa nenašiel.', 'error');
             return;
         }
-
         const existingInRow = findAllSuperstructureAssignmentsForRow(
             team, day.key, mealType
         );
-
         const hasOtherAssignmentInRow = existingInRow.length > 0;
-
         setSelectedCateringCell({
             team,
             dayKey: day.key,
@@ -2053,13 +1821,11 @@ const cateringApp = ({ userProfileData }) => {
             isPriority: false,
             showPriorityCheckbox: hasOtherAssignmentInRow,
         });
-
         setCateringModalIsPriority(hasOtherAssignmentInRow);
         setSelectedCateringPlaceId('');
         setShowPlaceAssignmentModal(false);
         setShowCateringModal(true);
     };
-
     const deleteCateringAssignment = async () => {
         if (!selectedCateringCell?.existingId || !window.db) return;
         setSavingCatering(true);
@@ -2067,9 +1833,7 @@ const cateringApp = ({ userProfileData }) => {
             const deletedAssignment = cateringAssignments.find(
                 (a) => a.id === selectedCateringCell.existingId
             );
-
             await deleteDoc(doc(window.db, 'catering', selectedCateringCell.existingId));
-
             if (
                 selectedCateringCell.isSuperstructure &&
                 deletedAssignment &&
@@ -2078,15 +1842,14 @@ const cateringApp = ({ userProfileData }) => {
                 const deletedCat = cleanCategory(deletedAssignment.clickedTeamCategory);
                 const remainingInRow = cateringAssignments.filter(
                     (a) =>
-                        a.isSuperstructure === true &&
-                        a.id !== selectedCateringCell.existingId &&
-                        a.clickedTeamUid === deletedAssignment.clickedTeamUid &&
-                        a.clickedTeamIndex === deletedAssignment.clickedTeamIndex &&
-                        cleanCategory(a.clickedTeamCategory) === deletedCat &&
-                        a.dayKey === deletedAssignment.dayKey &&
-                        a.mealType === deletedAssignment.mealType
+                    a.isSuperstructure === true &&
+                    a.id !== selectedCateringCell.existingId &&
+                    a.clickedTeamUid === deletedAssignment.clickedTeamUid &&
+                    a.clickedTeamIndex === deletedAssignment.clickedTeamIndex &&
+                    cleanCategory(a.clickedTeamCategory) === deletedCat &&
+                    a.dayKey === deletedAssignment.dayKey &&
+                    a.mealType === deletedAssignment.mealType
                 );
-
                 if (remainingInRow.length === 1 && remainingInRow[0].isPriority === true) {
                     await updateDoc(doc(window.db, 'catering', remainingInRow[0].id), {
                         isPriority: false,
@@ -2099,12 +1862,11 @@ const cateringApp = ({ userProfileData }) => {
                     window.showGlobalNotification('Superstructure priradenie bolo odstránené.', 'success');
                 }
             } else {
-                const message = selectedCateringCell.isSuperstructure
-                    ? 'Superstructure priradenie bolo odstránené.'
-                    : 'Priradenie bolo odstránené.';
+                const message = selectedCateringCell.isSuperstructure ?
+                    'Superstructure priradenie bolo odstránené.' :
+                    'Priradenie bolo odstránené.';
                 window.showGlobalNotification(message, 'success');
             }
-
             setShowCateringModal(false);
             setSelectedCateringCell(null);
             setSelectedCateringPlaceId('');
@@ -2115,85 +1877,105 @@ const cateringApp = ({ userProfileData }) => {
             setSavingCatering(false);
         }
     };
-
-    // ============================================================
-    // 11) RENDER
-    // ============================================================
     return React.createElement(
-        'div',
-        { className: 'flex-grow flex justify-center items-start p-6 w-full min-w-0' },
+        'div', {
+            className: 'flex-grow flex justify-center items-start p-6 w-full min-w-0'
+        },
         React.createElement(
-            'div',
-            { className: 'w-full min-w-0 bg-white rounded-xl shadow-xl p-8' },
+            'div', {
+                className: 'w-full min-w-0 bg-white rounded-xl shadow-xl p-8'
+            },
             React.createElement(
-                'div',
-                { className: 'flex flex-col items-center justify-center mb-6' },
-                React.createElement('h2', { className: 'text-3xl font-bold tracking-tight text-center mb-4' }, 'Stravovanie'),
-
+                'div', {
+                    className: 'flex flex-col items-center justify-center mb-6'
+                },
+                React.createElement('h2', {
+                    className: 'text-3xl font-bold tracking-tight text-center mb-4'
+                }, 'Stravovanie'),
                 React.createElement(
-                    'div',
-                    { className: 'flex flex-wrap items-center justify-center gap-4 w-full' },
-
+                    'div', {
+                        className: 'flex flex-wrap items-center justify-center gap-4 w-full'
+                    },
                     React.createElement(
-                        'div',
-                        { className: 'flex items-center gap-2' },
-                        React.createElement('label', { className: 'text-sm font-medium text-gray-700' }, 'Kategória:'),
+                        'div', {
+                            className: 'flex items-center gap-2'
+                        },
+                        React.createElement('label', {
+                            className: 'text-sm font-medium text-gray-700'
+                        }, 'Kategória:'),
                         React.createElement(
-                            'select',
-                            {
+                            'select', {
                                 value: filterCategory,
                                 onChange: (e) => setFilterCategory(e.target.value),
                                 className: 'px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition',
                             },
-                            React.createElement('option', { value: '' }, 'Všetky'),
+                            React.createElement('option', {
+                                value: ''
+                            }, 'Všetky'),
                             availableCategories.map((cat) =>
-                                React.createElement('option', { key: cat, value: cat }, cat)
+                                React.createElement('option', {
+                                    key: cat,
+                                    value: cat
+                                }, cat)
                             )
                         )
                     ),
-
                     React.createElement(
-                        'div',
-                        { className: 'flex items-center gap-2' },
-                        React.createElement('label', { className: 'text-sm font-medium text-gray-700' }, 'Dátum:'),
+                        'div', {
+                            className: 'flex items-center gap-2'
+                        },
+                        React.createElement('label', {
+                            className: 'text-sm font-medium text-gray-700'
+                        }, 'Dátum:'),
                         React.createElement(
-                            'select',
-                            {
+                            'select', {
                                 value: filterDayKey,
                                 onChange: (e) => setFilterDayKey(e.target.value),
                                 className: 'px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition',
                             },
-                            React.createElement('option', { value: '' }, 'Všetky'),
+                            React.createElement('option', {
+                                value: ''
+                            }, 'Všetky'),
                             visibleDays.map((day) =>
-                                React.createElement('option', { key: day.key, value: day.key }, day.label)
+                                React.createElement('option', {
+                                    key: day.key,
+                                    value: day.key
+                                }, day.label)
                             )
                         )
                     ),
-
                     React.createElement(
-                        'div',
-                        { className: 'flex items-center gap-2' },
-                        React.createElement('label', { className: 'text-sm font-medium text-gray-700' }, 'Typ jedla:'),
+                        'div', {
+                            className: 'flex items-center gap-2'
+                        },
+                        React.createElement('label', {
+                            className: 'text-sm font-medium text-gray-700'
+                        }, 'Typ jedla:'),
                         React.createElement(
-                            'select',
-                            {
+                            'select', {
                                 value: filterMealType,
                                 onChange: (e) => setFilterMealType(e.target.value),
                                 className: 'px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition',
                             },
-                            React.createElement('option', { value: '' }, 'Všetky'),
-                            React.createElement('option', { value: 'lunch' }, 'Obed'),
-                            React.createElement('option', { value: 'dinner' }, 'Večera')
+                            React.createElement('option', {
+                                value: ''
+                            }, 'Všetky'),
+                            React.createElement('option', {
+                                value: 'lunch'
+                            }, 'Obed'),
+                            React.createElement('option', {
+                                value: 'dinner'
+                            }, 'Večera')
                         )
                     )
                 )
             ),
             React.createElement(
-                'div',
-                { className: 'overflow-x-auto pb-4 w-full min-w-0' },
+                'div', {
+                    className: 'overflow-x-auto pb-4 w-full min-w-0'
+                },
                 React.createElement(
-                    'table',
-                    {
+                    'table', {
                         className: 'min-w-max border-collapse text-sm',
                         key: `${filterCategory}|${filterDayKey}|${filterMealType}`,
                     },
@@ -2203,16 +1985,30 @@ const cateringApp = ({ userProfileData }) => {
                         React.createElement(
                             'tr',
                             null,
-                            React.createElement('th', { rowSpan: 3, className: 'border border-gray-300 bg-gray-100 px-3 py-2 text-left font-bold text-gray-700 min-w-[70px]' }, 'Kategória'),
-                            React.createElement('th', { rowSpan: 3, className: 'border border-gray-300 bg-gray-100 px-3 py-2 text-left font-bold text-gray-700 min-w-[180px]' }, 'Tím'),
-                            React.createElement('th', { rowSpan: 3, className: 'border border-gray-300 bg-gray-100 px-3 py-2 text-center font-bold text-gray-700 whitespace-nowrap min-w-[60px]' }, 'Hráči'),
-                            React.createElement('th', { rowSpan: 3, className: 'border border-gray-300 bg-gray-100 px-3 py-2 text-center font-bold text-gray-700 whitespace-nowrap min-w-[60px] border-r-4 border-r-gray-500' }, 'RT'),
-                            React.createElement('th', { rowSpan: 3, className: 'border border-gray-300 bg-gray-100 px-3 py-2 text-center font-bold text-gray-700 whitespace-nowrap min-w-[50px] border-r-4 border-r-gray-500' }, 'Balík'),
+                            React.createElement('th', {
+                                rowSpan: 3,
+                                className: 'border border-gray-300 bg-gray-100 px-3 py-2 text-left font-bold text-gray-700 min-w-[70px]'
+                            }, 'Kategória'),
+                            React.createElement('th', {
+                                rowSpan: 3,
+                                className: 'border border-gray-300 bg-gray-100 px-3 py-2 text-left font-bold text-gray-700 min-w-[180px]'
+                            }, 'Tím'),
+                            React.createElement('th', {
+                                rowSpan: 3,
+                                className: 'border border-gray-300 bg-gray-100 px-3 py-2 text-center font-bold text-gray-700 whitespace-nowrap min-w-[60px]'
+                            }, 'Hráči'),
+                            React.createElement('th', {
+                                rowSpan: 3,
+                                className: 'border border-gray-300 bg-gray-100 px-3 py-2 text-center font-bold text-gray-700 whitespace-nowrap min-w-[60px] border-r-4 border-r-gray-500'
+                            }, 'RT'),
+                            React.createElement('th', {
+                                rowSpan: 3,
+                                className: 'border border-gray-300 bg-gray-100 px-3 py-2 text-center font-bold text-gray-700 whitespace-nowrap min-w-[50px] border-r-4 border-r-gray-500'
+                            }, 'Balík'),
                             filteredDays.map((day, index) => {
                                 const total = visibleColumnCountForDay(day.key) + dailySummaryColumnsForDay(day.key);
                                 return React.createElement(
-                                    'th',
-                                    {
+                                    'th', {
                                         key: `day-header-${index}`,
                                         colSpan: total,
                                         className: 'border border-gray-300 bg-gray-100 px-3 py-2 text-center font-bold text-gray-700 whitespace-nowrap border-r-4 border-r-gray-500',
@@ -2231,13 +2027,11 @@ const cateringApp = ({ userProfileData }) => {
                                 const hasLunchSummary = shouldShowMealType('lunch') && lunchCount > 0;
                                 const hasDinnerSummary = shouldShowMealType('dinner') && dinnerCount > 0;
                                 const parts = [];
-
                                 if (lunchCount > 0 || hasLunchSummary) {
                                     const lunchColSpan = lunchCount + (hasLunchSummary ? 1 : 0);
                                     parts.push(
                                         React.createElement(
-                                            'th',
-                                            {
+                                            'th', {
                                                 key: `lunch-header-${index}`,
                                                 colSpan: lunchColSpan,
                                                 className: 'border border-gray-300 bg-blue-50 px-2 py-1 text-center font-semibold text-blue-700 text-xs border-r-4 border-r-gray-500',
@@ -2246,13 +2040,11 @@ const cateringApp = ({ userProfileData }) => {
                                         )
                                     );
                                 }
-
                                 if (dinnerCount > 0 || hasDinnerSummary) {
                                     const dinnerColSpan = dinnerCount + (hasDinnerSummary ? 1 : 0);
                                     parts.push(
                                         React.createElement(
-                                            'th',
-                                            {
+                                            'th', {
                                                 key: `dinner-header-${index}`,
                                                 colSpan: dinnerColSpan,
                                                 className: 'border border-gray-300 bg-blue-50 px-2 py-1 text-center font-semibold text-blue-700 text-xs border-r-4 border-r-gray-500',
@@ -2261,8 +2053,9 @@ const cateringApp = ({ userProfileData }) => {
                                         )
                                     );
                                 }
-
-                                return React.createElement(React.Fragment, { key: `meal-header-${index}` }, ...parts);
+                                return React.createElement(React.Fragment, {
+                                    key: `meal-header-${index}`
+                                }, ...parts);
                             })
                         ),
                         React.createElement(
@@ -2274,14 +2067,12 @@ const cateringApp = ({ userProfileData }) => {
                                 const hasLunchSummary = lunchSlots.length > 0;
                                 const hasDinnerSummary = dinnerSlots.length > 0;
                                 const parts = [];
-
                                 lunchSlots.forEach((slot, i) => {
                                     const isLastLunchSlot = i === lunchSlots.length - 1;
                                     const hasThickRight = isLastLunchSlot && !hasLunchSummary;
                                     parts.push(
                                         React.createElement(
-                                            'th',
-                                            {
+                                            'th', {
                                                 key: `lunch-slot-${dayIndex}-${i}`,
                                                 className: 'border border-gray-300 bg-blue-50 px-2 py-1 text-center text-[11px] text-blue-700 whitespace-nowrap min-w-[70px]' +
                                                     (hasThickRight ? ' border-r-4 border-r-gray-500' : ''),
@@ -2291,12 +2082,10 @@ const cateringApp = ({ userProfileData }) => {
                                         )
                                     );
                                 });
-
                                 if (hasLunchSummary) {
                                     parts.push(
                                         React.createElement(
-                                            'th',
-                                            {
+                                            'th', {
                                                 key: `lunch-summary-${dayIndex}`,
                                                 className: 'border border-gray-300 bg-amber-100 px-2 py-1 text-center text-[11px] font-bold text-amber-800 whitespace-nowrap min-w-[70px] border-r-4 border-r-gray-500',
                                                 title: 'Denný súčet obeda',
@@ -2305,14 +2094,12 @@ const cateringApp = ({ userProfileData }) => {
                                         )
                                     );
                                 }
-
                                 dinnerSlots.forEach((slot, i) => {
                                     const isLastDinnerSlot = i === dinnerSlots.length - 1;
                                     const hasThickRight = isLastDinnerSlot && !hasDinnerSummary;
                                     parts.push(
                                         React.createElement(
-                                            'th',
-                                            {
+                                            'th', {
                                                 key: `dinner-slot-${dayIndex}-${i}`,
                                                 className: 'border border-gray-300 bg-blue-50 px-2 py-1 text-center text-[11px] text-blue-700 whitespace-nowrap min-w-[70px]' +
                                                     (hasThickRight ? ' border-r-4 border-r-gray-500' : ''),
@@ -2322,12 +2109,10 @@ const cateringApp = ({ userProfileData }) => {
                                         )
                                     );
                                 });
-
                                 if (hasDinnerSummary) {
                                     parts.push(
                                         React.createElement(
-                                            'th',
-                                            {
+                                            'th', {
                                                 key: `dinner-summary-${dayIndex}`,
                                                 className: 'border border-gray-300 bg-amber-100 px-2 py-1 text-center text-[11px] font-bold text-amber-800 whitespace-nowrap min-w-[70px] border-r-4 border-r-gray-500',
                                                 title: 'Denný súčet večere',
@@ -2336,302 +2121,297 @@ const cateringApp = ({ userProfileData }) => {
                                         )
                                     );
                                 }
-
-                                return React.createElement(React.Fragment, { key: `slot-headers-${dayIndex}` }, ...parts);
+                                return React.createElement(React.Fragment, {
+                                    key: `slot-headers-${dayIndex}`
+                                }, ...parts);
                             })
                         )
                     ),
                     React.createElement(
                         'tbody',
                         null,
-                        filteredTeams.length === 0
-                            ? React.createElement(
-                                  'tr',
-                                  null,
-                                  React.createElement(
-                                      'td',
-                                      {
-                                          colSpan: 5 + filteredDays.reduce(
-                                              (acc, d) => acc + visibleColumnCountForDay(d.key) + dailySummaryColumnsForDay(d.key), 0
-                                          ),
-                                          className: 'border border-gray-300 px-3 py-4 text-center text-gray-500',
-                                      },
-                                      'Žiadne tímy neboli nájdené.'
-                                  )
-                              )
-                            : filteredTeams.map((team, rowIndex) =>
-                                  React.createElement(
-                                      'tr',
-                                      {
-                                          key: team.id || `${team.uid}-${team.teamName}-${rowIndex}`,
-                                          className: 'bg-white border-b border-gray-200',
-                                      },
-                                      React.createElement('td', { className: 'border border-gray-300 px-3 py-2 text-gray-600 whitespace-nowrap text-xs' }, team.category),
-                                      React.createElement('td', { className: 'border border-gray-300 px-3 py-2 font-medium text-gray-800 whitespace-nowrap' }, team.teamName),
-                                      React.createElement('td', {
-                                          className: 'border border-gray-300 px-3 py-2 text-center whitespace-nowrap text-xs font-medium',
-                                          style: { backgroundColor: getTeamAccommodationColor(team), color: getTeamAccommodationTextColor(team) },
-                                      }, team.playersCount),
-                                      React.createElement('td', {
-                                          className: 'border border-gray-300 px-3 py-2 text-center whitespace-nowrap text-xs font-medium border-r-4 border-r-gray-500',
-                                          style: { backgroundColor: getTeamAccommodationColor(team), color: getTeamAccommodationTextColor(team) },
-                                      }, team.othersCount),
-                                      React.createElement('td', { className: 'border border-gray-300 px-3 py-2 text-center whitespace-nowrap text-xs font-medium border-r-4 border-r-gray-500' }, team.packageName || '–'),
-                                      filteredDays.map((day, dayIndex) => {
-                                          const lunchCount = shouldShowMealType('lunch') ? slotCountFor(day.key, 'lunch') : 0;
-                                          const dinnerCount = shouldShowMealType('dinner') ? slotCountFor(day.key, 'dinner') : 0;
-                                          const cells = [];
-
-                                          for (let i = 0; i < lunchCount; i++) {
-                                              const slot = daySlots[day.key].lunch[i];
-                                              const isLastLunchCell = i === lunchCount - 1;
-                                              const hasThickRight = isLastLunchCell;
-
-                                              const isPlaying = teamPlaysDuringSlot(team, day.key, slot.from, slot.to);
-
-                                              const existing = findCateringAssignment(team, day.key, 'lunch', slot.from);
-                                              const superstructureAssignment = findSuperstructureAssignmentForCell(team, day.key, 'lunch', slot.from);
-
-                                              const allSuperstructureInRow = findAllSuperstructureAssignmentsForRow(team, day.key, 'lunch');
-                                              const superstructureIsPlayingForForceDash = allSuperstructureInRow.some((ss) =>
-                                                  superstructureTeamPlaysDuringSlot(ss.teamName || ss.teamIdentifier, ss.category, day.key, slot.from, slot.to)
-                                              );
-
-                                              const hasAnyAssignmentInRow = teamHasAnyAssignmentInRow(team, day.key, 'lunch');
-                                              const forceDash = (isPlaying && hasAnyAssignmentInRow) || superstructureIsPlayingForForceDash;
-
-                                              const effectiveExisting = forceDash ? null : existing;
-                                              const effectiveSuperstructure = forceDash ? null : superstructureAssignment;
-                                              const hasAnyAssignment = !!effectiveExisting || !!effectiveSuperstructure;
-
-                                              const colors = effectiveExisting ? getCateringPlaceColors(effectiveExisting.placeId) : null;
-                                              const effectiveCounts = countMembersWithMeal(team.rawTeamData, day.key, 'lunch');
-                                              const teamTotal = effectiveCounts.players + effectiveCounts.others;
-                                              const hasMealInPackage = teamHasMealInPackage(team, day.key, 'lunch');
-                                              const canClick = forceDash ? false : (hasAnyAssignment ? true : !isPlaying);
-
-                                              const displaySuperstructureName = effectiveSuperstructure
-                                                  ? getPlaceTeamDisplayName(effectiveSuperstructure.teamName, effectiveSuperstructure.category)
-                                                  : null;
-                                              const superstructureColors = effectiveSuperstructure
-                                                  ? getCateringPlaceColors(effectiveSuperstructure.placeId)
-                                                  : null;
-
-                                              const superstructureIsPlaying = effectiveSuperstructure
-                                                  ? superstructureTeamPlaysDuringSlot(
-                                                        effectiveSuperstructure.teamName || effectiveSuperstructure.teamIdentifier,
-                                                        effectiveSuperstructure.category,
-                                                        day.key, slot.from, slot.to
-                                                    )
-                                                  : false;
-
-                                              let cellClass = 'border border-gray-300 px-2 py-2 text-center text-xs min-w-[70px] transition ';
-
-                                              if (forceDash) {
-                                                  cellClass += 'bg-gray-100 text-gray-500 cursor-not-allowed ';
-                                              } else if (hasAnyAssignment) {
-                                                  cellClass += 'cursor-pointer ';
-                                                  if (effectiveExisting && colors) {
-                                                  } else if (effectiveSuperstructure) {
-                                                      if (superstructureIsPlaying) {
-                                                          cellClass += 'font-bold text-red-600 ';
-                                                      } else if (effectiveSuperstructure.isPriority) {
-                                                          cellClass += 'font-bold ';
-                                                      }
-                                                  }
-                                              } else if (isPlaying) {
-                                                  cellClass += 'bg-gray-100 text-gray-500 cursor-not-allowed ';
-                                              } else {
-                                                  cellClass += 'cursor-pointer ';
-                                                  if (hasMealInPackage) {
-                                                      cellClass += 'text-gray-500 hover:bg-blue-50 ';
-                                                  } else {
-                                                      cellClass += 'bg-gray-100 text-gray-500 hover:bg-green-50 ';
-                                                  }
-                                              }
-                                              cellClass += (hasThickRight ? 'border-r-4 border-r-gray-500' : '');
-
-                                              let cellContent;
-                                              if (forceDash) cellContent = '-';
-                                              else if (effectiveExisting) cellContent = teamTotal;
-                                              else if (displaySuperstructureName) cellContent = displaySuperstructureName;
-                                              else if (isPlaying) cellContent = '-';
-                                              else cellContent = hasMealInPackage ? '' : '–';
-
-                                              let cellTitle;
-                                              if (forceDash) cellTitle = `Tím hrá zápas v čase ${slot.from} – ${slot.to}`;
-                                              else if (effectiveExisting) cellTitle = `${effectiveExisting.placeName} (${slot.from} – ${slot.to})`;
-                                              else if (effectiveSuperstructure) cellTitle = `${effectiveSuperstructure.teamName} (${slot.from} – ${slot.to})`;
-                                              else if (isPlaying) cellTitle = `Tím hrá zápas v čase ${slot.from} – ${slot.to}`;
-                                              else if (hasMealInPackage) cellTitle = `Kliknutím priradíte miesto (${slot.from} – ${slot.to})`;
-                                              else cellTitle = `Tím nemá v balíku '${team.packageName}' obed pre ${day.fullLabelNumeric}. Kliknutím priradíte podľa umiestnenia.`;
-
-                                              cells.push(
-                                                  React.createElement(
-                                                      'td',
-                                                      {
-                                                          key: `cell-lunch-${rowIndex}-${dayIndex}-${i}`,
-                                                          onClick: canClick ? () => openCateringModal(team, day, 'lunch', slot) : undefined,
-                                                          className: cellClass,
-                                                          style: effectiveExisting && colors
-                                                              ? { backgroundColor: colors.bg, color: colors.text }
-                                                              : effectiveSuperstructure && superstructureColors
-                                                                  ? {
-                                                                        backgroundColor: superstructureColors.bg,
-                                                                        color: superstructureIsPlaying ? '#dc2626' : superstructureColors.text,
-                                                                        ...(superstructureIsPlaying
-                                                                            ? { fontWeight: 'bold' }
-                                                                            : effectiveSuperstructure.isPriority
-                                                                                ? { border: '4px solid #000000', fontWeight: 'bold' }
-                                                                                : {}),
-                                                                    }
-                                                                  : {},
-                                                          title: cellTitle,
-                                                      },
-                                                      cellContent
-                                                  )
-                                              );
-                                          }
-
-                                          if (shouldShowMealType('lunch') && lunchCount > 0) {
-                                              cells.push(
-                                                  React.createElement('td', {
-                                                      key: `empty-lunch-summary-${rowIndex}-${dayIndex}`,
-                                                      className: 'border border-gray-300 px-2 py-2 text-center text-xs min-w-[70px] border-r-4 border-r-gray-500',
-                                                  })
-                                              );
-                                          }
-
-                                          for (let i = 0; i < dinnerCount; i++) {
-                                              const slot = daySlots[day.key].dinner[i];
-                                              const isLastDinnerCell = i === dinnerCount - 1;
-                                              const hasThickRight = isLastDinnerCell;
-
-                                              const isPlaying = teamPlaysDuringSlot(team, day.key, slot.from, slot.to);
-
-                                              const existing = findCateringAssignment(team, day.key, 'dinner', slot.from);
-                                              const superstructureAssignment = findSuperstructureAssignmentForCell(team, day.key, 'dinner', slot.from);
-
-                                              const allSuperstructureInRow = findAllSuperstructureAssignmentsForRow(team, day.key, 'dinner');
-                                              const superstructureIsPlayingForForceDash = allSuperstructureInRow.some((ss) =>
-                                                  superstructureTeamPlaysDuringSlot(ss.teamName || ss.teamIdentifier, ss.category, day.key, slot.from, slot.to)
-                                              );
-
-                                              const hasAnyAssignmentInRow = teamHasAnyAssignmentInRow(team, day.key, 'dinner');
-                                              const forceDash = (isPlaying && hasAnyAssignmentInRow) || superstructureIsPlayingForForceDash;
-
-                                              const effectiveExisting = forceDash ? null : existing;
-                                              const effectiveSuperstructure = forceDash ? null : superstructureAssignment;
-                                              const hasAnyAssignment = !!effectiveExisting || !!effectiveSuperstructure;
-
-                                              const colors = effectiveExisting ? getCateringPlaceColors(effectiveExisting.placeId) : null;
-                                              const effectiveCounts = countMembersWithMeal(team.rawTeamData, day.key, 'dinner');
-                                              const teamTotal = effectiveCounts.players + effectiveCounts.others;
-                                              const hasMealInPackage = teamHasMealInPackage(team, day.key, 'dinner');
-                                              const canClick = forceDash ? false : (hasAnyAssignment ? true : !isPlaying);
-
-                                              const displaySuperstructureName = effectiveSuperstructure
-                                                  ? getPlaceTeamDisplayName(effectiveSuperstructure.teamName, effectiveSuperstructure.category)
-                                                  : null;
-                                              const superstructureColors = effectiveSuperstructure
-                                                  ? getCateringPlaceColors(effectiveSuperstructure.placeId)
-                                                  : null;
-
-                                              const superstructureIsPlaying = effectiveSuperstructure
-                                                  ? superstructureTeamPlaysDuringSlot(
-                                                        effectiveSuperstructure.teamName || effectiveSuperstructure.teamIdentifier,
-                                                        effectiveSuperstructure.category,
-                                                        day.key, slot.from, slot.to
-                                                    )
-                                                  : false;
-
-                                              let cellClass = 'border border-gray-300 px-2 py-2 text-center text-xs min-w-[70px] transition ';
-
-                                              if (forceDash) {
-                                                  cellClass += 'bg-gray-100 text-gray-500 cursor-not-allowed ';
-                                              } else if (hasAnyAssignment) {
-                                                  cellClass += 'cursor-pointer ';
-                                                  if (effectiveExisting && colors) {
-                                                  } else if (effectiveSuperstructure) {
-                                                      if (superstructureIsPlaying) {
-                                                          cellClass += 'font-bold text-red-600 ';
-                                                      } else if (effectiveSuperstructure.isPriority) {
-                                                          cellClass += 'font-bold ';
-                                                      }
-                                                  }
-                                              } else if (isPlaying) {
-                                                  cellClass += 'bg-gray-100 text-gray-500 cursor-not-allowed ';
-                                              } else {
-                                                  cellClass += 'cursor-pointer ';
-                                                  if (hasMealInPackage) {
-                                                      cellClass += 'text-gray-500 hover:bg-blue-50 ';
-                                                  } else {
-                                                      cellClass += 'bg-gray-100 text-gray-500 hover:bg-green-50 ';
-                                                  }
-                                              }
-                                              cellClass += (hasThickRight ? 'border-r-4 border-r-gray-500' : '');
-
-                                              let cellContent;
-                                              if (forceDash) cellContent = '-';
-                                              else if (effectiveExisting) cellContent = teamTotal;
-                                              else if (displaySuperstructureName) cellContent = displaySuperstructureName;
-                                              else if (isPlaying) cellContent = '-';
-                                              else cellContent = hasMealInPackage ? '' : '–';
-
-                                              let cellTitle;
-                                              if (forceDash) cellTitle = `Tím hrá zápas v čase ${slot.from} – ${slot.to}`;
-                                              else if (effectiveExisting) cellTitle = `${effectiveExisting.placeName} (${slot.from} – ${slot.to})`;
-                                              else if (effectiveSuperstructure) cellTitle = `${effectiveSuperstructure.teamName} (${slot.from} – ${slot.to})`;
-                                              else if (isPlaying) cellTitle = `Tím hrá zápas v čase ${slot.from} – ${slot.to}`;
-                                              else if (hasMealInPackage) cellTitle = `Kliknutím priradíte miesto (${slot.from} – ${slot.to})`;
-                                              else cellTitle = `Tím nemá v balíku '${team.packageName}' večeru pre ${day.fullLabelNumeric}. Kliknutím priradíte podľa umiestnenia.`;
-
-                                              cells.push(
-                                                  React.createElement(
-                                                      'td',
-                                                      {
-                                                          key: `cell-dinner-${rowIndex}-${dayIndex}-${i}`,
-                                                          onClick: canClick ? () => openCateringModal(team, day, 'dinner', slot) : undefined,
-                                                          className: cellClass,
-                                                          style: effectiveExisting && colors
-                                                              ? { backgroundColor: colors.bg, color: colors.text }
-                                                              : effectiveSuperstructure && superstructureColors
-                                                                  ? {
-                                                                        backgroundColor: superstructureColors.bg,
-                                                                        color: superstructureIsPlaying ? '#dc2626' : superstructureColors.text,
-                                                                        ...(superstructureIsPlaying
-                                                                            ? { fontWeight: 'bold' }
-                                                                            : effectiveSuperstructure.isPriority
-                                                                                ? { border: '4px solid #000000', fontWeight: 'bold' }
-                                                                                : {}),
-                                                                    }
-                                                                  : {},
-                                                          title: cellTitle,
-                                                      },
-                                                      cellContent
-                                                  )
-                                              );
-                                          }
-
-                                          if (shouldShowMealType('dinner') && dinnerCount > 0) {
-                                              cells.push(
-                                                  React.createElement('td', {
-                                                      key: `empty-dinner-summary-${rowIndex}-${dayIndex}`,
-                                                      className: 'border border-gray-300 px-2 py-2 text-center text-xs min-w-[70px] border-r-4 border-r-gray-500',
-                                                  })
-                                              );
-                                          }
-
-                                          return React.createElement(React.Fragment, { key: `cells-${rowIndex}-${dayIndex}` }, ...cells);
-                                      })
-                                  )
-                              ),
+                        filteredTeams.length === 0 ?
                         React.createElement(
                             'tr',
-                            { key: 'summary-header', className: 'bg-gray-100' },
+                            null,
                             React.createElement(
-                                'td',
-                                {
+                                'td', {
+                                    colSpan: 5 + filteredDays.reduce(
+                                        (acc, d) => acc + visibleColumnCountForDay(d.key) + dailySummaryColumnsForDay(d.key), 0
+                                    ),
+                                    className: 'border border-gray-300 px-3 py-4 text-center text-gray-500',
+                                },
+                                'Žiadne tímy neboli nájdené.'
+                            )
+                        ) :
+                        filteredTeams.map((team, rowIndex) =>
+                            React.createElement(
+                                'tr', {
+                                    key: team.id || `${team.uid}-${team.teamName}-${rowIndex}`,
+                                    className: 'bg-white border-b border-gray-200',
+                                },
+                                React.createElement('td', {
+                                    className: 'border border-gray-300 px-3 py-2 text-gray-600 whitespace-nowrap text-xs'
+                                }, team.category),
+                                React.createElement('td', {
+                                    className: 'border border-gray-300 px-3 py-2 font-medium text-gray-800 whitespace-nowrap'
+                                }, team.teamName),
+                                React.createElement('td', {
+                                    className: 'border border-gray-300 px-3 py-2 text-center whitespace-nowrap text-xs font-medium',
+                                    style: {
+                                        backgroundColor: getTeamAccommodationColor(team),
+                                        color: getTeamAccommodationTextColor(team)
+                                    },
+                                }, team.playersCount),
+                                React.createElement('td', {
+                                    className: 'border border-gray-300 px-3 py-2 text-center whitespace-nowrap text-xs font-medium border-r-4 border-r-gray-500',
+                                    style: {
+                                        backgroundColor: getTeamAccommodationColor(team),
+                                        color: getTeamAccommodationTextColor(team)
+                                    },
+                                }, team.othersCount),
+                                React.createElement('td', {
+                                    className: 'border border-gray-300 px-3 py-2 text-center whitespace-nowrap text-xs font-medium border-r-4 border-r-gray-500'
+                                }, team.packageName || '–'),
+                                filteredDays.map((day, dayIndex) => {
+                                    const lunchCount = shouldShowMealType('lunch') ? slotCountFor(day.key, 'lunch') : 0;
+                                    const dinnerCount = shouldShowMealType('dinner') ? slotCountFor(day.key, 'dinner') : 0;
+                                    const cells = [];
+                                    for (let i = 0; i < lunchCount; i++) {
+                                        const slot = daySlots[day.key].lunch[i];
+                                        const isLastLunchCell = i === lunchCount - 1;
+                                        const hasThickRight = isLastLunchCell;
+                                        const isPlaying = teamPlaysDuringSlot(team, day.key, slot.from, slot.to);
+                                        const existing = findCateringAssignment(team, day.key, 'lunch', slot.from);
+                                        const superstructureAssignment = findSuperstructureAssignmentForCell(team, day.key, 'lunch', slot.from);
+                                        const allSuperstructureInRow = findAllSuperstructureAssignmentsForRow(team, day.key, 'lunch');
+                                        const superstructureIsPlayingForForceDash = allSuperstructureInRow.some((ss) =>
+                                            superstructureTeamPlaysDuringSlot(ss.teamName || ss.teamIdentifier, ss.category, day.key, slot.from, slot.to)
+                                        );
+                                        const hasAnyAssignmentInRow = teamHasAnyAssignmentInRow(team, day.key, 'lunch');
+                                        const forceDash = (isPlaying && hasAnyAssignmentInRow) || superstructureIsPlayingForForceDash;
+                                        const effectiveExisting = forceDash ? null : existing;
+                                        const effectiveSuperstructure = forceDash ? null : superstructureAssignment;
+                                        const hasAnyAssignment = !!effectiveExisting || !!effectiveSuperstructure;
+                                        const colors = effectiveExisting ? getCateringPlaceColors(effectiveExisting.placeId) : null;
+                                        const effectiveCounts = countMembersWithMeal(team.rawTeamData, day.key, 'lunch');
+                                        const teamTotal = effectiveCounts.players + effectiveCounts.others;
+                                        const hasMealInPackage = teamHasMealInPackage(team, day.key, 'lunch');
+                                        const canClick = forceDash ? false : (hasAnyAssignment ? true : !isPlaying);
+                                        const displaySuperstructureName = effectiveSuperstructure ?
+                                            getPlaceTeamDisplayName(effectiveSuperstructure.teamName, effectiveSuperstructure.category) :
+                                            null;
+                                        const superstructureColors = effectiveSuperstructure ?
+                                            getCateringPlaceColors(effectiveSuperstructure.placeId) :
+                                            null;
+                                        const superstructureIsPlaying = effectiveSuperstructure ?
+                                            superstructureTeamPlaysDuringSlot(
+                                                effectiveSuperstructure.teamName || effectiveSuperstructure.teamIdentifier,
+                                                effectiveSuperstructure.category,
+                                                day.key, slot.from, slot.to
+                                            ) :
+                                            false;
+                                        let cellClass = 'border border-gray-300 px-2 py-2 text-center text-xs min-w-[70px] transition ';
+                                        if (forceDash) {
+                                            cellClass += 'bg-gray-100 text-gray-500 cursor-not-allowed ';
+                                        } else if (hasAnyAssignment) {
+                                            cellClass += 'cursor-pointer ';
+                                            if (effectiveExisting && colors) {} else if (effectiveSuperstructure) {
+                                                if (superstructureIsPlaying) {
+                                                    cellClass += 'font-bold text-red-600 ';
+                                                } else if (effectiveSuperstructure.isPriority) {
+                                                    cellClass += 'font-bold ';
+                                                }
+                                            }
+                                        } else if (isPlaying) {
+                                            cellClass += 'bg-gray-100 text-gray-500 cursor-not-allowed ';
+                                        } else {
+                                            cellClass += 'cursor-pointer ';
+                                            if (hasMealInPackage) {
+                                                cellClass += 'text-gray-500 hover:bg-blue-50 ';
+                                            } else {
+                                                cellClass += 'bg-gray-100 text-gray-500 hover:bg-green-50 ';
+                                            }
+                                        }
+                                        cellClass += (hasThickRight ? 'border-r-4 border-r-gray-500' : '');
+                                        let cellContent;
+                                        if (forceDash) cellContent = '-';
+                                        else if (effectiveExisting) cellContent = teamTotal;
+                                        else if (displaySuperstructureName) cellContent = displaySuperstructureName;
+                                        else if (isPlaying) cellContent = '-';
+                                        else cellContent = hasMealInPackage ? '' : '–';
+                                        let cellTitle;
+                                        if (forceDash) cellTitle = `Tím hrá zápas v čase ${slot.from} – ${slot.to}`;
+                                        else if (effectiveExisting) cellTitle = `${effectiveExisting.placeName} (${slot.from} – ${slot.to})`;
+                                        else if (effectiveSuperstructure) cellTitle = `${effectiveSuperstructure.teamName} (${slot.from} – ${slot.to})`;
+                                        else if (isPlaying) cellTitle = `Tím hrá zápas v čase ${slot.from} – ${slot.to}`;
+                                        else if (hasMealInPackage) cellTitle = `Kliknutím priradíte miesto (${slot.from} – ${slot.to})`;
+                                        else cellTitle = `Tím nemá v balíku '${team.packageName}' obed pre ${day.fullLabelNumeric}. Kliknutím priradíte podľa umiestnenia.`;
+                                        cells.push(
+                                            React.createElement(
+                                                'td', {
+                                                    key: `cell-lunch-${rowIndex}-${dayIndex}-${i}`,
+                                                    onClick: canClick ? () => openCateringModal(team, day, 'lunch', slot) : undefined,
+                                                    className: cellClass,
+                                                    style: effectiveExisting && colors ?
+                                                        {
+                                                            backgroundColor: colors.bg,
+                                                            color: colors.text
+                                                        } :
+                                                        effectiveSuperstructure && superstructureColors ?
+                                                        {
+                                                            backgroundColor: superstructureColors.bg,
+                                                            color: superstructureIsPlaying ? '#dc2626' : superstructureColors.text,
+                                                            ...(superstructureIsPlaying ?
+                                                                {
+                                                                    fontWeight: 'bold'
+                                                                } :
+                                                                effectiveSuperstructure.isPriority ?
+                                                                {
+                                                                    border: '4px solid #000000',
+                                                                    fontWeight: 'bold'
+                                                                } :
+                                                                {}),
+                                                        } :
+                                                        {},
+                                                    title: cellTitle,
+                                                },
+                                                cellContent
+                                            )
+                                        );
+                                    }
+                                    if (shouldShowMealType('lunch') && lunchCount > 0) {
+                                        cells.push(
+                                            React.createElement('td', {
+                                                key: `empty-lunch-summary-${rowIndex}-${dayIndex}`,
+                                                className: 'border border-gray-300 px-2 py-2 text-center text-xs min-w-[70px] border-r-4 border-r-gray-500',
+                                            })
+                                        );
+                                    }
+                                    for (let i = 0; i < dinnerCount; i++) {
+                                        const slot = daySlots[day.key].dinner[i];
+                                        const isLastDinnerCell = i === dinnerCount - 1;
+                                        const hasThickRight = isLastDinnerCell;
+                                        const isPlaying = teamPlaysDuringSlot(team, day.key, slot.from, slot.to);
+                                        const existing = findCateringAssignment(team, day.key, 'dinner', slot.from);
+                                        const superstructureAssignment = findSuperstructureAssignmentForCell(team, day.key, 'dinner', slot.from);
+                                        const allSuperstructureInRow = findAllSuperstructureAssignmentsForRow(team, day.key, 'dinner');
+                                        const superstructureIsPlayingForForceDash = allSuperstructureInRow.some((ss) =>
+                                            superstructureTeamPlaysDuringSlot(ss.teamName || ss.teamIdentifier, ss.category, day.key, slot.from, slot.to)
+                                        );
+                                        const hasAnyAssignmentInRow = teamHasAnyAssignmentInRow(team, day.key, 'dinner');
+                                        const forceDash = (isPlaying && hasAnyAssignmentInRow) || superstructureIsPlayingForForceDash;
+                                        const effectiveExisting = forceDash ? null : existing;
+                                        const effectiveSuperstructure = forceDash ? null : superstructureAssignment;
+                                        const hasAnyAssignment = !!effectiveExisting || !!effectiveSuperstructure;
+                                        const colors = effectiveExisting ? getCateringPlaceColors(effectiveExisting.placeId) : null;
+                                        const effectiveCounts = countMembersWithMeal(team.rawTeamData, day.key, 'dinner');
+                                        const teamTotal = effectiveCounts.players + effectiveCounts.others;
+                                        const hasMealInPackage = teamHasMealInPackage(team, day.key, 'dinner');
+                                        const canClick = forceDash ? false : (hasAnyAssignment ? true : !isPlaying);
+                                        const displaySuperstructureName = effectiveSuperstructure ?
+                                            getPlaceTeamDisplayName(effectiveSuperstructure.teamName, effectiveSuperstructure.category) :
+                                            null;
+                                        const superstructureColors = effectiveSuperstructure ?
+                                            getCateringPlaceColors(effectiveSuperstructure.placeId) :
+                                            null;
+                                        const superstructureIsPlaying = effectiveSuperstructure ?
+                                            superstructureTeamPlaysDuringSlot(
+                                                effectiveSuperstructure.teamName || effectiveSuperstructure.teamIdentifier,
+                                                effectiveSuperstructure.category,
+                                                day.key, slot.from, slot.to
+                                            ) :
+                                            false;
+                                        let cellClass = 'border border-gray-300 px-2 py-2 text-center text-xs min-w-[70px] transition ';
+                                        if (forceDash) {
+                                            cellClass += 'bg-gray-100 text-gray-500 cursor-not-allowed ';
+                                        } else if (hasAnyAssignment) {
+                                            cellClass += 'cursor-pointer ';
+                                            if (effectiveExisting && colors) {} else if (effectiveSuperstructure) {
+                                                if (superstructureIsPlaying) {
+                                                    cellClass += 'font-bold text-red-600 ';
+                                                } else if (effectiveSuperstructure.isPriority) {
+                                                    cellClass += 'font-bold ';
+                                                }
+                                            }
+                                        } else if (isPlaying) {
+                                            cellClass += 'bg-gray-100 text-gray-500 cursor-not-allowed ';
+                                        } else {
+                                            cellClass += 'cursor-pointer ';
+                                            if (hasMealInPackage) {
+                                                cellClass += 'text-gray-500 hover:bg-blue-50 ';
+                                            } else {
+                                                cellClass += 'bg-gray-100 text-gray-500 hover:bg-green-50 ';
+                                            }
+                                        }
+                                        cellClass += (hasThickRight ? 'border-r-4 border-r-gray-500' : '');
+                                        let cellContent;
+                                        if (forceDash) cellContent = '-';
+                                        else if (effectiveExisting) cellContent = teamTotal;
+                                        else if (displaySuperstructureName) cellContent = displaySuperstructureName;
+                                        else if (isPlaying) cellContent = '-';
+                                        else cellContent = hasMealInPackage ? '' : '–';
+                                        let cellTitle;
+                                        if (forceDash) cellTitle = `Tím hrá zápas v čase ${slot.from} – ${slot.to}`;
+                                        else if (effectiveExisting) cellTitle = `${effectiveExisting.placeName} (${slot.from} – ${slot.to})`;
+                                        else if (effectiveSuperstructure) cellTitle = `${effectiveSuperstructure.teamName} (${slot.from} – ${slot.to})`;
+                                        else if (isPlaying) cellTitle = `Tím hrá zápas v čase ${slot.from} – ${slot.to}`;
+                                        else if (hasMealInPackage) cellTitle = `Kliknutím priradíte miesto (${slot.from} – ${slot.to})`;
+                                        else cellTitle = `Tím nemá v balíku '${team.packageName}' večeru pre ${day.fullLabelNumeric}. Kliknutím priradíte podľa umiestnenia.`;
+                                        cells.push(
+                                            React.createElement(
+                                                'td', {
+                                                    key: `cell-dinner-${rowIndex}-${dayIndex}-${i}`,
+                                                    onClick: canClick ? () => openCateringModal(team, day, 'dinner', slot) : undefined,
+                                                    className: cellClass,
+                                                    style: effectiveExisting && colors ?
+                                                        {
+                                                            backgroundColor: colors.bg,
+                                                            color: colors.text
+                                                        } :
+                                                        effectiveSuperstructure && superstructureColors ?
+                                                        {
+                                                            backgroundColor: superstructureColors.bg,
+                                                            color: superstructureIsPlaying ? '#dc2626' : superstructureColors.text,
+                                                            ...(superstructureIsPlaying ?
+                                                                {
+                                                                    fontWeight: 'bold'
+                                                                } :
+                                                                effectiveSuperstructure.isPriority ?
+                                                                {
+                                                                    border: '4px solid #000000',
+                                                                    fontWeight: 'bold'
+                                                                } :
+                                                                {}),
+                                                        } :
+                                                        {},
+                                                    title: cellTitle,
+                                                },
+                                                cellContent
+                                            )
+                                        );
+                                    }
+                                    if (shouldShowMealType('dinner') && dinnerCount > 0) {
+                                        cells.push(
+                                            React.createElement('td', {
+                                                key: `empty-dinner-summary-${rowIndex}-${dayIndex}`,
+                                                className: 'border border-gray-300 px-2 py-2 text-center text-xs min-w-[70px] border-r-4 border-r-gray-500',
+                                            })
+                                        );
+                                    }
+                                    return React.createElement(React.Fragment, {
+                                        key: `cells-${rowIndex}-${dayIndex}`
+                                    }, ...cells);
+                                })
+                            )
+                        ),
+                        React.createElement(
+                            'tr', {
+                                key: 'summary-header',
+                                className: 'bg-gray-100'
+                            },
+                            React.createElement(
+                                'td', {
                                     colSpan: 5 + filteredDays.reduce(
                                         (acc, d) => acc + visibleColumnCountForDay(d.key) + dailySummaryColumnsForDay(d.key), 0
                                     ),
@@ -2643,102 +2423,107 @@ const cateringApp = ({ userProfileData }) => {
                         ...cateringPlaces.flatMap((place) => {
                             const colors = getCateringPlaceColors(place.id);
                             const placeCapacity = getCateringPlaceCapacity(place.id);
-
                             return [React.createElement(
-                                'tr',
-                                {
+                                'tr', {
                                     key: `summary-place-${place.id}`,
                                     className: 'border-t-2 border-gray-300',
                                 },
                                 React.createElement('td', {
                                     colSpan: 2,
                                     className: 'border border-gray-300 px-3 py-2 text-left font-semibold whitespace-nowrap',
-                                    style: { backgroundColor: colors.bg, color: colors.text },
+                                    style: {
+                                        backgroundColor: colors.bg,
+                                        color: colors.text
+                                    },
                                 }, `${place.name}`),
                                 React.createElement('td', {
                                     colSpan: 3,
                                     className: 'border border-gray-300 px-3 py-2 text-right font-semibold whitespace-nowrap border-r-4 border-r-gray-500',
-                                    style: { backgroundColor: colors.bg, color: colors.text },
+                                    style: {
+                                        backgroundColor: colors.bg,
+                                        color: colors.text
+                                    },
                                 }, placeCapacity != null ? `${placeCapacity}` : '–'),
                                 ...filteredDays.flatMap((day, dayIndex) => {
                                     const lunchSlots = shouldShowMealType('lunch') ? (daySlots[day.key]?.lunch || []) : [];
                                     const dinnerSlots = shouldShowMealType('dinner') ? (daySlots[day.key]?.dinner || []) : [];
                                     const cells = [];
-
                                     lunchSlots.forEach((slot, i) => {
                                         const isLastLunchCell = i === lunchSlots.length - 1;
                                         const hasThickRight = isLastLunchCell;
                                         const count = getAssignedCountForPlace(place.id, day.key, 'lunch', slot.from);
                                         const overCapacity = placeCapacity != null && count > placeCapacity;
-
                                         cells.push(React.createElement(
-                                            'td',
-                                            {
+                                            'td', {
                                                 key: `summary-${place.id}-lunch-${dayIndex}-${i}`,
                                                 className: 'border border-gray-300 px-2 py-2 text-center text-xs font-semibold min-w-[70px]' +
                                                     (hasThickRight ? ' border-r-4 border-r-gray-500' : '') +
                                                     (overCapacity ? ' font-bold text-red-600' : ''),
-                                                style: count > 0
-                                                    ? { backgroundColor: colors.bg, color: overCapacity ? '#dc2626' : colors.text }
-                                                    : {},
+                                                style: count > 0 ?
+                                                    {
+                                                        backgroundColor: colors.bg,
+                                                        color: overCapacity ? '#dc2626' : colors.text
+                                                    } :
+                                                    {},
                                             },
                                             count > 0 ? count : ''
                                         ));
                                     });
-
                                     if (shouldShowMealType('lunch') && lunchSlots.length > 0) {
                                         const dailyLunchTotal = getDailyAssignedCountForPlace(place.id, day.key, 'lunch');
                                         cells.push(React.createElement(
-                                            'td',
-                                            {
+                                            'td', {
                                                 key: `summary-daily-${place.id}-lunch-${dayIndex}`,
                                                 className: 'border border-gray-300 px-2 py-2 text-center text-sm font-bold min-w-[70px] border-r-4 border-r-gray-500',
-                                                style: dailyLunchTotal > 0
-                                                    ? { backgroundColor: colors.bg, color: colors.text }
-                                                    : {},
+                                                style: dailyLunchTotal > 0 ?
+                                                    {
+                                                        backgroundColor: colors.bg,
+                                                        color: colors.text
+                                                    } :
+                                                    {},
                                                 title: `Denný súčet obeda pre ${place.name}: ${dailyLunchTotal}`,
                                             },
                                             dailyLunchTotal > 0 ? dailyLunchTotal : ''
                                         ));
                                     }
-
                                     dinnerSlots.forEach((slot, i) => {
                                         const isLastDinnerCell = i === dinnerSlots.length - 1;
                                         const hasThickRight = isLastDinnerCell;
                                         const count = getAssignedCountForPlace(place.id, day.key, 'dinner', slot.from);
                                         const overCapacity = placeCapacity != null && count > placeCapacity;
-
                                         cells.push(React.createElement(
-                                            'td',
-                                            {
+                                            'td', {
                                                 key: `summary-${place.id}-dinner-${dayIndex}-${i}`,
                                                 className: 'border border-gray-300 px-2 py-2 text-center text-xs font-semibold min-w-[70px]' +
                                                     (hasThickRight ? ' border-r-4 border-r-gray-500' : '') +
                                                     (overCapacity ? ' font-bold text-red-600' : ''),
-                                                style: count > 0
-                                                    ? { backgroundColor: colors.bg, color: overCapacity ? '#dc2626' : colors.text }
-                                                    : {},
+                                                style: count > 0 ?
+                                                    {
+                                                        backgroundColor: colors.bg,
+                                                        color: overCapacity ? '#dc2626' : colors.text
+                                                    } :
+                                                    {},
                                             },
                                             count > 0 ? count : ''
                                         ));
                                     });
-
                                     if (shouldShowMealType('dinner') && dinnerSlots.length > 0) {
                                         const dailyDinnerTotal = getDailyAssignedCountForPlace(place.id, day.key, 'dinner');
                                         cells.push(React.createElement(
-                                            'td',
-                                            {
+                                            'td', {
                                                 key: `summary-daily-${place.id}-dinner-${dayIndex}`,
                                                 className: 'border border-gray-300 px-2 py-2 text-center text-sm font-bold min-w-[70px] border-r-4 border-r-gray-500',
-                                                style: dailyDinnerTotal > 0
-                                                    ? { backgroundColor: colors.bg, color: colors.text }
-                                                    : {},
+                                                style: dailyDinnerTotal > 0 ?
+                                                    {
+                                                        backgroundColor: colors.bg,
+                                                        color: colors.text
+                                                    } :
+                                                    {},
                                                 title: `Denný súčet večere pre ${place.name}: ${dailyDinnerTotal}`,
                                             },
                                             dailyDinnerTotal > 0 ? dailyDinnerTotal : ''
                                         ));
                                     }
-
                                     return cells;
                                 })
                             )];
@@ -2746,46 +2531,48 @@ const cateringApp = ({ userProfileData }) => {
                     ),
                 )
             ),
-
-            // ========== MODÁLY ==========
             showAssignmentTypeModal && React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'fixed inset-0 z-[3050] flex items-center justify-center bg-black/60 backdrop-blur-sm',
                     onClick: () => cancelAssignmentType(),
                 },
                 React.createElement(
-                    'div',
-                    {
+                    'div', {
                         className: 'bg-white rounded-2xl shadow-2xl w-full max-w-sm mx-4 p-6',
                         onClick: (e) => e.stopPropagation(),
                     },
-                    React.createElement('h3', { className: 'text-xl font-bold mb-4 text-gray-800 text-center' }, 'Vyberte typ priradenia'),
-                    React.createElement('p', { className: 'text-gray-600 text-sm mb-6 text-center' }, 'Ako chcete priradiť stravovanie pre túto bunku?'),
+                    React.createElement('h3', {
+                        className: 'text-xl font-bold mb-4 text-gray-800 text-center'
+                    }, 'Vyberte typ priradenia'),
+                    React.createElement('p', {
+                        className: 'text-gray-600 text-sm mb-6 text-center'
+                    }, 'Ako chcete priradiť stravovanie pre túto bunku?'),
                     React.createElement(
-                        'div',
-                        { className: 'flex flex-col gap-3' },
+                        'div', {
+                            className: 'flex flex-col gap-3'
+                        },
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: handleAssignForTeam,
                                 className: 'w-full py-3 rounded-lg text-gray-800 font-medium hover:brightness-95 transition border border-green-200',
-                                style: { backgroundColor: '#DCFCE7' },
+                                style: {
+                                    backgroundColor: '#DCFCE7'
+                                },
                             },
                             'Priradiť stravovanie pre tím'
                         ),
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: handleAssignByPlace,
                                 className: 'w-full py-3 rounded-lg text-gray-800 font-medium hover:brightness-95 transition border border-blue-200',
-                                style: { backgroundColor: '#DBEAFE' },
+                                style: {
+                                    backgroundColor: '#DBEAFE'
+                                },
                             },
                             'Priradiť stravovanie podľa umiestnenia'
                         ),
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: cancelAssignmentType,
                                 className: 'w-full py-3 rounded-lg border border-gray-300 text-gray-700 font-medium hover:bg-gray-100 transition',
                             },
@@ -2794,10 +2581,8 @@ const cateringApp = ({ userProfileData }) => {
                     )
                 )
             ),
-
             showPlaceAssignmentModal && pendingAssignmentCell && React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'fixed inset-0 z-[3050] flex items-center justify-center bg-black/60 backdrop-blur-sm',
                     onClick: () => {
                         if (!savingPlaceAssignment) {
@@ -2809,26 +2594,29 @@ const cateringApp = ({ userProfileData }) => {
                     },
                 },
                 React.createElement(
-                    'div',
-                    {
+                    'div', {
                         className: 'bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6 max-h-[85vh] overflow-y-auto',
                         onClick: (e) => e.stopPropagation(),
                     },
-                    React.createElement('h3', { className: 'text-xl font-bold mb-4 text-gray-800' }, 'Priradiť stravovanie podľa umiestnenia'),
-
+                    React.createElement('h3', {
+                        className: 'text-xl font-bold mb-4 text-gray-800'
+                    }, 'Priradiť stravovanie podľa umiestnenia'),
                     React.createElement(
-                        'div',
-                        { className: 'mb-4 text-sm text-gray-700 space-y-1' },
+                        'div', {
+                            className: 'mb-4 text-sm text-gray-700 space-y-1'
+                        },
                         React.createElement('p', null, React.createElement('strong', null, 'Kategória: '), pendingAssignmentCell.team.category || '—'),
                         React.createElement('p', null, React.createElement('strong', null, 'Deň: '), pendingAssignmentCell.day.fullLabelNumeric),
                         React.createElement('p', null, React.createElement('strong', null, 'Jedlo: '), pendingAssignmentCell.mealType === 'lunch' ? 'Obed' : 'Večera'),
                         React.createElement('p', null, React.createElement('strong', null, 'Čas: '), `${pendingAssignmentCell.slot.from} – ${pendingAssignmentCell.slot.to}`)
                     ),
-
                     React.createElement(
-                        'div',
-                        { className: 'mb-3' },
-                        React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' }, 'Vyhľadať superstructure tím'),
+                        'div', {
+                            className: 'mb-3'
+                        },
+                        React.createElement('label', {
+                            className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                        }, 'Vyhľadať superstructure tím'),
                         React.createElement('input', {
                             type: 'text',
                             value: placeAssignmentSearch,
@@ -2837,13 +2625,11 @@ const cateringApp = ({ userProfileData }) => {
                             className: 'w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition',
                         })
                     ),
-
                     (() => {
                         const categoryName = cleanCategory(pendingAssignmentCell.team.category);
                         const dayKey = pendingAssignmentCell.day.key;
                         const mealType = pendingAssignmentCell.mealType;
                         const slot = pendingAssignmentCell.slot;
-
                         const filtered = matchTeams
                             .filter((t) => cleanCategory(t.category) === categoryName)
                             .filter((t) => !isSuperstructureTeamAlreadyAssigned(t.teamName, dayKey, mealType, t.category))
@@ -2863,26 +2649,29 @@ const cateringApp = ({ userProfileData }) => {
                             .sort((a, b) => {
                                 const ga = a.groupName || '';
                                 const gb = b.groupName || '';
-                                const gcmp = ga.localeCompare(gb, 'sk', { sensitivity: 'base' });
+                                const gcmp = ga.localeCompare(gb, 'sk', {
+                                    sensitivity: 'base'
+                                });
                                 if (gcmp !== 0) return gcmp;
-                                return (a.teamName || '').localeCompare(b.teamName || '', 'sk', { sensitivity: 'base' });
+                                return (a.teamName || '').localeCompare(b.teamName || '', 'sk', {
+                                    sensitivity: 'base'
+                                });
                             });
-
                         if (filtered.length === 0) {
                             return React.createElement(
-                                'p',
-                                { className: 'text-sm text-gray-500 italic text-center py-4' },
+                                'p', {
+                                    className: 'text-sm text-gray-500 italic text-center py-4'
+                                },
                                 'Pre túto kategóriu neboli nájdené žiadne tímy.'
                             );
                         }
-
                         return React.createElement(
-                            'div',
-                            { className: 'max-h-64 overflow-y-auto border border-gray-200 rounded-lg divide-y divide-gray-100' },
+                            'div', {
+                                className: 'max-h-64 overflow-y-auto border border-gray-200 rounded-lg divide-y divide-gray-100'
+                            },
                             ...filtered.map((t) =>
                                 React.createElement(
-                                    'label',
-                                    {
+                                    'label', {
                                         key: t.id,
                                         className: 'flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-blue-50 transition' +
                                             (selectedPlaceTeamId === t.id ? ' bg-blue-100' : ''),
@@ -2896,21 +2685,23 @@ const cateringApp = ({ userProfileData }) => {
                                         className: 'w-4 h-4 text-blue-600 focus:ring-blue-500 border-gray-300',
                                     }),
                                     React.createElement(
-                                        'div',
-                                        { className: 'flex flex-col' },
-                                        React.createElement('span', { className: 'text-sm font-medium text-gray-800' }, getPlaceTeamDisplayName(t.teamName, t.category))
+                                        'div', {
+                                            className: 'flex flex-col'
+                                        },
+                                        React.createElement('span', {
+                                            className: 'text-sm font-medium text-gray-800'
+                                        }, getPlaceTeamDisplayName(t.teamName, t.category))
                                     )
                                 )
                             )
                         );
                     })(),
-
                     React.createElement(
-                        'div',
-                        { className: 'flex justify-end gap-3 mt-6' },
+                        'div', {
+                            className: 'flex justify-end gap-3 mt-6'
+                        },
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: () => {
                                     if (!savingPlaceAssignment) {
                                         setShowPlaceAssignmentModal(false);
@@ -2925,14 +2716,13 @@ const cateringApp = ({ userProfileData }) => {
                             'Zrušiť'
                         ),
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: savePlaceAssignment,
                                 disabled: savingPlaceAssignment || !selectedPlaceTeamId,
                                 className: 'px-6 py-2.5 rounded-lg transition font-medium ' +
-                                    (savingPlaceAssignment || !selectedPlaceTeamId
-                                        ? 'bg-white text-green-600 border-2 border-green-600 cursor-not-allowed'
-                                        : 'bg-green-600 text-white hover:bg-green-700 border-2 border-green-600'
+                                    (savingPlaceAssignment || !selectedPlaceTeamId ?
+                                        'bg-white text-green-600 border-2 border-green-600 cursor-not-allowed' :
+                                        'bg-green-600 text-white hover:bg-green-700 border-2 border-green-600'
                                     ),
                             },
                             savingPlaceAssignment ? 'Ukladám...' : 'Uložiť priradenie'
@@ -2940,45 +2730,48 @@ const cateringApp = ({ userProfileData }) => {
                     )
                 )
             ),
-
             showSuperstructureDecisionModal && pendingSuperstructureDecision && React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'fixed inset-0 z-[3050] flex items-center justify-center bg-black/60 backdrop-blur-sm',
                     onClick: () => cancelSuperstructureDecision(),
                 },
                 React.createElement(
-                    'div',
-                    {
+                    'div', {
                         className: 'bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6',
                         onClick: (e) => e.stopPropagation(),
                     },
-                    React.createElement('h3', { className: 'text-xl font-bold mb-4 text-gray-800 text-center' }, 'Superstructure priradenie'),
-                    React.createElement('p', { className: 'text-gray-600 text-sm mb-6 text-center' }, 'Pre túto bunku už existuje superstructure priradenie. Čo chcete urobiť?'),
+                    React.createElement('h3', {
+                        className: 'text-xl font-bold mb-4 text-gray-800 text-center'
+                    }, 'Superstructure priradenie'),
+                    React.createElement('p', {
+                        className: 'text-gray-600 text-sm mb-6 text-center'
+                    }, 'Pre túto bunku už existuje superstructure priradenie. Čo chcete urobiť?'),
                     React.createElement(
-                        'div',
-                        { className: 'flex flex-col gap-3' },
+                        'div', {
+                            className: 'flex flex-col gap-3'
+                        },
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: handleSuperstructureReplan,
                                 className: 'w-full py-3 rounded-lg text-gray-800 font-medium hover:brightness-95 transition border border-green-200',
-                                style: { backgroundColor: '#DCFCE7' },
+                                style: {
+                                    backgroundColor: '#DCFCE7'
+                                },
                             },
                             'Preplánovať existujúce miesto a čas pre existujúci tím'
                         ),
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: handleSuperstructurePriority,
                                 className: 'w-full py-3 rounded-lg text-gray-800 font-medium hover:brightness-95 transition border border-blue-200',
-                                style: { backgroundColor: '#DBEAFE' },
+                                style: {
+                                    backgroundColor: '#DBEAFE'
+                                },
                             },
                             'Naplánovať prioritnejšie miesto a čas pre iný tím (o umiestnenie)'
                         ),
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: cancelSuperstructureDecision,
                                 className: 'w-full py-3 rounded-lg border border-gray-300 text-gray-700 font-medium hover:bg-gray-100 transition',
                             },
@@ -2987,44 +2780,52 @@ const cateringApp = ({ userProfileData }) => {
                     )
                 )
             ),
-
             showSuperstructureReplanPickerModal && superstructureReplanPickerItems.length > 0 && React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'fixed inset-0 z-[3050] flex items-center justify-center bg-black/60 backdrop-blur-sm',
                     onClick: () => cancelSuperstructureReplanPicker(),
                 },
                 React.createElement(
-                    'div',
-                    {
+                    'div', {
                         className: 'bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6 max-h-[85vh] overflow-y-auto',
                         onClick: (e) => e.stopPropagation(),
                     },
-                    React.createElement('h3', { className: 'text-xl font-bold mb-4 text-gray-800 text-center' }, 'Vyberte tím na preplánovanie'),
-                    React.createElement('p', { className: 'text-gray-600 text-sm mb-4 text-center' }, 'V tomto riadku (tím, deň a typ jedla) existuje viac superstructure priradení. Ktoré chcete preplánovať?'),
+                    React.createElement('h3', {
+                        className: 'text-xl font-bold mb-4 text-gray-800 text-center'
+                    }, 'Vyberte tím na preplánovanie'),
+                    React.createElement('p', {
+                        className: 'text-gray-600 text-sm mb-4 text-center'
+                    }, 'V tomto riadku (tím, deň a typ jedla) existuje viac superstructure priradení. Ktoré chcete preplánovať?'),
                     React.createElement(
-                        'div',
-                        { className: 'flex flex-col gap-2' },
+                        'div', {
+                            className: 'flex flex-col gap-2'
+                        },
                         ...superstructureReplanPickerItems.map((item, idx) => {
-                            const { assignment, placeTeam } = item;
+                            const {
+                                assignment,
+                                placeTeam
+                            } = item;
                             const placeName =
                                 cateringPlaces.find((p) => p.id === assignment.placeId)?.name ||
                                 assignment.placeName || '—';
-
                             return React.createElement(
-                                'button',
-                                {
+                                'button', {
                                     key: assignment.id || idx,
                                     onClick: () => handlePickSuperstructureReplan(item),
                                     className: 'w-full text-left p-3 rounded-lg border border-gray-200 hover:bg-blue-50 hover:border-blue-400 transition',
                                 },
                                 React.createElement(
-                                    'div',
-                                    { className: 'flex flex-col gap-1' },
-                                    React.createElement('span', { className: 'text-sm font-semibold text-gray-800' },
+                                    'div', {
+                                        className: 'flex flex-col gap-1'
+                                    },
+                                    React.createElement('span', {
+                                            className: 'text-sm font-semibold text-gray-800'
+                                        },
                                         getPlaceTeamDisplayName(placeTeam?.teamName, placeTeam?.category) || '—'
                                     ),
-                                    React.createElement('span', { className: 'text-xs text-gray-500' },
+                                    React.createElement('span', {
+                                            className: 'text-xs text-gray-500'
+                                        },
                                         `Čas: ${assignment.slotFrom} – ${assignment.slotTo} | Miesto: ${placeName}`
                                     )
                                 )
@@ -3032,11 +2833,11 @@ const cateringApp = ({ userProfileData }) => {
                         })
                     ),
                     React.createElement(
-                        'div',
-                        { className: 'flex justify-end mt-6' },
+                        'div', {
+                            className: 'flex justify-end mt-6'
+                        },
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: cancelSuperstructureReplanPicker,
                                 className: 'px-5 py-2.5 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100 transition',
                             },
@@ -3045,10 +2846,8 @@ const cateringApp = ({ userProfileData }) => {
                     )
                 )
             ),
-
             showCateringModal && selectedCateringCell && React.createElement(
-                'div',
-                {
+                'div', {
                     className: 'fixed inset-0 z-[3000] flex items-center justify-center bg-black/60 backdrop-blur-sm',
                     onClick: () => {
                         if (!savingCatering) {
@@ -3060,79 +2859,93 @@ const cateringApp = ({ userProfileData }) => {
                     },
                 },
                 React.createElement(
-                    'div',
-                    {
+                    'div', {
                         className: 'bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6',
                         onClick: (e) => e.stopPropagation(),
                     },
-                    React.createElement('h3', { className: 'text-xl font-bold mb-4 text-gray-800' }, 'Priradiť stravovacie miesto'),
+                    React.createElement('h3', {
+                        className: 'text-xl font-bold mb-4 text-gray-800'
+                    }, 'Priradiť stravovacie miesto'),
                     React.createElement(
-                        'div',
-                        { className: 'mb-4 text-sm text-gray-700 space-y-1' },
+                        'div', {
+                            className: 'mb-4 text-sm text-gray-700 space-y-1'
+                        },
                         React.createElement('p', null, React.createElement('strong', null, 'Kategória: '), selectedCateringCell.team.category || '—'),
                         React.createElement('p', null,
                             React.createElement('strong', null, selectedCateringCell.isSuperstructure ? 'Superstructure tím: ' : 'Tím: '),
-                            selectedCateringCell.isSuperstructure
-                                ? getPlaceTeamDisplayName(selectedCateringCell.placeTeam?.teamName, selectedCateringCell.placeTeam?.category) || '—'
-                                : selectedCateringCell.team.teamName
+                            selectedCateringCell.isSuperstructure ?
+                            getPlaceTeamDisplayName(selectedCateringCell.placeTeam?.teamName, selectedCateringCell.placeTeam?.category) || '—' :
+                            selectedCateringCell.team.teamName
                         ),
                         React.createElement('p', null, React.createElement('strong', null, 'Deň: '), selectedCateringCell.dayLabel),
                         React.createElement('p', null, React.createElement('strong', null, 'Jedlo: '), selectedCateringCell.mealType === 'lunch' ? 'Obed' : 'Večera'),
                         React.createElement('p', null, React.createElement('strong', null, 'Čas: '), `${selectedCateringCell.slotFrom} – ${selectedCateringCell.slotTo}`)
                     ),
                     React.createElement(
-                        'div',
-                        { className: 'mb-5' },
-                        React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' }, 'Stravovacie miesto'),
+                        'div', {
+                            className: 'mb-5'
+                        },
+                        React.createElement('label', {
+                            className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                        }, 'Stravovacie miesto'),
                         React.createElement(
-                            'select',
-                            {
+                            'select', {
                                 value: selectedCateringPlaceId,
                                 onChange: (e) => setSelectedCateringPlaceId(e.target.value),
                                 className: 'w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition bg-white',
                             },
-                            React.createElement('option', { value: '' }, 'Vyberte miesto...'),
+                            React.createElement('option', {
+                                value: ''
+                            }, 'Vyberte miesto...'),
                             cateringPlaces.map((place) =>
-                                React.createElement('option', { key: place.id, value: place.id }, place.name)
+                                React.createElement('option', {
+                                    key: place.id,
+                                    value: place.id
+                                }, place.name)
                             )
                         )
                     ),
                     selectedCateringCell.isSuperstructure && selectedCateringCell.showPriorityCheckbox && React.createElement(
-                        'div',
-                        { className: 'mb-5 p-3 bg-amber-50 border border-amber-200 rounded-lg' },
+                        'div', {
+                            className: 'mb-5 p-3 bg-amber-50 border border-amber-200 rounded-lg'
+                        },
                         React.createElement(
-                            'label',
-                            { className: 'flex items-center gap-2 cursor-pointer' },
+                            'label', {
+                                className: 'flex items-center gap-2 cursor-pointer'
+                            },
                             React.createElement('input', {
                                 type: 'checkbox',
                                 checked: cateringModalIsPriority,
                                 onChange: (e) => setCateringModalIsPriority(e.target.checked),
                                 className: 'w-4 h-4 text-amber-600 focus:ring-amber-500 border-gray-300 rounded',
                             }),
-                            React.createElement('span', { className: 'text-sm font-medium text-gray-800' }, 'Prioritné priradenie (zvýrazní sa hrubým čiernym orámovaním)')
+                            React.createElement('span', {
+                                className: 'text-sm font-medium text-gray-800'
+                            }, 'Prioritné priradenie (zvýrazní sa hrubým čiernym orámovaním)')
                         ),
-                        React.createElement('p', { className: 'text-xs text-amber-700 mt-1 ml-6' },
-                            cateringModalIsPriority
-                                ? 'Toto priradenie bude prioritné.'
-                                : 'Priorita zostane pôvodnému tímu (ak nejakú mal).'
+                        React.createElement('p', {
+                                className: 'text-xs text-amber-700 mt-1 ml-6'
+                            },
+                            cateringModalIsPriority ?
+                            'Toto priradenie bude prioritné.' :
+                            'Priorita zostane pôvodnému tímu (ak nejakú mal).'
                         )
                     ),
                     React.createElement(
-                        'div',
-                        { className: 'flex justify-end gap-3' },
+                        'div', {
+                            className: 'flex justify-end gap-3'
+                        },
                         selectedCateringCell.existingId &&
-                            React.createElement(
-                                'button',
-                                {
-                                    onClick: deleteCateringAssignment,
-                                    disabled: savingCatering,
-                                    className: 'px-4 py-2.5 rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 transition font-medium',
-                                },
-                                'Odstrániť'
-                            ),
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
+                                onClick: deleteCateringAssignment,
+                                disabled: savingCatering,
+                                className: 'px-4 py-2.5 rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 transition font-medium',
+                            },
+                            'Odstrániť'
+                        ),
+                        React.createElement(
+                            'button', {
                                 onClick: () => {
                                     setShowCateringModal(false);
                                     setSelectedCateringCell(null);
@@ -3145,8 +2958,7 @@ const cateringApp = ({ userProfileData }) => {
                             'Zrušiť'
                         ),
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: saveCateringAssignment,
                                 disabled: savingCatering || !selectedCateringPlaceId,
                                 className: 'px-6 py-2.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:bg-white disabled:text-blue-600 disabled:border-2 disabled:border-blue-600 disabled:cursor-not-allowed transition font-medium',
@@ -3156,23 +2968,28 @@ const cateringApp = ({ userProfileData }) => {
                     )
                 )
             ),
-
             showChangeConfirm && pendingChange && React.createElement(
-                'div',
-                { className: 'fixed inset-0 z-[3100] flex items-center justify-center bg-black/60 backdrop-blur-sm' },
+                'div', {
+                    className: 'fixed inset-0 z-[3100] flex items-center justify-center bg-black/60 backdrop-blur-sm'
+                },
                 React.createElement(
-                    'div',
-                    { className: 'bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6' },
-                    React.createElement('h3', { className: 'text-xl font-bold mb-4 text-gray-800' }, 'Zmeniť priradenie?'),
-                    React.createElement('p', { className: 'text-gray-700 mb-6' },
+                    'div', {
+                        className: 'bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6'
+                    },
+                    React.createElement('h3', {
+                        className: 'text-xl font-bold mb-4 text-gray-800'
+                    }, 'Zmeniť priradenie?'),
+                    React.createElement('p', {
+                            className: 'text-gray-700 mb-6'
+                        },
                         'Pre tento tím, deň a typ jedla už existuje priradené stravovacie miesto. Prajete si ho nahradiť novým? Pôvodné priradenie pre tento deň a typ jedla bude odstránené.'
                     ),
                     React.createElement(
-                        'div',
-                        { className: 'flex justify-end gap-3' },
+                        'div', {
+                            className: 'flex justify-end gap-3'
+                        },
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: cancelChangeAssignment,
                                 disabled: savingCatering,
                                 className: 'px-5 py-2.5 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100 disabled:opacity-50 transition',
@@ -3180,8 +2997,7 @@ const cateringApp = ({ userProfileData }) => {
                             'Nie'
                         ),
                         React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 onClick: confirmChangeAssignment,
                                 disabled: savingCatering,
                                 className: 'px-6 py-2.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 transition font-medium',
@@ -3194,41 +3010,38 @@ const cateringApp = ({ userProfileData }) => {
         )
     );
 };
-
-// Premenná na sledovanie, či bol poslucháč už nastavený
 let isEmailSyncListenerSetup = false;
-
 const handleDataUpdateAndRender = (event) => {
     const userProfileData = event.detail;
     const rootElement = document.getElementById('root');
-
     if (userProfileData) {
         if (window.auth && window.db && !isEmailSyncListenerSetup) {
             isEmailSyncListenerSetup = true;
             onAuthStateChanged(window.auth, async (user) => {
                 if (user) {
                     try {
-                        // E-MAIL SYNCHRONIZUJEME DO usersprivate, NIE DO users
                         const userPrivateRef = doc(window.db, 'usersprivate', user.uid);
                         const privateSnap = await getDoc(userPrivateRef);
-
                         if (privateSnap.exists()) {
                             const privateFirestoreEmail = privateSnap.data().email;
                             if (user.email !== privateFirestoreEmail) {
-                                await updateDoc(userPrivateRef, { email: user.email });
-
+                                await updateDoc(userPrivateRef, {
+                                    email: user.email
+                                });
                                 const notificationsCollectionRef = collection(window.db, 'notifications');
                                 await addDoc(notificationsCollectionRef, {
                                     userEmail: user.email,
                                     changes: `Zmena e-mailovej adresy z '${privateFirestoreEmail || '-'}' na '${user.email}'.`,
                                     timestamp: new Date(),
                                 });
-
                                 window.showGlobalNotification('E-mailová adresa bola automaticky aktualizovaná v usersprivate.', 'success');
                             }
                         } else {
-                            // Ak usersprivate dokument neexistuje, vytvoríme ho s e-mailom
-                            await setDoc(userPrivateRef, { email: user.email }, { merge: true });
+                            await setDoc(userPrivateRef, {
+                                email: user.email
+                            }, {
+                                merge: true
+                            });
                         }
                     } catch (error) {
                         window.showGlobalNotification('Nastala chyba pri synchronizácii e-mailovej adresy.', 'error');
@@ -3237,38 +3050,45 @@ const handleDataUpdateAndRender = (event) => {
             });
             isEmailSyncListenerSetup = true;
         }
-
         if (rootElement && typeof ReactDOM !== 'undefined' && typeof React !== 'undefined') {
             const root = ReactDOM.createRoot(rootElement);
-            root.render(React.createElement(cateringApp, { userProfileData }));
+            root.render(React.createElement(cateringApp, {
+                userProfileData
+            }));
         }
     } else {
         if (rootElement && typeof ReactDOM !== 'undefined' && typeof React !== 'undefined') {
             const root = ReactDOM.createRoot(rootElement);
             root.render(
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-center items-center h-full pt-16' },
-                    React.createElement('div', { className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500' })
+                    'div', {
+                        className: 'flex justify-center items-center h-full pt-16'
+                    },
+                    React.createElement('div', {
+                        className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500'
+                    })
                 )
             );
         }
     }
 };
-
 window.addEventListener('globalDataUpdated', handleDataUpdateAndRender);
-
 if (window.globalUserProfileData) {
-    handleDataUpdateAndRender({ detail: window.globalUserProfileData });
+    handleDataUpdateAndRender({
+        detail: window.globalUserProfileData
+    });
 } else {
     const rootElement = document.getElementById('root');
     if (rootElement && typeof ReactDOM !== 'undefined' && typeof React !== 'undefined') {
         const root = ReactDOM.createRoot(rootElement);
         root.render(
             React.createElement(
-                'div',
-                { className: 'flex justify-center items-center h-full pt-16' },
-                React.createElement('div', { className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500' })
+                'div', {
+                    className: 'flex justify-center items-center h-full pt-16'
+                },
+                React.createElement('div', {
+                    className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500'
+                })
             )
         );
     }
