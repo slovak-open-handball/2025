@@ -76,7 +76,6 @@ const showNotification = (message, type = 'success', duration = 5000) => {
 };
 const sendAdminNotification = async (db, auth, notificationData) => {
     if (!db || !auth.currentUser || !auth.currentUser.email) {
-        console.warn("sendAdminNotification: Nemám prístup k databáze alebo k používateľovi.");
         return;
     }
     try {
@@ -111,7 +110,6 @@ const sendAdminNotification = async (db, auth, notificationData) => {
             const newPackage = notificationData.data.newPackage;
             const changes = [];
             if (!originalPackage || !newPackage) {
-                console.error("sendAdminNotification: Chýbajú pôvodné alebo nové dáta balíčka pre notifikáciu 'editPackage'.");
                 changesContent = [`Úprava balíčka '${notificationData.data.originalName || 'Neznámy názov'}'. Podrobnosti o zmene nie sú k dispozícii.`];
                 await addDoc(notificationsCollectionRef, {
                     userEmail: userEmail,
@@ -403,16 +401,13 @@ function TournamentSettingsApp() {
         updateUrlHash(settingId);
     };
     const handleSetResetFunction = React.useCallback((resetFn) => {
-        console.log("handleSetResetFunction - registrujem reset funkciu");
         resetCategorySettingsRef.current = resetFn;
     }, []);
     const handleBackToMain = () => {
-        console.log("handleBackToMain - setting modalState with pendingAction");
         if (activeSetting === 'categories' && categorySettingsHasChanges) {
             setModalState({
                 isOpen: true,
                 pendingAction: () => {
-                    console.log("pendingAction - spúšťam reset a návrat");
                     if (resetCategorySettingsRef.current) {
                         resetCategorySettingsRef.current();
                     }
@@ -478,7 +473,6 @@ function TournamentSettingsApp() {
                 setModalState({
                     isOpen: true,
                     pendingAction: () => {
-                        console.log("pendingAction - spúšťam reset a prepnutie sekcie");
                         if (resetCategorySettingsRef.current) {
                             resetCategorySettingsRef.current();
                         }
@@ -637,8 +631,6 @@ function TournamentSettingsApp() {
         };
     }, [db, userProfileData]);
     const handleConfirmLeave = () => {
-        console.log("handleConfirmLeave - pendingAction:", modalState.pendingAction);
-        console.log("handleConfirmLeave - pendingHash:", modalState.pendingHash);
         if (modalState.pendingAction) {
             modalState.pendingAction();
         } else if (modalState.pendingHash) {
@@ -651,7 +643,6 @@ function TournamentSettingsApp() {
             });
         } else {
             if (activeSetting === 'categories' && categorySettingsHasChanges) {
-                console.log("handleConfirmLeave - manuálny reset a návrat");
                 if (resetCategorySettingsRef.current) {
                     resetCategorySettingsRef.current();
                 }
