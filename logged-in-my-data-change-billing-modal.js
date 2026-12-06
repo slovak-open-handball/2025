@@ -39,11 +39,6 @@ export const ChangeBillingModal = ({
     useEffect(() => {
         if (show && userProfileData) {
             const address = userProfileData.address || {};
-            console.log('ChangeBillingModal - Načítavam dáta:', {
-                address: address,
-                billing: userProfileData.billing,
-                userProfileData: userProfileData
-            });
             originalDataRef.current = {
                 clubName: userProfileData.billing?.clubName || '',
                 street: address.street || '',
@@ -211,7 +206,6 @@ export const ChangeBillingModal = ({
             window.showGlobalNotification('Fakturačné údaje boli aktualizované!', 'success');
             onClose();
         } catch (e) {
-            console.error("Chyba pri aktualizácii fakturačných údajov:", e);
             setError('Nepodarilo sa aktualizovať fakturačné údaje. Skúste to prosím neskôr.');
             window.showGlobalNotification('Nepodarilo sa aktualizovať fakturačné údaje. Skúste to prosím neskôr.', 'error');
         } finally {
