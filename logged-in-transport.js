@@ -1244,48 +1244,12 @@ const TransportApp = ({
             return;
         }
         const targetTeam = teamName.trim();
-        const originalLog = console.log;
         const captured = [];
         let found = false;
         let captureDone = false;
-        console.log = (...args) => {
-            let cleanText;
-            let css = null;
-            const firstArg = args[0];
-            if (typeof firstArg === 'string' && firstArg.startsWith('%c')) {
-                cleanText = firstArg.replace(/^%c/, '');
-                if (args.length > 1 && typeof args[1] === 'string') {
-                    css = args[1];
-                }
-            } else {
-                cleanText = args.map(String).join(' ');
-            }
-            if (!found && cleanText.includes(`Tím: ${targetTeam} `)) {
-                found = true;
-                captured.push({
-                    text: cleanText,
-                    css
-                });
-                return;
-            }
-            if (found && !captureDone) {
-                if (
-                    cleanText.includes('[TRANSPORT] Tím: ') ||
-                    cleanText.includes('[TRANSPORT] ██ Kategória:')
-                ) {
-                    captureDone = true;
-                    return;
-                }
-                captured.push({
-                    text: cleanText,
-                    css
-                });
-            }
-        };
         try {
             window.TransportGenerator.rebuildAndLogTimeline(true);
         } finally {
-            console.log = originalLog;
         }
         if (!found) {
             return;
@@ -1294,11 +1258,6 @@ const TransportApp = ({
             text,
             css
         }) => {
-            if (css) {
-                console.log('%c' + text, css);
-            } else {
-                console.log(text);
-            }
         });
     };
     useEffect(() => {
@@ -5279,24 +5238,6 @@ const TransportApp = ({
             if (!placeNorm || !filterNorm) return false;
             return placeNorm === filterNorm;
         };
-        console.log('[BULK-DEBUG] stopId =', stopId);
-        console.log('[BULK-DEBUG] stopName =', stopName);
-        console.log('[BULK-DEBUG] stopNormToCheck =', JSON.stringify(stopNormToCheck));
-        console.log('[BULK-DEBUG] fromPlaceFilter =', fromPlaceFilter);
-        console.log('[BULK-DEBUG] toPlaceFilter =', toPlaceFilter);
-        console.log('[BULK-DEBUG] placesMapRef keys count =', Object.keys(placesMapRef.current || {}).length);
-        console.log('[BULK-DEBUG] allPlacesRef count =', (allPlacesRef.current || []).length);
-        console.log('[BULK-DEBUG] stopsList count =', (stopsList || []).length);
-        if (fromPlaceFilter) {
-            console.log('[BULK-DEBUG] fromPlaceFilter norm =', JSON.stringify(getPlaceNormalizedName(fromPlaceFilter)));
-            console.log('[BULK-DEBUG] fromPlaceFilter resolve =', JSON.stringify(resolvePlaceNameById(fromPlaceFilter)));
-        }
-        if (toPlaceFilter) {
-            console.log('[BULK-DEBUG] toPlaceFilter norm =', JSON.stringify(getPlaceNormalizedName(toPlaceFilter)));
-            console.log('[BULK-DEBUG] toPlaceFilter resolve =', JSON.stringify(resolvePlaceNameById(toPlaceFilter)));
-        }
-        console.log('[BULK-DEBUG] stopNorm =', JSON.stringify(getPlaceNormalizedName(stopId)));
-        console.log('[BULK-DEBUG] resolvePlaceNameById(stopId) =', JSON.stringify(resolvePlaceNameById(stopId)));
         const candidateParents = computeBulkCandidateParents({
             dayKeyFilter,
             categoryFilter,
@@ -5311,13 +5252,6 @@ const TransportApp = ({
         const debugStopNorm = bulkIntermediateStopId ?
             normalizePlaceName(resolvePlaceNameById(bulkIntermediateStopId) || '') :
             '';
-        console.log('[BULK-DEBUG] selectedFromPlaceFilter =', selectedFromPlaceFilter);
-        console.log('[BULK-DEBUG] resolvePlaceNameById(selectedFromPlaceFilter) =', resolvePlaceNameById(selectedFromPlaceFilter));
-        console.log('[BULK-DEBUG] fromFilterNorm =', JSON.stringify(debugFromFilterNorm));
-        console.log('[BULK-DEBUG] bulkIntermediateStopId =', bulkIntermediateStopId);
-        console.log('[BULK-DEBUG] resolvePlaceNameById(bulkIntermediateStopId) =', resolvePlaceNameById(bulkIntermediateStopId));
-        console.log('[BULK-DEBUG] stopNormToCheck =', JSON.stringify(debugStopNorm));
-        console.log('[BULK-DEBUG] savedTransfers count =', (savedTransfersRef.current || []).length);
         (savedTransfersRef.current || []).forEach((p) => {
             if (p._parentKey && p._parentKey !== p.key) return;
             const pFromNorm = normalizePlaceName(resolvePlaceNameById(p.fromId) || '');
@@ -5326,16 +5260,6 @@ const TransportApp = ({
                 const sFromNorm = normalizePlaceName(resolvePlaceNameById(s.fromId) || '');
                 const sToNorm = normalizePlaceName(resolvePlaceNameById(s.toId) || '');
                 return sFromNorm === debugStopNorm || sToNorm === debugStopNorm;
-            });
-            console.log('[BULK-DEBUG] parent', {
-                key: p.key,
-                teamName: p.teamName,
-                fromId: p.fromId,
-                fromNorm: pFromNorm,
-                isWalking: p.isWalking,
-                dayKey: p.dayKey,
-                matchFrom: pFromNorm === debugFromFilterNorm,
-                alreadyContainsStop: segContainsStop,
             });
         });
         if (candidateParents.length === 0) {
@@ -5412,7 +5336,6 @@ const TransportApp = ({
                     updatedParentKeys.push(currentParent.key);
                     updatedCount += 1;
                 } catch (e) {
-                    console.error('[BULK] Chyba pri úprave parenta:', e);
                     skippedCount += 1;
                 } finally {
                     setBulkIntermediateRemaining((prev) => Math.max(0, prev - 1));
@@ -5499,14 +5422,12 @@ const TransportApp = ({
                     try {
                         await window.TransportGenerator.setAllWalkingTransfersAsWalking(walkingOptions);
                     } catch (walkingErr2) {
-                        console.error('[TRANSPORT] Nepodarilo sa spustiť nastavenie peších presunov po hromadnom pridaní medzizastávky:', walkingErr2);
                     }
                 } finally {
                     setWalkingBatchSaving(false);
                 }
             }
         } catch (err) {
-            console.error('[BULK] Celková chyba:', err);
             window.showGlobalNotification('Nepodarilo sa hromadne pridať medzizastávku.', 'error');
         } finally {
             setBulkIntermediateSaving(false);
@@ -9269,7 +9190,6 @@ const TransportApp = ({
                                 try {
                                     await TransportGenerator.setAllWalkingTransfersAsWalking(walkingOptions);
                                 } catch (err) {
-                                    console.error('[TRANSPORT] Chyba pri hromadnom nastavení peších presunov:', err);
                                     window.showGlobalNotification('Nepodarilo sa nastaviť pešie presuny.', 'error');
                                 } finally {
                                     setWalkingBatchSaving(false);
@@ -10872,11 +10792,6 @@ const TransportApp = ({
                 side,
             });
             const totalCandidates = candidateParents.length;
-            console.log('[BULK-MODAL] totalCandidates =', totalCandidates,
-                'fromPlaceFilter =', selectedFromPlaceFilter,
-                'fromPlaceFilter name =', resolvePlaceNameById(selectedFromPlaceFilter),
-                'toPlaceFilter =', selectedToPlaceFilter,
-                'toPlaceFilter name =', resolvePlaceNameById(selectedToPlaceFilter));
             return React.createElement(
                 'div', {
                     className: 'fixed inset-0 bg-black/50 flex items-center justify-center z-[100002] p-4',
@@ -11440,7 +11355,6 @@ const TransportApp = ({
                                         isRegen: false,
                                     });
                                 } catch (err) {
-                                    console.error('[TRANSPORT] Chyba pri generovaní presunov:', err);
                                     window.showGlobalNotification('Nepodarilo sa vygenerovať presuny.', 'error');
                                 } finally {
                                     setIsGeneratingTransfers(false);
