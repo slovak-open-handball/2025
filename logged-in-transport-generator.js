@@ -1,16 +1,17 @@
 // logged-in-transport-generator.js
-import { doc, getDocs, setDoc, collection, Timestamp, deleteField } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
+import {
+    doc,
+    getDocs,
+    setDoc,
+    collection,
+    Timestamp,
+    deleteField
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 const MIN_TEAMS_FOR_SS_TRANSFER = 2;
-
-// ============================================================
-// POMOCNÉ FUNKCIE (globálne v generátore)
-// ============================================================
 const cleanCategory = (cat) => String(cat || '')
     .replace(/\u00A0/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-
 const normalizePlaceName = (name) => {
     if (!name) return '';
     return String(name)
@@ -24,7 +25,6 @@ const normalizePlaceName = (name) => {
         .replace(/^miesta\s+zrazu\s+/i, '')
         .trim();
 };
-
 const formatDateDDMMYYYY = (ts) => {
     if (!ts) return null;
     let date;
@@ -37,7 +37,6 @@ const formatDateDDMMYYYY = (ts) => {
     const year = date.getFullYear();
     return `${day}. ${month}. ${year}`;
 };
-
 const formatDateTime = (ts) => {
     if (!ts) return null;
     let date;
@@ -52,7 +51,6 @@ const formatDateTime = (ts) => {
     const minutes = String(date.getMinutes()).padStart(2, '0');
     return `${day}. ${month}. ${year} ${hours}:${minutes}`;
 };
-
 const formatTsLocal = (ts) => {
     if (ts == null || !isFinite(ts)) return null;
     const d = new Date(ts);
@@ -64,7 +62,6 @@ const formatTsLocal = (ts) => {
     const minutes = String(d.getMinutes()).padStart(2, '0');
     return `${day}. ${month}. ${year} ${hours}:${minutes}`;
 };
-
 const SPIDER_IDENTIFIER_PREFIXES = [
     'W32F', 'L32F', 'W16F', 'L16F', 'W8F', 'L8F', 'WQF', 'LQF', 'WSF', 'LSF',
 ];
@@ -76,7 +73,6 @@ const isSpiderTeamName = (teamName) => {
     if (!teamName) return false;
     return SPIDER_IDENTIFIER_REGEX.test(String(teamName));
 };
-
 const isSuperstructureTeamName = (teamName, category) => {
     if (!teamName) return false;
     const tn = String(teamName).trim();
@@ -91,7 +87,6 @@ const isSuperstructureTeamName = (teamName, category) => {
     if (info && info.isRegistered !== true) return true;
     return false;
 };
-
 const getGroupCharFromTeamName = (teamName, category) => {
     if (!teamName) return null;
     const tn = String(teamName).trim();
@@ -102,11 +97,9 @@ const getGroupCharFromTeamName = (teamName, category) => {
     const m2 = /([A-ZÁ-Ž])(?=[^A-ZÁ-Ž]*$)/.exec(tn.toUpperCase());
     return m2 ? m2[1] : null;
 };
-
 const TRANSPORT_SETTINGS_COLLECTION = 'settings';
 const TRANSPORT_SETTINGS_DOC = 'transportTravelTimes';
 const TRANSPORT_TRANSFERS_FIELD = 'transfers';
-
 const buildTransferKey = (category, teamName, when, text) => {
     return [
         cleanCategory(category || ''),
@@ -115,12 +108,11 @@ const buildTransferKey = (category, teamName, when, text) => {
         String(text || '').trim(),
     ].join('||');
 };
-
 const buildDefaultSegments = (parent) => {
     if (!parent) return [];
-    const stops = Array.isArray(parent.intermediateStopIds)
-        ? parent.intermediateStopIds.filter(Boolean)
-        : [];
+    const stops = Array.isArray(parent.intermediateStopIds) ?
+        parent.intermediateStopIds.filter(Boolean) :
+        [];
     const fromId = parent.fromId || null;
     const toId = parent.toId || null;
     const routeIdsRaw = [fromId, ...stops, toId].filter(Boolean);
@@ -143,13 +135,11 @@ const buildDefaultSegments = (parent) => {
     }
     return out;
 };
-
 const findSegmentIndex = (segments, fromId, toId) => {
     if (!Array.isArray(segments)) return -1;
     if (!fromId || !toId) return -1;
     return segments.findIndex((s) => s.fromId === fromId && s.toId === toId);
 };
-
 const parseTransferWhenToRange = (when) => {
     if (!when) return null;
     const s = String(when);
@@ -171,14 +161,15 @@ const parseTransferWhenToRange = (when) => {
         endTs: found.length > 1 ? found[1] : found[0],
     };
 };
-
 const computeEffectiveParentRange = (parent) => {
     if (!parent) return null;
     const whenRange = parseTransferWhenToRange(parent.when);
     if (!whenRange) return null;
-    return { startTs: whenRange.startTs, endTs: whenRange.endTs };
+    return {
+        startTs: whenRange.startTs,
+        endTs: whenRange.endTs
+    };
 };
-
 const parseWhenRangeToTs = (when) => {
     if (!when) return null;
     const s = String(when);
@@ -200,20 +191,13 @@ const parseWhenRangeToTs = (when) => {
         endTs: found.length > 1 ? found[1] : found[0],
     };
 };
-
-// ============================================================
-// GENERÁTOR – HLAVNÁ TRIEDA
-// ============================================================
-
 class TransportGenerator {
     constructor() {
         this.ctx = null;
     }
-
     setContext(context) {
         this.ctx = context;
     }
-
     resolvePlaceNameById(placeId) {
         if (!placeId || !this.ctx) return '';
         const id = String(placeId);
@@ -225,7 +209,6 @@ class TransportGenerator {
         if (fromStops) return fromStops.name;
         return id;
     }
-
     resolvePlaceIdByName(placeName) {
         if (!placeName || !this.ctx) return null;
         const raw = String(placeName).trim();
@@ -237,7 +220,6 @@ class TransportGenerator {
         );
         return found ? found.id : null;
     }
-
     isSamePlaceForTransfer(a, b) {
         if (!a || !b) return false;
         const na = normalizePlaceName(a);
@@ -249,7 +231,6 @@ class TransportGenerator {
         if (idA && idB && idA === idB) return true;
         return false;
     }
-
     findTeamIdentifiersByName(category, teamName) {
         if (!this.ctx) return null;
         const cat = cleanCategory(category);
@@ -268,14 +249,12 @@ class TransportGenerator {
         }
         return null;
     }
-
     computeProvisionalSegmentRange(transfer) {
         if (!transfer || !this.ctx) return null;
         const parentKey = transfer._parentKey || transfer.key;
         if (!parentKey) return null;
         const parentRec = (this.ctx.savedTransfersRef?.current || []).find((s) => s.key === parentKey);
         if (!parentRec) return null;
-
         let parentRange = null;
         if (parentRec.when && String(parentRec.when).trim() !== '') {
             parentRange = parseTransferWhenToRange(parentRec.when);
@@ -288,7 +267,10 @@ class TransportGenerator {
                 if (s.endTs != null && (latestEnd == null || s.endTs > latestEnd)) latestEnd = s.endTs;
             });
             if (earliestStart != null && latestEnd != null) {
-                parentRange = { startTs: earliestStart, endTs: latestEnd };
+                parentRange = {
+                    startTs: earliestStart,
+                    endTs: latestEnd
+                };
             }
         }
         if (!parentRange || parentRange.startTs == null || parentRange.endTs == null) {
@@ -297,21 +279,21 @@ class TransportGenerator {
                 const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
                 if (dm) {
                     const dayStart = new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), 0, 0, 0, 0).getTime();
-                    parentRange = { startTs: dayStart, endTs: dayStart + 24 * 60 * 60 * 1000 - 60000 };
+                    parentRange = {
+                        startTs: dayStart,
+                        endTs: dayStart + 24 * 60 * 60 * 1000 - 60000
+                    };
                 }
             }
         }
         if (!parentRange || parentRange.startTs == null || parentRange.endTs == null) return null;
-
         let PARENT_START = parentRange.startTs;
         let PARENT_END = parentRange.endTs;
-
         (parentRec.segments || []).forEach((seg) => {
             if (!seg) return;
             if (seg.startTs != null && seg.startTs < PARENT_START) PARENT_START = seg.startTs;
             if (seg.endTs != null && seg.endTs > PARENT_END) PARENT_END = seg.endTs;
         });
-
         const parentSegments = [];
         if (Array.isArray(parentRec.segments) && parentRec.segments.length > 0) {
             parentRec.segments.forEach((seg, idx) => {
@@ -321,15 +303,30 @@ class TransportGenerator {
                 const isWalkingSeg = seg.isWalking === true;
                 let range = null;
                 if (isWalkingSeg) {
-                    if (seg.startTs != null) range = { startTs: seg.startTs, endTs: seg.startTs };
-                    else if (seg.endTs != null) range = { startTs: seg.endTs, endTs: seg.endTs };
+                    if (seg.startTs != null) range = {
+                        startTs: seg.startTs,
+                        endTs: seg.startTs
+                    };
+                    else if (seg.endTs != null) range = {
+                        startTs: seg.endTs,
+                        endTs: seg.endTs
+                    };
                 } else {
                     if (seg.startTs != null && seg.endTs != null && seg.endTs > seg.startTs) {
-                        range = { startTs: seg.startTs, endTs: seg.endTs };
+                        range = {
+                            startTs: seg.startTs,
+                            endTs: seg.endTs
+                        };
                     } else if (seg.startTs != null) {
-                        range = { startTs: seg.startTs, endTs: null };
+                        range = {
+                            startTs: seg.startTs,
+                            endTs: null
+                        };
                     } else if (seg.endTs != null) {
-                        range = { startTs: null, endTs: seg.endTs };
+                        range = {
+                            startTs: null,
+                            endTs: seg.endTs
+                        };
                     }
                 }
                 parentSegments.push({
@@ -341,11 +338,9 @@ class TransportGenerator {
                 });
             });
         }
-
         const currentFromId = transfer.fromId || null;
         const currentToId = transfer.toId || null;
         if (!currentFromId || !currentToId) return null;
-
         const isCurrentInList = parentSegments.some(
             (seg) => seg.fromId === currentFromId && seg.toId === currentToId
         );
@@ -359,7 +354,6 @@ class TransportGenerator {
             });
         }
         parentSegments.sort((a, b) => (a.idx || 0) - (b.idx || 0));
-
         let prevResolvedEndTs = null;
         for (const seg of parentSegments) {
             const isCurrent = seg.fromId === currentFromId && seg.toId === currentToId;
@@ -370,12 +364,14 @@ class TransportGenerator {
                 if (prevResolvedEndTs == null || e > prevResolvedEndTs) prevResolvedEndTs = e;
             }
         }
-
         let nextResolvedStartTs = null;
         let foundCurrent = false;
         for (const seg of parentSegments) {
             const isCurrent = seg.fromId === currentFromId && seg.toId === currentToId;
-            if (isCurrent) { foundCurrent = true; continue; }
+            if (isCurrent) {
+                foundCurrent = true;
+                continue;
+            }
             if (!foundCurrent) continue;
             if (seg.isWalking === true) continue;
             if (seg.range && seg.range.startTs != null) {
@@ -383,7 +379,6 @@ class TransportGenerator {
                 if (nextResolvedStartTs == null || s < nextResolvedStartTs) nextResolvedStartTs = s;
             }
         }
-
         const startTsForDisplay = prevResolvedEndTs != null ? prevResolvedEndTs : PARENT_START;
         let endTsForDisplay;
         if (nextResolvedStartTs != null && nextResolvedStartTs > startTsForDisplay) {
@@ -391,16 +386,20 @@ class TransportGenerator {
         } else {
             endTsForDisplay = PARENT_END;
         }
-
         if (endTsForDisplay <= startTsForDisplay) {
             if (PARENT_END > startTsForDisplay) {
-                return { startTs: startTsForDisplay, endTs: PARENT_END };
+                return {
+                    startTs: startTsForDisplay,
+                    endTs: PARENT_END
+                };
             }
             return null;
         }
-        return { startTs: startTsForDisplay, endTs: endTsForDisplay };
+        return {
+            startTs: startTsForDisplay,
+            endTs: endTsForDisplay
+        };
     }
-
     recomputeParentSegmentsInPlace(draft) {
         if (!draft) return;
         const originalWhenFromDraft = draft.when;
@@ -413,13 +412,15 @@ class TransportGenerator {
             if (routeIds.length === 0 || routeIds[routeIds.length - 1] !== id) routeIds.push(id);
         });
         if (routeIds.length < 2) return;
-
         if (!Array.isArray(draft.segments) || draft.segments.length !== routeIds.length - 1) {
             draft.segments = routeIds.slice(0, -1).map((id, i) => ({
                 fromId: id,
                 toId: routeIds[i + 1],
-                startTs: null, endTs: null, when: null,
-                isWalking: false, busAssigned: false,
+                startTs: null,
+                endTs: null,
+                when: null,
+                isWalking: false,
+                busAssigned: false,
                 walkingSetAt: null,
             }));
         } else {
@@ -429,20 +430,20 @@ class TransportGenerator {
                 toId: routeIds[i + 1],
             }));
         }
-
         const dayKey = draft.dayKey || '';
         const teamName = String(draft.teamName || '').trim();
         const category = cleanCategory(draft.category || '');
-
         const allBusRowsForDay = [];
         const busRows = this.ctx?.busRows || {};
         Object.entries(busRows).forEach(([busKey, rows]) => {
             const bDayKey = busKey.split('|')[1];
             if (bDayKey !== dayKey) return;
-            (rows || []).forEach((row) => allBusRowsForDay.push({ ...row, _busKey: busKey }));
+            (rows || []).forEach((row) => allBusRowsForDay.push({
+                ...row,
+                _busKey: busKey
+            }));
         });
         allBusRowsForDay.sort((a, b) => (a.timeFrom || '').localeCompare(b.timeFrom || ''));
-
         const teamKey = `${teamName}|${category}`;
         const matchesTeam = (rowTeams) => {
             if (!Array.isArray(rowTeams)) return false;
@@ -453,12 +454,15 @@ class TransportGenerator {
                 return String(tn).trim() === teamName && cleanCategory(cat) === category;
             });
         };
-
         const findBusTimesForSegment = (fromIdSeg, toIdSeg) => {
             const parentSeg = draft.segments.find(
                 (s) => s.fromId === fromIdSeg && s.toId === toIdSeg
             );
-            if (!parentSeg || !parentSeg.busId) return { boardingTs: null, alightingTs: null, busId: null };
+            if (!parentSeg || !parentSeg.busId) return {
+                boardingTs: null,
+                alightingTs: null,
+                busId: null
+            };
             const boardingRow = allBusRowsForDay.find(
                 (r) => r.rowId === parentSeg.boardingRowId && String(r._busKey).split('|')[0] === parentSeg.busId
             );
@@ -478,9 +482,12 @@ class TransportGenerator {
                     alightingTs = new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), h, mi, 0, 0).getTime();
                 }
             }
-            return { boardingTs, alightingTs, busId: parentSeg.busId };
+            return {
+                boardingTs,
+                alightingTs,
+                busId: parentSeg.busId
+            };
         };
-
         draft.segments = draft.segments.map((seg) => {
             if (
                 seg.busAssigned === true &&
@@ -521,17 +528,17 @@ class TransportGenerator {
                 };
             }
             const hasBusAssignmentMarkers =
-                (seg.busId != null && seg.boardingRowId && seg.alightingRowId)
-                || (seg.busAssigned === true && seg.boardingRowId && seg.alightingRowId);
+                (seg.busId != null && seg.boardingRowId && seg.alightingRowId) ||
+                (seg.busAssigned === true && seg.boardingRowId && seg.alightingRowId);
             if (hasBusAssignmentMarkers) {
                 return {
                     ...seg,
                     isWalking: false,
                     busAssigned: true,
                     busId: seg.busId || null,
-                    when: seg.startTs != null && seg.endTs != null
-                        ? `${formatTsLocal(seg.startTs)} – ${formatTsLocal(seg.endTs)}`
-                        : (seg.startTs != null ? formatTsLocal(seg.startTs) : (seg.endTs != null ? formatTsLocal(seg.endTs) : null)),
+                    when: seg.startTs != null && seg.endTs != null ?
+                        `${formatTsLocal(seg.startTs)} – ${formatTsLocal(seg.endTs)}` :
+                        (seg.startTs != null ? formatTsLocal(seg.startTs) : (seg.endTs != null ? formatTsLocal(seg.endTs) : null)),
                 };
             }
             return {
@@ -543,10 +550,8 @@ class TransportGenerator {
                 busId: null,
             };
         });
-
         const nonWalkingSegments = draft.segments.filter((s) => s.isWalking !== true);
         const busSegments = nonWalkingSegments.filter((s) => s.busAssigned === true);
-
         const savedParentWhen = (() => {
             if (!draft.key) return null;
             const savedRec = (this.ctx?.savedTransfersRef?.current || []).find((s) => s.key === draft.key);
@@ -555,9 +560,7 @@ class TransportGenerator {
             }
             return null;
         })();
-
         const parentHasSavedWhen = !!(savedParentWhen && String(savedParentWhen).trim() !== '');
-
         const segStartList = [];
         const segEndList = [];
         draft.segments.forEach((s) => {
@@ -568,17 +571,14 @@ class TransportGenerator {
                 segEndList.push(s.startTs + 60 * 1000);
             }
         });
-
         const hasUnassignedSegments = draft.segments.some(
             (s) => s.isWalking !== true && (s.startTs == null || s.endTs == null)
         );
-
         const savedParentWhenFallback = (() => {
             if (savedParentWhen && String(savedParentWhen).trim() !== '') return savedParentWhen;
             if (originalWhenFromDraft && String(originalWhenFromDraft).trim() !== '') return String(originalWhenFromDraft).trim();
             return null;
         })();
-
         if (busSegments.length > 0 && busSegments.some((s) => s.startTs != null && s.endTs != null) && !hasUnassignedSegments) {
             const busStart = busSegments.map((s) => s.startTs).filter((ts) => ts != null);
             const busEnd = busSegments.map((s) => {
@@ -612,12 +612,10 @@ class TransportGenerator {
         } else {
             draft.when = savedParentWhenFallback || '';
         }
-
         if (parentHasSavedWhen) {
             draft.when = savedParentWhen;
         }
     }
-
     renderTeamTimeline(category, teamName, events, options) {
         const {
             isSuperstructureTeam,
@@ -627,16 +625,12 @@ class TransportGenerator {
             formatDateDDMMYYYY,
             extractDayKeyFromWhen,
         } = options;
-
         const lines = [];
         lines.push(`\n  [TRANSPORT] Tím: ${teamName} (počet udalostí: ${events.length})`);
-
         const isPavukTeam = isSpiderTeamName(teamName);
-
         if (isSuperstructureTeam && !isPavukTeam) {
             let groupChar = getGroupLastChar(teamGroupName);
             if (!groupChar) groupChar = getGroupLastChar(teamName);
-
             if (groupChar) {
                 const datesSet = new Set();
                 (this.ctx.matchesBufferRef?.current || []).forEach((m) => {
@@ -644,7 +638,6 @@ class TransportGenerator {
                     const matchGroup = m.groupName ? String(m.groupName).trim() : null;
                     if (!matchGroup) return;
                     if (!groupBelongsToChar(matchGroup, groupChar)) return;
-
                     let dayKey = null;
                     if (m.scheduledTime) {
                         const mm = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(m.scheduledTime);
@@ -662,14 +655,12 @@ class TransportGenerator {
                     if (!dayKey) return;
                     datesSet.add(dayKey);
                 });
-
                 const formattedDates = [...datesSet].sort().map((dk) => formatDateDDMMYYYY(dk) || dk);
                 lines.push(`     [superstructure] Písmeno skupiny: ${groupChar} – jedinečné dátumy zápasov v skupinách s týmto písmenom:`);
                 if (formattedDates.length === 0) lines.push('       (žiadne dátumy)');
                 else formattedDates.forEach((d) => lines.push(`       • ${d}`));
             }
         }
-
         let lastPrintedDayKey = null;
         events.forEach((ev) => {
             const currentDayKey = extractDayKeyFromWhen(ev.when);
@@ -679,7 +670,6 @@ class TransportGenerator {
                 lines.push(`───── ${dayLabel} ─────`);
                 lastPrintedDayKey = currentDayKey;
             }
-
             let icon = '•';
             if (ev.type === 'match') icon = '🏑';
             else if (ev.type === 'catering') icon = '🍽';
@@ -687,37 +677,27 @@ class TransportGenerator {
             else if (ev.type === 'accommodation') icon = '🛏';
             else if (ev.type === 'group') icon = '📂';
             else if (ev.type === 'transfer') icon = '🚐';
-
             const when = ev.when || '—';
             lines.push(`     ${icon} ${when}  |  ${ev.text}`);
         });
-
         return lines;
     }
-
-    // ============================================================
-    // HLAVNÁ GENERÁTOROVÁ FUNKCIA – CELÉ TELO
-    // ============================================================
     rebuildAndLogTimeline(force = false, categoryFilter = null) {
         if (!this.ctx) return;
         if (!force && !this.ctx.timelineGenerationRequestedRef?.current) return;
-
         const meetingPointDayKey = this.ctx.meetingPointDayKeyRef?.current || '';
         if (!this.ctx.matchesLoadedRef?.current || !this.ctx.cateringLoadedRef?.current || !this.ctx.teamsLoadedRef?.current) return;
         if (!this.ctx.teamsLookupLoadedRef?.current) return;
         if (!this.ctx.travelTimesLoaded) {
             return;
         }
-
         const normalizedFilter = categoryFilter ? cleanCategory(categoryFilter) : null;
-
         const grouped = {};
         const accommodationByTeam = {};
         const arrivalTypeByTeam = {};
         const arrivalTimeByTeam = {};
         const superstructureInfoByTeam = {};
         const teamsByGroup = {};
-
         const externalArrivalStop = (() => {
             const fromAllPlaces = (this.ctx.allPlacesRef?.current || []).find((p) => p.isExternalArrivalStop === true);
             if (fromAllPlaces) return fromAllPlaces;
@@ -725,7 +705,6 @@ class TransportGenerator {
             if (fromStops) return fromStops;
             return null;
         })();
-
         const meetingPointStop = (() => {
             const fromAllPlaces = (this.ctx.allPlacesRef?.current || []).find((p) => p.isMeetingPointStop === true);
             if (fromAllPlaces) return fromAllPlaces;
@@ -733,21 +712,17 @@ class TransportGenerator {
             if (fromStops) return fromStops;
             return null;
         })();
-
         const ensure = (category, teamName) => {
             if (!grouped[category]) grouped[category] = {};
             if (!grouped[category][teamName]) grouped[category][teamName] = [];
             return grouped[category][teamName];
         };
-
         const formatFullFromTs = (ts) => {
             if (ts == null || !isFinite(ts)) return null;
             return formatDateTime(new Date(ts));
         };
-
         (this.ctx.teamsArrivalBufferRef?.current || []).forEach((t) => {
             const arr = ensure(t.category, t.teamName);
-
             if (t.isSuperstructure) {
                 if (!superstructureInfoByTeam[t.category]) superstructureInfoByTeam[t.category] = {};
                 const lastChar = t.teamName ? t.teamName.trim().slice(-1).toUpperCase() : null;
@@ -757,50 +732,43 @@ class TransportGenerator {
                     lastChar,
                 };
             }
-
             if (t.groupName) {
                 if (!teamsByGroup[t.category]) teamsByGroup[t.category] = {};
                 if (!teamsByGroup[t.category][t.groupName]) teamsByGroup[t.category][t.groupName] = new Set();
                 teamsByGroup[t.category][t.groupName].add(t.teamName);
             }
-
             if (t.accommodationName) {
                 if (!accommodationByTeam[t.category]) accommodationByTeam[t.category] = {};
                 accommodationByTeam[t.category][t.teamName] = t.accommodationName;
             }
-
             if (t.arrivalType) {
                 if (!arrivalTypeByTeam[t.category]) arrivalTypeByTeam[t.category] = {};
                 arrivalTypeByTeam[t.category][t.teamName] = t.arrivalType;
             }
-
             if (t.arrivalTime) {
                 if (!arrivalTimeByTeam[t.category]) arrivalTimeByTeam[t.category] = {};
                 arrivalTimeByTeam[t.category][t.teamName] = t.arrivalTime;
             }
-
             if (t.groupName) {
                 const orderStr = t.order != null ? `, poradie ${t.order}` : '';
-
                 const groupKey = `${cleanCategory(t.category)}|${String(t.groupName).trim()}`;
                 const fromSuperstructure = this.ctx.superstructureGroupsRef?.current?.[groupKey];
-
                 const teamsInThisGroup = (() => {
                     if (fromSuperstructure && fromSuperstructure.size > 0) {
                         return [...fromSuperstructure].sort((a, b) =>
-                            a.localeCompare(b, 'sk', { sensitivity: 'base' })
+                            a.localeCompare(b, 'sk', {
+                                sensitivity: 'base'
+                            })
                         );
                     }
                     return [];
                 })();
-
                 let teamsListStr = '';
                 if (teamsInThisGroup.length > 0) {
                     teamsListStr = '\n       • ' + teamsInThisGroup.join('\n       • ');
                 } else {
                     teamsListStr = '\n       (žiadne tímy)';
                 }
-
                 arr.push({
                     ts: -Infinity,
                     startTs: null,
@@ -811,7 +779,6 @@ class TransportGenerator {
                     location: null,
                 });
             }
-
             if (t.accommodationName) {
                 arr.push({
                     ts: -Infinity,
@@ -823,7 +790,6 @@ class TransportGenerator {
                     location: t.accommodationName,
                 });
             }
-
             if (t.arrivalDisplay && t.arrivalDisplay !== '---') {
                 arr.push({
                     ts: -Infinity,
@@ -836,16 +802,13 @@ class TransportGenerator {
                 });
             }
         });
-
         (this.ctx.matchesBufferRef?.current || []).forEach((m) => {
-            const timeRange = m.scheduledTime
-                ? (m.scheduledEndTime ? `${m.scheduledTime} – ${m.scheduledEndTime}` : m.scheduledTime)
-                : 'nenaplánované';
+            const timeRange = m.scheduledTime ?
+                (m.scheduledEndTime ? `${m.scheduledTime} – ${m.scheduledEndTime}` : m.scheduledTime) :
+                'nenaplánované';
             const text = `${m.home} vs ${m.away}${m.special}${m.hallName ? ` | ${m.hallName}` : ''}`;
-
             const startTs = m.scheduledTs ?? null;
             const endTs = m.scheduledEndTs ?? startTs;
-
             ensure(m.category, m.home).push({
                 ts: m.scheduledTs ?? Number.POSITIVE_INFINITY,
                 startTs,
@@ -866,7 +829,6 @@ class TransportGenerator {
                     location: m.hallName || null,
                 });
             }
-
             if (m.groupName) {
                 const cat = m.category;
                 const grp = String(m.groupName).trim();
@@ -876,25 +838,20 @@ class TransportGenerator {
                 if (m.away) teamsByGroup[cat][grp].add(m.away);
             }
         });
-
         (this.ctx.cateringBufferRef?.current || []).forEach((c) => {
             const flags = [];
             if (c.isPriority) flags.push('PRIORITA');
             const flagStr = flags.length ? ` [${flags.join(', ')}]` : '';
             const mealLabel = c.mealType === 'lunch' ? 'Obed' : c.mealType === 'dinner' ? 'Večera' : c.mealType;
-
-            const superstructureStr = c.isSuperstructure
-                ? ` ${c.superstructureTeamName}`
-                : '';
-
+            const superstructureStr = c.isSuperstructure ?
+                ` ${c.superstructureTeamName}` :
+                '';
             const formattedDay = c.dayKey ? (formatDateDDMMYYYY(c.dayKey) || c.dayKey) : '?';
-            const timeRange = c.slotFrom
-                ? (c.slotTo ? `${c.slotFrom} – ${c.slotTo}` : c.slotFrom)
-                : '--:--';
-
+            const timeRange = c.slotFrom ?
+                (c.slotTo ? `${c.slotFrom} – ${c.slotTo}` : c.slotFrom) :
+                '--:--';
             const startTs = c.ts ?? null;
             const endTs = c.slotToTs ?? startTs;
-
             ensure(c.category, c.teamName).push({
                 ts: c.ts ?? Number.POSITIVE_INFINITY,
                 startTs,
@@ -905,7 +862,6 @@ class TransportGenerator {
                 location: c.placeName || null,
             });
         });
-
         const extractDayKeyFromWhen = (when) => {
             if (!when) return null;
             const m = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(when);
@@ -915,14 +871,12 @@ class TransportGenerator {
             const y = m[3];
             return `${y}-${mo}-${d}`;
         };
-
         const timestampOnDay = (dayRefTs, hh, mm) => {
             if (dayRefTs == null || !isFinite(dayRefTs)) return null;
             const d = new Date(dayRefTs);
             if (isNaN(d.getTime())) return null;
             return new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh, mm, 0, 0).getTime();
         };
-
         const midnightFromWhen = (when) => {
             if (!when) return null;
             const m = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(when);
@@ -933,7 +887,6 @@ class TransportGenerator {
             const d = new Date(year, month, day, 0, 0, 0, 0);
             return isNaN(d.getTime()) ? null : d.getTime();
         };
-
         const buildTransferText = (
             fromEvent,
             toEvent,
@@ -946,20 +899,15 @@ class TransportGenerator {
             const arrivalTs = toEvent && toEvent.startTs != null ? toEvent.startTs : null;
             const computedArrivalStr = formatFullFromTs(arrivalTs) || '—';
             const arrivalStr = overrideArrivalStr != null ? overrideArrivalStr : computedArrivalStr;
-
             if (arrivalOnly) {
                 return `Presun z ${fromLabel} do ${toLabel} (príchod: ${arrivalStr})`;
             }
-
             const departureTs = fromEvent && fromEvent.endTs != null ? fromEvent.endTs : (fromEvent ? fromEvent.startTs : null);
             const computedDepartureStr = formatFullFromTs(departureTs) || '—';
             const departureStr = overrideDepartureStr != null ? overrideDepartureStr : computedDepartureStr;
-
             return `Presun z ${fromLabel} do ${toLabel}`;
         };
-
         console.log('[TRANSPORT] ===== ČASOVÁ OS UDALOSTÍ PRE KAŽDÝ TÍM =====');
-
         const globalFirstDay = (() => {
             const keys = [];
             Object.values(grouped).forEach((teamsObj) => {
@@ -974,7 +922,6 @@ class TransportGenerator {
             keys.sort();
             return keys[0];
         })();
-
         const globalLastDay = (() => {
             const keys = [];
             Object.values(grouped).forEach((teamsObj) => {
@@ -989,7 +936,6 @@ class TransportGenerator {
             keys.sort();
             return keys[keys.length - 1];
         })();
-
         const getGroupLastChar = (groupNameOrTeamName) => {
             if (!groupNameOrTeamName) return null;
             const s = String(groupNameOrTeamName).trim();
@@ -998,27 +944,21 @@ class TransportGenerator {
             if (m) return m[1];
             return null;
         };
-
         const groupBelongsToChar = (groupName, char) => {
             if (!groupName || !char) return false;
             const gChar = getGroupLastChar(groupName);
             return gChar === char;
         };
-
         const teamBelongsToGroupChar = (team, groupChar) => {
             if (!team || !team.teamName || !groupChar) return false;
             const tn = String(team.teamName).trim();
             if (!tn) return false;
-
             if (isSpiderTeamName(tn)) return false;
-
             const cat = cleanCategory(team.category || '');
-
             if (team.groupName) {
                 const gChar = getGroupLastChar(team.groupName);
                 return gChar === groupChar;
             }
-
             const ssGroups = this.ctx.superstructureGroupsRef?.current || {};
             for (const [groupKey, teamNames] of Object.entries(ssGroups)) {
                 const [keyCat, keyGroup] = String(groupKey).split('|');
@@ -1032,12 +972,10 @@ class TransportGenerator {
                     return gChar === groupChar;
                 }
             }
-
             if (team.isSuperstructure !== true) {
                 const m = /\d([A-ZÁ-Ž])\s*$/.exec(tn);
                 if (m) return m[1].toUpperCase() === groupChar;
             }
-
             try {
                 if (!window.__transport_missingGroupNameLogged) {
                     window.__transport_missingGroupNameLogged = new Set();
@@ -1046,46 +984,36 @@ class TransportGenerator {
                 if (!window.__transport_missingGroupNameLogged.has(dedupKey)) {
                     window.__transport_missingGroupNameLogged.add(dedupKey);
                 }
-            } catch (e) {
-            }
-
+            } catch (e) {}
             return false;
         };
-
         const getTeamsInGroupByChar = (category, groupChar) => {
             if (!category || !groupChar) return new Set();
             const cat = cleanCategory(category);
             const char = String(groupChar).toUpperCase();
             const result = new Set();
-
             (this.ctx.teamsArrivalBufferRef?.current || []).forEach((t) => {
                 if (cleanCategory(t.category) !== cat) return;
                 if (!t.teamName) return;
                 const tn = String(t.teamName).trim();
-
                 if (isSpiderTeamName(tn)) return;
-
                 const gChar = getGroupLastChar(t.groupName);
                 if (gChar === char) {
                     result.add(tn);
                 }
             });
-
             return result;
         };
-
         const getGroupForSuperstructureTeam = (category, teamName) => {
             const cat = cleanCategory(category);
             const tn = String(teamName || '').trim();
             if (!cat || !tn) return null;
-
             const fromBuffer = (this.ctx.teamsArrivalBufferRef?.current || []).find(
                 (t) => cleanCategory(t.category) === cat && String(t.teamName || '').trim() === tn
             );
             if (fromBuffer && fromBuffer.groupName) {
                 return String(fromBuffer.groupName).trim();
             }
-
             const ssGroups = this.ctx.superstructureGroupsRef?.current || {};
             for (const [groupKey, teamNames] of Object.entries(ssGroups)) {
                 const [keyCat, keyGroup] = String(groupKey).split('|');
@@ -1097,17 +1025,13 @@ class TransportGenerator {
             }
             return null;
         };
-
         const logGroupsAndTeamsForCategory = (category) => {
             const cat = cleanCategory(category);
-
             const getTeamNameLastChar = (teamName) => {
                 if (!teamName) return null;
                 return getGroupCharFromTeamName(teamName, cat);
             };
-
             const groupsMap = new Map();
-
             (this.ctx.teamsArrivalBufferRef?.current || []).forEach((t) => {
                 if (cleanCategory(t.category) !== cat) return;
                 if (!t.teamName) return;
@@ -1116,17 +1040,20 @@ class TransportGenerator {
                 if (!groupsMap.has(gName)) groupsMap.set(gName, new Set());
                 groupsMap.get(gName).add(tn);
             });
-
             console.log(`\n[TRANSPORT][GROUPS] ██ Skupiny v kategórii ${cat} ██`);
             const sortedGroupNames = [...groupsMap.keys()].sort((a, b) =>
-                a.localeCompare(b, 'sk', { sensitivity: 'base' })
+                a.localeCompare(b, 'sk', {
+                    sensitivity: 'base'
+                })
             );
             if (sortedGroupNames.length === 0) {
                 console.log(`  (žiadne tímy v kategórii ${cat})`);
             } else {
                 sortedGroupNames.forEach((gName) => {
                     const teams = [...groupsMap.get(gName)].sort((a, b) =>
-                        a.localeCompare(b, 'sk', { sensitivity: 'base' })
+                        a.localeCompare(b, 'sk', {
+                            sensitivity: 'base'
+                        })
                     );
                     const gChar = getGroupLastChar(gName);
                     console.log(
@@ -1138,17 +1065,15 @@ class TransportGenerator {
                             if (isSpiderTeamName(tn)) return 'SPIDER';
                             return getGroupCharFromTeamName(tn, cat) || '—';
                         })();
-
                         const teamRecord = (this.ctx.teamsArrivalBufferRef?.current || []).find(
                             (t) => cleanCategory(t.category) === cat && String(t.teamName || '').trim() === tn
                         );
-                        const teamGroupName = teamRecord && teamRecord.groupName
-                            ? String(teamRecord.groupName).trim()
-                            : null;
-                        const groupNameLabel = teamGroupName
-                            ? `groupName: "${teamGroupName}"`
-                            : `groupName: (chýba!)`;
-
+                        const teamGroupName = teamRecord && teamRecord.groupName ?
+                            String(teamRecord.groupName).trim() :
+                            null;
+                        const groupNameLabel = teamGroupName ?
+                            `groupName: "${teamGroupName}"` :
+                            `groupName: (chýba!)`;
                         if (teamGroupName) {
                             console.log(`    • ${tn}  [písmeno názvu: ${nameChar}]  [${groupNameLabel}]`);
                         } else {
@@ -1161,7 +1086,6 @@ class TransportGenerator {
                 });
             }
             console.log('[TRANSPORT][GROUPS] ─────────────────────────────');
-
             const teamsWithGroupInfo = (this.ctx.teamsArrivalBufferRef?.current || []).filter(
                 (t) => cleanCategory(t.category) === cat && t.teamName
             );
@@ -1188,22 +1112,18 @@ class TransportGenerator {
                     console.log('    ─────────────────────────────');
                 });
             }
-
             const superstructureTeamsInCategory = (this.ctx.teamsArrivalBufferRef?.current || []).filter(
-                (t) => cleanCategory(t.category) === cat
-                    && t.isSuperstructure === true
-                    && t.teamName
+                (t) => cleanCategory(t.category) === cat &&
+                t.isSuperstructure === true &&
+                t.teamName
             );
-
             if (superstructureTeamsInCategory.length > 0) {
                 console.log(
                     `%c[TRANSPORT][SUPERSTRUCTURE] ██ Superstructure tímy v kategórii ${cat} a ich skupiny ██`,
                     'font-weight: bold; color: #ea580c;'
                 );
-
                 superstructureTeamsInCategory.forEach((t) => {
                     const tn = String(t.teamName).trim();
-
                     if (isSpiderTeamName(tn)) {
                         console.log(
                             `%c  Superstructure tím: "${tn}"`,
@@ -1217,16 +1137,13 @@ class TransportGenerator {
                         console.log('    ─────────────────────────────');
                         return;
                     }
-
                     if (isSpiderTeamName(tn)) {
                         console.log(`    → PAVÚKOVÝ TÍM – skupina sa neurčuje podľa posledného písmena názvu.`);
                         console.log('    ─────────────────────────────');
                         return;
                     }
-
                     let lastCharFromName = getGroupLastChar(t.groupName);
                     let lastCharSource = 'groupName';
-
                     console.log(
                         `%c  Superstructure tím: "${tn}"`,
                         'font-weight: bold; color: #ea580c;'
@@ -1236,43 +1153,35 @@ class TransportGenerator {
                         const m = /\d([A-ZÁ-Ž])\s*$/.exec(tn);
                         return m ? m[1].toUpperCase() : '—';
                     })()}`);
-
                     if (!lastCharFromName) {
                         console.log(`    → (nepodarilo sa určiť písmeno skupiny z groupName – tím nie je zaradený do žiadnej skupiny)`);
                         console.log('    ─────────────────────────────');
                         return;
                     }
-
                     console.log(`    • písmeno skupiny: ${lastCharFromName} (zdroj: ${lastCharSource})`);
-
                     const teamsInSameGroupUsers = [];
                     const teamsInSameGroupSuperstructure = [];
-
                     (this.ctx.teamsArrivalBufferRef?.current || []).forEach((other) => {
                         if (cleanCategory(other.category) !== cat) return;
                         if (!other.teamName) return;
                         const otherTn = String(other.teamName).trim();
-
                         if (!teamBelongsToGroupChar(other, lastCharFromName)) return;
-
                         if (other.isRegistered === true) {
                             teamsInSameGroupUsers.push(otherTn);
                             return;
                         }
-
                         if (other.isSuperstructure === true) {
                             teamsInSameGroupSuperstructure.push(otherTn);
                         }
                     });
-
-                    const teamsInSameGroup = teamsInSameGroupUsers.length > 0
-                        ? teamsInSameGroupUsers
-                        : teamsInSameGroupSuperstructure;
-
+                    const teamsInSameGroup = teamsInSameGroupUsers.length > 0 ?
+                        teamsInSameGroupUsers :
+                        teamsInSameGroupSuperstructure;
                     const uniqueTeams = [...new Set(teamsInSameGroup)].sort((a, b) =>
-                        a.localeCompare(b, 'sk', { sensitivity: 'base' })
+                        a.localeCompare(b, 'sk', {
+                            sensitivity: 'base'
+                        })
                     );
-
                     if (uniqueTeams.length > 0) {
                         console.log(
                             `%c    → Tímy v skupine "${lastCharFromName}" (${uniqueTeams.length}):`,
@@ -1288,57 +1197,46 @@ class TransportGenerator {
                     }
                     console.log('    ─────────────────────────────');
                 });
-
                 console.log(
                     '%c[TRANSPORT][SUPERSTRUCTURE] ─────────────────────────────',
                     'color: #ea580c;'
                 );
             }
         };
-
         const categories = Object.keys(grouped).sort((a, b) =>
-            a.localeCompare(b, 'sk', { sensitivity: 'base' })
+            a.localeCompare(b, 'sk', {
+                sensitivity: 'base'
+            })
         );
-
-        if (categories.length === 0) {
-        } else {
+        if (categories.length === 0) {} else {
             const ssPlayDatesByTeam = {};
             const ssGroupCharByTeam = {};
-
             (this.ctx.teamsArrivalBufferRef?.current || []).forEach((t) => {
                 if (!t.teamName) return;
-
                 let char = getGroupLastChar(t.groupName);
-
                 if (!char && t.isSuperstructure !== true && !isSpiderTeamName(t.teamName)) {
                     char = getGroupLastChar(t.teamName);
                 }
-
                 if (!char) return;
-
                 const key = `${cleanCategory(t.category)}|${t.teamName}`;
                 ssGroupCharByTeam[key] = char;
                 if (!ssPlayDatesByTeam[key]) ssPlayDatesByTeam[key] = new Set();
             });
-
             const superstructureTeamNames = new Set();
             (this.ctx.teamsArrivalBufferRef?.current || []).forEach((t) => {
                 if (t.isSuperstructure && t.teamName) {
                     superstructureTeamNames.add(t.teamName);
                 }
             });
-
             Object.keys(ssGroupCharByTeam).forEach((key) => {
                 const [cat, teamName] = key.split('|');
                 const char = ssGroupCharByTeam[key];
                 const set = ssPlayDatesByTeam[key];
-
                 (this.ctx.matchesBufferRef?.current || []).forEach((m) => {
                     if (cleanCategory(m.category) !== cleanCategory(cat)) return;
                     const matchGroupName = m.groupName ? String(m.groupName).trim() : null;
                     if (!matchGroupName) return;
                     if (!groupBelongsToChar(matchGroupName, char)) return;
-
                     let dayKey = null;
                     if (m.scheduledTime) {
                         const mm = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(m.scheduledTime);
@@ -1354,25 +1252,20 @@ class TransportGenerator {
                         dayKey = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
                     }
                     if (!dayKey) return;
-
                     set.add(dayKey);
                 });
             });
-
             const getTeamGroupCharFromName = (teamName, categoryOverride) => {
                 if (!teamName) return null;
                 const s = String(teamName).trim();
                 const cat = cleanCategory(categoryOverride || '');
-
                 const teamInfo = (this.ctx.teamsArrivalBufferRef?.current || []).find(
                     (t) => String(t.teamName || '').trim() === s
                 );
-
                 if (teamInfo && teamInfo.groupName) {
                     const gChar = getGroupLastChar(teamInfo.groupName);
                     if (gChar) return gChar;
                 }
-
                 const ssGroups = this.ctx.superstructureGroupsRef?.current || {};
                 for (const [groupKey, teamNames] of Object.entries(ssGroups)) {
                     const [keyCat, keyGroup] = String(groupKey).split('|');
@@ -1383,52 +1276,41 @@ class TransportGenerator {
                         if (gChar) return gChar;
                     }
                 }
-
                 const isSuperstructureTeam = (() => {
                     if (teamInfo && teamInfo.isSuperstructure === true) return true;
                     if (cat && s.startsWith(cat + ' ')) return true;
                     if (!teamInfo && cat && s.startsWith(cat + ' ')) return true;
                     return false;
                 })();
-
                 if (!isSuperstructureTeam && !isSpiderTeamName(s)) {
                     const m = /\d([A-ZÁ-Ž])\s*$/.exec(s);
                     if (m) return m[1].toUpperCase();
-
                     const m2 = /([A-ZÁ-Ž])(?=[^A-ZÁ-Ž]*$)/.exec(s.toUpperCase());
                     return m2 ? m2[1] : null;
                 }
-
                 return null;
             };
-
             categories.forEach((category) => {
                 if (normalizedFilter && cleanCategory(category) !== normalizedFilter) return;
                 console.log(`\n[TRANSPORT] ██ Kategória: ${category} ██`);
-
                 logGroupsAndTeamsForCategory(category);
-
                 const teams = Object.keys(grouped[category]).sort((a, b) =>
-                    a.localeCompare(b, 'sk', { sensitivity: 'base' })
+                    a.localeCompare(b, 'sk', {
+                        sensitivity: 'base'
+                    })
                 );
-
                 teams.forEach((teamName) => {
                     const events = grouped[category][teamName];
-
                     events.sort((a, b) => {
                         if (a.ts !== b.ts) return a.ts - b.ts;
                         return String(a.text).localeCompare(String(b.text), 'sk');
                     });
-
                     const accommodationName =
                         (accommodationByTeam[category] && accommodationByTeam[category][teamName]) || null;
                     const teamArrivalType =
                         (arrivalTypeByTeam[category] && arrivalTypeByTeam[category][teamName]) || '';
-
                     const enriched = [];
-
                     const ssInfo = superstructureInfoByTeam[category] && superstructureInfoByTeam[category][teamName];
-
                     const teamGroupName = (() => {
                         if (ssInfo && ssInfo.groupName) return ssInfo.groupName;
                         const g = getGroupForSuperstructureTeam(category, teamName);
@@ -1436,23 +1318,17 @@ class TransportGenerator {
                         if (ssInfo && ssInfo.lastChar) return `skupina ${ssInfo.lastChar}`;
                         return null;
                     })();
-
                     const isSuperstructureTeam = (() => {
                         if (ssInfo && ssInfo.isSuperstructure) return true;
                         const inUsers = (this.ctx.teamsArrivalBufferRef?.current || []).some(
-                            (t) => cleanCategory(t.category) === cleanCategory(category)
-                                && t.teamName === teamName
-                                && t.isRegistered === true
+                            (t) => cleanCategory(t.category) === cleanCategory(category) &&
+                            t.teamName === teamName &&
+                            t.isRegistered === true
                         );
                         if (!inUsers) return true;
                         if (/\d[A-ZÁ-Ž]\s*$/.test(String(teamName).trim())) return true;
                         return false;
                     })();
-
-                    // ─────────────────────────────────────────────────────────────
-                    // NOVÉ: Pre SS tím – vygeneruj ranné presuny z ubytovní zdrojovej skupiny
-                    // na miesto prvej udalosti tohto SS tímu (len ak user tím v ten deň nemá udalosť)
-                    // ─────────────────────────────────────────────────────────────
                     if (isSuperstructureTeam && !isSpiderTeamName(teamName)) {
                         const ssGroupChar = (() => {
                             const tn = String(teamName).trim();
@@ -1460,9 +1336,7 @@ class TransportGenerator {
                             if (nameCharMatch) return nameCharMatch[1].toUpperCase();
                             return getGroupLastChar(teamGroupName);
                         })();
-                    
                         if (ssGroupChar) {
-                            // Nájdi user tímy, ktorých skupina je zdrojom pre tento SS tím
                             const sourceUserTeams = (this.ctx.teamsArrivalBufferRef?.current || []).filter((t) => {
                                 if (cleanCategory(t.category) !== cleanCategory(category)) return false;
                                 if (!t.teamName) return false;
@@ -1471,32 +1345,33 @@ class TransportGenerator {
                                 const gChar = getGroupLastChar(t.groupName);
                                 return gChar === ssGroupChar;
                             });
-                    
                             if (sourceUserTeams.length > 0) {
-                                // Zozbieraj jedinečné ubytovne zdrojových user tímov (+ miesto zrazu, ak nemajú ubytovanie)
                                 const meetingPointName = meetingPointStop ? meetingPointStop.name : 'Internátna';
                                 const uniqueAccommodations = new Map();
                                 sourceUserTeams.forEach((t) => {
-                                    const accName = t.accommodationName && String(t.accommodationName).trim() !== ''
-                                        ? String(t.accommodationName).trim()
-                                        : null;
+                                    const accName = t.accommodationName && String(t.accommodationName).trim() !== '' ?
+                                        String(t.accommodationName).trim() :
+                                        null;
                                     if (accName) {
                                         const key = normalizePlaceName(accName);
                                         if (!key) return;
                                         if (!uniqueAccommodations.has(key)) {
-                                            uniqueAccommodations.set(key, { location: accName, label: `ubytovanie ${accName}` });
+                                            uniqueAccommodations.set(key, {
+                                                location: accName,
+                                                label: `ubytovanie ${accName}`
+                                            });
                                         }
                                     } else {
                                         const key = normalizePlaceName(meetingPointName);
                                         if (!key) return;
                                         if (!uniqueAccommodations.has(key)) {
-                                            uniqueAccommodations.set(key, { location: meetingPointName, label: `miesto zrazu ${meetingPointName}` });
+                                            uniqueAccommodations.set(key, {
+                                                location: meetingPointName,
+                                                label: `miesto zrazu ${meetingPointName}`
+                                            });
                                         }
                                     }
                                 });
-                    
-                                // Pre každý deň, kedy má tento SS tím prvú udalosť s miestom,
-                                // a user tím v ten deň nemá udalosť, vygeneruj presuny
                                 const ssEventsByDay = new Map();
                                 events.forEach((ev) => {
                                     const dk = extractDayKeyFromWhen(ev.when);
@@ -1505,9 +1380,7 @@ class TransportGenerator {
                                     if (!ssEventsByDay.has(dk)) ssEventsByDay.set(dk, []);
                                     ssEventsByDay.get(dk).push(ev);
                                 });
-                    
                                 ssEventsByDay.forEach((dayEvents, dayKey) => {
-                                    // Skontroluj, či aspoň jeden zdrojový user tím má v ten deň udalosť
                                     const anyUserHasEventOnDay = sourceUserTeams.some((t) => {
                                         const hasMatch = (this.ctx.matchesBufferRef?.current || []).some((m) => {
                                             if (cleanCategory(m.category) !== cleanCategory(category)) return false;
@@ -1530,37 +1403,28 @@ class TransportGenerator {
                                             return c.dayKey === dayKey;
                                         });
                                     });
-                    
-                                    // Ak user tím má v ten deň udalosť → presuny pre SS tím sa negenerujú
                                     if (anyUserHasEventOnDay) return;
-                    
                                     dayEvents.sort((a, b) => {
                                         const ta = a.startTs != null ? a.startTs : (a.ts != null ? a.ts : Number.POSITIVE_INFINITY);
                                         const tb = b.startTs != null ? b.startTs : (b.ts != null ? b.ts : Number.POSITIVE_INFINITY);
                                         if (ta !== tb) return ta - tb;
                                         return String(a.text).localeCompare(String(b.text), 'sk');
                                     });
-                    
                                     const firstEvent = dayEvents[0];
                                     if (!firstEvent || !firstEvent.location) return;
-                    
                                     const destination = firstEvent.location;
                                     const arrivalTs = firstEvent.startTs != null ? firstEvent.startTs : (firstEvent.ts != null && isFinite(firstEvent.ts) ? firstEvent.ts : null);
                                     const arrivalStr = formatFullFromTs(arrivalTs) || firstEvent.when || '—';
                                     const departureTs = timestampOnDay(arrivalTs, 0, 0);
                                     const departureStr = formatFullFromTs(departureTs) || '00:00';
-                    
                                     if (departureTs != null && arrivalTs != null && departureTs >= arrivalTs) return;
-                    
                                     uniqueAccommodations.forEach((info) => {
                                         if (!info.location) return;
                                         if (this.isSamePlaceForTransfer(info.location, destination)) return;
-                    
                                         let whenStr;
                                         if (departureStr && arrivalStr) whenStr = `${departureStr} – ${arrivalStr}`;
                                         else if (arrivalStr) whenStr = arrivalStr;
                                         else whenStr = firstEvent.when || '—';
-                    
                                         enriched.push({
                                             ts: (arrivalTs != null ? arrivalTs : firstEvent.ts) - 1,
                                             when: whenStr,
@@ -1574,7 +1438,6 @@ class TransportGenerator {
                             }
                         }
                     }
-
                     if (isSuperstructureTeam && teamGroupName) {
                         const groupCharForLog = getGroupLastChar(teamGroupName);
                         if (groupCharForLog) {
@@ -1586,9 +1449,7 @@ class TransportGenerator {
                                 if (dayKeys.length === 0) return null;
                                 return dayKeys[0];
                             })();
-
-                            if (!currentDayForLog) {
-                            } else {
+                            if (!currentDayForLog) {} else {
                                 const spiderMatchInEvents = (() => {
                                     const dayEvents = events
                                         .filter((ev) => {
@@ -1600,15 +1461,14 @@ class TransportGenerator {
                                             const tb = b.startTs != null ? b.startTs : (b.ts != null ? b.ts : Number.POSITIVE_INFINITY);
                                             return ta - tb;
                                         });
-
                                     for (const ev of dayEvents) {
                                         if (ev.type === 'match') {
                                             const matchParts = /^(.+?) vs (.+?)(?:\s*\[.*?\])?(?:\s*\|.*)?$/.exec(String(ev.text || ''));
                                             if (matchParts) {
                                                 const homeName = matchParts[1].trim();
                                                 const awayName = matchParts[2].trim();
-                                                const spiderTeam = isSpiderTeamName(homeName) ? homeName
-                                                    : (isSpiderTeamName(awayName) ? awayName : null);
+                                                const spiderTeam = isSpiderTeamName(homeName) ? homeName :
+                                                    (isSpiderTeamName(awayName) ? awayName : null);
                                                 if (spiderTeam) {
                                                     const spiderPrefixMatch = new RegExp(
                                                         '\\b(' + SPIDER_IDENTIFIER_PREFIXES.join('|') + ')',
@@ -1628,10 +1488,14 @@ class TransportGenerator {
                                     }
                                     return null;
                                 })();
-
                                 if (spiderMatchInEvents) {
-                                    const { event: spiderEvent, spiderTeam, spiderPrefix, homeName, awayName } = spiderMatchInEvents;
-
+                                    const {
+                                        event: spiderEvent,
+                                        spiderTeam,
+                                        spiderPrefix,
+                                        homeName,
+                                        awayName
+                                    } = spiderMatchInEvents;
                                     const spiderTypeLabel = (() => {
                                         if (!spiderPrefix) return 'pavúkový zápas';
                                         if (spiderPrefix === 'WSF' || spiderPrefix === 'LSF') return 'semifinále';
@@ -1641,11 +1505,9 @@ class TransportGenerator {
                                         if (spiderPrefix === 'W32F' || spiderPrefix === 'L32F') return '32-finále';
                                         return 'pavúkový zápas';
                                     })();
-
-                                    const spiderEventStartTs = spiderEvent.startTs != null
-                                        ? spiderEvent.startTs
-                                        : (spiderEvent.ts != null ? spiderEvent.ts : Number.POSITIVE_INFINITY);
-
+                                    const spiderEventStartTs = spiderEvent.startTs != null ?
+                                        spiderEvent.startTs :
+                                        (spiderEvent.ts != null ? spiderEvent.ts : Number.POSITIVE_INFINITY);
                                     const prevEventsForTeams = events
                                         .filter((ev) => {
                                             if (ev === spiderEvent) return false;
@@ -1668,7 +1530,6 @@ class TransportGenerator {
                                             const tb = b.endTs != null ? b.endTs : (b.startTs != null ? b.startTs : (b.ts != null ? b.ts : Number.POSITIVE_INFINITY));
                                             return tb - ta;
                                         });
-
                                     const lastPrevEvent = prevEventsForTeams.length > 0 ? prevEventsForTeams[0] : null;
                                     const prevTeams = (() => {
                                         if (!lastPrevEvent) return [];
@@ -1680,7 +1541,6 @@ class TransportGenerator {
                                         }
                                         return [];
                                     })();
-
                                     console.log(
                                         `%c[TRANSPORT][GROUP-MEMBERS] Pavúkový zápas (${spiderTypeLabel}): "${spiderTeam}" – tímy v zápase podľa chronológie:`,
                                         'font-weight: bold; color: #ea580c;'
@@ -1701,25 +1561,22 @@ class TransportGenerator {
                                         const m2 = /([A-ZÁ-Ž])(?=[^A-ZÁ-Ž]*$)/.exec(s.toUpperCase());
                                         return m2 ? m2[1] : null;
                                     })();
-
-                                    const includeSelf =
-                                        !currentTeamLastChar ||
+                                    const includeSelf = !currentTeamLastChar ||
                                         currentTeamLastChar !== groupCharForLog;
-
                                     const teamsInGroupForLog = [];
                                     (this.ctx.teamsArrivalBufferRef?.current || []).forEach((other) => {
                                         if (cleanCategory(other.category) !== cleanCategory(category)) return;
                                         if (!other.teamName) return;
-
                                         const otherTn = String(other.teamName).trim();
                                         const isSelf = otherTn === String(teamName).trim();
                                         if (isSelf && !includeSelf) return;
-
                                         if (!teamBelongsToGroupChar(other, groupCharForLog)) return;
                                         teamsInGroupForLog.push(otherTn);
                                     });
                                     const uniqueTeamsForLog = [...new Set(teamsInGroupForLog)].sort((a, b) =>
-                                        a.localeCompare(b, 'sk', { sensitivity: 'base' })
+                                        a.localeCompare(b, 'sk', {
+                                            sensitivity: 'base'
+                                        })
                                     );
                                     console.log(
                                         `%c[TRANSPORT][GROUP-MEMBERS] Tím "${teamName}" (skupina "${teamGroupName}", písmeno ${groupCharForLog}) – tímy v skupine (${uniqueTeamsForLog.length}):`,
@@ -1730,11 +1587,7 @@ class TransportGenerator {
                                     } else {
                                         uniqueTeamsForLog.forEach((tn) => {
                                             console.log(`    • ${tn}`);
-                                    
-                                            // Získame udalosti pre tento tím z grouped[category][tn]
                                             const teamEvents = (grouped[cleanCategory(category)] && grouped[cleanCategory(category)][tn]) || [];
-                                    
-                                            // Zoskupíme udalosti podľa dňa (dayKey)
                                             const eventsByDay = new Map();
                                             teamEvents.forEach((ev) => {
                                                 const dayKey = extractDayKeyFromWhen(ev.when);
@@ -1742,28 +1595,22 @@ class TransportGenerator {
                                                 if (!eventsByDay.has(dayKey)) eventsByDay.set(dayKey, []);
                                                 eventsByDay.get(dayKey).push(ev);
                                             });
-                                    
-                                            // Pre každý deň nájdeme prvú a poslednú udalosť
                                             const sortedDays = [...eventsByDay.keys()].sort();
                                             sortedDays.forEach((dayKey) => {
                                                 const dayEvents = eventsByDay.get(dayKey);
-                                                // Zoradíme udalosti podľa času (startTs alebo ts)
                                                 dayEvents.sort((a, b) => {
                                                     const ta = a.startTs != null ? a.startTs : (a.ts != null ? a.ts : Number.POSITIVE_INFINITY);
                                                     const tb = b.startTs != null ? b.startTs : (b.ts != null ? b.ts : Number.POSITIVE_INFINITY);
                                                     if (ta !== tb) return ta - tb;
                                                     return String(a.text).localeCompare(String(b.text), 'sk');
                                                 });
-                                    
                                                 const firstEvent = dayEvents[0];
                                                 const lastEvent = dayEvents[dayEvents.length - 1];
-                                    
                                                 const formatEventInfo = (ev) => {
                                                     const timeStr = ev.when ? ev.when.split(' – ')[0] : '—';
                                                     const place = ev.location || '(bez miesta)';
                                                     return `${timeStr} | ${place}`;
                                                 };
-                                    
                                                 console.log(`        ${formatDateDDMMYYYY(dayKey) || dayKey}:`);
                                                 console.log(`          Prvá: ${formatEventInfo(firstEvent)}`);
                                                 console.log(`          Posledná: ${formatEventInfo(lastEvent)}`);
@@ -1774,45 +1621,38 @@ class TransportGenerator {
                             }
                         }
                     }
-
                     const teamIsInUsers = (this.ctx.teamsArrivalBufferRef?.current || []).some(
-                        (t) => cleanCategory(t.category) === cleanCategory(category)
-                            && t.teamName === teamName
-                            && t.isRegistered === true
+                        (t) => cleanCategory(t.category) === cleanCategory(category) &&
+                        t.teamName === teamName &&
+                        t.isRegistered === true
                     );
-
                     if (window.__transport_debugIsRegistered !== false) {
                         const _dbgInfo = (this.ctx.teamsArrivalBufferRef?.current || []).find(
-                            (t) => cleanCategory(t.category) === cleanCategory(category)
-                                && String(t.teamName || '').trim() === String(teamName || '').trim()
+                            (t) => cleanCategory(t.category) === cleanCategory(category) &&
+                            String(t.teamName || '').trim() === String(teamName || '').trim()
                         );
                         console.log(
                             `%c[BULK-DEBUG] team="${teamName}" cat="${category}" isRegistered=${_dbgInfo?.isRegistered} isSuperstructure=${_dbgInfo?.isSuperstructure} groupName=${_dbgInfo?.groupName || '(chýba)'} teamIsInUsers=${teamIsInUsers}`,
                             teamIsInUsers ? 'color:#16a34a' : 'color:#b91c1c'
                         );
                     }
-
                     if (teamIsInUsers) {
-                        // Pre user tím zisti groupName a jeho posledné písmeno
                         const userTeamInfo = (this.ctx.teamsArrivalBufferRef?.current || []).find(
-                            (t) => cleanCategory(t.category) === cleanCategory(category)
-                                && String(t.teamName || '').trim() === String(teamName || '').trim()
-                                && t.isRegistered === true
+                            (t) => cleanCategory(t.category) === cleanCategory(category) &&
+                            String(t.teamName || '').trim() === String(teamName || '').trim() &&
+                            t.isRegistered === true
                         );
-                        const userTeamGroupName = userTeamInfo && userTeamInfo.groupName
-                            ? String(userTeamInfo.groupName).trim()
-                            : teamGroupName;
+                        const userTeamGroupName = userTeamInfo && userTeamInfo.groupName ?
+                            String(userTeamInfo.groupName).trim() :
+                            teamGroupName;
                         const userTeamGroupChar = userTeamGroupName ? getGroupLastChar(userTeamGroupName) : null;
-
                         if (userTeamGroupChar) {
-                            // Zisti dni, v ktorých má user tím udalosti
                             const userTeamDays = new Set();
                             events.forEach((ev) => {
                                 const dk = extractDayKeyFromWhen(ev.when);
                                 if (dk) userTeamDays.add(dk);
                             });
-
-                            const groupCharToContinuationChars = new Map(); // groupChar -> Set<originalChar>
+                            const groupCharToContinuationChars = new Map();
                             (this.ctx.teamsArrivalBufferRef?.current || []).forEach((t) => {
                                 if (cleanCategory(t.category) !== cleanCategory(category)) return;
                                 if (!t.teamName) return;
@@ -1822,40 +1662,28 @@ class TransportGenerator {
                                 const lastCharMatch = /\d([A-ZÁ-Ž])\s*$/.exec(tn);
                                 const nameChar = lastCharMatch ? lastCharMatch[1].toUpperCase() : null;
                                 if (!nameChar) return;
-                                
-                                // Skús získať groupChar z groupName, ak existuje
                                 let groupChar = getGroupLastChar(t.groupName);
-                                
-                                // Ak nemá groupName, použi posledné písmeno názvu ako groupChar
-                                // (podľa pravidla "posledné písmeno názvu = písmeno skupiny")
                                 if (!groupChar) {
                                     groupChar = nameChar;
                                 }
-                                
                                 if (!groupChar) return;
-                                
                                 if (!groupCharToContinuationChars.has(groupChar)) {
                                     groupCharToContinuationChars.set(groupChar, new Set());
                                 }
                                 groupCharToContinuationChars.get(groupChar).add(nameChar);
                             });
-                            
-                            // Zisti, ktoré skupiny sú pokračovaním userTeamGroupChar
                             const continuationGroupCharsSet = new Set([userTeamGroupChar]);
                             groupCharToContinuationChars.forEach((originalChars, groupChar) => {
                                 if (originalChars.has(userTeamGroupChar)) {
                                     continuationGroupCharsSet.add(groupChar);
                                 }
                             });
-                            
                             console.log('\n\n\n\n\n\n');
-                            
                             console.log(
                                 `%c[TRANSPORT][SS-DAYS] Tím "${teamName}" (skupina "${userTeamGroupName}", písmeno ${userTeamGroupChar}):`,
                                 'font-weight: bold; color: #7c3aed;'
                             );
                             console.log(`  Skupiny, ktoré sú pokračovaním "${userTeamGroupChar}": ${[...continuationGroupCharsSet].filter(c => c !== userTeamGroupChar).join(', ') || '(žiadne)'}`);
-                            
                             const superstructureTeamsWithSameChar = (this.ctx.teamsArrivalBufferRef?.current || []).filter((t) => {
                                 if (cleanCategory(t.category) !== cleanCategory(category)) return false;
                                 if (!t.teamName) return false;
@@ -1864,32 +1692,19 @@ class TransportGenerator {
                                 const tn = String(t.teamName).trim();
                                 const lastCharMatch = /\d([A-ZÁ-Ž])\s*$/.exec(tn);
                                 const nameChar = lastCharMatch ? lastCharMatch[1].toUpperCase() : null;
-
-                                // 1. Priamo: posledné písmeno názvu = userTeamGroupChar
                                 if (nameChar === userTeamGroupChar) return true;
-                            
-                                // 2. Posledné písmeno názvu je v continuationGroupCharsSet
-                                //    (napr. 3E, 4E, 1E – posledné písmeno E, ktoré je pokračovaním C)
                                 if (nameChar && continuationGroupCharsSet.has(nameChar)) return true;
-                            
-                                // 3. Skupina je pokračovaním: groupName končí na písmeno, ktoré je v continuationGroupCharsSet
                                 const groupChar = getGroupLastChar(t.groupName);
                                 if (groupChar && continuationGroupCharsSet.has(groupChar)) {
                                     return true;
                                 }
-                            
                                 return false;
                             });
-
                             if (superstructureTeamsWithSameChar.length > 0) {
-                                // Pre každý superstructure tím nájdi jeho prvú udalosť v každom dni
-                                // a zoskup podľa dňa -> množina miest prvých udalostí
                                 const superstructureFirstPlacesByDay = new Map();
-                            
                                 superstructureTeamsWithSameChar.forEach((ssTeam) => {
                                     const ssTeamName = String(ssTeam.teamName).trim();
                                     const ssTeamEvents = grouped[cleanCategory(category)]?.[ssTeamName] || [];
-                            
                                     const ssEventsByDay = new Map();
                                     ssTeamEvents.forEach((ev) => {
                                         const dk = extractDayKeyFromWhen(ev.when);
@@ -1898,7 +1713,6 @@ class TransportGenerator {
                                         if (!ssEventsByDay.has(dk)) ssEventsByDay.set(dk, []);
                                         ssEventsByDay.get(dk).push(ev);
                                     });
-                            
                                     ssEventsByDay.forEach((dayEvents, dayKey) => {
                                         dayEvents.sort((a, b) => {
                                             const ta = a.startTs != null ? a.startTs : (a.ts != null ? a.ts : Number.POSITIVE_INFINITY);
@@ -1906,10 +1720,8 @@ class TransportGenerator {
                                             if (ta !== tb) return ta - tb;
                                             return String(a.text).localeCompare(String(b.text), 'sk');
                                         });
-                            
                                         const firstEvent = dayEvents[0];
                                         if (!firstEvent || !firstEvent.location) return;
-                            
                                         if (!superstructureFirstPlacesByDay.has(dayKey)) {
                                             superstructureFirstPlacesByDay.set(dayKey, new Map());
                                         }
@@ -1925,21 +1737,12 @@ class TransportGenerator {
                                         }
                                     });
                                 });
-                            
-                                // ─────────────────────────────────────────────────────────────
-                                // Detailný výpis udalostí
-                                // - pre USER TÍM: len udalosti TOHTO tímu
-                                // - pre SUPERSTRUCTURE TÍM: udalosti všetkých relevantných tímov
-                                // ─────────────────────────────────────────────────────────────
                                 const allRelevantChars = new Set(continuationGroupCharsSet);
                                 allRelevantChars.add(userTeamGroupChar);
-                                
                                 console.log(
                                     `  → Detailný výpis udalostí pre tímy s písmenami ${[...allRelevantChars].sort().join(', ')}:`
                                 );
-                                
                                 if (teamIsInUsers) {
-                                    // Pre user tím vypíš len udalosti TOHTO tímu
                                     const thisTeamEvents = grouped[cleanCategory(category)]?.[teamName] || [];
                                     const eventsByDayThisTeam = new Map();
                                     thisTeamEvents.forEach((ev) => {
@@ -1948,7 +1751,6 @@ class TransportGenerator {
                                         if (!eventsByDayThisTeam.has(dk)) eventsByDayThisTeam.set(dk, []);
                                         eventsByDayThisTeam.get(dk).push(ev);
                                     });
-                                
                                     [...eventsByDayThisTeam.keys()].sort().forEach((dayKey) => {
                                         const evs = eventsByDayThisTeam.get(dayKey);
                                         evs.sort((a, b) => {
@@ -1967,32 +1769,25 @@ class TransportGenerator {
                                         });
                                     });
                                 } else {
-                                    // Pre superstructure tím vypíš udalosti všetkých relevantných tímov
                                     const allRelevantTeams = (this.ctx.teamsArrivalBufferRef?.current || []).filter((t) => {
                                         if (cleanCategory(t.category) !== cleanCategory(category)) return false;
                                         if (!t.teamName) return false;
                                         if (isSpiderTeamName(t.teamName)) return false;
-                                
                                         const tn = String(t.teamName).trim();
                                         const isUserTeam = t.isRegistered === true;
-                                
                                         if (isUserTeam) {
-                                            // USER TÍM → kontroluj groupName
                                             const groupChar = getGroupLastChar(t.groupName);
                                             return !!(groupChar && allRelevantChars.has(groupChar));
                                         } else {
-                                            // SUPERSTRUCTURE TÍM → kontroluj názov tímu (posledné písmeno)
                                             const nameCharMatch = /\d([A-ZÁ-Ž])\s*$/.exec(tn);
                                             const nameChar = nameCharMatch ? nameCharMatch[1].toUpperCase() : null;
                                             return !!(nameChar && allRelevantChars.has(nameChar));
                                         }
                                     });
-                                
                                     const eventsByDayForAllRelevant = new Map();
                                     allRelevantTeams.forEach((t) => {
                                         const tn = String(t.teamName).trim();
                                         const teamEvents = grouped[cleanCategory(category)]?.[tn] || [];
-                                
                                         teamEvents.forEach((ev) => {
                                             const dk = extractDayKeyFromWhen(ev.when);
                                             if (!dk) return;
@@ -2002,12 +1797,13 @@ class TransportGenerator {
                                             teamsMap.get(tn).push(ev);
                                         });
                                     });
-                                
                                     [...eventsByDayForAllRelevant.keys()].sort().forEach((dayKey) => {
                                         const teamsMap = eventsByDayForAllRelevant.get(dayKey);
                                         const dayLabel = formatDateDDMMYYYY(dayKey) || dayKey;
                                         console.log(`  → Deň ${dayLabel}:`);
-                                        [...teamsMap.keys()].sort((a, b) => a.localeCompare(b, 'sk', { sensitivity: 'base' })).forEach((tn) => {
+                                        [...teamsMap.keys()].sort((a, b) => a.localeCompare(b, 'sk', {
+                                            sensitivity: 'base'
+                                        })).forEach((tn) => {
                                             const evs = teamsMap.get(tn);
                                             evs.sort((a, b) => {
                                                 const ta = a.startTs != null ? a.startTs : (a.ts != null ? a.ts : Number.POSITIVE_INFINITY);
@@ -2024,8 +1820,6 @@ class TransportGenerator {
                                         });
                                     });
                                 }
-                            
-                                // Pôvodný výpis (miesta prvých udalostí SS tímov) – zachovaný
                                 superstructureFirstPlacesByDay.forEach((placesMap, dayKey) => {
                                     console.log(`  → Deň ${dayKey}: miesta prvých udalostí SS tímov:`);
                                     placesMap.forEach((info, loc) => {
@@ -2035,58 +1829,49 @@ class TransportGenerator {
                             }
                         }
                     }
-
                     for (let i = 0; i < events.length; i++) {
                         const current = events[i];
                         const prev = events[i - 1];
                         const next = events[i + 1];
-
                         const currentDay = extractDayKeyFromWhen(current.when);
                         const prevDay = prev ? extractDayKeyFromWhen(prev.when) : null;
                         const nextDay = next ? extractDayKeyFromWhen(next.when) : null;
-
                         const isFirstEventOfDay =
                             currentDay != null && (prev == null || prevDay == null || prevDay !== currentDay);
-
                         const isLastEventOfDay =
                             currentDay != null && (next == null || nextDay == null || nextDay !== currentDay);
-
                         const teamIsInUsers = (this.ctx.teamsArrivalBufferRef?.current || []).some(
-                            (t) => cleanCategory(t.category) === cleanCategory(category)
-                                && t.teamName === teamName
-                                && t.isRegistered === true
+                            (t) => cleanCategory(t.category) === cleanCategory(category) &&
+                            t.teamName === teamName &&
+                            t.isRegistered === true
                         );
-
                         const teamAccommodationsList = (() => {
                             if (teamIsInUsers) {
-                                return accommodationName && accommodationName.trim() !== ''
-                                    ? [accommodationName]
-                                    : [];
+                                return accommodationName && accommodationName.trim() !== '' ?
+                                    [accommodationName] :
+                                    [];
                             }
                             if (teamGroupName) {
                                 const lastCharMatch = /\d([A-ZÁ-Ž])\s*$/.exec(String(teamName).trim());
-                                const derivedGroupName = lastCharMatch
-                                    ? `skupina ${lastCharMatch[1].toUpperCase()}`
-                                    : teamGroupName;
+                                const derivedGroupName = lastCharMatch ?
+                                    `skupina ${lastCharMatch[1].toUpperCase()}` :
+                                    teamGroupName;
                                 if (!derivedGroupName) return [];
                                 const cacheKey = `${cleanCategory(category)}|${derivedGroupName}`;
                                 return (window.__transport_accommodationsByGroup || {})[cacheKey] || [];
                             }
                             return [];
                         })();
-
                         const shouldGenerateAccommodationTransfers = teamAccommodationsList.length > 0;
-
                         if (isFirstEventOfDay && current.location) {
                             const ssTeamKey = `${cleanCategory(category)}|${teamName}`;
                             const groupCharForSS = ssGroupCharByTeam[ssTeamKey];
                             const teamIsInUsers = (this.ctx.teamsArrivalBufferRef?.current || []).some(
-                                (t) => cleanCategory(t.category) === cleanCategory(category)
-                                    && t.teamName === teamName
-                                    && t.isRegistered === true
+                                (t) => cleanCategory(t.category) === cleanCategory(category) &&
+                                t.teamName === teamName &&
+                                t.isRegistered === true
                             );
                             const teamIsSuperstructure = !teamIsInUsers;
-                        
                             const isPlacementMatchEvent = (() => {
                                 if (current.type !== 'match') return false;
                                 if (/\[o\s+\d+\.\s*miesto\]/i.test(String(current.text || ''))) return true;
@@ -2097,26 +1882,23 @@ class TransportGenerator {
                                 });
                                 return !!matchRec;
                             })();
-                        
                             if (isPlacementMatchEvent && current.location) {
                                 const teamGroupChar = getTeamGroupCharFromName(teamName, category);
                                 if (teamGroupChar) {
                                     const teamsInGroupWithChar = getTeamsInGroupByChar(category, teamGroupChar);
-                        
                                     console.log(
                                         `%c[TRANSPORT][PLACEMENT] Tím "${teamName}" (písmeno skupiny: ${teamGroupChar}) – nájdených ${teamsInGroupWithChar.size} tímov v skupine "${teamGroupChar}":`,
                                         'font-weight: bold; color: #ea580c;'
                                     );
                                     [...teamsInGroupWithChar]
-                                        .sort((a, b) => a.localeCompare(b, 'sk', { sensitivity: 'base' }))
+                                    .sort((a, b) => a.localeCompare(b, 'sk', {
+                                            sensitivity: 'base'
+                                        }))
                                         .forEach((tn) => console.log(`    • ${tn}`));
-                        
                                     const dayForMatch = currentDay;
                                     const currentMatchStartTs = current.startTs;
-                        
                                     if (dayForMatch && teamsInGroupWithChar.size > 0) {
                                         const lastEndByPlace = new Map();
-                        
                                         (this.ctx.matchesBufferRef?.current || []).forEach((m) => {
                                             if (cleanCategory(m.category) !== cleanCategory(category)) return;
                                             let dayKey = null;
@@ -2132,7 +1914,6 @@ class TransportGenerator {
                                             }
                                             if (dayKey !== dayForMatch) return;
                                             if (!m.hallName) return;
-                        
                                             [m.home, m.away].forEach((tn) => {
                                                 if (!tn) return;
                                                 if (!teamsInGroupWithChar.has(tn)) return;
@@ -2145,7 +1926,6 @@ class TransportGenerator {
                                                 }
                                             });
                                         });
-                        
                                         (this.ctx.cateringBufferRef?.current || []).forEach((c) => {
                                             if (cleanCategory(c.category) !== cleanCategory(category)) return;
                                             if (c.isSuperstructure === true) return;
@@ -2159,7 +1939,6 @@ class TransportGenerator {
                                                 lastEndByPlace.set(c.placeName, endTs);
                                             }
                                         });
-                        
                                         let latestPlace = null;
                                         let latestEndTs = -Infinity;
                                         lastEndByPlace.forEach((endTs, placeName) => {
@@ -2168,23 +1947,20 @@ class TransportGenerator {
                                                 latestPlace = placeName;
                                             }
                                         });
-                        
                                         if (latestPlace && latestEndTs != null && isFinite(latestEndTs)) {
                                             if (!this.isSamePlaceForTransfer(latestPlace, current.location)) {
                                                 const departureTs = latestEndTs;
                                                 const departureStr = formatFullFromTs(departureTs) || current.when;
                                                 const arrivalStr = formatFullFromTs(currentMatchStartTs) || current.when;
-                        
                                                 if (
                                                     !(departureTs != null &&
-                                                      currentMatchStartTs != null &&
-                                                      departureTs >= currentMatchStartTs)
+                                                        currentMatchStartTs != null &&
+                                                        departureTs >= currentMatchStartTs)
                                                 ) {
                                                     let whenStr;
                                                     if (departureStr && arrivalStr) whenStr = `${departureStr} – ${arrivalStr}`;
                                                     else if (arrivalStr) whenStr = arrivalStr;
                                                     else whenStr = current.when;
-                        
                                                     enriched.push({
                                                         ts: current.ts - 1,
                                                         when: whenStr,
@@ -2199,34 +1975,26 @@ class TransportGenerator {
                                     }
                                 }
                             }
-                        
                             const isPavukMatchNoIdentifier = (() => {
                                 if (current.type !== 'match') return false;
-                        
                                 const isPavukTeamName = isSpiderTeamName(teamName);
                                 if (!isPavukTeamName) return false;
-                        
                                 const matchParts = /^(.+?) vs (.+?)(?:\s*\[.*?\])?(?:\s*\|.*)?$/.exec(String(current.text || ''));
                                 if (!matchParts) return false;
-                        
                                 const homeName = matchParts[1].trim();
                                 const awayName = matchParts[2].trim();
-                        
                                 const hasPavukIdentifier = (name) => isSpiderTeamName(name);
                                 if (hasPavukIdentifier(homeName) || hasPavukIdentifier(awayName)) {
                                     return false;
                                 }
-                        
                                 return true;
                             })();
-                        
                             if (isPavukMatchNoIdentifier && current.location) {
                                 const teamNameLastChar = (() => {
                                     const nameMatch = /\d([A-ZÁ-Ž])\s*$/.exec(String(teamName).trim());
                                     if (nameMatch) return nameMatch[1].toUpperCase();
                                     return getGroupLastChar(String(teamName).trim());
                                 })();
-                        
                                 if (teamNameLastChar) {
                                     const teamsInGroupWithChar = new Set();
                                     (this.ctx.teamsArrivalBufferRef?.current || []).forEach((t) => {
@@ -2237,10 +2005,8 @@ class TransportGenerator {
                                             teamsInGroupWithChar.add(t.teamName);
                                         }
                                     });
-                        
                                     const dayForMatch = currentDay;
                                     const lastPlacesByTeam = new Map();
-                        
                                     if (dayForMatch) {
                                         (this.ctx.matchesBufferRef?.current || []).forEach((m) => {
                                             if (cleanCategory(m.category) !== cleanCategory(category)) return;
@@ -2260,18 +2026,19 @@ class TransportGenerator {
                                             }
                                             if (dayKey !== dayForMatch) return;
                                             if (!m.hallName) return;
-                        
                                             [m.home, m.away].forEach((tn) => {
                                                 if (!tn) return;
                                                 if (!teamsInGroupWithChar.has(tn)) return;
                                                 const endTs = m.scheduledEndTs != null ? m.scheduledEndTs : m.scheduledTs;
                                                 const existing = lastPlacesByTeam.get(tn);
                                                 if (!existing || (endTs != null && endTs > (existing.endTs ?? -Infinity))) {
-                                                    lastPlacesByTeam.set(tn, { location: m.hallName, endTs });
+                                                    lastPlacesByTeam.set(tn, {
+                                                        location: m.hallName,
+                                                        endTs
+                                                    });
                                                 }
                                             });
                                         });
-                        
                                         (this.ctx.cateringBufferRef?.current || []).forEach((c) => {
                                             if (cleanCategory(c.category) !== cleanCategory(category)) return;
                                             if (c.isSuperstructure === true) return;
@@ -2281,22 +2048,21 @@ class TransportGenerator {
                                             const endTs = c.slotToTs != null ? c.slotToTs : c.ts;
                                             const existing = lastPlacesByTeam.get(c.teamName);
                                             if (!existing || (endTs != null && endTs > (existing.endTs ?? -Infinity))) {
-                                                lastPlacesByTeam.set(c.teamName, { location: c.placeName, endTs });
+                                                lastPlacesByTeam.set(c.teamName, {
+                                                    location: c.placeName,
+                                                    endTs
+                                                });
                                             }
                                         });
                                     }
-                        
                                     if (lastPlacesByTeam.size > 0) {
                                         const currentMatchStartTs = current.startTs;
-                        
                                         lastPlacesByTeam.forEach((info, tn) => {
                                             if (!info.location) return;
                                             if (this.isSamePlaceForTransfer(info.location, current.location)) return;
-                        
                                             const departureTs = info.endTs;
                                             const departureStr = formatFullFromTs(departureTs) || current.when;
                                             const arrivalStr = formatFullFromTs(currentMatchStartTs) || current.when;
-                        
                                             if (
                                                 departureTs != null &&
                                                 currentMatchStartTs != null &&
@@ -2304,12 +2070,10 @@ class TransportGenerator {
                                             ) {
                                                 return;
                                             }
-                        
                                             let whenStr;
                                             if (departureStr && arrivalStr) whenStr = `${departureStr} – ${arrivalStr}`;
                                             else if (arrivalStr) whenStr = arrivalStr;
                                             else whenStr = current.when;
-                        
                                             enriched.push({
                                                 ts: current.ts - 1,
                                                 when: whenStr,
@@ -2322,22 +2086,17 @@ class TransportGenerator {
                                     }
                                 }
                             }
-                        
                             const isGlobalFirstDay =
                                 currentDay != null &&
                                 globalFirstDay != null &&
                                 currentDay === globalFirstDay;
-                        
                             const isPavukTeamNameForMorning = isSpiderTeamName(teamName);
-                        
                             const isFirstPavukMatchOfDay = (() => {
                                 if (!isPavukTeamNameForMorning) return true;
                                 if (!currentDay) return true;
                                 if (current.type !== 'match') return true;
-                        
                                 const currentTs =
                                     current.ts ?? current.startTs ?? Number.POSITIVE_INFINITY;
-                        
                                 const earlierSameDayMatches = events.filter((ev) => {
                                     if (ev === current) return false;
                                     if (ev.type !== 'match') return false;
@@ -2347,10 +2106,8 @@ class TransportGenerator {
                                         ev.ts ?? ev.startTs ?? Number.POSITIVE_INFINITY;
                                     return evTs < currentTs;
                                 });
-                        
                                 return earlierSameDayMatches.length === 0;
                             })();
-                        
                             const anyUsersTeamHasEventToday = (() => {
                                 if (!currentDay) return false;
                                 const categoryClean = cleanCategory(category);
@@ -2380,7 +2137,6 @@ class TransportGenerator {
                                     });
                                 });
                             })();
-                        
                             const anySuperstructureTeamHasEventToday = (() => {
                                 if (!currentDay) return false;
                                 const categoryClean = cleanCategory(category);
@@ -2403,20 +2159,16 @@ class TransportGenerator {
                                     });
                                 });
                             })();
-                        
                             if (teamIsInUsers) {
                                 const isPavukMatchEvent =
                                     current.type === 'match' &&
                                     isSpiderTeamName(teamName);
-                        
                                 const isPavukFollowUpMatchSamePlace = (() => {
                                     if (!isPavukMatchEvent) return false;
                                     if (!currentDay) return false;
                                     if (!current.location) return false;
-                        
                                     const currentStartTs =
                                         current.startTs ?? current.ts ?? Number.POSITIVE_INFINITY;
-                        
                                     const hasEarlierPavukMatchSameDay = events.some((ev) => {
                                         if (ev === current) return false;
                                         if (ev.type !== 'match') return false;
@@ -2427,10 +2179,8 @@ class TransportGenerator {
                                         return evTs < currentStartTs;
                                     });
                                     if (hasEarlierPavukMatchSameDay) return true;
-                        
                                     let lastPlaceForCategoryOnDay = null;
                                     let lastPlaceEndTs = -Infinity;
-                        
                                     (this.ctx.matchesBufferRef?.current || []).forEach((m) => {
                                         if (cleanCategory(m.category) !== cleanCategory(category)) return;
                                         let dk = null;
@@ -2446,16 +2196,15 @@ class TransportGenerator {
                                         }
                                         if (dk !== currentDay) return;
                                         if (!m.hallName) return;
-                                        const endTs = m.scheduledEndTs != null
-                                            ? m.scheduledEndTs
-                                            : (m.scheduledTs != null ? m.scheduledTs : null);
+                                        const endTs = m.scheduledEndTs != null ?
+                                            m.scheduledEndTs :
+                                            (m.scheduledTs != null ? m.scheduledTs : null);
                                         if (endTs == null) return;
                                         if (endTs > lastPlaceEndTs) {
                                             lastPlaceEndTs = endTs;
                                             lastPlaceForCategoryOnDay = m.hallName;
                                         }
                                     });
-                        
                                     (this.ctx.cateringBufferRef?.current || []).forEach((c) => {
                                         if (cleanCategory(c.category) !== cleanCategory(category)) return;
                                         if (c.dayKey !== currentDay) return;
@@ -2467,49 +2216,31 @@ class TransportGenerator {
                                             lastPlaceForCategoryOnDay = c.placeName;
                                         }
                                     });
-                        
                                     if (
                                         lastPlaceForCategoryOnDay &&
                                         this.isSamePlaceForTransfer(lastPlaceForCategoryOnDay, current.location)
                                     ) {
                                         return true;
                                     }
-                        
                                     return false;
                                 })();
-                        
-                                if (isPlacementMatchEvent) {
-                                } else if (isPavukMatchEvent && isPavukFollowUpMatchSamePlace) {
-                                } else if (isPavukMatchEvent) {
-                                } else if (isGlobalFirstDay) {
-                                    // ═══════════════════════════════════════════════════════════
-                                    // ← ZMENA: Prvý deň turnaja – pre USER TÍM:
-                                    //   • ak MÁ verejnú dopravu → presun zo zastávky
-                                    //   • inak (vlastná doprava, bez dopravy, alebo
-                                    //     nemá nastavenú dopravu) → presun z miesta zrazu
-                                    // ═══════════════════════════════════════════════════════════
+                                if (isPlacementMatchEvent) {} else if (isPavukMatchEvent && isPavukFollowUpMatchSamePlace) {} else if (isPavukMatchEvent) {} else if (isGlobalFirstDay) {
                                     const arrivalTypeNorm = String(teamArrivalType || '')
                                         .toLowerCase()
                                         .normalize('NFD')
                                         .replace(/[\u0300-\u036f]/g, '')
                                         .trim();
                                     const hasPublicTransport = arrivalTypeNorm.includes('verejn') || arrivalTypeNorm.includes('autobus') || arrivalTypeNorm.includes('vlak');
-                                    // ← ZMENA: všetko ostatné (vrátane vlastnej dopravy) → miesto zrazu
                                     const useMeetingPoint = !hasPublicTransport;
-                        
                                     let fromLocationName = null;
                                     let fromLabel = null;
-                        
                                     if (hasPublicTransport && externalArrivalStop) {
                                         fromLocationName = externalArrivalStop.name;
                                         fromLabel = `zastávka ${externalArrivalStop.name}`;
                                     } else if (useMeetingPoint && meetingPointStop) {
-                                        // ← ZMENA: vlastná doprava / bez dopravy / nemá nastavenú dopravu
-                                        //   → presun z miesta zrazu
                                         fromLocationName = meetingPointStop.name;
                                         fromLabel = `miesto zrazu ${meetingPointStop.name}`;
                                     }
-                        
                                     if (fromLocationName && !this.isSamePlaceForTransfer(fromLocationName, current.location)) {
                                         const arrivalTs = current.startTs;
                                         const arrivalStr = formatFullFromTs(arrivalTs) || current.when;
@@ -2552,19 +2283,15 @@ class TransportGenerator {
                                         }
                                     }
                                 } else {
-                                    // NOVÉ: Pre user tím – zisti, či aspoň jeden INÝ tím v jeho skupine
-                                    // má v ten deň udalosť. Ak nie, vygeneruj presun z ubytovania
-                                    // (alebo z miesta zrazu, ak nemá ubytovanie) na miesto udalosti.
                                     const userTeamGroupCharForCheck = (() => {
                                         const userInfo = (this.ctx.teamsArrivalBufferRef?.current || []).find(
-                                            (t) => cleanCategory(t.category) === cleanCategory(category)
-                                                && String(t.teamName || '').trim() === String(teamName || '').trim()
-                                                && t.isRegistered === true
+                                            (t) => cleanCategory(t.category) === cleanCategory(category) &&
+                                            String(t.teamName || '').trim() === String(teamName || '').trim() &&
+                                            t.isRegistered === true
                                         );
                                         const gName = userInfo && userInfo.groupName ? String(userInfo.groupName).trim() : null;
                                         return gName ? getGroupLastChar(gName) : null;
                                     })();
-                        
                                     const anyOtherTeamInGroupHasEventToday = (() => {
                                         if (!currentDay || !userTeamGroupCharForCheck) return false;
                                         const categoryClean = cleanCategory(category);
@@ -2572,11 +2299,10 @@ class TransportGenerator {
                                             if (cleanCategory(t.category) !== categoryClean) return false;
                                             if (!t.teamName) return false;
                                             if (String(t.teamName).trim() === String(teamName).trim()) return false;
-                                             const isRelevantForGroup =
+                                            const isRelevantForGroup =
                                                 t.isRegistered === true || t.isSuperstructure === true;
                                             if (!isRelevantForGroup) return false;
                                             if (!teamBelongsToGroupChar(t, userTeamGroupCharForCheck)) return false;
-                        
                                             const hasMatch = (this.ctx.matchesBufferRef?.current || []).some((m) => {
                                                 if (cleanCategory(m.category) !== categoryClean) return false;
                                                 if (m.home !== t.teamName && m.away !== t.teamName) return false;
@@ -2592,7 +2318,6 @@ class TransportGenerator {
                                                 return dayKey === currentDay;
                                             });
                                             if (hasMatch) return true;
-                        
                                             return (this.ctx.cateringBufferRef?.current || []).some((c) => {
                                                 if (cleanCategory(c.category) !== categoryClean) return false;
                                                 if (c.teamName !== t.teamName) return false;
@@ -2600,7 +2325,6 @@ class TransportGenerator {
                                             });
                                         });
                                     })();
-                        
                                     let fromLocationName = null;
                                     let fromLabel = null;
                                     if (accommodationName && accommodationName.trim() !== '') {
@@ -2610,14 +2334,11 @@ class TransportGenerator {
                                         fromLocationName = meetingPointStop.name;
                                         fromLabel = `miesto zrazu ${meetingPointStop.name}`;
                                     }
-                        
                                     if (
                                         !anyOtherTeamInGroupHasEventToday &&
                                         fromLocationName &&
                                         !this.isSamePlaceForTransfer(fromLocationName, current.location)
                                     ) {
-                                        // Žiadny iný tím v skupine nemá dnes udalosť → user tím ide
-                                        // z ubytovania (alebo miesta zrazu) na miesto udalosti.
                                         const arrivalTs = current.startTs;
                                         const arrivalStr = formatFullFromTs(arrivalTs) || current.when;
                                         const departureTs = timestampOnDay(arrivalTs, 0, 0);
@@ -2637,7 +2358,6 @@ class TransportGenerator {
                                             });
                                         }
                                     } else if (fromLocationName && !this.isSamePlaceForTransfer(fromLocationName, current.location)) {
-                                        // Pôvodná logika pre user tím v deň, kedy iný tím v skupine má udalosť
                                         const arrivalTs = current.startTs;
                                         const arrivalStr = formatFullFromTs(arrivalTs) || current.when;
                                         const departureTs = timestampOnDay(arrivalTs, 0, 0);
@@ -2662,17 +2382,13 @@ class TransportGenerator {
                                 const isPavukMatchEventForSS =
                                     current.type === 'match' &&
                                     isSpiderTeamName(teamName);
-                        
-                                const isSuperstructureTeamForDailyTransfer =
-                                    !teamIsInUsers && !isSpiderTeamName(teamName) && currentDay != null && current.location;
-                        
+                                const isSuperstructureTeamForDailyTransfer = !teamIsInUsers && !isSpiderTeamName(teamName) && currentDay != null && current.location;
                                 if (isSuperstructureTeamForDailyTransfer) {
                                     const ssTeamLastChar = (() => {
                                         const m = /\d([A-ZÁ-Ž])\s*$/.exec(String(teamName).trim());
                                         if (m) return m[1].toUpperCase();
                                         return getGroupLastChar(String(teamName).trim());
                                     })();
-                        
                                     if (ssTeamLastChar) {
                                         const currentStartTsForFirst =
                                             current.startTs ?? current.ts ?? Number.POSITIVE_INFINITY;
@@ -2684,8 +2400,6 @@ class TransportGenerator {
                                                 ev.startTs ?? ev.ts ?? Number.POSITIVE_INFINITY;
                                             return evTs < currentStartTsForFirst;
                                         });
-                        
-                                        // OPRAVENÉ: nevyžaduj isRegistered === true ani isSuperstructure !== true.
                                         const anyUserTeamHasEventTodayForSS = (() => {
                                             if (!currentDay) return false;
                                             const categoryClean = cleanCategory(category);
@@ -2696,7 +2410,6 @@ class TransportGenerator {
                                                     if (String(t.teamName).trim() === String(teamName).trim()) return false;
                                                     return true;
                                                 });
-                        
                                             return allOtherTeamsInCategory.some((t) => {
                                                 const hasMatch = (this.ctx.matchesBufferRef?.current || []).some((m) => {
                                                     if (cleanCategory(m.category) !== categoryClean) return false;
@@ -2713,7 +2426,6 @@ class TransportGenerator {
                                                     return dayKey === currentDay;
                                                 });
                                                 if (hasMatch) return true;
-                        
                                                 return (this.ctx.cateringBufferRef?.current || []).some((c) => {
                                                     if (cleanCategory(c.category) !== categoryClean) return false;
                                                     if (c.teamName !== t.teamName) return false;
@@ -2721,12 +2433,10 @@ class TransportGenerator {
                                                 });
                                             });
                                         })();
-                        
                                         console.log(
                                             `%c[TRANSPORT][SS-DIAG] Tím "${teamName}", deň ${currentDay}: ssTeamLastChar=${ssTeamLastChar}, hasEarlierSameDayEventForSS=${hasEarlierSameDayEventForSS}, anyUserTeamHasEventTodayForSS=${anyUserTeamHasEventTodayForSS}`,
                                             'color: #b91c1c; font-weight: bold;'
                                         );
-                        
                                         if (!hasEarlierSameDayEventForSS && anyUserTeamHasEventTodayForSS) {
                                             const allUserTeamsInCategory = (this.ctx.teamsArrivalBufferRef?.current || []).filter((t) => {
                                                 if (cleanCategory(t.category) !== cleanCategory(category)) return false;
@@ -2734,11 +2444,9 @@ class TransportGenerator {
                                                 if (String(t.teamName).trim() === String(teamName).trim()) return false;
                                                 return true;
                                             });
-                        
                                             let otherTeamsInSameGroup = allUserTeamsInCategory.filter((t) =>
                                                 teamBelongsToGroupChar(t, ssTeamLastChar)
                                             );
-                        
                                             if (otherTeamsInSameGroup.length === 0) {
                                                 console.log(
                                                     `%c[TRANSPORT][SS-DIAG] Fallback: žiadne tímy v skupine "${ssTeamLastChar}", používam všetky user tímy v kategórii (${allUserTeamsInCategory.length}).`,
@@ -2751,12 +2459,10 @@ class TransportGenerator {
                                                     'color: #b91c1c;'
                                                 );
                                             }
-                        
                                             const lastPlaceByTeamInGroup = (() => {
                                                 if (!currentDay) return new Map();
                                                 const result = new Map();
                                                 const categoryClean = cleanCategory(category);
-                        
                                                 (this.ctx.matchesBufferRef?.current || []).forEach((m) => {
                                                     if (cleanCategory(m.category) !== categoryClean) return;
                                                     let dayKey = null;
@@ -2772,67 +2478,60 @@ class TransportGenerator {
                                                     }
                                                     if (dayKey !== currentDay) return;
                                                     if (!m.hallName) return;
-                        
                                                     [m.home, m.away].forEach((tn) => {
                                                         if (!tn) return;
                                                         const otherTn = String(tn).trim();
                                                         if (otherTn === String(teamName || '').trim()) return;
                                                         if (!otherTeamsInSameGroup.some(t => String(t.teamName).trim() === otherTn)) return;
-                        
                                                         const endTs = m.scheduledEndTs != null ? m.scheduledEndTs : m.scheduledTs;
                                                         if (endTs == null) return;
-                        
                                                         const existing = result.get(otherTn);
                                                         if (!existing || endTs > existing.endTs) {
-                                                            result.set(otherTn, { location: m.hallName, endTs });
+                                                            result.set(otherTn, {
+                                                                location: m.hallName,
+                                                                endTs
+                                                            });
                                                         }
                                                     });
                                                 });
-                        
                                                 (this.ctx.cateringBufferRef?.current || []).forEach((c) => {
                                                     if (cleanCategory(c.category) !== categoryClean) return;
                                                     if (c.dayKey !== currentDay) return;
                                                     if (!c.placeName) return;
-                        
                                                     const otherTn = String(c.teamName || '').trim();
                                                     if (!otherTn) return;
                                                     if (otherTn === String(teamName || '').trim()) return;
                                                     if (!otherTeamsInSameGroup.some(t => String(t.teamName).trim() === otherTn)) return;
-                        
                                                     const endTs = c.slotToTs != null ? c.slotToTs : c.ts;
                                                     if (endTs == null) return;
-                        
                                                     const existing = result.get(otherTn);
                                                     if (!existing || endTs > existing.endTs) {
-                                                        result.set(otherTn, { location: c.placeName, endTs });
+                                                        result.set(otherTn, {
+                                                            location: c.placeName,
+                                                            endTs
+                                                        });
                                                     }
                                                 });
-                        
                                                 return result;
                                             })();
-                        
                                             const anyOtherTeamHasEvent = lastPlaceByTeamInGroup.size > 0;
-                        
                                             console.log(
                                                 `%c[TRANSPORT][SS-DIAG] lastPlaceByTeamInGroup: ${lastPlaceByTeamInGroup.size} záznamov`,
                                                 'color: #b91c1c;'
                                             );
-                        
                                             if (anyOtherTeamHasEvent) {
-                                                // VÝPIS POSLEDNÝCH UDALOSTÍ
                                                 const ssTeamNameForLog = String(teamName).trim();
                                                 const groupCharForLog = ssTeamLastChar;
-                        
                                                 const sortedUserTeamsForLog = [...otherTeamsInSameGroup]
                                                     .map((t) => String(t.teamName || '').trim())
                                                     .filter(Boolean)
-                                                    .sort((a, b) => a.localeCompare(b, 'sk', { sensitivity: 'base' }));
-                        
+                                                    .sort((a, b) => a.localeCompare(b, 'sk', {
+                                                        sensitivity: 'base'
+                                                    }));
                                                 console.log(
                                                     `%c[TRANSPORT][SS-LAST-EVENTS] Deň ${currentDay} – SS tím "${ssTeamNameForLog}" (skupina ${groupCharForLog}) – posledné udalosti user tímov v skupine:`,
                                                     'font-weight: bold; color: #7c3aed;'
                                                 );
-                        
                                                 const lastEventByUserTeam = new Map();
                                                 sortedUserTeamsForLog.forEach((otherTn) => {
                                                     const teamEventsOnDay = (grouped[cleanCategory(category)]?.[otherTn] || [])
@@ -2845,42 +2544,36 @@ class TransportGenerator {
                                                             const tb = b.endTs != null ? b.endTs : (b.startTs != null ? b.startTs : (b.ts != null ? b.ts : Number.POSITIVE_INFINITY));
                                                             return tb - ta;
                                                         });
-                        
                                                     if (teamEventsOnDay.length === 0) {
                                                         console.log(`    • ${otherTn}: (žiadna udalosť s miestom v tento deň)`);
                                                         return;
                                                     }
-                        
                                                     const lastEv = teamEventsOnDay[0];
                                                     const lastEndTs =
-                                                        lastEv.endTs != null
-                                                            ? lastEv.endTs
-                                                            : (lastEv.startTs != null ? lastEv.startTs : (lastEv.ts != null ? lastEv.ts : null));
+                                                        lastEv.endTs != null ?
+                                                        lastEv.endTs :
+                                                        (lastEv.startTs != null ? lastEv.startTs : (lastEv.ts != null ? lastEv.ts : null));
                                                     const lastTimeStr =
-                                                        lastEndTs != null
-                                                            ? (formatFullFromTs(lastEndTs) || lastEv.when || '—')
-                                                            : (lastEv.when || '—');
-                        
+                                                        lastEndTs != null ?
+                                                        (formatFullFromTs(lastEndTs) || lastEv.when || '—') :
+                                                        (lastEv.when || '—');
                                                     lastEventByUserTeam.set(otherTn, {
                                                         location: lastEv.location,
                                                         endTs: lastEndTs,
                                                         when: lastEv.when,
                                                         text: lastEv.text,
                                                     });
-                        
                                                     console.log(
                                                         `    • ${otherTn}: ${lastTimeStr} | ${lastEv.location} | ${lastEv.text || ''}`
                                                     );
                                                 });
                                                 console.log('[TRANSPORT][SS-LAST-EVENTS] ─────────────────────────────');
-                        
                                                 let globalLatestEndTs = -Infinity;
                                                 lastEventByUserTeam.forEach((info) => {
                                                     if (info.endTs != null && isFinite(info.endTs) && info.endTs > globalLatestEndTs) {
                                                         globalLatestEndTs = info.endTs;
                                                     }
                                                 });
-                        
                                                 if (globalLatestEndTs !== -Infinity) {
                                                     const uniquePlaces = new Set();
                                                     lastEventByUserTeam.forEach((info) => {
@@ -2888,19 +2581,15 @@ class TransportGenerator {
                                                         if (this.isSamePlaceForTransfer(info.location, current.location)) return;
                                                         uniquePlaces.add(info.location);
                                                     });
-                        
                                                     const currentEventStartTs = current.startTs ?? current.ts ?? null;
-                        
                                                     if (uniquePlaces.size > 0 &&
                                                         !(currentEventStartTs != null && globalLatestEndTs >= currentEventStartTs)) {
                                                         const departureStr = formatFullFromTs(globalLatestEndTs) || current.when;
                                                         const arrivalStr = formatFullFromTs(currentEventStartTs) || current.when;
-                        
                                                         let whenStr;
                                                         if (departureStr && arrivalStr) whenStr = `${departureStr} – ${arrivalStr}`;
                                                         else if (arrivalStr) whenStr = arrivalStr;
                                                         else whenStr = current.when;
-                        
                                                         uniquePlaces.forEach((placeName) => {
                                                             enriched.push({
                                                                 ts: current.ts - 1,
@@ -2918,21 +2607,8 @@ class TransportGenerator {
                                                 meetingPointStop &&
                                                 !this.isSamePlaceForTransfer(meetingPointStop.name, current.location)
                                             ) {
-                                                // ═══════════════════════════════════════════════════════════
-                                                // ← ZMENA: Presun z miesta zrazu sa generuje pre SS tím
-                                                //   vždy, keď v jeho skupine (podľa posledného písmena)
-                                                //   nemá udalosť žiadny user tím s miestom.
-                                                //   Generuje sa len raz za deň – pre prvú udalosť dňa.
-                                                //
-                                                //   DÔLEŽITÉ: departureTs musí byť POLNOC DŇA PRÍCHODU
-                                                //   (nie globalArrivalTs), inak sa presun zobrazí pod
-                                                //   nesprávnym dňom v časovej osi.
-                                                // ═══════════════════════════════════════════════════════════
                                                 const arrivalTs = current.startTs;
                                                 const arrivalStr = formatFullFromTs(arrivalTs) || current.when;
-                                                // ← KĽÚČOVÁ ZMENA: vždy použiť polnoc dňa príchodu,
-                                                //   aby `when` začínal dňom príchodu (a presun sa
-                                                //   zobrazil pod správnym dňom).
                                                 const departureTs = timestampOnDay(arrivalTs, 0, 0);
                                                 const departureStr = formatFullFromTs(departureTs) || '00:00';
                                                 if (!(departureTs != null && arrivalTs != null && departureTs >= arrivalTs)) {
@@ -2953,15 +2629,12 @@ class TransportGenerator {
                                         }
                                     }
                                 }
-                        
                                 const isPavukFollowUpMatchSamePlaceForSS = (() => {
                                     if (!isPavukMatchEventForSS) return false;
                                     if (!currentDay) return false;
                                     if (!current.location) return false;
-                        
                                     const currentStartTs =
                                         current.startTs ?? current.ts ?? Number.POSITIVE_INFINITY;
-                        
                                     const hasEarlierPavukMatchSameDay = events.some((ev) => {
                                         if (ev === current) return false;
                                         if (ev.type !== 'match') return false;
@@ -2972,10 +2645,8 @@ class TransportGenerator {
                                         return evTs < currentStartTs;
                                     });
                                     if (hasEarlierPavukMatchSameDay) return true;
-                        
                                     let lastPlaceForCategoryOnDay = null;
                                     let lastPlaceEndTs = -Infinity;
-                        
                                     (this.ctx.matchesBufferRef?.current || []).forEach((m) => {
                                         if (cleanCategory(m.category) !== cleanCategory(category)) return;
                                         let dk = null;
@@ -2991,16 +2662,15 @@ class TransportGenerator {
                                         }
                                         if (dk !== currentDay) return;
                                         if (!m.hallName) return;
-                                        const endTs = m.scheduledEndTs != null
-                                            ? m.scheduledEndTs
-                                            : (m.scheduledTs != null ? m.scheduledTs : null);
+                                        const endTs = m.scheduledEndTs != null ?
+                                            m.scheduledEndTs :
+                                            (m.scheduledTs != null ? m.scheduledTs : null);
                                         if (endTs == null) return;
                                         if (endTs > lastPlaceEndTs) {
                                             lastPlaceEndTs = endTs;
                                             lastPlaceForCategoryOnDay = m.hallName;
                                         }
                                     });
-                        
                                     (this.ctx.cateringBufferRef?.current || []).forEach((c) => {
                                         if (cleanCategory(c.category) !== cleanCategory(category)) return;
                                         if (c.dayKey !== currentDay) return;
@@ -3012,30 +2682,24 @@ class TransportGenerator {
                                             lastPlaceForCategoryOnDay = c.placeName;
                                         }
                                     });
-                        
                                     if (
                                         lastPlaceForCategoryOnDay &&
                                         this.isSamePlaceForTransfer(lastPlaceForCategoryOnDay, current.location)
                                     ) {
                                         return true;
                                     }
-                        
                                     return false;
                                 })();
-                        
                                 const categoryAlreadyPlayedAtSamePlaceTodayForSS = (() => {
                                     if (!currentDay) return false;
                                     if (!current.location) return false;
                                     if (current.type !== 'match') return false;
-                        
                                     const currentStartTs =
                                         current.startTs ?? current.ts ?? Number.POSITIVE_INFINITY;
-                        
                                     return (this.ctx.matchesBufferRef?.current || []).some((m) => {
                                         if (cleanCategory(m.category) !== cleanCategory(category)) return false;
                                         if (!m.hallName) return false;
                                         if (!this.isSamePlaceForTransfer(m.hallName, current.location)) return false;
-                        
                                         let dk = null;
                                         if (m.scheduledTime) {
                                             const mm = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(m.scheduledTime);
@@ -3048,30 +2712,25 @@ class TransportGenerator {
                                             dk = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
                                         }
                                         if (dk !== currentDay) return false;
-                        
                                         const mEndTs =
-                                            m.scheduledEndTs != null
-                                                ? m.scheduledEndTs
-                                                : (m.scheduledTs != null ? m.scheduledTs : null);
+                                            m.scheduledEndTs != null ?
+                                            m.scheduledEndTs :
+                                            (m.scheduledTs != null ? m.scheduledTs : null);
                                         if (mEndTs == null) return false;
                                         return mEndTs <= currentStartTs;
                                     });
                                 })();
-                        
                                 const anyTeamInSameGroupAlreadyAtSamePlaceToday = (() => {
                                     if (!currentDay) return false;
                                     const categoryClean = cleanCategory(category);
-                        
                                     if (isSpiderTeamName(teamName)) return false;
-                        
                                     const currentTeamInfo = (this.ctx.teamsArrivalBufferRef?.current || []).find(
-                                        (t) => cleanCategory(t.category) === categoryClean
-                                            && String(t.teamName || '').trim() === String(teamName || '').trim()
+                                        (t) => cleanCategory(t.category) === categoryClean &&
+                                        String(t.teamName || '').trim() === String(teamName || '').trim()
                                     );
-                                    let currentTeamGroupName = currentTeamInfo && currentTeamInfo.groupName
-                                        ? String(currentTeamInfo.groupName).trim()
-                                        : null;
-                        
+                                    let currentTeamGroupName = currentTeamInfo && currentTeamInfo.groupName ?
+                                        String(currentTeamInfo.groupName).trim() :
+                                        null;
                                     if (!currentTeamGroupName) {
                                         const ssGroups = this.ctx.superstructureGroupsRef?.current || {};
                                         for (const [groupKey, teamNames] of Object.entries(ssGroups)) {
@@ -3084,21 +2743,16 @@ class TransportGenerator {
                                             }
                                         }
                                     }
-                        
                                     if (!currentTeamGroupName) return false;
-                        
                                     const currentEventPlace = current.location || null;
                                     if (!currentEventPlace) return false;
-                        
                                     return (this.ctx.teamsArrivalBufferRef?.current || []).some((other) => {
                                         if (cleanCategory(other.category) !== categoryClean) return false;
                                         if (!other.teamName) return false;
                                         const otherTn = String(other.teamName).trim();
                                         if (otherTn === String(teamName || '').trim()) return false;
-                        
                                         const otherGroupName = other.groupName ? String(other.groupName).trim() : null;
                                         if (!otherGroupName || otherGroupName !== currentTeamGroupName) return false;
-                        
                                         const hasMatchAtSamePlace = (this.ctx.matchesBufferRef?.current || []).some((m) => {
                                             if (cleanCategory(m.category) !== categoryClean) return false;
                                             if (m.home !== otherTn && m.away !== otherTn) return false;
@@ -3116,7 +2770,6 @@ class TransportGenerator {
                                             return this.isSamePlaceForTransfer(m.hallName, currentEventPlace);
                                         });
                                         if (hasMatchAtSamePlace) return true;
-                        
                                         return (this.ctx.cateringBufferRef?.current || []).some((c) => {
                                             if (cleanCategory(c.category) !== categoryClean) return false;
                                             if (String(c.teamName || '').trim() !== otherTn) return false;
@@ -3126,32 +2779,18 @@ class TransportGenerator {
                                         });
                                     });
                                 })();
-                        
-                                // ═══════════════════════════════════════════════════════════════
-                                // ← ZMENA: Pre SUPERSTRUCTURE tím:
-                                //  • ranný presun z ubytovní sa NEGENERUJE nikdy
-                                //  • ranný presun z miesta zrazu na miesto prvej udalosti sa
-                                //    generuje LEN ak v ten deň nemá udalosť s miestom žiadny
-                                //    iný tím v jeho skupine (rovnaký groupName).
-                                // ═══════════════════════════════════════════════════════════════
-                                if (isPlacementMatchEvent) {
-                                    // placement match – bez ranného presunu
-                                } else if (anyTeamInSameGroupAlreadyAtSamePlaceToday) {
-                                    // už niekto zo skupiny je na tom istom mieste – netreba presun
-                                } else if (
+                                if (isPlacementMatchEvent) {} else if (anyTeamInSameGroupAlreadyAtSamePlaceToday) {} else if (
                                     !isPavukTeamNameForMorning &&
                                     meetingPointStop &&
                                     !this.isSamePlaceForTransfer(meetingPointStop.name, current.location)
                                 ) {
-                                    // Skontroluj, či v ten deň má nejaký iný tím v skupine udalosť s miestom
                                     const currentTeamInfoForGroupCheck = (this.ctx.teamsArrivalBufferRef?.current || []).find(
-                                        (t) => cleanCategory(t.category) === cleanCategory(category)
-                                            && String(t.teamName || '').trim() === String(teamName || '').trim()
+                                        (t) => cleanCategory(t.category) === cleanCategory(category) &&
+                                        String(t.teamName || '').trim() === String(teamName || '').trim()
                                     );
-                                    const currentTeamGroupNameForCheck = currentTeamInfoForGroupCheck && currentTeamInfoForGroupCheck.groupName
-                                        ? String(currentTeamInfoForGroupCheck.groupName).trim()
-                                        : null;
-
+                                    const currentTeamGroupNameForCheck = currentTeamInfoForGroupCheck && currentTeamInfoForGroupCheck.groupName ?
+                                        String(currentTeamInfoForGroupCheck.groupName).trim() :
+                                        null;
                                     const anyOtherTeamInSameGroupHasEventToday = (() => {
                                         if (!currentDay || !currentTeamGroupNameForCheck) return false;
                                         const categoryClean = cleanCategory(category);
@@ -3162,7 +2801,6 @@ class TransportGenerator {
                                             if (otherTn === String(teamName || '').trim()) return false;
                                             const otherGroupName = other.groupName ? String(other.groupName).trim() : null;
                                             if (!otherGroupName || otherGroupName !== currentTeamGroupNameForCheck) return false;
-
                                             const hasMatch = (this.ctx.matchesBufferRef?.current || []).some((m) => {
                                                 if (cleanCategory(m.category) !== categoryClean) return false;
                                                 if (m.home !== otherTn && m.away !== otherTn) return false;
@@ -3178,7 +2816,6 @@ class TransportGenerator {
                                                 return dayKey === currentDay;
                                             });
                                             if (hasMatch) return true;
-
                                             return (this.ctx.cateringBufferRef?.current || []).some((c) => {
                                                 if (cleanCategory(c.category) !== categoryClean) return false;
                                                 if (c.teamName !== otherTn) return false;
@@ -3186,26 +2823,12 @@ class TransportGenerator {
                                             });
                                         });
                                     })();
-
-                                    if (anyOtherTeamInSameGroupHasEventToday) {
-                                        // Negeneruj presun z miesta zrazu – iné tímy v skupine už majú udalosť v ten deň
-                                        // (tím by mal ísť z miesta, kde sú ony, nie z miesta zrazu)
-                                    } else {
-                                        // ═══════════════════════════════════════════════════════════════
-                                        // ← NOVÁ ZMENA: Skontroluj, či tímy v skupinách, ktoré sú
-                                        //   "pokračovaním" tejto skupiny (napr. F pokračuje z A, C, E),
-                                        //   nemajú poslednú udalosť dňa na rovnakom mieste, ako je
-                                        //   miesto prvej udalosti tohto SS tímu. Ak áno → negeneruj
-                                        //   ranný presun z miesta zrazu.
-                                        // ═══════════════════════════════════════════════════════════════
+                                    if (anyOtherTeamInSameGroupHasEventToday) {} else {
                                         const ssTeamLastCharForCheck = (() => {
                                             const m = /\d([A-ZÁ-Ž])\s*$/.exec(String(teamName).trim());
                                             if (m) return m[1].toUpperCase();
                                             return getGroupLastChar(String(teamName).trim());
                                         })();
-
-                                        // Zisti, ktoré skupiny sú "pokračovaním" tejto skupiny
-                                        // (rovnaká logika ako pri user tímoch – mapovanie groupChar -> originalChars)
                                         const groupCharToOriginalChars = new Map();
                                         (this.ctx.teamsArrivalBufferRef?.current || []).forEach((t) => {
                                             if (cleanCategory(t.category) !== cleanCategory(category)) return;
@@ -3224,7 +2847,6 @@ class TransportGenerator {
                                             }
                                             groupCharToOriginalChars.get(groupChar).add(nameChar);
                                         });
-
                                         const continuationGroupCharsSetForSS = new Set();
                                         if (ssTeamLastCharForCheck) {
                                             continuationGroupCharsSetForSS.add(ssTeamLastCharForCheck);
@@ -3234,8 +2856,6 @@ class TransportGenerator {
                                                 }
                                             });
                                         }
-
-                                        // Nájdi posledné udalosti dňa user tímov v týchto skupinách
                                         const userTeamsInContinuationGroups = (this.ctx.teamsArrivalBufferRef?.current || []).filter((t) => {
                                             if (cleanCategory(t.category) !== cleanCategory(category)) return false;
                                             if (!t.teamName) return false;
@@ -3248,7 +2868,6 @@ class TransportGenerator {
                                             if (!gChar) return false;
                                             return continuationGroupCharsSetForSS.has(gChar);
                                         });
-
                                         const lastPlacesOfUserTeamsInContinuationGroups = new Map();
                                         userTeamsInContinuationGroups.forEach((t) => {
                                             const tn = String(t.teamName).trim();
@@ -3264,9 +2883,9 @@ class TransportGenerator {
                                                 });
                                             if (teamEventsOnDay.length === 0) return;
                                             const lastEv = teamEventsOnDay[0];
-                                            const lastEndTs = lastEv.endTs != null
-                                                ? lastEv.endTs
-                                                : (lastEv.startTs != null ? lastEv.startTs : (lastEv.ts != null ? lastEv.ts : null));
+                                            const lastEndTs = lastEv.endTs != null ?
+                                                lastEv.endTs :
+                                                (lastEv.startTs != null ? lastEv.startTs : (lastEv.ts != null ? lastEv.ts : null));
                                             const existing = lastPlacesOfUserTeamsInContinuationGroups.get(tn);
                                             if (!existing || (lastEndTs != null && lastEndTs > (existing.endTs ?? -Infinity))) {
                                                 lastPlacesOfUserTeamsInContinuationGroups.set(tn, {
@@ -3275,9 +2894,6 @@ class TransportGenerator {
                                                 });
                                             }
                                         });
-
-                                        // Skontroluj, či aspoň jeden z týchto tímov skončil na rovnakom mieste,
-                                        // ako je miesto prvej udalosti tohto SS tímu
                                         const anyContinuationTeamEndsAtSamePlace = (() => {
                                             if (!current.location) return false;
                                             for (const info of lastPlacesOfUserTeamsInContinuationGroups.values()) {
@@ -3288,16 +2904,6 @@ class TransportGenerator {
                                             }
                                             return false;
                                         })();
-
-                                        // ═══════════════════════════════════════════════════════════════
-                                        // ← NOVÁ LOGIKA:
-                                        //  • Ak VŠETKY pokračujúce tímy skončili na rovnakom mieste,
-                                        //    ako je miesto prvej udalosti SS tímu → negeneruj nič.
-                                        //  • Ak NIEKTORÝ pokračujúci tím skončil INADE → vygeneruj
-                                        //    presun z miesta poslednej udalosti ľubovoľného
-                                        //    pokračujúceho tímu (toho, ktorý skončil inde) na
-                                        //    miesto prvej udalosti SS tímu.
-                                        // ═══════════════════════════════════════════════════════════════
                                         const placesOfContinuationTeams = [];
                                         lastPlacesOfUserTeamsInContinuationGroups.forEach((info) => {
                                             if (!info.location) return;
@@ -3307,16 +2913,7 @@ class TransportGenerator {
                                                 endTs: info.endTs,
                                             });
                                         });
-
-                                        if (anyContinuationTeamEndsAtSamePlace && placesOfContinuationTeams.length === 0) {
-                                            // Všetky pokračujúce tímy skončili na rovnakom mieste
-                                            // → negeneruj ranný presun z miesta zrazu.
-                                        } else if (placesOfContinuationTeams.length > 0) {
-                                            // Aspoň jeden pokračujúci tím skončil inde →
-                                            // vygeneruj presun z miesta poslednej udalosti
-                                            // pokračujúceho tímu na miesto prvej udalosti SS tímu.
-                                            // Ak ich je viac, vygeneruj presun pre každé unikátne miesto.
-                                            // Zjednoť miesta pokračujúcich tímov (unikátne miesta)
+                                        if (anyContinuationTeamEndsAtSamePlace && placesOfContinuationTeams.length === 0) {} else if (placesOfContinuationTeams.length > 0) {
                                             const uniquePlacesMap = new Map();
                                             placesOfContinuationTeams.forEach((info) => {
                                                 const key = normalizePlaceName(info.location);
@@ -3326,14 +2923,6 @@ class TransportGenerator {
                                                     uniquePlacesMap.set(key, info);
                                                 }
                                             });
-
-                                            // ═══════════════════════════════════════════════════════════════
-                                            // ← NOVÁ ZMENA: Čas odchodu = NAJNESKORŠÍ endTs zo VŠETKÝCH
-                                            //   posledných udalostí pokračujúcich tímov (nielen z tých,
-                                            //   ktoré skončili inde). Tak sa zabezpečí, že tím odíde až
-                                            //   vtedy, keď skončila posledná udalosť ktoréhokoľvek
-                                            //   pokračujúceho tímu.
-                                            // ═══════════════════════════════════════════════════════════════
                                             let latestEndTsAcrossAll = null;
                                             lastPlacesOfUserTeamsInContinuationGroups.forEach((info) => {
                                                 if (info.endTs == null) return;
@@ -3341,36 +2930,27 @@ class TransportGenerator {
                                                     latestEndTsAcrossAll = info.endTs;
                                                 }
                                             });
-                                            // Zahrň aj prípad, že niektoré miesto má endTs z placesOfContinuationTeams
                                             placesOfContinuationTeams.forEach((info) => {
                                                 if (info.endTs == null) return;
                                                 if (latestEndTsAcrossAll == null || info.endTs > latestEndTsAcrossAll) {
                                                     latestEndTsAcrossAll = info.endTs;
                                                 }
                                             });
-
                                             const arrivalTs = current.startTs;
                                             const arrivalStr = formatFullFromTs(arrivalTs) || current.when;
-
                                             uniquePlacesMap.forEach((info) => {
                                                 if (this.isSamePlaceForTransfer(info.location, current.location)) return;
-
-                                                // ← Čas odchodu = najneskorší endTs zo všetkých
-                                                //   posledných udalostí pokračujúcich tímov.
-                                                const departureTs = latestEndTsAcrossAll != null
-                                                    ? latestEndTsAcrossAll
-                                                    : timestampOnDay(arrivalTs, 0, 0);
+                                                const departureTs = latestEndTsAcrossAll != null ?
+                                                    latestEndTsAcrossAll :
+                                                    timestampOnDay(arrivalTs, 0, 0);
                                                 const departureStr = formatFullFromTs(departureTs) || '00:00';
-
                                                 if (departureTs != null && arrivalTs != null && departureTs >= arrivalTs) {
                                                     return;
                                                 }
-
                                                 let whenStr;
                                                 if (departureStr && arrivalStr) whenStr = `${departureStr} – ${arrivalStr}`;
                                                 else if (arrivalStr) whenStr = arrivalStr;
                                                 else whenStr = current.when;
-
                                                 enriched.push({
                                                     ts: current.ts - 1,
                                                     when: whenStr,
@@ -3385,12 +2965,9 @@ class TransportGenerator {
                                 }
                             }
                         }
-                        
                         enriched.push(current);
-
                         const currentIsTimedEvent =
                             current.type === 'match' || current.type === 'catering';
-
                         if (
                             next &&
                             currentIsTimedEvent &&
@@ -3400,22 +2977,18 @@ class TransportGenerator {
                             nextDay != null &&
                             currentDay === nextDay
                         ) {
-                            if (this.isSamePlaceForTransfer(current.location, next.location)) {
-                            } else {
+                            if (this.isSamePlaceForTransfer(current.location, next.location)) {} else {
                                 const departureTs =
                                     current.endTs != null ? current.endTs : current.startTs;
                                 const arrivalTs =
                                     next.startTs != null ? next.startTs : null;
-
                                 if (
                                     departureTs != null &&
                                     arrivalTs != null &&
                                     departureTs >= arrivalTs
-                                ) {
-                                } else {
+                                ) {} else {
                                     const departureStr = formatFullFromTs(departureTs);
                                     const arrivalStr = formatFullFromTs(arrivalTs);
-
                                     let whenStr;
                                     if (departureStr && arrivalStr) {
                                         whenStr = `${departureStr} – ${arrivalStr}`;
@@ -3426,7 +2999,6 @@ class TransportGenerator {
                                     } else {
                                         whenStr = current.when;
                                     }
-
                                     enriched.push({
                                         ts: current.ts + 0.5,
                                         when: whenStr,
@@ -3443,7 +3015,6 @@ class TransportGenerator {
                                 }
                             }
                         }
-
                         const isPavukTeamName = isSpiderTeamName(teamName);
                         if (
                             isPavukTeamName &&
@@ -3455,13 +3026,11 @@ class TransportGenerator {
                             nextDay != null &&
                             currentDay !== nextDay
                         ) {
-                            if (this.isSamePlaceForTransfer(current.location, next.location)) {
-                            } else {
+                            if (this.isSamePlaceForTransfer(current.location, next.location)) {} else {
                                 const departureTs =
                                     current.endTs != null ? current.endTs : current.startTs;
                                 const arrivalTs =
                                     next.startTs != null ? next.startTs : null;
-
                                 if (
                                     departureTs != null &&
                                     arrivalTs != null &&
@@ -3469,7 +3038,6 @@ class TransportGenerator {
                                 ) {
                                     const departureStr = formatFullFromTs(departureTs);
                                     const arrivalStr = formatFullFromTs(arrivalTs);
-
                                     let whenStr;
                                     if (departureStr && arrivalStr) {
                                         whenStr = `${departureStr} – ${arrivalStr}`;
@@ -3480,7 +3048,6 @@ class TransportGenerator {
                                     } else {
                                         whenStr = current.when;
                                     }
-
                                     enriched.push({
                                         ts: current.ts + 0.5,
                                         when: whenStr,
@@ -3492,15 +3059,12 @@ class TransportGenerator {
                                 }
                             }
                         }
-
                         const isVeryLastEventOfTeam = (next == null);
-
                         const isMeetingPointDay =
                             meetingPointDayKey != null &&
                             meetingPointDayKey !== '' &&
                             currentDay != null &&
                             currentDay === meetingPointDayKey;
-
                         const meetingPointStopForDay = (() => {
                             if (!isMeetingPointDay) return null;
                             const fromAllPlaces = (this.ctx.allPlacesRef?.current || []).find((p) => p.isMeetingPointStop === true);
@@ -3508,21 +3072,17 @@ class TransportGenerator {
                             const fromStops = (this.ctx.stopsList || []).find((p) => p.isMeetingPointStop === true);
                             return fromStops || null;
                         })();
-
                         if (isLastEventOfDay && !isVeryLastEventOfTeam && current.location) {
                             const teamIsInUsers = (this.ctx.teamsArrivalBufferRef?.current || []).some(
-                                (t) => cleanCategory(t.category) === cleanCategory(category)
-                                    && t.teamName === teamName
-                                    && t.isRegistered === true
+                                (t) => cleanCategory(t.category) === cleanCategory(category) &&
+                                t.teamName === teamName &&
+                                t.isRegistered === true
                             );
                             const hasAccommodation = accommodationName && accommodationName.trim() !== '';
-
                             const isMeetingPointDay =
                                 meetingPointDayKey != null && meetingPointDayKey !== '' &&
                                 currentDay != null && currentDay === meetingPointDayKey;
-
                             const isGlobalLastDay = currentDay === globalLastDay;
-
                             const anySuperstructureTeamHasEventToday = (() => {
                                 if (!currentDay) return false;
                                 const categoryClean = cleanCategory(category);
@@ -3545,7 +3105,6 @@ class TransportGenerator {
                                     });
                                 });
                             })();
-
                             const meetingPointStopForDay = (() => {
                                 if (!isMeetingPointDay) return null;
                                 const fromAllPlaces = (this.ctx.allPlacesRef?.current || []).find((p) => p.isMeetingPointStop === true);
@@ -3553,16 +3112,13 @@ class TransportGenerator {
                                 const fromStops = (this.ctx.stopsList || []).find((p) => p.isMeetingPointStop === true);
                                 return fromStops || null;
                             })();
-
                             const externalArrivalStopForDay = (() => {
                                 const fromAllPlaces = (this.ctx.allPlacesRef?.current || []).find((p) => p.isExternalArrivalStop === true);
                                 if (fromAllPlaces) return fromAllPlaces;
                                 const fromStops = (this.ctx.stopsList || []).find((p) => p.isExternalArrivalStop === true);
                                 return fromStops || null;
                             })();
-
                             const groupCharForSS = ssGroupCharByTeam[`${cleanCategory(category)}|${teamName}`];
-
                             if (isMeetingPointDay) {
                                 const returnMP = meetingPointStop;
                                 if (returnMP && !this.isSamePlaceForTransfer(current.location, returnMP.name)) {
@@ -3623,7 +3179,6 @@ class TransportGenerator {
                                 }
                             } else {
                                 const usersEveningBlocked = teamIsInUsers && anySuperstructureTeamHasEventToday;
-
                                 if (teamIsInUsers && !usersEveningBlocked) {
                                     const departureTs = current.endTs != null ? current.endTs : current.startTs;
                                     const departureStr = formatFullFromTs(departureTs) || current.when;
@@ -3665,7 +3220,6 @@ class TransportGenerator {
                                             const cacheKey = `${cleanCategory(category)}|skupina ${groupChar}`;
                                             return (window.__transport_accommodationsByGroup || {})[cacheKey] || [];
                                         })();
-
                                         groupAccommodations.forEach((a) => {
                                             if (!a || !a.trim()) return;
                                             const dest = a.trim();
@@ -3693,17 +3247,6 @@ class TransportGenerator {
                                 }
                             }
                         }
-
-                        // ═══════════════════════════════════════════════════════════════════════
-                        // NOVÉ: Pre SUPERSTRUCTURE tím – posledná udalosť tímu v posledný deň
-                        // turnaja → presun na miesto nástupu/výstupu s miestom zrazu ako
-                        // medzizastávkou.
-                        //
-                        // POZOR: Negeneruj tento presun, ak tím ešte bude hrať ďalší zápas
-                        // v pavúku (napr. 4C môže hrať 1I, 2I, 3I, 4I, 5I, 6I, 10I, 15I, ...
-                        // – zápasy o umiestnenie alebo finále), ktorý je naplánovaný na
-                        // neskorší deň. Počet zápasov v pavúku NIE JE obmedzený.
-                        // ═══════════════════════════════════════════════════════════════════════
                         if (
                             isVeryLastEventOfTeam &&
                             current.location &&
@@ -3712,15 +3255,13 @@ class TransportGenerator {
                             currentDay === globalLastDay
                         ) {
                             const teamIsInUsersForLastDay = (this.ctx.teamsArrivalBufferRef?.current || []).some(
-                                (t) => cleanCategory(t.category) === cleanCategory(category)
-                                    && t.teamName === teamName
-                                    && t.isRegistered === true
+                                (t) => cleanCategory(t.category) === cleanCategory(category) &&
+                                t.teamName === teamName &&
+                                t.isRegistered === true
                             );
                             const isSuperstructureTeamForLastDay = !teamIsInUsersForLastDay;
                             const isPavukTeamForLastDay = isSpiderTeamName(teamName);
-                        
                             const pavukFutureMatchExists = (() => {
-                                // Odstráni prefix kategórie z názvu tímu.
                                 const stripCategoryPrefix = (tn, cat) => {
                                     if (!tn) return '';
                                     const s = String(tn).trim();
@@ -3730,26 +3271,17 @@ class TransportGenerator {
                                     if (s.startsWith(c + ' ')) return s.slice(c.length + 1).trim();
                                     return s;
                                 };
-
                                 const teamNameStr = String(teamName || '').trim();
                                 const bareTeamName = stripCategoryPrefix(teamNameStr, category);
                                 const nameCharMatch = /\d([A-ZÁ-Ž])\s*$/.exec(bareTeamName);
                                 const nameChar = nameCharMatch ? nameCharMatch[1].toUpperCase() : null;
-
                                 const teamInfo = (this.ctx.teamsArrivalBufferRef?.current || []).find(
-                                    (t) => cleanCategory(t.category) === cleanCategory(category)
-                                        && String(t.teamName || '').trim() === teamNameStr
+                                    (t) => cleanCategory(t.category) === cleanCategory(category) &&
+                                    String(t.teamName || '').trim() === teamNameStr
                                 );
-                                const groupCharFromGroupName = teamInfo && teamInfo.groupName
-                                    ? getGroupLastChar(teamInfo.groupName)
-                                    : null;
-
-                                // ───────────────────────────────────────────────────────────────────
-                                // NOVÉ: Ak tím nemá groupName (je to pavúkový tím typu "1I", "4I", ...),
-                                // nemá zmysel hľadať budúce zápasy – pavúkový tím hrá v pavúku
-                                // a jeho posledná udalosť je jeho posledný zápas. Preto pre neho
-                                // VŽDY generuj presun na miesto nástupu/výstupu.
-                                // ───────────────────────────────────────────────────────────────────
+                                const groupCharFromGroupName = teamInfo && teamInfo.groupName ?
+                                    getGroupLastChar(teamInfo.groupName) :
+                                    null;
                                 if (!groupCharFromGroupName) {
                                     console.log(
                                         `%c[TRANSPORT][SS-FUTURE-CHECK] Tím "${teamNameStr}" nemá groupName (pavúkový tím) → presun sa VŽDY generuje.`,
@@ -3757,15 +3289,11 @@ class TransportGenerator {
                                     );
                                     return false;
                                 }
-                            
-                                // Pre hľadanie budúcich zápasov použi LEN skupinu, do ktorej tím patrí.
                                 const baseChars = new Set();
                                 if (groupCharFromGroupName) {
                                     baseChars.add(groupCharFromGroupName);
                                 }
                                 if (baseChars.size === 0) return false;
-                            
-                                // Zisti mapovanie groupChar -> Set<nameChar> pre všetky SS tímy
                                 const groupCharToContinuationChars = new Map();
                                 (this.ctx.teamsArrivalBufferRef?.current || []).forEach((t) => {
                                     if (cleanCategory(t.category) !== cleanCategory(category)) return;
@@ -3785,7 +3313,6 @@ class TransportGenerator {
                                     }
                                     groupCharToContinuationChars.get(tGroupChar).add(tNameChar);
                                 });
-                            
                                 const continuationCharsSet = new Set(baseChars);
                                 groupCharToContinuationChars.forEach((originalChars, groupChar) => {
                                     for (const baseChar of baseChars) {
@@ -3794,31 +3321,25 @@ class TransportGenerator {
                                         }
                                     }
                                 });
-                            
                                 console.log(
                                     `%c[TRANSPORT][SS-FUTURE-CHECK] Tím "${teamNameStr}": bareName="${bareTeamName}", nameChar=${nameChar || '—'}, groupChar=${groupCharFromGroupName || '—'}, continuationCharsSet={${[...continuationCharsSet].sort().join(', ')}}`,
                                     'color: #ea580c; font-weight: bold;'
                                 );
-                            
-                                // Pracujeme s holým označením tímu (bez prefixu kategórie),
-                                // takže regex môže byť presný: "1I", "4C", "10I", "32I", ...
                                 const pavukNumberedRegex = /^\s*(\d+)([A-ZÁ-Ž])\d*\s*$/i;
                                 let foundNumbered = false;
-                            
                                 const isSpecialPavukTeam = (tn) => {
                                     if (!tn) return false;
                                     const s = stripCategoryPrefix(tn, category);
                                     return /^(W|L)(32F|16F|8F|QF|SF)\d+$/i.test(s);
                                 };
-                            
                                 const teamBelongsToContinuation = (tn) => {
                                     if (!tn) return false;
                                     const s = stripCategoryPrefix(tn, category);
                                     const m = /^\s*(\d+)([A-ZÁ-Ž])\d*\s*$/i.exec(s);
                                     if (m && continuationCharsSet.has(m[2].toUpperCase())) return true;
                                     const info = (this.ctx.teamsArrivalBufferRef?.current || []).find(
-                                        (t) => cleanCategory(t.category) === cleanCategory(category)
-                                            && String(t.teamName || '').trim() === String(tn).trim()
+                                        (t) => cleanCategory(t.category) === cleanCategory(category) &&
+                                        String(t.teamName || '').trim() === String(tn).trim()
                                     );
                                     if (info && info.groupName) {
                                         const gChar = getGroupLastChar(info.groupName);
@@ -3826,12 +3347,9 @@ class TransportGenerator {
                                     }
                                     return false;
                                 };
-                            
                                 const currentLastTs = current.endTs != null ? current.endTs : current.startTs;
-                            
                                 (this.ctx.matchesBufferRef?.current || []).forEach((m) => {
                                     if (cleanCategory(m.category) !== cleanCategory(category)) return;
-                            
                                     let dayKey = null;
                                     if (m.scheduledTime) {
                                         const mm = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(m.scheduledTime);
@@ -3844,7 +3362,6 @@ class TransportGenerator {
                                         dayKey = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
                                     }
                                     if (!dayKey) return;
-                            
                                     if (dayKey < currentDay) return;
                                     if (dayKey === currentDay) {
                                         const matchStartTs = m.scheduledTs != null ? m.scheduledTs : null;
@@ -3852,11 +3369,9 @@ class TransportGenerator {
                                             return;
                                         }
                                     }
-                            
                                     [m.home, m.away].forEach((tn) => {
                                         if (!tn) return;
                                         const s = stripCategoryPrefix(tn, category);
-                            
                                         const matchNumbered = pavukNumberedRegex.exec(s);
                                         if (matchNumbered) {
                                             const char = matchNumbered[2].toUpperCase();
@@ -3864,7 +3379,6 @@ class TransportGenerator {
                                                 foundNumbered = true;
                                             }
                                         }
-                            
                                         if (isSpecialPavukTeam(tn)) {
                                             const otherTn = (String(m.home).trim() === String(tn).trim() ? m.away : m.home);
                                             if (otherTn && teamBelongsToContinuation(otherTn)) {
@@ -3873,7 +3387,6 @@ class TransportGenerator {
                                         }
                                     });
                                 });
-                            
                                 if (foundNumbered) {
                                     console.log(
                                         `%c[TRANSPORT][SS-FUTURE-CHECK] Tím "${teamNameStr}" MÁ budúci pavúkový zápas → presun sa negeneruje.`,
@@ -3885,42 +3398,26 @@ class TransportGenerator {
                                         'color: #16a34a; font-weight: bold;'
                                     );
                                 }
-                            
                                 return foundNumbered;
                             })();
-                        
-                            // ═══════════════════════════════════════════════════════════════════════
-                            // UPRAVENÁ ČASŤ – presun cez miesto zrazu na miesto nástupu/výstupu
-                            // (posledný deň turnaja pre SUPERSTRUCTURE tím)
-                            //
-                            // ZMENA: Pre tímy, ktoré majú zápas v semifinále / štvrťfinále /
-                            // osemfinále / 16-finále (a ich názov tímu obsahuje názov kategórie),
-                            // sa čas začiatku presunu nastaví až po najneskoršom konci pavúkového
-                            // zápasu v posledný deň turnaja.
-                            // ═══════════════════════════════════════════════════════════════════════
                             if (pavukFutureMatchExists) {
-                                // Tím ešte bude hrať ďalší zápas v pavúku na neskorší deň
-                                // → negeneruj presun na miesto nástupu/výstupu.
                                 console.log(
                                     `%c[TRANSPORT][SS-FUTURE] Tím "${teamName}" má budúci pavúkový zápas – presun na miesto nástupu/výstupu sa negeneruje.`,
                                     'color: #b91c1c; font-weight: bold;'
                                 );
                             } else {
-                                // Pôvodná logika – presun na miesto nástupu/výstupu s medzizastávkou
                                 const meetingPointStopForLastDay = (() => {
                                     const fromAllPlaces = (this.ctx.allPlacesRef?.current || []).find((p) => p.isMeetingPointStop === true);
                                     if (fromAllPlaces) return fromAllPlaces;
                                     const fromStops = (this.ctx.stopsList || []).find((p) => p.isMeetingPointStop === true);
                                     return fromStops || null;
                                 })();
-                            
                                 const externalArrivalStopForLastDay = (() => {
                                     const fromAllPlaces = (this.ctx.allPlacesRef?.current || []).find((p) => p.isExternalArrivalStop === true);
                                     if (fromAllPlaces) return fromAllPlaces;
                                     const fromStops = (this.ctx.stopsList || []).find((p) => p.isExternalArrivalStop === true);
                                     return fromStops || null;
                                 })();
-                            
                                 if (
                                     isSuperstructureTeamForLastDay &&
                                     !isPavukTeamForLastDay &&
@@ -3928,30 +3425,14 @@ class TransportGenerator {
                                     externalArrivalStopForLastDay &&
                                     !this.isSamePlaceForTransfer(current.location, externalArrivalStopForLastDay.name)
                                 ) {
-                                    // ───────────────────────────────────────────────────────────────────
-                                    // NOVÉ: Zisti, či tím hrá v posledný deň turnaja pavúkový zápas
-                                    // typu semifinále / štvrťfinále / osemfinále / 16-finále
-                                    // a jeho názov tímu obsahuje názov kategórie.
-                                    // Ak áno, čas odchodu sa posunie až po najneskorší koniec
-                                    // pavúkového zápasu v posledný deň turnaja.
-                                    // ───────────────────────────────────────────────────────────────────
                                     const isPavukPlayoffMatchLastDay = (() => {
                                         const teamNameStr = String(teamName || '').trim();
                                         const catStr = String(category || '').trim();
-                                    
                                         if (!teamNameStr || !catStr) return false;
                                         if (!teamNameStr.includes(catStr)) return false;
-
-                                        // Skontroluj, či tím má v posledný deň turnaja zápas v pavúku
-                                        // (semifinále / štvrťfinále / osemfinále / 16-finále).
-                                        // Prefix nemusí byť v názve tímu – stačí, že zápas má príslušné
-                                        // označenie v `special` alebo v texte ("[semifinále]", "[štvrťfinále]",
-                                        // "[osemfinále]", "[16-finále]").
                                         const hasPlayoffMatchOnLastDay = (this.ctx.matchesBufferRef?.current || []).some((m) => {
                                             if (cleanCategory(m.category) !== cleanCategory(category)) return false;
                                             if (m.home !== teamName && m.away !== teamName) return false;
-                                    
-                                            // Deň zápasu musí byť posledný deň turnaja
                                             let dayKey = null;
                                             if (m.scheduledTime) {
                                                 const mm = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(m.scheduledTime);
@@ -3964,9 +3445,6 @@ class TransportGenerator {
                                                 dayKey = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
                                             }
                                             if (dayKey !== globalLastDay) return false;
-                                    
-                                            // Musí ísť o pavúkový playoff zápas – určené podľa `special`
-                                            // alebo podľa textu zápasu ("[semifinále]", "[štvrťfinále]", ...)
                                             const specialStr = String(m.special || '').toLowerCase();
                                             const textStr = `${m.home} vs ${m.away}${m.special || ''}`.toLowerCase();
                                             const hasPlayoffLabel =
@@ -3978,8 +3456,6 @@ class TransportGenerator {
                                                 /štvrťfinále|stvrtfinale/.test(textStr) ||
                                                 /osemfinále|osemfinale/.test(textStr) ||
                                                 /16[\s-]*finále|16[\s-]*finale/.test(textStr);
-                                    
-                                            // Alebo fallback – ak niektorý z tímov v zápase má pavúkový prefix
                                             const matchTeams = [m.home, m.away].filter(Boolean);
                                             const hasSpiderPrefix = matchTeams.some((tn) => {
                                                 const s = String(tn).trim();
@@ -3997,25 +3473,15 @@ class TransportGenerator {
                                                     prefix === 'W16F' || prefix === 'L16F'
                                                 );
                                             });
-                                    
                                             return hasPlayoffLabel || hasSpiderPrefix;
                                         });
-                                    
                                         return hasPlayoffMatchOnLastDay;
                                     })();
-                            
-                                    // Základný čas odchodu = koniec aktuálnej udalosti
                                     let departureTs = current.endTs != null ? current.endTs : current.startTs;
-                            
-                                    // Ak ide o pavúkový playoff zápas v posledný deň → posuň odchod
-                                    // až po najneskorší koniec pavúkového zápasu v posledný deň turnaja
                                     if (isPavukPlayoffMatchLastDay) {
                                         let latestPavukEndTsOnLastDay = null;
-                            
                                         (this.ctx.matchesBufferRef?.current || []).forEach((m) => {
                                             if (cleanCategory(m.category) !== cleanCategory(category)) return;
-                            
-                                            // Deň zápasu musí byť posledný deň turnaja
                                             let dayKey = null;
                                             if (m.scheduledTime) {
                                                 const mm = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(m.scheduledTime);
@@ -4028,8 +3494,6 @@ class TransportGenerator {
                                                 dayKey = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
                                             }
                                             if (dayKey !== globalLastDay) return;
-                            
-                                            // Musí ísť o pavúkový zápas (SF/QF/8F/16F)
                                             const matchTeams = [m.home, m.away].filter(Boolean);
                                             const isPavukPlayoff = matchTeams.some((tn) => {
                                                 const s = String(tn).trim();
@@ -4048,27 +3512,22 @@ class TransportGenerator {
                                                 );
                                             });
                                             if (!isPavukPlayoff) return;
-                            
-                                            const endTs = m.scheduledEndTs != null
-                                                ? m.scheduledEndTs
-                                                : (m.scheduledTs != null ? m.scheduledTs : null);
+                                            const endTs = m.scheduledEndTs != null ?
+                                                m.scheduledEndTs :
+                                                (m.scheduledTs != null ? m.scheduledTs : null);
                                             if (endTs == null) return;
                                             if (latestPavukEndTsOnLastDay == null || endTs > latestPavukEndTsOnLastDay) {
                                                 latestPavukEndTsOnLastDay = endTs;
                                             }
                                         });
-                            
                                         if (latestPavukEndTsOnLastDay != null) {
                                             departureTs = latestPavukEndTsOnLastDay;
                                         }
                                     }
-                            
                                     const departureStr = formatFullFromTs(departureTs) || current.when;
                                     const arrivalTs = timestampOnDay(departureTs, 23, 59);
                                     const arrivalStr = formatFullFromTs(arrivalTs) || '23:59';
-                            
                                     if (!(departureTs != null && arrivalTs != null && departureTs >= arrivalTs)) {
-                                        // Zisti, či miesto zrazu nie je rovnaké ako niektorý z koncových bodov
                                         const mpIsSameAsFrom = this.isSamePlaceForTransfer(
                                             meetingPointStopForLastDay.name,
                                             current.location
@@ -4077,17 +3536,14 @@ class TransportGenerator {
                                             meetingPointStopForLastDay.name,
                                             externalArrivalStopForLastDay.name
                                         );
-                            
-                                        const intermediateStopIds = mpIsSameAsFrom || mpIsSameAsTo
-                                            ? []
-                                            : [meetingPointStopForLastDay.id];
-                            
+                                        const intermediateStopIds = mpIsSameAsFrom || mpIsSameAsTo ?
+                                            [] :
+                                            [meetingPointStopForLastDay.id];
                                         const textParts = [`Presun z ${current.location}`];
                                         if (intermediateStopIds.length > 0) {
                                             textParts.push(`cez miesto zrazu ${meetingPointStopForLastDay.name}`);
                                         }
                                         textParts.push(`do ${externalArrivalStopForLastDay.name}`);
-                            
                                         enriched.push({
                                             ts: current.ts + 1,
                                             when: `${departureStr} – ${arrivalStr}`,
@@ -4095,7 +3551,6 @@ class TransportGenerator {
                                             text: textParts.join(' '),
                                             location: null,
                                             isTransfer: true,
-                                            // Nové polia – prenesú sa do transfersPatch nižšie
                                             _fromPlaceName: current.location,
                                             _toPlaceName: externalArrivalStopForLastDay.name,
                                             _intermediateStopIds: intermediateStopIds,
@@ -4104,7 +3559,6 @@ class TransportGenerator {
                                 }
                             }
                         }
-
                         if (
                             meetingPointDayKey &&
                             meetingPointDayKey !== '' &&
@@ -4113,18 +3567,16 @@ class TransportGenerator {
                             currentDay === meetingPointDayKey
                         ) {
                             const teamIsInUsersForMeetingPoint = (this.ctx.teamsArrivalBufferRef?.current || []).some(
-                                (t) => cleanCategory(t.category) === cleanCategory(category)
-                                    && t.teamName === teamName
-                                    && t.isRegistered === true
+                                (t) => cleanCategory(t.category) === cleanCategory(category) &&
+                                t.teamName === teamName &&
+                                t.isRegistered === true
                             );
-
                             const meetingPointStopForReturn = (() => {
                                 const fromAllPlaces = (this.ctx.allPlacesRef?.current || []).find((p) => p.isMeetingPointStop === true);
                                 if (fromAllPlaces) return fromAllPlaces;
                                 const fromStops = (this.ctx.stopsList || []).find((p) => p.isMeetingPointStop === true);
                                 return fromStops || null;
                             })();
-
                             if (
                                 teamIsInUsersForMeetingPoint &&
                                 meetingPointStopForReturn &&
@@ -4132,7 +3584,6 @@ class TransportGenerator {
                             ) {
                                 const categoryClean = cleanCategory(category);
                                 let latestEndTsForCategoryOnDay = null;
-
                                 Object.values(grouped[categoryClean] || {}).forEach((teamEvents) => {
                                     (teamEvents || []).forEach((ev) => {
                                         const evDay = extractDayKeyFromWhen(ev.when);
@@ -4148,27 +3599,22 @@ class TransportGenerator {
                                         }
                                     });
                                 });
-
                                 if (latestEndTsForCategoryOnDay == null) {
                                     latestEndTsForCategoryOnDay =
                                         current.endTs != null ? current.endTs : current.startTs;
                                 }
-
                                 if (latestEndTsForCategoryOnDay != null) {
                                     const departureTs = latestEndTsForCategoryOnDay;
                                     const dayRefTs = departureTs;
-
                                     const arrivalTs = timestampOnDay(dayRefTs, 23, 59);
                                     const departureStr = formatFullFromTs(departureTs) || current.when;
                                     const arrivalStr = formatFullFromTs(arrivalTs) || '23:59';
-
                                     if (
                                         departureTs != null &&
                                         arrivalTs != null &&
                                         departureTs < arrivalTs
                                     ) {
                                         const whenStr = `${departureStr} – ${arrivalStr}`;
-
                                         teamAccommodationsList.forEach((accomName) => {
                                             if (!accomName) return;
                                             if (this.isSamePlaceForTransfer(meetingPointStopForReturn.name, accomName)) return;
@@ -4186,42 +3632,32 @@ class TransportGenerator {
                             }
                         }
                     }
-
                     enriched.sort((a, b) => {
                         if (a.ts !== b.ts) return a.ts - b.ts;
                         return String(a.text).localeCompare(String(b.text), 'sk');
                     });
-
                     try {
                         const transfersForTeam = enriched.filter((ev) => ev.isTransfer === true);
                         if (transfersForTeam.length > 0 && window.db) {
                             const foundTeamIdentifiers = this.findTeamIdentifiersByName(category, teamName);
                             const isSuperstructureTeamForDb = !foundTeamIdentifiers;
-
-                            const effectiveTeamIdentifiers = isSuperstructureTeamForDb
-                                ? { teamUid: null, teamIndex: null, category }
-                                : foundTeamIdentifiers;
-
-                            if (isSuperstructureTeamForDb) {
-                            } else {
+                            const effectiveTeamIdentifiers = isSuperstructureTeamForDb ?
+                                {
+                                    teamUid: null,
+                                    teamIndex: null,
+                                    category
+                                } :
+                                foundTeamIdentifiers;
+                            if (isSuperstructureTeamForDb) {} else {
                                 if (effectiveTeamIdentifiers.teamUid == null || effectiveTeamIdentifiers.teamIndex == null) {
                                     return;
                                 }
                             }
-
                             const transfersPatch = {};
                             const newKeys = new Set();
-
                             transfersForTeam.forEach((ev) => {
                                 let fromLocationText = '';
                                 let toLocationText = '';
-                            
-                                // ───────────────────────────────────────────────────────────────
-                                // NOVÉ: preferuj explicitné polia z enriched udalosti
-                                // (obsahujú ich presuny s medzizastávkou – napr. posledný deň
-                                // turnaja pre SS tím: z miesta udalosti cez miesto zrazu
-                                // na miesto nástupu/výstupu).
-                                // ───────────────────────────────────────────────────────────────
                                 if (ev._fromPlaceName && ev._toPlaceName) {
                                     fromLocationText = String(ev._fromPlaceName).trim();
                                     toLocationText = String(ev._toPlaceName).trim();
@@ -4232,20 +3668,15 @@ class TransportGenerator {
                                         toLocationText = m[2].trim();
                                     }
                                 }
-                            
                                 if (fromLocationText && toLocationText && this.isSamePlaceForTransfer(fromLocationText, toLocationText)) {
                                     return;
                                 }
-                            
                                 const fromId = this.resolvePlaceIdByName(fromLocationText);
                                 const toId = this.resolvePlaceIdByName(toLocationText);
-                            
                                 if (fromId && toId && fromId === toId) {
                                     return;
                                 }
-                            
                                 const evDayKey = extractDayKeyFromWhen(ev.when) || null;
-                            
                                 const existingParentWithStops = (this.ctx.savedTransfersRef?.current || []).find((s) => {
                                     if (cleanCategory(s.category || '') !== cleanCategory(category)) return false;
                                     if (String(s.teamName || '').trim() !== teamName) return false;
@@ -4257,7 +3688,6 @@ class TransportGenerator {
                                     if (!Array.isArray(s.intermediateStopIds) || s.intermediateStopIds.length === 0) return false;
                                     return true;
                                 });
-                            
                                 const existingDirectParent = (this.ctx.savedTransfersRef?.current || []).find((s) => {
                                     if (cleanCategory(s.category || '') !== cleanCategory(category)) return false;
                                     if (String(s.teamName || '').trim() !== teamName) return false;
@@ -4269,16 +3699,13 @@ class TransportGenerator {
                                     if (Array.isArray(s.intermediateStopIds) && s.intermediateStopIds.length > 0) return false;
                                     return true;
                                 });
-                            
-                                const key = existingParentWithStops
-                                    ? existingParentWithStops.key
-                                    : (existingDirectParent
-                                        ? existingDirectParent.key
-                                        : buildTransferKey(category, teamName, ev.when, ev.text));
+                                const key = existingParentWithStops ?
+                                    existingParentWithStops.key :
+                                    (existingDirectParent ?
+                                        existingDirectParent.key :
+                                        buildTransferKey(category, teamName, ev.when, ev.text));
                                 newKeys.add(key);
-                            
                                 const existingSaved = existingParentWithStops || existingDirectParent || (this.ctx.savedTransfersRef?.current || []).find((s) => s.key === key);
-                            
                                 const baseRecord = {
                                     category: cleanCategory(category),
                                     teamUid: effectiveTeamIdentifiers.teamUid,
@@ -4288,40 +3715,27 @@ class TransportGenerator {
                                     toId,
                                     dayKey: extractDayKeyFromWhen(ev.when) || null,
                                 };
-                            
-                                // ───────────────────────────────────────────────────────────────
-                                // NOVÉ: Prenes medzizastávky z enriched udalosti (ak existujú).
-                                // Priorita:
-                                //   1) explicitné ev._intermediateStopIds (nový posledný presun dňa)
-                                //   2) existujúce medzizastávky v existingSaved (zachovanie stavu)
-                                // ───────────────────────────────────────────────────────────────
                                 if (Array.isArray(ev._intermediateStopIds) && ev._intermediateStopIds.length > 0) {
                                     baseRecord.intermediateStopIds = [...ev._intermediateStopIds];
                                 } else if (existingSaved && Array.isArray(existingSaved.intermediateStopIds) && existingSaved.intermediateStopIds.length > 0) {
                                     baseRecord.intermediateStopIds = [...existingSaved.intermediateStopIds];
                                 }
-                            
                                 if (isSuperstructureTeamForDb) baseRecord.teamName = teamName;
-                            
                                 if (existingSaved) {
                                     if (existingSaved.isWalking === true) {
                                         baseRecord.isWalking = true;
                                         baseRecord.walkingSetAt = existingSaved.walkingSetAt || Timestamp.fromDate(new Date());
                                     }
                                 }
-                            
                                 const draft = {
                                     ...baseRecord,
                                     key,
-                                    segments: Array.isArray(existingSaved?.segments)
-                                        ? existingSaved.segments.map((s) => ({ ...s }))
-                                        : buildDefaultSegments(baseRecord),
+                                    segments: Array.isArray(existingSaved?.segments) ?
+                                        existingSaved.segments.map((s) => ({
+                                            ...s
+                                        })) :
+                                        buildDefaultSegments(baseRecord),
                                 };
-                            
-                                // ───────────────────────────────────────────────────────────────
-                                // Ak existuje záznam s medzizastávkami, dogeneruj chýbajúce
-                                // segmenty podľa aktuálneho poradia routeIds.
-                                // ───────────────────────────────────────────────────────────────
                                 if (existingSaved && Array.isArray(existingSaved.intermediateStopIds) && existingSaved.intermediateStopIds.length > 0) {
                                     const stopsIds = existingSaved.intermediateStopIds.filter(Boolean);
                                     const routeIdsRaw = [fromId, ...stopsIds, toId].filter(Boolean);
@@ -4329,7 +3743,6 @@ class TransportGenerator {
                                     routeIdsRaw.forEach((id) => {
                                         if (routeIds.length === 0 || routeIds[routeIds.length - 1] !== id) routeIds.push(id);
                                     });
-                            
                                     const existingSegs = Array.isArray(draft.segments) ? draft.segments : [];
                                     const missingSegments = [];
                                     for (let i = 0; i < routeIds.length - 1; i++) {
@@ -4338,10 +3751,12 @@ class TransportGenerator {
                                         if (segFrom === segTo) continue;
                                         const found = existingSegs.find((s) => s.fromId === segFrom && s.toId === segTo);
                                         if (!found) {
-                                            missingSegments.push({ fromId: segFrom, toId: segTo });
+                                            missingSegments.push({
+                                                fromId: segFrom,
+                                                toId: segTo
+                                            });
                                         }
                                     }
-                            
                                     if (missingSegments.length > 0) {
                                         const newSegments = [];
                                         for (let i = 0; i < routeIds.length - 1; i++) {
@@ -4350,7 +3765,9 @@ class TransportGenerator {
                                             if (segFrom === segTo) continue;
                                             const existingSeg = existingSegs.find((s) => s.fromId === segFrom && s.toId === segTo);
                                             if (existingSeg) {
-                                                newSegments.push({ ...existingSeg });
+                                                newSegments.push({
+                                                    ...existingSeg
+                                                });
                                             } else {
                                                 newSegments.push({
                                                     fromId: segFrom,
@@ -4367,12 +3784,6 @@ class TransportGenerator {
                                         draft.segments = newSegments;
                                     }
                                 }
-                            
-                                // ───────────────────────────────────────────────────────────────
-                                // Ak existujú nové medzizastávky z ev._intermediateStopIds,
-                                // zabezpeč, že draft.segments zodpovedajú routeIds
-                                // (fromId → ...medzizastávky... → toId).
-                                // ───────────────────────────────────────────────────────────────
                                 if (Array.isArray(ev._intermediateStopIds) && ev._intermediateStopIds.length > 0) {
                                     const stopsIds = ev._intermediateStopIds.filter(Boolean);
                                     const routeIdsRaw = [fromId, ...stopsIds, toId].filter(Boolean);
@@ -4380,7 +3791,6 @@ class TransportGenerator {
                                     routeIdsRaw.forEach((id) => {
                                         if (routeIds.length === 0 || routeIds[routeIds.length - 1] !== id) routeIds.push(id);
                                     });
-                            
                                     const existingSegs = Array.isArray(draft.segments) ? draft.segments : [];
                                     const newSegments = [];
                                     for (let i = 0; i < routeIds.length - 1; i++) {
@@ -4389,7 +3799,9 @@ class TransportGenerator {
                                         if (segFrom === segTo) continue;
                                         const existingSeg = existingSegs.find((s) => s.fromId === segFrom && s.toId === segTo);
                                         if (existingSeg) {
-                                            newSegments.push({ ...existingSeg });
+                                            newSegments.push({
+                                                ...existingSeg
+                                            });
                                         } else {
                                             newSegments.push({
                                                 fromId: segFrom,
@@ -4405,9 +3817,7 @@ class TransportGenerator {
                                     }
                                     draft.segments = newSegments;
                                 }
-                            
                                 this.recomputeParentSegmentsInPlace(draft);
-                            
                                 transfersPatch[key] = {
                                     category: draft.category,
                                     teamUid: draft.teamUid,
@@ -4418,16 +3828,13 @@ class TransportGenerator {
                                     when: draft.when,
                                     segments: draft.segments,
                                 };
-                            
                                 if (isSuperstructureTeamForDb) transfersPatch[key].teamName = teamName;
                                 if (Array.isArray(draft.intermediateStopIds) && draft.intermediateStopIds.length > 0) {
                                     transfersPatch[key].intermediateStopIds = draft.intermediateStopIds;
                                 }
-                            
                                 if (draft.isWalking === true) {
                                     transfersPatch[key].isWalking = true;
                                     transfersPatch[key].walkingSetAt = draft.walkingSetAt;
-                            
                                     transfersPatch[key].when = '';
                                     transfersPatch[key].segments = (draft.segments || []).map((s) => ({
                                         ...s,
@@ -4437,7 +3844,6 @@ class TransportGenerator {
                                         busAssigned: false,
                                     }));
                                 }
-                            
                                 if (existingSaved) {
                                     if (existingSaved.isWalking === true) {
                                         transfersPatch[key].isWalking = true;
@@ -4445,18 +3851,15 @@ class TransportGenerator {
                                     }
                                 }
                             });
-
                             const categoryClean = cleanCategory(category);
                             (this.ctx.savedTransfersRef?.current || []).forEach((s) => {
                                 if (cleanCategory(s.category || '') !== categoryClean) return;
-
                                 const sameTeam =
-                                    (effectiveTeamIdentifiers.teamUid != null
-                                        && s.teamUid === effectiveTeamIdentifiers.teamUid
-                                        && s.teamIndex === effectiveTeamIdentifiers.teamIndex)
-                                    || (effectiveTeamIdentifiers.teamUid == null
-                                        && String(s.teamName || '').trim() === teamName);
-
+                                    (effectiveTeamIdentifiers.teamUid != null &&
+                                        s.teamUid === effectiveTeamIdentifiers.teamUid &&
+                                        s.teamIndex === effectiveTeamIdentifiers.teamIndex) ||
+                                    (effectiveTeamIdentifiers.teamUid == null &&
+                                        String(s.teamName || '').trim() === teamName);
                                 if (!sameTeam) return;
                                 if (newKeys.has(s.key)) return;
                                 if (Array.isArray(s.intermediateStopIds) && s.intermediateStopIds.length > 0) return;
@@ -4468,19 +3871,17 @@ class TransportGenerator {
                                 }
                                 transfersPatch[s.key] = deleteField();
                             });
-
                             if (Object.keys(transfersPatch).length > 0) {
                                 setDoc(
-                                    doc(window.db, TRANSPORT_SETTINGS_COLLECTION, TRANSPORT_SETTINGS_DOC),
-                                    { [TRANSPORT_TRANSFERS_FIELD]: transfersPatch },
-                                    { merge: true }
-                                ).catch((err) => {
-                                });
+                                    doc(window.db, TRANSPORT_SETTINGS_COLLECTION, TRANSPORT_SETTINGS_DOC), {
+                                        [TRANSPORT_TRANSFERS_FIELD]: transfersPatch
+                                    }, {
+                                        merge: true
+                                    }
+                                ).catch((err) => {});
                             }
                         }
-                    } catch (e) {
-                    }
-
+                    } catch (e) {}
                     const timelineLines = this.renderTeamTimeline(category, teamName, enriched, {
                         isSuperstructureTeam,
                         teamGroupName,
@@ -4489,7 +3890,6 @@ class TransportGenerator {
                         formatDateDDMMYYYY,
                         extractDayKeyFromWhen,
                     });
-
                     timelineLines.forEach((line) => {
                         if (line.includes('🚐')) {
                             console.log('%c' + line, 'font-weight: bold; color: #2563eb;');
@@ -4504,10 +3904,8 @@ class TransportGenerator {
                 });
             });
         }
-
         console.log('[TRANSPORT] ===============================================');
     }
-
     async applyWalkingRulesToParent(parentKey) {
         if (!this.ctx) return;
         const walkingRules = this.ctx.walkingRules || [];
@@ -4588,9 +3986,8 @@ class TransportGenerator {
                     });
                 });
             }
-        } catch (err) { /* ignore */ }
+        } catch (err) {}
     }
-
     async setAllWalkingTransfersAsWalking(opts = {}) {
         if (!this.ctx) return;
         const walkingRules = this.ctx.walkingRules || [];
@@ -4611,8 +4008,6 @@ class TransportGenerator {
             if (!fromNameNorm || !toNameNorm) return false;
             return rulePairs.has(`${fromNameNorm}||${toNameNorm}`);
         };
-    
-        // Spočítaj VŠETKY kandidátske segmenty
         const countCandidates = () => {
             let total = 0;
             (this.ctx.savedTransfersRef?.current || []).forEach((parent) => {
@@ -4639,18 +4034,16 @@ class TransportGenerator {
             });
             return total;
         };
-    
         const initialCandidateCount = countCandidates();
-
-        // ① POČIATOČNÝ PROGRESS – zavoláme LEN ak máme nenulový počet kandidátov.
-        // Ak je initialCandidateCount === 0, počiatočný progress NEZAVOLÁME,
-        // aby neprepísal hodnotu, ktorú nastavil render (candidateCount z UI).
         if (onProgress && initialCandidateCount > 0) {
             try {
-                onProgress({ remaining: initialCandidateCount, total: initialCandidateCount, processed: 0 });
-            } catch (e) { /* ignore */ }
+                onProgress({
+                    remaining: initialCandidateCount,
+                    total: initialCandidateCount,
+                    processed: 0
+                });
+            } catch (e) {}
         }
-    
         const parentsToUpdate = new Set();
         const directParentsToMarkWalking = new Set();
         (this.ctx.savedTransfersRef?.current || []).forEach((parent) => {
@@ -4682,20 +4075,13 @@ class TransportGenerator {
             });
             if (hasAnyMatchingNonWalkingSegment) parentsToUpdate.add(parent.key);
         });
-    
         if (parentsToUpdate.size === 0) {
-            // Nevoláme onProgress s remaining: 0, processed: 0 – to by v UI
-            // prepísalo počiatočnú hodnotu candidateCount na 0 a tlačidlo by
-            // zobrazilo "Počet presunov, ktoré ostáva priradiť: 0".
-            // Namiesto toho necháme UI zobraziť pôvodnú hodnotu candidateCount.
             window.showGlobalNotification?.('Nenašli sa žiadne presuny, ktoré by zodpovedali pravidlám "peši".', 'info');
             return;
         }
-    
         try {
             let updatedParentsCount = 0;
             const parentKeysArr = [...parentsToUpdate];
-    
             for (let idx = 0; idx < parentKeysArr.length; idx++) {
                 const parentKey = parentKeysArr[idx];
                 const parent = (this.ctx.savedTransfersRef?.current || []).find((s) => s.key === parentKey);
@@ -4743,8 +4129,6 @@ class TransportGenerator {
                     });
                 });
                 updatedParentsCount += 1;
-    
-                // ③ PRIEBEŽNÝ PROGRESS po každom parentovi
                 if (onProgress) {
                     const stillRemaining = countCandidates();
                     try {
@@ -4753,22 +4137,23 @@ class TransportGenerator {
                             total: initialCandidateCount,
                             processed: idx + 1,
                         });
-                    } catch (e) { /* ignore */ }
+                    } catch (e) {}
                 }
             }
-    
             if (onProgress) {
                 try {
-                    onProgress({ remaining: 0, total: initialCandidateCount, processed: parentKeysArr.length });
-                } catch (e) { /* ignore */ }
+                    onProgress({
+                        remaining: 0,
+                        total: initialCandidateCount,
+                        processed: parentKeysArr.length
+                    });
+                } catch (e) {}
             }
-    
             window.showGlobalNotification?.(`Označených ako peši: ${updatedParentsCount} presunov (vrátane častí rozdelených presunov).`, 'success');
         } catch (err) {
             window.showGlobalNotification?.('Nepodarilo sa označiť presuny ako peši.', 'error');
         }
     }
-
     waitForTransfersUpdate(categoryName, timeoutMs = 5000) {
         const cat = cleanCategory(categoryName);
         const startCount = (this.ctx?.savedTransfersRef?.current || []).filter(
@@ -4789,8 +4174,12 @@ class TransportGenerator {
             tick();
         });
     }
-
-    async generateTransfers({ category, meetingPointDayKey = '', isRegen = false, onWalkingProgress = null }) {
+    async generateTransfers({
+        category,
+        meetingPointDayKey = '',
+        isRegen = false,
+        onWalkingProgress = null
+    }) {
         if (!category) {
             window.showGlobalNotification?.('Najprv vyberte kategóriu.', 'error');
             return;
@@ -4799,29 +4188,25 @@ class TransportGenerator {
             window.showGlobalNotification?.('Generátor nie je inicializovaný.', 'error');
             return;
         }
-
         if (this.ctx.meetingPointDayKeyRef) {
             this.ctx.meetingPointDayKeyRef.current = meetingPointDayKey || '';
         }
-
         this.rebuildAndLogTimeline(true, category);
-
         await this.waitForTransfersUpdate(category);
-
         try {
-            await this.setAllWalkingTransfersAsWalking({ category, onProgress: onWalkingProgress });
-        } catch (e) { /* ignore */ }
-
+            await this.setAllWalkingTransfersAsWalking({
+                category,
+                onProgress: onWalkingProgress
+            });
+        } catch (e) {}
         window.showGlobalNotification?.(
-            isRegen
-                ? `Časová os pre kategóriu ${category} bola znova vygenerovaná (dogenerované len chýbajúce).`
-                : `Časová os pre kategóriu ${category} bola vygenerovaná.`,
+            isRegen ?
+            `Časová os pre kategóriu ${category} bola znova vygenerovaná (dogenerované len chýbajúce).` :
+            `Časová os pre kategóriu ${category} bola vygenerovaná.`,
             'success'
         );
     }
 }
-
-// Globálna inštancia
 const generator = new TransportGenerator();
 window.TransportGenerator = generator;
 export default generator;
