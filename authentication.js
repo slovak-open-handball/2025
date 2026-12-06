@@ -682,8 +682,10 @@ const handleAuthState = async () => {
                                     return;
                                 }
                                 if (isHtmlPage() && !isCurrentPagePublic && !hasAccessToPage(userRole, currentPage)) {
-                                    window.location.href = targetPathMyData;
-                                    return;
+                                    if (!(userRole === 'admin' && publicPages.includes(currentPage))) {
+                                        window.location.href = targetPathMyData;
+                                        return;
+                                    }
                                 }                                
                                 if (isCurrentPagePublic && publicPages.includes(currentPage)) {
                                     const isVisible = await checkPageVisibilityForUser(currentPage, userProfileData);
