@@ -1,5 +1,10 @@
 // index.js
-import { doc, onSnapshot, getDoc, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import {
+    doc,
+    onSnapshot,
+    getDoc,
+    collection
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 window.registrationDates = null;
 let timerId = null;
 let countdownIntervalId = null;
@@ -29,15 +34,46 @@ const PREVIEW_HIDE_CSS = `
     }
 `;
 const EXCLUDED_PAGES_FROM_HIDING = ['category-creation'];
-const PAGE_BUTTON_DEFINITIONS = [
-    { id: 'teams-in-groups', label: 'Skupiny', href: 'teams-in-groups' },
-    { id: 'matches',         label: 'Zápasy',  href: 'matches' },
-    { id: 'tables',          label: 'Tabuľky', href: 'tables' },
-    { id: 'teams',           label: 'Tímy',    href: 'teams' },
-    { id: 'catering',        label: 'Stravovanie', href: 'catering' },
-    { id: 'transport',       label: 'Doprava', href: 'transport' },
-    { id: 'statistics',      label: 'Štatistiky', href: 'statistics' },
-    { id: 'map',             label: 'Mapa',    href: 'map' },
+const PAGE_BUTTON_DEFINITIONS = [{
+        id: 'teams-in-groups',
+        label: 'Skupiny',
+        href: 'teams-in-groups'
+    },
+    {
+        id: 'matches',
+        label: 'Zápasy',
+        href: 'matches'
+    },
+    {
+        id: 'tables',
+        label: 'Tabuľky',
+        href: 'tables'
+    },
+    {
+        id: 'teams',
+        label: 'Tímy',
+        href: 'teams'
+    },
+    {
+        id: 'catering',
+        label: 'Stravovanie',
+        href: 'catering'
+    },
+    {
+        id: 'transport',
+        label: 'Doprava',
+        href: 'transport'
+    },
+    {
+        id: 'statistics',
+        label: 'Štatistiky',
+        href: 'statistics'
+    },
+    {
+        id: 'map',
+        label: 'Mapa',
+        href: 'map'
+    },
 ];
 const getButtonColorByRole = (role) => {
     switch (role) {
@@ -290,8 +326,7 @@ const showPagePreviewTooltip = (anchor, href) => {
                     style.textContent = PREVIEW_HIDE_CSS;
                     doc.head.appendChild(style);
                 }
-            } catch (e) {
-            }
+            } catch (e) {}
         });
         wrap.appendChild(iframe);
         document.body.appendChild(tooltip);
@@ -353,9 +388,9 @@ const renderPublicPageButtons = (pagesSnapshot) => {
     }
     container.style.display = 'flex';
     const isLoggedIn = isReallyLoggedIn();
-    const role = isLoggedIn && window.globalUserProfileData
-        ? window.globalUserProfileData.role
-        : null;
+    const role = isLoggedIn && window.globalUserProfileData ?
+        window.globalUserProfileData.role :
+        null;
     const buttonColor = getButtonColorByRole(role);
     const hoverColor = getButtonHoverColorByRole(role);
     visiblePages.forEach(def => {
@@ -620,11 +655,12 @@ const setupRegistrationDataListener = () => {
             updateRegistrationStatusAndButtons();
         }, (error) => {
             anyPagePublic = false;
-            renderPublicPageButtons({ forEach: () => {} });
+            renderPublicPageButtons({
+                forEach: () => {}
+            });
             updateRegistrationStatusAndButtons();
         });
-    } catch (error) {
-    }
+    } catch (error) {}
 };
 const updateRegistrationStatusAndButtons = () => {
     const mainHeader = document.getElementById('header-placeholder')?.querySelector('header');
@@ -650,7 +686,9 @@ window.addEventListener('scroll', () => {
     if (activeTooltip) {
         destroyTooltip();
     }
-}, { passive: true });
+}, {
+    passive: true
+});
 window.addEventListener('resize', () => {
     if (activeTooltip) {
         destroyTooltip();
