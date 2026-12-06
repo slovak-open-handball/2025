@@ -276,7 +276,6 @@ function App() {
             }
             window.dispatchEvent(new Event('categoriesLoaded'));
         }, error => {
-            console.error("Chyba pri načítaní kategórií z Firestore:", error);
             setCategoriesExist(false);
             setCategoriesDataFromFirestore({});
             setNotificationMessage(`Chyba pri načítaní kategórií: ${error.message}`);
@@ -352,12 +351,10 @@ function App() {
         const checkRecaptcha = () => {
             if (window.grecaptcha && window.grecaptcha.render) {
                 window.grecaptcha.ready(() => {
-                    console.log('reCAPTCHA v3 je pripravená');
                     setIsRecaptchaReady(true);
                 });
             } else if (window.grecaptcha && window.grecaptcha.ready) {
                 window.grecaptcha.ready(() => {
-                    console.log('reCAPTCHA v3 je pripravená');
                     setIsRecaptchaReady(true);
                 });
             } else {
@@ -372,7 +369,6 @@ function App() {
             script.async = true;
             script.defer = true;
             script.onload = () => {
-                console.log('reCAPTCHA script načítaný');
                 checkRecaptcha();
             };
             document.head.appendChild(script);
@@ -394,7 +390,6 @@ function App() {
                 ...prevTeamsData
             };
             if (typeof categoryName !== 'string' || categoryName.trim() === '') {
-                console.warn("Pokus o aktualizáciu teamsDataFromPage4 s neplatným názvom kategórie:", categoryName);
                 return prevTeamsData;
             }
             if (!newTeamsData[categoryName]) {
@@ -556,8 +551,6 @@ function App() {
                 transformedCategories[categoryName] = {
                     numberOfTeams: row.teams
                 };
-            } else {
-                console.warn(`register.js: Názov kategórie pre ID ${row.categoryId} sa nenašiel v categoriesDataFromFirestore alebo je neplatný. Kategória bude preskočená.`);
             }
         });
         const newTeamsDataForPage4 = {};
@@ -881,12 +874,10 @@ function App() {
                     isRegisteringRef.current = false;
                     return;
                 }
-                console.log("register.js: Používateľ vytvorený, UID:", user.uid);
                 let retries = 0;
                 const maxRetries = 10;
                 let currentUser = authInstance.currentUser;
                 while (!currentUser && retries < maxRetries) {
-                    console.log(`register.js: Čakám na prihlásenie používateľa (pokus ${retries + 1}/${maxRetries})...`);
                     await new Promise(resolve => setTimeout(resolve, 200));
                     currentUser = authInstance.currentUser;
                     retries++;
@@ -897,13 +888,10 @@ function App() {
                     isRegisteringRef.current = false;
                     return;
                 }
-                console.log("register.js: Používateľ je prihlásený, UID:", currentUser.uid);
                 await new Promise(resolve => setTimeout(resolve, 500));
                 try {
                     await currentUser.getIdToken(true);
-                    console.log("register.js: Token bol aktualizovaný.");
                 } catch (tokenError) {
-                    console.warn("register.js: Chyba pri aktualizácii tokenu:", tokenError);
                 }
             } catch (authError) {
                 let authErrorMessage = 'Chyba pri vytváraní používateľského účtu. Skúste to prosím znova.';
@@ -1056,21 +1044,15 @@ function App() {
                         }
                     });
                 });
-                console.log("register.js: Začínam zápis do Firestore...");
                 await setDoc(userDocRef, userData);
-                console.log("register.js: Zápis do 'users' dokončený.");
                 await new Promise(resolve => setTimeout(resolve, 500));
                 await setDoc(userPrivateDocRef, privateData);
-                console.log("register.js: Zápis do 'usersprivate' dokončený.");
-                console.log("register.js: Všetky dokumenty používateľa boli úspešne vytvorené.");
             } catch (firestoreError) {
                 let firestoreErrorMessage = 'Chyba pri ukladaní údajov. Skontrolujte bezpečnostné pravidlá Firestore.';
                 if (firestoreError.code === 'permission-denied') {
                     firestoreErrorMessage = 'Chyba databázy: Nemáte oprávnenie na zápis. Skontrolujte bezpečnostné pravidlá Firestore.';
-                    console.error("Firestore permission denied:", firestoreError);
                 } else {
                     firestoreErrorMessage = firestoreError.message || firestoreErrorMessage;
-                    console.error("Firestore error:", firestoreError);
                 }
                 dispatchAppNotification(firestoreErrorMessage, 'error');
                 setLoading(false);
@@ -1110,9 +1092,7 @@ function App() {
                     },
                     body: JSON.stringify(payload)
                 });
-                console.log('E-mailová požiadavka odoslaná (status neznámy kvôli no-cors).');
             } catch (emailError) {
-                console.error('Chyba pri odosielaní e-mailovej požiadavky (nemožno potvrdiť, či bol e-mail odoslaný):', emailError);
             }
             await new Promise(resolve => setTimeout(resolve, 200));
             dispatchAppNotification(`Ďakujeme za vašu registráciu na turnaj Slovak Open Handball. Potvrdenie o zaregistrovaní vášho klubu bolo odoslané na e-mailovú adresu ${formData.email}.`, 'success');
@@ -1150,7 +1130,6 @@ function App() {
             }, 20000);
         } catch (globalError) {
             let errorMessage = 'Registrácia zlyhala neočakávanou chybou. Skúste to prosím neskôr.';
-            console.error("register.js: Neočakávaná chyba:", globalError);
             dispatchAppNotification(errorMessage, 'error');
         } finally {
             setLoading(false);
@@ -1572,8 +1551,6 @@ function initializeRegistrationApp() {
         const root = ReactDOM.createRoot(rootElement);
         appInitialized = true;
         root.render(React.createElement(App, null));
-    } else {
-        console.error("register.js: Element s ID 'root' nebol nájdený. React aplikácia nemôže byť renderovaná.");
     }
 }
 window.addEventListener('globalDataUpdated', () => {
