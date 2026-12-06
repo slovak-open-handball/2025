@@ -1,11 +1,20 @@
 // func-redirection.js
-import { collection, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import {
+    collection,
+    getDocs
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 const waitForDb = (timeoutMs = 15000, intervalMs = 200) => {
     return new Promise((resolve, reject) => {
-        if (window.db) { resolve(window.db); return; }
+        if (window.db) {
+            resolve(window.db);
+            return;
+        }
         const startTime = Date.now();
         const onDbInitialized = () => {
-            if (window.db) { cleanup(); resolve(window.db); }
+            if (window.db) {
+                cleanup();
+                resolve(window.db);
+            }
         };
         const cleanup = () => {
             window.removeEventListener("dbInitialized", onDbInitialized);
@@ -14,7 +23,11 @@ const waitForDb = (timeoutMs = 15000, intervalMs = 200) => {
         };
         window.addEventListener("dbInitialized", onDbInitialized);
         const intervalId = setInterval(() => {
-            if (window.db) { cleanup(); resolve(window.db); return; }
+            if (window.db) {
+                cleanup();
+                resolve(window.db);
+                return;
+            }
             if (Date.now() - startTime > timeoutMs) {
                 cleanup();
                 reject(new Error("Timeout: window.db nebola inicializovaná do " + timeoutMs + " ms."));
@@ -173,8 +186,11 @@ const findCategoryFromGroupTableHeader = (element, rootElement) => {
 };
 const decodeFromURL = (text) => {
     if (!text) return '';
-    try { return decodeURIComponent(text).replace(/-/g, ' '); }
-    catch (e) { return text.replace(/-/g, ' '); }
+    try {
+        return decodeURIComponent(text).replace(/-/g, ' ');
+    } catch (e) {
+        return text.replace(/-/g, ' ');
+    }
 };
 const findCategoryFromUrlHash = () => {
     try {
@@ -347,8 +363,7 @@ const makeTeamNamesClickable = () => {
     const rootElement = document.getElementById("root") || document.body;
     const walker = document.createTreeWalker(
         rootElement,
-        NodeFilter.SHOW_TEXT,
-        {
+        NodeFilter.SHOW_TEXT, {
             acceptNode: (node) => {
                 if (!node.nodeValue || !node.nodeValue.trim()) {
                     return NodeFilter.FILTER_REJECT;
@@ -382,7 +397,10 @@ const makeTeamNamesClickable = () => {
             const matchedName = match[0];
             const matchIndex = match.index;
             if (matchIndex > lastIndex) {
-                parts.push({ type: "text", value: text.slice(lastIndex, matchIndex) });
+                parts.push({
+                    type: "text",
+                    value: text.slice(lastIndex, matchIndex)
+                });
             }
             const contextCategory = findCategoryContextForElement(
                 textNode.parentNode,
@@ -390,11 +408,18 @@ const makeTeamNamesClickable = () => {
                 matchedName
             );
             const url = getTeamUrlForContext(matchedName, contextCategory);
-            parts.push({ type: "link", value: matchedName, url });
+            parts.push({
+                type: "link",
+                value: matchedName,
+                url
+            });
             lastIndex = matchIndex + matchedName.length;
         }
         if (lastIndex < text.length) {
-            parts.push({ type: "text", value: text.slice(lastIndex) });
+            parts.push({
+                type: "text",
+                value: text.slice(lastIndex)
+            });
         }
         if (parts.length === 0) return;
         const fragment = document.createDocumentFragment();
@@ -563,8 +588,9 @@ export const loadAllTeamsFromUsers = async () => {
         });
         await buildVariantNameMap();
         const runLinkification = () => {
-            try { makeTeamNamesClickable(); }
-            catch (e) { }
+            try {
+                makeTeamNamesClickable();
+            } catch (e) {}
         };
         runLinkification();
         setTimeout(runLinkification, 500);
@@ -588,7 +614,12 @@ export const loadAllTeamsFromUsers = async () => {
             clearTimeout(window.__teamLinkifyHashTimer);
             window.__teamLinkifyHashTimer = setTimeout(runLinkification, 300);
         });
-        return { teamsByCategory, flatList, totalTeams, totalUsers };
+        return {
+            teamsByCategory,
+            flatList,
+            totalTeams,
+            totalUsers
+        };
     } catch (error) {
         return null;
     }
