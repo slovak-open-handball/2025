@@ -2310,7 +2310,7 @@ const MatchTimer = React.forwardRef(({
                     startedAt: null,
                     pausedAt: Timestamp.now(),
                     updatedAt: Timestamp.now()
-                }).catch(console.error);
+                }).catch(() => {});
             }
             if (onTimeUpdate) onTimeUpdate({
                 totalSeconds: clamped,
