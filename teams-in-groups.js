@@ -1,55 +1,72 @@
+// teams-in-groups.js
 import React from "https://esm.sh/react@18.2.0";
 import ReactDOM from "https://esm.sh/react-dom@18.2.0";
-import { doc, getDoc, onSnapshot, updateDoc, collection, Timestamp, query, getDocs, setDoc, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-const { useState, useEffect, useRef } = React;
+import {
+    doc,
+    getDoc,
+    onSnapshot,
+    updateDoc,
+    collection,
+    Timestamp,
+    query,
+    getDocs,
+    setDoc,
+    addDoc,
+    serverTimestamp
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import {
+    onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+const {
+    useState,
+    useEffect,
+    useRef
+} = React;
 const SUPERSTRUCTURE_TEAMS_DOC_PATH = 'settings/superstructureGroups';
 const listeners = new Set();
-
-// Nový komponent – stabilná notifikácia
-// Stabilná notifikácia cez portál
 const NotificationPortal = () => {
-  const [notification, setNotification] = React.useState(null);
-  useEffect(() => {
-    let timer;
-    const unsubscribe = subscribe((notif) => {
-      setNotification(notif);
-      clearTimeout(timer); // Vymaž predchádzajúci timer
-      timer = setTimeout(() => setNotification(null), 5000);
-    });
-    
-    return () => {
-      unsubscribe();
-      clearTimeout(timer);
-    };
-  }, []);
-  if (!notification) return null;
-  // Farby pozadia podľa typu
-  const typeClasses = {
-    success: 'bg-green-600',
-    error: 'bg-red-600',
-    info: 'bg-blue-600',
-    default: 'bg-gray-700'
-  }[notification.type || 'default'];
-  return ReactDOM.createPortal(
-    React.createElement(
-      'div',
-      {
-        key: notification.id,
-        className: `fixed top-4 left-1/2 -translate-x-1/2 px-6 py-3 rounded-lg shadow-2xl text-white text-center z-[9999] transition-all duration-400 ease-in-out opacity-100 scale-100 translate-y-0 ${typeClasses}`
-      },
-      notification.message
-    ),
-    document.body
-  );
+    const [notification, setNotification] = React.useState(null);
+    useEffect(() => {
+        let timer;
+        const unsubscribe = subscribe((notif) => {
+            setNotification(notif);
+            clearTimeout(timer);
+            timer = setTimeout(() => setNotification(null), 5000);
+        });
+        return () => {
+            unsubscribe();
+            clearTimeout(timer);
+        };
+    }, []);
+    if (!notification) return null;
+    const typeClasses = {
+        success: 'bg-green-600',
+        error: 'bg-red-600',
+        info: 'bg-blue-600',
+        default: 'bg-gray-700'
+    } [notification.type || 'default'];
+    return ReactDOM.createPortal(
+        React.createElement(
+            'div', {
+                key: notification.id,
+                className: `fixed top-4 left-1/2 -translate-x-1/2 px-6 py-3 rounded-lg shadow-2xl text-white text-center z-[9999] transition-all duration-400 ease-in-out opacity-100 scale-100 translate-y-0 ${typeClasses}`
+            },
+            notification.message
+        ),
+        document.body
+    );
 };
 export const notify = (message, type = 'info') => {
-  const id = Date.now() + Math.random();
-  listeners.forEach(cb => cb({ id, message, type }));
+    const id = Date.now() + Math.random();
+    listeners.forEach(cb => cb({
+        id,
+        message,
+        type
+    }));
 };
 export const subscribe = (cb) => {
-  listeners.add(cb);
-  return () => listeners.delete(cb);
+    listeners.add(cb);
+    return () => listeners.delete(cb);
 };
 const AddTeamsGroupApp = (props) => {
     const teamsWithoutGroupRef = React.useRef(null);
@@ -69,76 +86,53 @@ const AddTeamsGroupApp = (props) => {
     const [hasNotifiedMapping, setHasNotifiedMapping] = useState(false);
     const prevAllTeamsLengthRef = useRef(0);
     const [isSwapping, setIsSwapping] = useState(false);
-    
-    // NOVÝ STAV: Sledovanie zápasov
     const [matchesData, setMatchesData] = useState([]);
-
     const [accommodations, setAccommodations] = useState([]);
     const [teamAccommodations, setTeamAccommodations] = useState(new Map());
-
     const handleSwapTeams = async (teamToSwap, targetGroupName, targetTeamName) => {
         if (!window.db || !teamToSwap || !targetTeamName) return;
-        
         setIsSwapping(true);
-        
         try {
             const categoryName = teamToSwap.category;
             const sourceGroupName = teamToSwap.groupName;
-            
-            // Nájdeme cieľový tím
-            const targetTeam = allTeams.find(t => 
-                t.category === categoryName && 
-                t.groupName === targetGroupName && 
+            const targetTeam = allTeams.find(t =>
+                t.category === categoryName &&
+                t.groupName === targetGroupName &&
                 t.teamName === targetTeamName
             );
-            
             if (!targetTeam) {
                 notify("Cieľový tím sa nenašiel.", "error");
                 return;
             }
-            
-            // Zistíme, či ide o výmenu v rovnakej skupine
             const isSameGroup = sourceGroupName === targetGroupName;
-            
-            // Výmena v ROVNAKEJ skupine - tímy môžu byť od rôznych používateľov
             if (isSameGroup) {
-                // SUPERSTRUCTURE TÍMY (globálne)
                 if (teamToSwap.isSuperstructureTeam && targetTeam.isSuperstructureTeam) {
                     const superstructureDocRef = doc(window.db, ...SUPERSTRUCTURE_TEAMS_DOC_PATH.split('/'));
                     const docSnap = await getDoc(superstructureDocRef);
                     const data = docSnap.exists() ? docSnap.data() : {};
-                    
                     let teams = [...(data[categoryName] || [])];
-                    
                     const sourceIndex = teams.findIndex(t => t.id === teamToSwap.id);
                     const targetIndex = teams.findIndex(t => t.id === targetTeam.id);
-                    
                     if (sourceIndex === -1 || targetIndex === -1) {
                         notify("Jeden z tímov sa nenašiel.", "error");
                         return;
                     }
-                    
                     const sourceOrder = teams[sourceIndex].order;
                     const targetOrder = teams[targetIndex].order;
-                    
-                    // VYMENÍME LEN PORADOVÉ ČÍSLA
                     const newSourceTeam = {
                         ...teams[sourceIndex],
                         order: teams[targetIndex].order
                     };
-                    
                     const newTargetTeam = {
                         ...teams[targetIndex],
                         order: teams[sourceIndex].order
                     };
-                    
                     const newTeams = [...teams];
                     newTeams[sourceIndex] = newSourceTeam;
                     newTeams[targetIndex] = newTargetTeam;
-                    
-                    await updateDoc(superstructureDocRef, { [categoryName]: newTeams });
-                    
-                    // PRIDANÁ NOTIFIKÁCIA PRE VÝMENU V ROVNAKEJ SKUPINE
+                    await updateDoc(superstructureDocRef, {
+                        [categoryName]: newTeams
+                    });
                     const swapMessage = `Výmena poradia tímov v kategórii ${categoryName} v skupine ${sourceGroupName}: '${sourceOrder}. ${teamToSwap.teamName}' ↔ '${targetOrder}. ${targetTeam.teamName}'`;
                     await createTeamAssignmentNotification('swap_teams_same_group', {
                         id: teamToSwap.id,
@@ -152,48 +146,35 @@ const AddTeamsGroupApp = (props) => {
                         targetNewOrder: sourceOrder,
                         message: swapMessage
                     });
-                    
                     notify(`Výmena poradia tímov v kategórii ${categoryName} v rovnakej skupine ${sourceGroupName}: '${sourceOrder}. ${teamToSwap.teamName}' ↔ '${targetOrder}. ${targetTeam.teamName}'`, "success");
-                }
-                // POUŽÍVATEĽSKÉ TÍMY - môžu byť od ROVNAKÉHO alebo RÔZNYCH používateľov
-                else if (!teamToSwap.isSuperstructureTeam && !targetTeam.isSuperstructureTeam) {
-                    
-                    // Ak sú tímy od ROVNAKÉHO používateľa
+                } else if (!teamToSwap.isSuperstructureTeam && !targetTeam.isSuperstructureTeam) {
                     if (teamToSwap.uid === targetTeam.uid) {
                         const userRef = doc(window.db, 'users', teamToSwap.uid);
                         const userSnap = await getDoc(userRef);
                         const userData = userSnap.data();
-                        
                         let teams = [...(userData.teams?.[categoryName] || [])];
-                        
                         const sourceIndex = teams.findIndex(t => t.id === teamToSwap.id);
                         const targetIndex = teams.findIndex(t => t.id === targetTeam.id);
-                        
                         if (sourceIndex === -1 || targetIndex === -1) {
                             notify("Jeden z tímov sa nenašiel.", "error");
                             return;
                         }
-                        
                         const sourceOrder = teams[sourceIndex].order;
                         const targetOrder = teams[targetIndex].order;
-                        
                         const newSourceTeam = {
                             ...teams[sourceIndex],
                             order: teams[targetIndex].order
                         };
-                        
                         const newTargetTeam = {
                             ...teams[targetIndex],
                             order: teams[sourceIndex].order
                         };
-                        
                         const newTeams = [...teams];
                         newTeams[sourceIndex] = newSourceTeam;
                         newTeams[targetIndex] = newTargetTeam;
-                        
-                        await updateDoc(userRef, { [`teams.${categoryName}`]: newTeams });
-                        
-                        // PRIDANÁ NOTIFIKÁCIA PRE VÝMENU V ROVNAKEJ SKUPINE (rovnaký používateľ)
+                        await updateDoc(userRef, {
+                            [`teams.${categoryName}`]: newTeams
+                        });
                         const swapMessage = `Výmena poradia tímov v kategórii ${categoryName} v skupine ${sourceGroupName}: '${sourceOrder}. ${teamToSwap.teamName}' ↔ '${targetOrder}. ${targetTeam.teamName}'`;
                         await createTeamAssignmentNotification('swap_teams_same_group_user', {
                             id: teamToSwap.id,
@@ -208,64 +189,50 @@ const AddTeamsGroupApp = (props) => {
                             uid: teamToSwap.uid,
                             message: swapMessage
                         });
-                        
                         notify(`Poradia boli vymenené v skupine ${sourceGroupName}: ${teamToSwap.teamName} (${sourceOrder} → ${targetOrder}), ${targetTeam.teamName} (${targetOrder} → ${sourceOrder})`, "success");
-                    }
-                    // Ak sú tímy od RÔZNYCH používateľov
-                    else {
+                    } else {
                         const sourceUserRef = doc(window.db, 'users', teamToSwap.uid);
                         const targetUserRef = doc(window.db, 'users', targetTeam.uid);
-                        
                         const [sourceUserSnap, targetUserSnap] = await Promise.all([
                             getDoc(sourceUserRef),
                             getDoc(targetUserRef)
                         ]);
-                        
                         if (!sourceUserSnap.exists() || !targetUserSnap.exists()) {
                             notify("Jeden z používateľov už neexistuje.", "error");
                             return;
                         }
-                        
                         let sourceUserData = sourceUserSnap.data();
                         let targetUserData = targetUserSnap.data();
-                        
                         let sourceTeams = [...(sourceUserData.teams?.[categoryName] || [])];
                         let targetTeams = [...(targetUserData.teams?.[categoryName] || [])];
-                        
                         const sourceIndex = sourceTeams.findIndex(t => t.id === teamToSwap.id);
                         const targetIndex = targetTeams.findIndex(t => t.id === targetTeam.id);
-                        
                         if (sourceIndex === -1 || targetIndex === -1) {
                             notify("Jeden z tímov sa nenašiel.", "error");
                             return;
                         }
-                        
-                        // ULOŽÍME SI PÔVODNÉ PORADOVÉ ČÍSLA
                         const sourceOrder = sourceTeams[sourceIndex].order;
                         const targetOrder = targetTeams[targetIndex].order;
-                        
-                        // VYMENÍME LEN PORADOVÉ ČÍSLA (skupiny zostávajú rovnaké)
                         const newSourceTeam = {
                             ...sourceTeams[sourceIndex],
                             order: targetOrder
                         };
-                        
                         const newTargetTeam = {
                             ...targetTeams[targetIndex],
                             order: sourceOrder
                         };
-                        
                         const newSourceTeams = [...sourceTeams];
                         const newTargetTeams = [...targetTeams];
                         newSourceTeams[sourceIndex] = newSourceTeam;
                         newTargetTeams[targetIndex] = newTargetTeam;
-                        
                         await Promise.all([
-                            updateDoc(sourceUserRef, { [`teams.${categoryName}`]: newSourceTeams }),
-                            updateDoc(targetUserRef, { [`teams.${categoryName}`]: newTargetTeams })
+                            updateDoc(sourceUserRef, {
+                                [`teams.${categoryName}`]: newSourceTeams
+                            }),
+                            updateDoc(targetUserRef, {
+                                [`teams.${categoryName}`]: newTargetTeams
+                            })
                         ]);
-                        
-                        // PRIDANÁ NOTIFIKÁCIA PRE VÝMENU V ROVNAKEJ SKUPINE (rôzni používatelia)
                         const swapMessage = `Výmena poradia tímov v kategórii ${categoryName} v skupine ${sourceGroupName}: '${sourceOrder}. ${teamToSwap.teamName}' ↔ '${targetOrder}. ${targetTeam.teamName}'`;
                         await createTeamAssignmentNotification('swap_teams_same_group_cross_user', {
                             id: teamToSwap.id,
@@ -281,54 +248,41 @@ const AddTeamsGroupApp = (props) => {
                             targetUid: targetTeam.uid,
                             message: swapMessage
                         });
-                        
                         notify(`Poradia boli vymenené v skupine ${sourceGroupName} medzi tímami rôznych používateľov: ${teamToSwap.teamName} (${sourceOrder} → ${targetOrder}), ${targetTeam.teamName} (${targetOrder} → ${sourceOrder})`, "success");
                     }
                 }
-            }
-            // Výmena medzi RÔZNYMI skupinami
-            else {
-                // SUPERSTRUCTURE TÍMY
+            } else {
                 if (teamToSwap.isSuperstructureTeam && targetTeam.isSuperstructureTeam) {
                     const superstructureDocRef = doc(window.db, ...SUPERSTRUCTURE_TEAMS_DOC_PATH.split('/'));
                     const docSnap = await getDoc(superstructureDocRef);
                     const data = docSnap.exists() ? docSnap.data() : {};
-                    
                     let teams = [...(data[categoryName] || [])];
-                    
                     const sourceIndex = teams.findIndex(t => t.id === teamToSwap.id);
                     const targetIndex = teams.findIndex(t => t.id === targetTeam.id);
-                    
                     if (sourceIndex === -1 || targetIndex === -1) {
                         notify("Jeden z tímov sa nenašiel.", "error");
                         return;
                     }
-                    
-                    // ULOŽÍME SI PÔVODNÉ HODNOTY
                     const sourceOrder = teams[sourceIndex].order;
                     const targetOrder = teams[targetIndex].order;
                     const sourceGroup = teams[sourceIndex].groupName;
                     const targetGroup = teams[targetIndex].groupName;
-                    
-                    // VYTVORÍME NOVÉ OBJEKTY S VYMENENÝMI SKUPINAMI A PORADIAMI
                     const newSourceTeam = {
                         ...teams[sourceIndex],
                         groupName: targetGroup,
                         order: targetOrder
                     };
-                    
                     const newTargetTeam = {
                         ...teams[targetIndex],
                         groupName: sourceGroup,
                         order: sourceOrder
                     };
-                    
                     const newTeams = [...teams];
                     newTeams[sourceIndex] = newSourceTeam;
                     newTeams[targetIndex] = newTargetTeam;
-                    
-                    await updateDoc(superstructureDocRef, { [categoryName]: newTeams });
-                    
+                    await updateDoc(superstructureDocRef, {
+                        [categoryName]: newTeams
+                    });
                     const swapMessage = `Výmena tímov v kategórii ${categoryName}: '${sourceGroup} ${sourceOrder}. ${teamToSwap.teamName}' ↔ '${targetGroup} ${targetOrder}. ${targetTeam.teamName}'`;
                     await createTeamAssignmentNotification('swap_teams', {
                         id: teamToSwap.id,
@@ -340,50 +294,38 @@ const AddTeamsGroupApp = (props) => {
                         oldOrder: sourceOrder,
                         message: swapMessage
                     });
-                    
                     notify(`Tímy boli vymenené v kategórii ${categoryName}: ${sourceGroup} ${sourceOrder}. ${teamToSwap.teamName}' ↔ '${targetGroup} ${targetOrder}. ${targetTeam.teamName}`, "success");
-                } 
-                // POUŽÍVATEĽSKÉ TÍMY
-                else if (!teamToSwap.isSuperstructureTeam && !targetTeam.isSuperstructureTeam && teamToSwap.uid === targetTeam.uid) {
+                } else if (!teamToSwap.isSuperstructureTeam && !targetTeam.isSuperstructureTeam && teamToSwap.uid === targetTeam.uid) {
                     const userRef = doc(window.db, 'users', teamToSwap.uid);
                     const userSnap = await getDoc(userRef);
                     const userData = userSnap.data();
-                    
                     let teams = [...(userData.teams?.[categoryName] || [])];
-                    
                     const sourceIndex = teams.findIndex(t => t.id === teamToSwap.id);
                     const targetIndex = teams.findIndex(t => t.id === targetTeam.id);
-                    
                     if (sourceIndex === -1 || targetIndex === -1) {
                         notify("Jeden z tímov sa nenašiel.", "error");
                         return;
                     }
-                    
-                    // ULOŽÍME SI PÔVODNÉ HODNOTY
                     const sourceOrder = teams[sourceIndex].order;
                     const targetOrder = teams[targetIndex].order;
                     const sourceGroup = teams[sourceIndex].groupName;
                     const targetGroup = teams[targetIndex].groupName;
-                    
-                    // VYTVORÍME NOVÉ OBJEKTY S VYMENENÝMI SKUPINAMI A PORADIAMI
                     const newSourceTeam = {
                         ...teams[sourceIndex],
                         groupName: targetGroup,
                         order: targetOrder
                     };
-                    
                     const newTargetTeam = {
                         ...teams[targetIndex],
                         groupName: sourceGroup,
                         order: sourceOrder
                     };
-                    
                     const newTeams = [...teams];
                     newTeams[sourceIndex] = newSourceTeam;
                     newTeams[targetIndex] = newTargetTeam;
-                    
-                    await updateDoc(userRef, { [`teams.${categoryName}`]: newTeams });
-                    
+                    await updateDoc(userRef, {
+                        [`teams.${categoryName}`]: newTeams
+                    });
                     const swapMessage = `Výmena tímov v kategórii ${categoryName}: '${sourceGroup} ${sourceOrder}. ${teamToSwap.teamName}' ↔ '${targetGroup} ${targetOrder}. ${targetTeam.teamName}'`;
                     await createTeamAssignmentNotification('swap_teams', {
                         id: teamToSwap.id,
@@ -395,66 +337,54 @@ const AddTeamsGroupApp = (props) => {
                         oldOrder: sourceOrder,
                         message: swapMessage
                     });
-                    
                     notify(`Tímy boli vymenené v kategórii ${categoryName}: ${sourceGroup} ${sourceOrder}. ${teamToSwap.teamName}' ↔ '${targetGroup} ${targetOrder}. ${targetTeam.teamName}`, "success");
                 } else if (!teamToSwap.isSuperstructureTeam && !targetTeam.isSuperstructureTeam && teamToSwap.uid !== targetTeam.uid) {
-                    // Tímy od RÔZNYCH používateľov
                     const sourceUserRef = doc(window.db, 'users', teamToSwap.uid);
                     const targetUserRef = doc(window.db, 'users', targetTeam.uid);
-                    
                     const [sourceUserSnap, targetUserSnap] = await Promise.all([
                         getDoc(sourceUserRef),
                         getDoc(targetUserRef)
                     ]);
-                    
                     if (!sourceUserSnap.exists() || !targetUserSnap.exists()) {
                         notify("Jeden z používateľov už neexistuje.", "error");
                         return;
                     }
-                    
                     let sourceUserData = sourceUserSnap.data();
                     let targetUserData = targetUserSnap.data();
-                    
                     let sourceTeams = [...(sourceUserData.teams?.[categoryName] || [])];
                     let targetTeams = [...(targetUserData.teams?.[categoryName] || [])];
-                    
                     const sourceIndex = sourceTeams.findIndex(t => t.id === teamToSwap.id);
                     const targetIndex = targetTeams.findIndex(t => t.id === targetTeam.id);
-                    
                     if (sourceIndex === -1 || targetIndex === -1) {
                         notify("Jeden z tímov sa nenašiel.", "error");
                         return;
                     }
-                    
-                    // ULOŽÍME SI PÔVODNÉ HODNOTY
                     const sourceOrder = sourceTeams[sourceIndex].order;
                     const targetOrder = targetTeams[targetIndex].order;
                     const sourceGroup = sourceTeams[sourceIndex].groupName;
                     const targetGroup = targetTeams[targetIndex].groupName;
-                    
-                    // VYTVORÍME NOVÉ OBJEKTY S VYMENENÝMI SKUPINAMI A PORADIAMI
                     const newSourceTeam = {
                         ...sourceTeams[sourceIndex],
                         groupName: targetGroup,
                         order: targetOrder
                     };
-                    
                     const newTargetTeam = {
                         ...targetTeams[targetIndex],
                         groupName: sourceGroup,
                         order: sourceOrder
                     };
-                    
                     const newSourceTeams = [...sourceTeams];
                     const newTargetTeams = [...targetTeams];
                     newSourceTeams[sourceIndex] = newSourceTeam;
                     newTargetTeams[targetIndex] = newTargetTeam;
-                    
                     await Promise.all([
-                        updateDoc(sourceUserRef, { [`teams.${categoryName}`]: newSourceTeams }),
-                        updateDoc(targetUserRef, { [`teams.${categoryName}`]: newTargetTeams })
+                        updateDoc(sourceUserRef, {
+                            [`teams.${categoryName}`]: newSourceTeams
+                        }),
+                        updateDoc(targetUserRef, {
+                            [`teams.${categoryName}`]: newTargetTeams
+                        })
                     ]);
-                    
                     const swapMessage = `Výmena tímov v kategórii ${categoryName}: '${sourceGroup} ${sourceOrder}. ${teamToSwap.teamName}' ↔ '${targetGroup} ${targetOrder}. ${targetTeam.teamName}'`;
                     await createTeamAssignmentNotification('swap_teams', {
                         id: teamToSwap.id,
@@ -466,15 +396,12 @@ const AddTeamsGroupApp = (props) => {
                         oldOrder: sourceOrder,
                         message: swapMessage
                     });
-                    
                     notify(`Tímy boli vymenené v kategórii ${categoryName}: ${sourceGroup} ${sourceOrder}. ${teamToSwap.teamName}' ↔ '${targetGroup} ${targetOrder}. ${targetTeam.teamName}`, "success");
                 } else {
                     notify("Nie je možné vymeniť tím medzi superstructure a používateľským tímom.", "error");
                     return;
                 }
             }
-            
-            // AKTUALIZÁCIA UI - dôležité pre oba prípady
             setTimeout(() => {
                 setAllTeams(prev => [...prev]);
                 if (window.matchTracker && typeof window.matchTracker.refreshTeamNameMappings === 'function') {
@@ -487,62 +414,40 @@ const AddTeamsGroupApp = (props) => {
             setIsSwapping(false);
         }
     };
-
     const teamExistsInBasicGroup = (teamName, categoryName, currentGroupName) => {
         if (!teamName || !categoryName || !currentGroupName) return false;
-    
-        // Odstránime názov kategórie z názvu tímu (ak existuje)
         let teamNameWithoutCategory = teamName;
         if (categoryName && teamName.startsWith(categoryName + ' ')) {
             teamNameWithoutCategory = teamName.substring(categoryName.length + 1).trim();
         } else {
             teamNameWithoutCategory = teamName;
         }
-    
-        // Extrahujeme číselnú časť a písmeno z názvu tímu
-        // Hľadáme vzor: číslo + písmeno na KONCI reťazca (napr. "3E" v "U12 CH 3E")
         const match = teamNameWithoutCategory.match(/(\d+)([A-ZÁÄČĎÉÍĽĹŇÓÔŘŔŠŤÚŮÝŽ])$/);
-        
         if (!match) {
             return false;
         }
-    
         const teamNumber = match[1];
         const teamLetter = match[2];
-    
-        // Nájdeme ID kategórie podľa názvu
         const categoryId = Object.keys(categoryIdToNameMap).find(id => categoryIdToNameMap[id] === categoryName);
-        
         if (!categoryId) {
             return false;
         }
-    
-        // Získame všetky skupiny v tejto kategórii
         const groupsInCategory = allGroupsByCategoryId[categoryId] || [];
-    
-        // Nájdeme skupinu, ktorá končí na teamLetter (napr. "Skupina E")
         const targetGroup = groupsInCategory.find(g => g.name.slice(-1) === teamLetter);
-        
         if (!targetGroup) {
             return false;
-        }    
-    
-        // Nájdeme všetky tímy v cieľovej skupine
-        const teamsInTargetGroup = allTeams.filter(t => 
-            t.category === categoryName && 
+        }
+        const teamsInTargetGroup = allTeams.filter(t =>
+            t.category === categoryName &&
             t.groupName === targetGroup.name
         );
-      
-        // Skontrolujeme, či existuje tím s order = teamNumber
         const teamExists = teamsInTargetGroup.some(t => t.order === parseInt(teamNumber, 10));
-    
         if (teamExists) {
             return true;
         } else {
             return false;
         }
     };
-  
     const handleDeleteGap = async (categoryName, groupName, gapPosition) => {
         if (!window.db || !categoryName || !groupName || gapPosition == null) return;
         const trimmedGroup = (groupName || "").trim();
@@ -550,13 +455,12 @@ const AddTeamsGroupApp = (props) => {
             const categoryId = Object.keys(categoryIdToNameMap).find(
                 id => categoryIdToNameMap[id] === categoryName
             );
-            const groupInfo = categoryId && allGroupsByCategoryId[categoryId]
-                ? allGroupsByCategoryId[categoryId].find(g => g.name.trim() === trimmedGroup)
-                : null;
+            const groupInfo = categoryId && allGroupsByCategoryId[categoryId] ?
+                allGroupsByCategoryId[categoryId].find(g => g.name.trim() === trimmedGroup) :
+                null;
             const isSuperstructureGroup = groupInfo?.type === 'nadstavbová skupina';
             let affectedCount = 0;
             if (isSuperstructureGroup) {
-                // Nadstavbová skupina – settings/superstructureGroups
                 const docRef = doc(window.db, ...SUPERSTRUCTURE_TEAMS_DOC_PATH.split('/'));
                 const snap = await getDoc(docRef);
                 if (!snap.exists()) {
@@ -572,19 +476,16 @@ const AddTeamsGroupApp = (props) => {
                     notify(`V nadstavbovej skupine „${trimmedGroup}“ neboli nájdené žiadne tímy.`, "info");
                     return;
                 }
-                // Získame tímy, ktoré treba posunúť (order > gapPosition)
                 const teamsToShift = inGroup
                     .filter(t => typeof t.order === 'number' && t.order > gapPosition)
                     .sort((a, b) => (a.order || 0) - (b.order || 0));
                 affectedCount = teamsToShift.length;
-                // Pre každý tím spustíme logiku manuálnej zmeny poradia
                 for (const team of teamsToShift) {
                     const newOrder = (team.order || 0) - 1;
-                    // Tu simulujeme to, čo robí ceruzka/editácia
-                    // Predpokladáme, že máš nejakú funkciu na zmenu poradia
-                    // Ak nemáš samostatnú funkciu, použijeme podobnú logiku ako v handleUpdateAnyTeam
-                    const updatedTeam = { ...team, order: newOrder };
-                    // Aktualizujeme tím v poli
+                    const updatedTeam = {
+                        ...team,
+                        order: newOrder
+                    };
                     const teamIndex = teams.findIndex(t =>
                         t.teamName === team.teamName &&
                         (t.id && team.id ? t.id === team.id : true)
@@ -592,7 +493,6 @@ const AddTeamsGroupApp = (props) => {
                     if (teamIndex !== -1) {
                         teams[teamIndex] = updatedTeam;
                     }
-                    // Vytvoríme notifikáciu ako pri zmene poradia
                     await createTeamAssignmentNotification('change_order_global', {
                         id: team.id,
                         teamName: team.teamName,
@@ -603,11 +503,11 @@ const AddTeamsGroupApp = (props) => {
                     });
                 }
                 try {
-                    await updateDoc(docRef, { [categoryName]: teams });
-                } catch (err) {
-                }
+                    await updateDoc(docRef, {
+                        [categoryName]: teams
+                    });
+                } catch (err) {}
             } else {
-                // Základné skupiny – používatelia
                 const usersSnap = await getDocs(collection(window.db, "users"));
                 for (const userDoc of usersSnap.docs) {
                     const userData = userDoc.data();
@@ -617,16 +517,13 @@ const AddTeamsGroupApp = (props) => {
                         t.groupName && t.groupName.trim() === trimmedGroup
                     );
                     if (inGroup.length === 0) continue;
-                    // Tímy na posunutie
                     const teamsToShift = inGroup
                         .filter(t => typeof t.order === 'number' && t.order > gapPosition)
                         .sort((a, b) => (a.order || 0) - (b.order || 0));
                     if (teamsToShift.length === 0) continue;
                     affectedCount += teamsToShift.length;
-                    // Pre každý tím posunieme order o -1 a uložíme
                     for (const team of teamsToShift) {
                         const newOrder = (team.order || 0) - 1;
-                        // Nájdeme index v poli používateľa
                         const teamIndex = teamsInCategory.findIndex(t =>
                             t.teamName === team.teamName &&
                             (t.order ?? null) === (team.order ?? null)
@@ -636,7 +533,6 @@ const AddTeamsGroupApp = (props) => {
                                 ...teamsInCategory[teamIndex],
                                 order: newOrder
                             };
-                            // Notifikácia ako pri manuálnej zmene
                             await createTeamAssignmentNotification('change_order_user', {
                                 id: team.id,
                                 teamName: team.teamName,
@@ -647,17 +543,14 @@ const AddTeamsGroupApp = (props) => {
                             });
                         }
                     }
-                    // Uložíme aktualizované pole pre tohto používateľa
                     try {
                         const userRef = doc(window.db, "users", userDoc.id);
                         await updateDoc(userRef, {
                             [`teams.${categoryName}`]: teamsInCategory
                         });
-                    } catch (err) {
-                    }
+                    } catch (err) {}
                 }
             }
-            // Finálna notifikácia
             if (affectedCount > 0) {
                 notify(
                     `Voľné miesto na pozícii ${gapPosition} v skupine „${trimmedGroup}“ (${categoryName}) bolo odstránené. Posunulo sa ${affectedCount} tímov (ako pri manuálnej editácii).`,
@@ -670,24 +563,18 @@ const AddTeamsGroupApp = (props) => {
             notify("Nepodarilo sa odstrániť voľné miesto v poradí.", "error");
         }
     };
-      
     const createTeamAssignmentNotification = async (action, team) => {
         if (!window.db) return;
-    
         let message = '';
         let category = team.category || '?';
         let group = team.groupName || 'bez skupiny';
         let teamName = team.teamName || 'Neznámy tím';
-    
-        // UPRAVENÉ: Ak už máme správu v dátach, použijeme ju
         if (team.message) {
             message = team.message;
         } else {
-            // Pôvodná logika pre spätnú kompatibilitu
-            let orderText = (team.order != null && group !== 'bez skupiny')
-                ? ` (poradie: ${team.order})`
-                : '';
-    
+            let orderText = (team.order != null && group !== 'bez skupiny') ?
+                ` (poradie: ${team.order})` :
+                '';
             switch (action) {
                 case 'assign_global':
                     message = `Pre tím ${teamName} zmena: Skupina z 'bez skupiny' na '${group} (poradie: ${team.newOrder})'`;
@@ -723,7 +610,6 @@ const AddTeamsGroupApp = (props) => {
                     message = `zmena tímu ${teamName} (${action})`;
             }
         }
-    
         try {
             const notificationsRef = collection(window.db, 'notifications');
             await addDoc(notificationsRef, {
@@ -740,51 +626,41 @@ const AddTeamsGroupApp = (props) => {
                 oldOrder: team.oldOrder || null,
                 newOrder: team.newOrder || team.order || null
             });
-        } catch (err) {
-        }
+        } catch (err) {}
     };
-
-    useEffect(() => {    
-      if (allTeams.length > 0) {
-          setTimeout(() => {
-              setAllTeams(prevTeams => [...prevTeams]);
-              
-              if (window.matchTracker && typeof window.matchTracker.refreshTeamNameMappings === 'function') {
-                  window.matchTracker.refreshTeamNameMappings();
-              }
-          }, 50);
-      }
-  }, [selectedCategoryId, selectedGroupName, selectedGroupType, showCategoryPrefix]);
-
+    useEffect(() => {
+        if (allTeams.length > 0) {
+            setTimeout(() => {
+                setAllTeams(prevTeams => [...prevTeams]);
+                if (window.matchTracker && typeof window.matchTracker.refreshTeamNameMappings === 'function') {
+                    window.matchTracker.refreshTeamNameMappings();
+                }
+            }, 50);
+        }
+    }, [selectedCategoryId, selectedGroupName, selectedGroupType, showCategoryPrefix]);
     useEffect(() => {
         const handleResize = () => {
-          setAllTeams(prev => [...prev]);
+            setAllTeams(prev => [...prev]);
         };
-  
         const handleZoomChange = () => {
-          setAllTeams(prev => [...prev]);
+            setAllTeams(prev => [...prev]);
         };
-  
         window.addEventListener('resize', handleResize);
         window.addEventListener('zoomchange', handleZoomChange);
-  
         return () => {
-          window.removeEventListener('resize', handleResize);
-          window.removeEventListener('zoomchange', handleZoomChange);
+            window.removeEventListener('resize', handleResize);
+            window.removeEventListener('zoomchange', handleZoomChange);
         };
-      }, []);
-
+    }, []);
     useEffect(() => {
         let isMounted = true;
         let hasApplied = false;
-    
         const forceRerender = () => {
             if (isMounted && !hasApplied) {
                 setAllTeams(prevTeams => [...prevTeams]);
-                hasApplied = true; 
+                hasApplied = true;
             }
         };
-    
         const checkAndApplyMapping = () => {
             if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
                 forceRerender();
@@ -792,31 +668,23 @@ const AddTeamsGroupApp = (props) => {
             }
             return false;
         };
-    
         if (checkAndApplyMapping()) return;
-        
         const handleTeamNameMappingReady = () => {
             forceRerender();
         };
-        
         window.addEventListener('teamNameMappingReady', handleTeamNameMappingReady);
-    
         const interval = setInterval(() => {
             if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
                 clearInterval(interval);
                 forceRerender();
             }
         }, 2000);
-        
         return () => {
             isMounted = false;
             window.removeEventListener('teamNameMappingReady', handleTeamNameMappingReady);
             clearInterval(interval);
         };
     }, []);
-  
-
-    // Efekt pre manažovanie notifikácií
     useEffect(() => {
         let timer;
         const unsubscribe = subscribe((notification) => {
@@ -831,15 +699,11 @@ const AddTeamsGroupApp = (props) => {
             clearTimeout(timer);
         };
     }, []);
-    // ===================================================================
-    // VNÚTORNÉ FUNKCIE – všetky majú prístup k setUiNotification, categoryIdToNameMap atď.
-    // ===================================================================
     const handleDeleteTeam = async (teamToDelete) => {
         if (!window.db || !teamToDelete || !teamToDelete.isSuperstructureTeam) {
             notify("Možno odstrániť len nadstavbové tímy.", "error");
             return;
         }
-
         const superstructureDocRef = doc(window.db, ...SUPERSTRUCTURE_TEAMS_DOC_PATH.split('/'));
         try {
             const docSnap = await getDoc(superstructureDocRef);
@@ -850,28 +714,15 @@ const AddTeamsGroupApp = (props) => {
                 notify("Odstraňovaný tím sa nenašiel.", "error");
                 return;
             }
-
-            // Získame informácie o tíme pred odstránením
             const originalGroup = teamToDelete.groupName;
             const originalOrder = teamToDelete.order;
-
-            // Odstránime tím bez prečíslovania ostatných
             teams.splice(teamIndex, 1);
-
-            // ODSTRANENÉ: Automatické prečíslovanie zostávajúcich tímov
-            // const reorderedTeams = teams.map(t => {
-            //     if (t.groupName === originalGroup && t.order != null && t.order > originalOrder) {
-            //         return { ...t, order: t.order - 1 };
-            //     }
-            //     return t;
-            // });
-    
-            // Namiesto toho ukladáme tím bez zmeny order ostatných
             await setDoc(superstructureDocRef, {
                 ...globalTeamsData,
-                [teamToDelete.category]: teams // použijeme pôvodné pole bez prečíslovania
-            }, { merge: true });
-
+                [teamToDelete.category]: teams
+            }, {
+                merge: true
+            });
             await createTeamAssignmentNotification('unassign_global', {
                 id: teamToDelete.id,
                 teamName: teamToDelete.teamName,
@@ -880,7 +731,6 @@ const AddTeamsGroupApp = (props) => {
                 order: teamToDelete.order,
                 oldOrder: originalOrder,
             });
-
             notify(`Tím '${teamToDelete.teamName}' bol odstránený zo skupiny. Ostatné tímy zostávajú s pôvodnými poradovými číslami.`, "success");
         } catch (error) {
             notify("Nepodarilo sa odstrániť tím zo skupiny.", "error");
@@ -888,15 +738,13 @@ const AddTeamsGroupApp = (props) => {
     };
     const handleUnassignUserTeam = async (team) => {
         if (!window.db || !team?.uid) return;
-   
         try {
             const userRef = doc(window.db, 'users', team.uid);
             const userSnap = await getDoc(userRef);
             if (!userSnap.exists()) {
-                  notify(`Používateľ '${team.uid}' už neexistuje.`, "error");
+                notify(`Používateľ '${team.uid}' už neexistuje.`, "error");
                 return;
             }
-   
             const userData = userSnap.data();
             const categoryName = team.category;
             const teamsInCategory = [...(userData.teams?.[categoryName] || [])];
@@ -905,19 +753,17 @@ const AddTeamsGroupApp = (props) => {
                 notify("Tím sa nenašiel v profile používateľa.", "error");
                 return;
             }
-
             const originalTeam = teamsInCategory[teamIndex];
             const oldGroup = originalTeam.groupName;
             const oldOrder = originalTeam.order;
-   
             teamsInCategory[teamIndex] = {
                 ...teamsInCategory[teamIndex],
                 groupName: null,
                 order: null
             };
-   
-            await updateDoc(userRef, { [`teams.${categoryName}`]: teamsInCategory });
-   
+            await updateDoc(userRef, {
+                [`teams.${categoryName}`]: teamsInCategory
+            });
             await createTeamAssignmentNotification('unassign_user', {
                 id: team.id,
                 teamName: team.teamName,
@@ -927,204 +773,166 @@ const AddTeamsGroupApp = (props) => {
                 oldOrder: oldOrder,
                 order: oldOrder
             });
-   
             notify(`Tím '${team.teamName}' bol presunutý medzi tímy bez skupiny.`, "success");
         } catch (err) {
             notify("Nepodarilo sa presunúť tím medzi tímy bez skupiny.", "error");
         }
     };
     const [isConfirming, setIsConfirming] = useState(false);
-
-  const handleUpdateAnyTeam = async ({ categoryId, groupName, teamName, order, originalTeam }) => {
-    if (!window.db || !originalTeam) return;
-    const categoryName = categoryIdToNameMap[categoryId];
-    if (!categoryName) return;
-
-    const finalTeamName = originalTeam.isSuperstructureTeam ? teamName.trim() : teamName.trim();  
-    // === Globálny tím (superštruktúra) ===
-    if (originalTeam.isSuperstructureTeam) {
-        const superstructureDocRef = doc(window.db, ...SUPERSTRUCTURE_TEAMS_DOC_PATH.split('/'));
-
-        try {
-            const docSnap = await getDoc(superstructureDocRef);
-            if (!docSnap.exists()) return;
-            const data = docSnap.data() || {};
-            const oldCategory = originalTeam.category;
-            let oldTeams = [...(data[oldCategory] || [])];
-            const idx = oldTeams.findIndex(t => t.id === originalTeam.id);
-            if (idx === -1) {
-                notify("Pôvodný tím sa nenašiel.", "error");
-                return;
-            }
-            oldTeams.splice(idx, 1);
-
-            const categoryChanged = oldCategory !== categoryName;
-            const groupChanged = originalTeam.groupName !== (groupName || null);
-
-            let targetTeams = categoryChanged ? [...(data[categoryName] || [])] : oldTeams;
-
-            let newOrder = null;
-            const newGroup = groupName || null;
-
-            // Zistíme maximálne poradie v novej skupine
-            if (newGroup) {
-                const inGroup = targetTeams.filter(t => t.groupName === newGroup);
-                const max = inGroup.reduce((m, t) => Math.max(m, t.order || 0), 0);
-                newOrder = (originalTeam.groupName === newGroup && !categoryChanged && !groupChanged)
-                    ? (originalTeam.order ?? max + 1)
-                    : max + 1;
-
-                // Ak prišla nová hodnota order a je platná
-                if (order != null && !isNaN(order)) {
-                    newOrder = parseInt(order, 10);
+    const handleUpdateAnyTeam = async ({
+        categoryId,
+        groupName,
+        teamName,
+        order,
+        originalTeam
+    }) => {
+        if (!window.db || !originalTeam) return;
+        const categoryName = categoryIdToNameMap[categoryId];
+        if (!categoryName) return;
+        const finalTeamName = originalTeam.isSuperstructureTeam ? teamName.trim() : teamName.trim();
+        if (originalTeam.isSuperstructureTeam) {
+            const superstructureDocRef = doc(window.db, ...SUPERSTRUCTURE_TEAMS_DOC_PATH.split('/'));
+            try {
+                const docSnap = await getDoc(superstructureDocRef);
+                if (!docSnap.exists()) return;
+                const data = docSnap.data() || {};
+                const oldCategory = originalTeam.category;
+                let oldTeams = [...(data[oldCategory] || [])];
+                const idx = oldTeams.findIndex(t => t.id === originalTeam.id);
+                if (idx === -1) {
+                    notify("Pôvodný tím sa nenašiel.", "error");
+                    return;
                 }
+                oldTeams.splice(idx, 1);
+                const categoryChanged = oldCategory !== categoryName;
+                const groupChanged = originalTeam.groupName !== (groupName || null);
+                let targetTeams = categoryChanged ? [...(data[categoryName] || [])] : oldTeams;
+                let newOrder = null;
+                const newGroup = groupName || null;
+                if (newGroup) {
+                    const inGroup = targetTeams.filter(t => t.groupName === newGroup);
+                    const max = inGroup.reduce((m, t) => Math.max(m, t.order || 0), 0);
+                    newOrder = (originalTeam.groupName === newGroup && !categoryChanged && !groupChanged) ?
+                        (originalTeam.order ?? max + 1) :
+                        max + 1;
+                    if (order != null && !isNaN(order)) {
+                        newOrder = parseInt(order, 10);
+                    }
+                }
+                const updatedTeam = {
+                    id: originalTeam.id,
+                    teamName: teamName.trim(),
+                    groupName: newGroup,
+                    order: newOrder,
+                };
+                targetTeams.push(updatedTeam);
+                const updatePayload = {
+                    [oldCategory]: oldTeams
+                };
+                if (categoryChanged) updatePayload[categoryName] = targetTeams;
+                else updatePayload[oldCategory] = targetTeams;
+                await updateDoc(superstructureDocRef, updatePayload);
+                let action;
+                let notificationData = {
+                    id: originalTeam.id,
+                    teamName: teamName.trim(),
+                    category: categoryName,
+                    groupName: newGroup || null,
+                    oldGroup: originalTeam.groupName || null,
+                    oldOrder: originalTeam.order || null,
+                    newOrder: newOrder,
+                    oldTeamName: originalTeam.teamName || null
+                };
+                if (groupChanged || categoryChanged) {
+                    action = originalTeam.groupName ? 'change_group_global' : 'assign_global';
+                    notificationData.message = `Pre tím ${teamName.trim()} zmena: Skupina z '${originalTeam.groupName || 'bez skupiny'} (poradie: ${originalTeam.order || '-'})' na '${newGroup || 'bez skupiny'}  (poradie: ${newOrder || '-'})'`;
+                } else if (newOrder !== originalTeam.order && newGroup === originalTeam.groupName) {
+                    action = 'change_order_global';
+                    notificationData.oldOrder = originalTeam.order;
+                    notificationData.newOrder = newOrder;
+                    notificationData.message = `Pre tím ${teamName.trim()} zmena: Poradie z '${originalTeam.order || '?'}' na '${newOrder || '?'}'`;
+                } else if (teamName.trim() !== originalTeam.teamName.replace(new RegExp(`^${originalTeam.category} `), '')) {
+                    action = 'change_team_name';
+                    notificationData.oldTeamName = originalTeam.teamName;
+                    notificationData.message = `Pre tím ${teamName.trim()} zmena: Názov tímu z '${originalTeam.teamName}' na '${teamName.trim()}'`;
+                } else {
+                    action = 'change_group_global';
+                    notificationData.message = `Pre tím ${teamName.trim()} zmena: Skupina z '${originalTeam.groupName || 'bez skupiny'}' na '${newGroup || 'bez skupiny'}'`;
+                }
+                await createTeamAssignmentNotification(action, notificationData);
+                notify(`Tím '${finalTeamName}' bol ${groupName ? 'zaradený/upravený' : 'odstránený zo skupiny'} v kategórii '${categoryName}'.`, "success");
+            } catch (err) {
+                notify("Nepodarilo sa aktualizovať tím.", "error");
             }
-
-            const updatedTeam = {
-                id: originalTeam.id,
-                teamName: teamName.trim(),
-                groupName: newGroup,
-                order: newOrder,
-            };
-
-            targetTeams.push(updatedTeam);
-
-            const updatePayload = { [oldCategory]: oldTeams };
-            if (categoryChanged) updatePayload[categoryName] = targetTeams;
-            else updatePayload[oldCategory] = targetTeams;
-
-            await updateDoc(superstructureDocRef, updatePayload);
-
-            // Detekcia, čo sa zmenilo
-            let action;
-            let notificationData = {
-                id: originalTeam.id,
-                teamName: teamName.trim(),
-                category: categoryName,
-                groupName: newGroup || null,
-                oldGroup: originalTeam.groupName || null,
-                oldOrder: originalTeam.order || null, // Pôvodné poradie
-                newOrder: newOrder, // Nové poradie
-                oldTeamName: originalTeam.teamName || null
-            };
-
-            if (groupChanged || categoryChanged) {
-                action = originalTeam.groupName ? 'change_group_global' : 'assign_global';
-                
-                // UPRAVENÉ: Pridáme informácie o pôvodnom a novom poradí
-                notificationData.message = `Pre tím ${teamName.trim()} zmena: Skupina z '${originalTeam.groupName || 'bez skupiny'} (poradie: ${originalTeam.order || '-'})' na '${newGroup || 'bez skupiny'}  (poradie: ${newOrder || '-'})'`;
-            } else if (newOrder !== originalTeam.order && newGroup === originalTeam.groupName) {
-                // zmena: iba poradia v rovnakej skupine
-                action = 'change_order_global';
-                notificationData.oldOrder = originalTeam.order;
-                notificationData.newOrder = newOrder;
-                notificationData.message = `Pre tím ${teamName.trim()} zmena: Poradie z '${originalTeam.order || '?'}' na '${newOrder || '?'}'`;
-            } else if (teamName.trim() !== originalTeam.teamName.replace(new RegExp(`^${originalTeam.category} `), '')) {
-                // zmena: názvu tímu
-                action = 'change_team_name';
-                notificationData.oldTeamName = originalTeam.teamName;
-                notificationData.message = `Pre tím ${teamName.trim()} zmena: Názov tímu z '${originalTeam.teamName}' na '${teamName.trim()}'`;
-            } else {
-                action = 'change_group_global'; // fallback
-                notificationData.message = `Pre tím ${teamName.trim()} zmena: Skupina z '${originalTeam.groupName || 'bez skupiny'}' na '${newGroup || 'bez skupiny'}'`;
+        } else {
+            if (!originalTeam?.uid) return;
+            const userRef = doc(window.db, 'users', originalTeam.uid);
+            try {
+                const userSnap = await getDoc(userRef);
+                if (!userSnap.exists()) {
+                    notify("Používateľ už neexistuje.", "error");
+                    return;
+                }
+                const userData = userSnap.data();
+                const teamsInCategory = [...(userData.teams?.[originalTeam.category] || [])];
+                const teamIndex = teamsInCategory.findIndex(t => t.teamName === originalTeam.teamName);
+                if (teamIndex === -1) {
+                    notify("Tím sa nenašiel v profile používateľa (podľa názvu).", "error");
+                    return;
+                }
+                const oldGroup = teamsInCategory[teamIndex].groupName;
+                const oldOrder = teamsInCategory[teamIndex].order;
+                let newOrder = null;
+                const newGroup = groupName || null;
+                if (groupName) {
+                    const othersInGroup = teamsInCategory.filter(t => t.groupName === newGroup && t.teamName !== originalTeam.teamName);
+                    const max = othersInGroup.reduce((m, t) => Math.max(m, t.order || 0), 0);
+                    newOrder = order != null ? parseInt(order, 10) : max + 1;
+                }
+                teamsInCategory[teamIndex] = {
+                    ...teamsInCategory[teamIndex],
+                    teamName: teamName.trim(),
+                    groupName: newGroup,
+                    order: newOrder
+                };
+                await updateDoc(userRef, {
+                    [`teams.${originalTeam.category}`]: teamsInCategory
+                });
+                let action;
+                let notificationData = {
+                    id: originalTeam.id,
+                    teamName: teamName.trim(),
+                    category: originalTeam.category,
+                    groupName: newGroup || null,
+                    oldGroup: oldGroup || null,
+                    oldOrder: oldOrder || null,
+                    newOrder: newOrder,
+                    oldTeamName: originalTeam.teamName || null
+                };
+                const groupChanged = oldGroup !== newGroup;
+                if (groupChanged) {
+                    action = oldGroup ? 'change_group_user' : 'assign_user';
+                    notificationData.message = `Pre tím ${teamName.trim()} zmena: Skupina z '${oldGroup || 'bez skupiny'} (poradie: ${oldOrder || '-'})' na '${newGroup || 'bez skupiny'} (poradie: ${newOrder || '?'})'`;
+                } else if (newOrder !== oldOrder && newGroup === oldGroup) {
+                    action = 'change_order_user';
+                    notificationData.oldOrder = oldOrder;
+                    notificationData.newOrder = newOrder;
+                    notificationData.message = `Pre tím ${teamName.trim()} zmena: Poradie z '${oldOrder || '?'}' na '${newOrder || '?'}'`;
+                } else if (teamName.trim() !== originalTeam.teamName) {
+                    action = 'change_team_name';
+                    notificationData.oldTeamName = originalTeam.teamName;
+                    notificationData.message = `Pre tím ${teamName.trim()} zmena: Názov tímu z '${originalTeam.teamName}' na '${teamName.trim()}'`;
+                } else {
+                    action = 'change_group_user';
+                    notificationData.message = `Pre tím ${teamName.trim()} zmena: Skupina z '${oldGroup || 'bez skupiny'}' na '${newGroup || 'bez skupiny'}'`;
+                }
+                await createTeamAssignmentNotification(action, notificationData);
+                notify(`Tím '${finalTeamName}' bol ${groupName ? 'zaradený/upravený' : 'odstránený zo skupiny'} v kategórii '${categoryName}'.`, "success");
+            } catch (err) {
+                notify("Nepodarilo sa aktualizovať zaradenie tímu do skupiny.", "error");
             }
-
-            await createTeamAssignmentNotification(action, notificationData);
-
-            notify(`Tím '${finalTeamName}' bol ${groupName ? 'zaradený/upravený' : 'odstránený zo skupiny'} v kategórii '${categoryName}'.`, "success");
-        } catch (err) {
-            notify("Nepodarilo sa aktualizovať tím.", "error");
         }
-    }
-
-    // === Používateľský tím ===
-    else {
-        if (!originalTeam?.uid) return;
-
-        const userRef = doc(window.db, 'users', originalTeam.uid);
-
-        try {
-            const userSnap = await getDoc(userRef);
-            if (!userSnap.exists()) {
-                notify("Používateľ už neexistuje.", "error");
-                return;
-            }
-
-            const userData = userSnap.data();
-            const teamsInCategory = [...(userData.teams?.[originalTeam.category] || [])];
-            const teamIndex = teamsInCategory.findIndex(t => t.teamName === originalTeam.teamName);
-            if (teamIndex === -1) {
-                notify("Tím sa nenašiel v profile používateľa (podľa názvu).", "error");
-                return;
-            }
-
-            const oldGroup = teamsInCategory[teamIndex].groupName;
-            const oldOrder = teamsInCategory[teamIndex].order;
-            
-            let newOrder = null;
-            const newGroup = groupName || null;
-
-            if (groupName) {
-                const othersInGroup = teamsInCategory.filter(t => t.groupName === newGroup && t.teamName !== originalTeam.teamName);
-                const max = othersInGroup.reduce((m, t) => Math.max(m, t.order || 0), 0);
-                newOrder = order != null ? parseInt(order, 10) : max + 1;
-            }
-
-            teamsInCategory[teamIndex] = {
-                ...teamsInCategory[teamIndex],
-                teamName: teamName.trim(),
-                groupName: newGroup,
-                order: newOrder
-            };
-
-            await updateDoc(userRef, { [`teams.${originalTeam.category}`]: teamsInCategory });
-
-            // Detekcia typu zmeny
-            let action;
-            let notificationData = {
-                id: originalTeam.id,
-                teamName: teamName.trim(),
-                category: originalTeam.category,
-                groupName: newGroup || null,
-                oldGroup: oldGroup || null,
-                oldOrder: oldOrder || null, // Pôvodné poradie
-                newOrder: newOrder, // Nové poradie
-                oldTeamName: originalTeam.teamName || null
-            };
-
-            const groupChanged = oldGroup !== newGroup;
-
-            if (groupChanged) {
-                action = oldGroup ? 'change_group_user' : 'assign_user';
-                // UPRAVENÉ: Pridáme informácie o pôvodnom a novom poradí
-                notificationData.message = `Pre tím ${teamName.trim()} zmena: Skupina z '${oldGroup || 'bez skupiny'} (poradie: ${oldOrder || '-'})' na '${newGroup || 'bez skupiny'} (poradie: ${newOrder || '?'})'`;
-            } else if (newOrder !== oldOrder && newGroup === oldGroup) {
-                action = 'change_order_user';
-                notificationData.oldOrder = oldOrder;
-                notificationData.newOrder = newOrder;
-                notificationData.message = `Pre tím ${teamName.trim()} zmena: Poradie z '${oldOrder || '?'}' na '${newOrder || '?'}'`;
-            } else if (teamName.trim() !== originalTeam.teamName) {
-                // zmena: názvu tímu
-                action = 'change_team_name';
-                notificationData.oldTeamName = originalTeam.teamName;
-                notificationData.message = `Pre tím ${teamName.trim()} zmena: Názov tímu z '${originalTeam.teamName}' na '${teamName.trim()}'`;
-            } else {
-                action = 'change_group_user'; // fallback
-                notificationData.message = `Pre tím ${teamName.trim()} zmena: Skupina z '${oldGroup || 'bez skupiny'}' na '${newGroup || 'bez skupiny'}'`;
-            }
-
-            await createTeamAssignmentNotification(action, notificationData);
-
-            notify(`Tím '${finalTeamName}' bol ${groupName ? 'zaradený/upravený' : 'odstránený zo skupiny'} v kategórii '${categoryName}'.`, "success");
-        } catch (err) {
-            notify("Nepodarilo sa aktualizovať zaradenie tímu do skupiny.", "error");
-        }
-    }
-};
-
-    // ===================================================================
-    // Zvyšok kódu – listenery, render funkcie, return
-    // ===================================================================
+    };
     useEffect(() => {
         if (!window.db) return;
         const unsubscribeUsers = onSnapshot(query(collection(window.db, 'users')), (querySnapshot) => {
@@ -1184,8 +992,6 @@ const AddTeamsGroupApp = (props) => {
             }
             setAllGroupsByCategoryId(groupsByCategoryId);
         });
-        
-        // NOVÝ LISTENER: Sledovanie zápasov
         const unsubscribeMatches = onSnapshot(collection(window.db, 'matches'), (snapshot) => {
             const loadedMatches = [];
             snapshot.forEach((doc) => {
@@ -1196,9 +1002,7 @@ const AddTeamsGroupApp = (props) => {
                 });
             });
             setMatchesData(loadedMatches);
-        }, (error) => {
-        });
-
+        }, (error) => {});
         const unsubscribePlaces = onSnapshot(collection(window.db, 'places'), (snapshot) => {
             const loadedAccommodations = [];
             snapshot.forEach((docSnap) => {
@@ -1214,21 +1018,16 @@ const AddTeamsGroupApp = (props) => {
             });
             setAccommodations(loadedAccommodations);
         });
-        
         const unsubscribeUsersForAcc = onSnapshot(collection(window.db, 'users'), (snapshot) => {
             const teamAccommodationMap = new Map();
-            
             snapshot.forEach((userDoc) => {
                 const userData = userDoc.data() || {};
                 const userTeams = userData.teams;
-                
                 if (userTeams && typeof userTeams === 'object') {
                     Object.entries(userTeams).forEach(([category, teamArray]) => {
                         if (!Array.isArray(teamArray)) return;
-                        
                         teamArray.forEach((team) => {
                             if (!team?.teamName) return;
-                            
                             const accommodationName = team.accommodation?.name;
                             if (accommodationName) {
                                 if (team.id) {
@@ -1241,10 +1040,8 @@ const AddTeamsGroupApp = (props) => {
                     });
                 }
             });
-            
             setTeamAccommodations(teamAccommodationMap);
         });
-        
         return () => {
             unsubscribeUsers();
             unsubscribeSuperstructure();
@@ -1254,8 +1051,7 @@ const AddTeamsGroupApp = (props) => {
             unsubscribePlaces();
             unsubscribeUsersForAcc();
         };
-    }, []);    
-  
+    }, []);
     useEffect(() => {
         const globalTeamsList = Object.entries(superstructureTeams).flatMap(([categoryName, teamArray]) =>
             (teamArray || []).map(team => ({
@@ -1270,7 +1066,6 @@ const AddTeamsGroupApp = (props) => {
         );
         setAllTeams([...userTeamsData, ...globalTeamsList]);
     }, [userTeamsData, superstructureTeams]);
-    // Hash sync logika (nezmenená)
     useEffect(() => {
         const readHash = () => {
             const hash = window.location.hash.substring(1);
@@ -1306,8 +1101,8 @@ const AddTeamsGroupApp = (props) => {
     const handleCategorySelect = (e) => {
         const id = e.target.value;
         setSelectedCategoryId(id);
-        setSelectedGroupType(''); // Resetni typ skupiny
-        setSelectedGroupName(''); // Resetni skupinu
+        setSelectedGroupType('');
+        setSelectedGroupName('');
         const name = categoryIdToNameMap[id];
         window.location.replace(name ? `#${encodeURIComponent(name.replace(/ /g, '-'))}` : '#');
     };
@@ -1322,22 +1117,21 @@ const AddTeamsGroupApp = (props) => {
     };
     const getGroupColorClass = (type) => {
         switch (type) {
-            case 'základná skupina': return 'bg-green-100';
-            case 'nadstavbová skupina': return 'bg-blue-100';
-            default: return 'bg-white';
+            case 'základná skupina':
+                return 'bg-green-100';
+            case 'nadstavbová skupina':
+                return 'bg-blue-100';
+            default:
+                return 'bg-white';
         }
     };
-    
-    // NOVÁ FUNKCIA: Kontrola, či už pre túto skupinu existujú zápasy
     const hasMatchesInGroup = (categoryName, groupName) => {
         if (!matchesData || matchesData.length === 0) return false;
-        return matchesData.some(match => 
-            match.categoryName === categoryName && 
+        return matchesData.some(match =>
+            match.categoryName === categoryName &&
             match.groupName === groupName
         );
     };
-
-    // Pomocná funkcia na extrahovanie čistého názvu tímu (bez kategórie)
     const getCleanTeamName = (team, categoryName) => {
         if (!team.teamName) return '';
         if (categoryName && team.teamName.startsWith(categoryName + ' ')) {
@@ -1345,129 +1139,89 @@ const AddTeamsGroupApp = (props) => {
         }
         return team.teamName;
     };
-    
-    // Pomocná funkcia na získanie farby ubytovne pre tím
     const getTeamAccommodationColor = (team, categoryName) => {
         if (!team) return '#ffff00';
-        
         const teamName = team.teamName;
         const cleanTeamName = getCleanTeamName(team, categoryName);
-        
-        // Získame názov ubytovne z mapovania
-        const accommodationName = teamAccommodations?.get(team.id) || 
-                                  teamAccommodations?.get(teamName) || 
-                                  teamAccommodations?.get(cleanTeamName);
-        
-        // Ak názov tímu obsahuje názov kategórie, vrátime sivú farbu
+        const accommodationName = teamAccommodations?.get(team.id) ||
+            teamAccommodations?.get(teamName) ||
+            teamAccommodations?.get(cleanTeamName);
         if (teamName.includes(categoryName)) {
             return '#ffff00';
         }
-        
         if (accommodationName) {
             const accommodation = accommodations?.find(a => a.name === accommodationName);
             if (accommodation && accommodation.headerColor) {
                 return accommodation.headerColor;
             }
-            return '#ffff00'; // Žltá pre tímy bez ubytovne
+            return '#ffff00';
         }
-        
         return '#ffff00';
     };
-    
     const renderTeamList = (teamsToRender, targetGroupId, targetCategoryId, isWithoutGroup = false) => {
-        // Pomocná funkcia na získanie "čistého" mena bez prefixu kategórie
         const getCleanDisplayName = (team) => {
-            // Pre superstructure tímy
             if (team.isSuperstructureTeam) {
-                // Ak má byť zobrazený prefix, vrátime celý názov
                 if (showCategoryPrefix) {
                     return team.teamName;
                 }
-                // Ak nemá byť zobrazený prefix, odstránime ho
                 if (team.category && team.teamName.startsWith(team.category + ' ')) {
                     return team.teamName.substring(team.category.length + 1).trim();
                 }
                 return team.teamName;
             }
-            // Pre ostatné tímy odstránime prefix kategórie, ak existuje
             let name = team.teamName;
             if (team.category && name.startsWith(team.category + ' ')) {
                 name = name.substring(team.category.length + 1).trim();
             }
             return name;
         };
-    
-        // Funkcia na získanie mapovaného názvu tímu (maximálne 2 iterácie)
         const getMappedTeamName = (team, displayName) => {
             if (!team.isSuperstructureTeam) return displayName;
-        
-            const isInSuperstructureGroup = team.groupName && 
-                allGroupsByCategoryId[targetCategoryId]?.some(g => 
+            const isInSuperstructureGroup = team.groupName &&
+                allGroupsByCategoryId[targetCategoryId]?.some(g =>
                     g.name === team.groupName && g.type === 'nadstavbová skupina'
                 );
-        
             if (!isInSuperstructureGroup) return displayName;
-            
             if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
                 try {
                     let currentName = team.teamName;
                     let mappedName = window.matchTracker.getTeamNameByDisplayId(currentName);
-                    
                     if (mappedName && mappedName !== currentName) {
                         currentName = mappedName;
-                        
                         const secondMappedName = window.matchTracker.getTeamNameByDisplayId(currentName);
                         if (secondMappedName && secondMappedName !== currentName) {
                             currentName = secondMappedName;
                         }
-                        
                         return currentName;
                     }
-                } catch (e) {
-                }
+                } catch (e) {}
             }
-    
-            // Fallback na globálne mapovanie (tiež max 2 iterácie)
             if (window.__teamNameMapping) {
                 let currentName = team.teamName;
                 let mappedName = window.__teamNameMapping[currentName]?.teamName;
-                
-                // Prvé mapovanie
                 if (mappedName && mappedName !== currentName) {
                     currentName = mappedName;
-                    
-                    // Druhé mapovanie
                     const secondMappedName = window.__teamNameMapping[currentName]?.teamName;
                     if (secondMappedName && secondMappedName !== currentName) {
                         currentName = secondMappedName;
                     }
-                    
                     if (currentName !== team.teamName) {
                         return currentName;
                     }
                 }
             }
-            
             return displayName;
         };
-    
-        // Pomocná funkcia na získanie farby ubytovne pre tím
         const getTeamAccommodationColor = (team, categoryName) => {
             if (!team) return '#ffff00';
-            
             const teamName = team.teamName;
             const cleanTeamName = getCleanDisplayName(team);
-            
-            // Získame názov ubytovne z mapovania
-            const accommodationName = teamAccommodations?.get(team.id) || 
-                                      teamAccommodations?.get(teamName) || 
-                                      teamAccommodations?.get(cleanTeamName);
-            
-            // Ak názov tímu obsahuje názov kategórie, vrátime žltú farbu
+            const accommodationName = teamAccommodations?.get(team.id) ||
+                teamAccommodations?.get(teamName) ||
+                teamAccommodations?.get(cleanTeamName);
             if (teamName.includes(categoryName)) {
                 return '#ffff00';
             }
-            
             if (accommodationName) {
                 const accommodation = accommodations?.find(a => a.name === accommodationName);
                 if (accommodation && accommodation.headerColor) {
@@ -1475,110 +1229,84 @@ const AddTeamsGroupApp = (props) => {
                 }
                 return '#ffff00';
             }
-            
             return '#ffff00';
         };
-    
         if (isWithoutGroup) {
-            // Tímy bez skupiny → triedime len podľa názvu, bez čísel a placeholderov
             const sortedTeams = [...teamsToRender].sort((a, b) =>
                 a.teamName.localeCompare(b.teamName)
             );
-    
             const items = sortedTeams.map((team, idx) => {
                 let display = getCleanDisplayName(team);
                 if (!selectedCategoryId) {
-                    // ak zobrazujeme všetky kategórie → ukážeme aj názov kategórie
                     display = `${team.category}: ${display}`;
                 }
-    
                 const categoryName = categoryIdToNameMap[targetCategoryId] || team.category || '';
-    
                 return React.createElement(
-                    'li',
-                    {
+                    'li', {
                         key: team.id || `${team.uid || 'g'}-${team.teamName}-${team.groupName || ''}-${idx}`,
                         className: `flex justify-between items-center px-4 py-3 rounded-lg border shadow-sm ${team.isSuperstructureTeam ? 'bg-yellow-50' : 'bg-white'}`
                     },
-                    React.createElement('span', { className: 'flex-grow text-gray-800' }, display),
+                    React.createElement('span', {
+                        className: 'flex-grow text-gray-800'
+                    }, display),
                 );
             });
-    
-            return React.createElement('ul', { className: 'space-y-2' }, ...items);
+            return React.createElement('ul', {
+                className: 'space-y-2'
+            }, ...items);
         }
-    
-        // ────────────────────────────────────────────────
-        // Skupina → zoradíme podľa order + doplníme missing placeholder-y
-        // ────────────────────────────────────────────────
-        
-        // NOVÁ KONTROLA: Existujú pre túto skupinu zápasy?
         const categoryName = categoryIdToNameMap[targetCategoryId];
         const groupHasMatches = categoryName && targetGroupId ? hasMatchesInGroup(categoryName, targetGroupId) : false;
-    
         const sortedTeams = [...teamsToRender].sort((a, b) => {
             const oa = typeof a.order === 'number' ? a.order : Infinity;
             const ob = typeof b.order === 'number' ? b.order : Infinity;
             return oa - ob;
         });
-    
-        // Zoznam všetkých použitých poradových čísel (iba platné celé čísla ≥ 1)
         const usedOrders = new Set(
             sortedTeams
-                .map(t => t.order)
-                .filter(o => Number.isInteger(o) && o >= 1)
+            .map(t => t.order)
+            .filter(o => Number.isInteger(o) && o >= 1)
         );
-    
         const maxOrder = usedOrders.size > 0 ? Math.max(...usedOrders) : 0;
-    
         const items = [];
-    
-        // Vytvoríme riadky od 1 po maxOrder (vrátane dier)
         for (let pos = 1; pos <= maxOrder; pos++) {
             const teamsAtThisPosition = sortedTeams.filter(t => t.order === pos);
             const hasDuplicate = teamsAtThisPosition.length > 1;
-    
             if (teamsAtThisPosition.length === 0) {
-              // CHÝBAJÚCI tím → placeholder + kôš (len ak nie sú zápasy)
-              if (!groupHasMatches) {
-                  items.push(
-                    React.createElement(
-                      'li',
-                      {
-                        key: `missing-${targetGroupId || 'global'}-${pos}`,
-                        className: 'flex items-center justify-between px-4 py-3 rounded-lg border-2 border-dashed border-gray-400 bg-gray-50/60 italic text-gray-500 text-sm'
-                      },
-                      React.createElement(
-                        'div',
-                        { className: 'flex items-center space-x-3 flex-grow' },
+                if (!groupHasMatches) {
+                    items.push(
                         React.createElement(
-                          'span',
-                          { className: 'text-center flex-grow' },
-                          `V skupine chýba tím s poradovým číslom ${pos}.`
+                            'li', {
+                                key: `missing-${targetGroupId || 'global'}-${pos}`,
+                                className: 'flex items-center justify-between px-4 py-3 rounded-lg border-2 border-dashed border-gray-400 bg-gray-50/60 italic text-gray-500 text-sm'
+                            },
+                            React.createElement(
+                                'div', {
+                                    className: 'flex items-center space-x-3 flex-grow'
+                                },
+                                React.createElement(
+                                    'span', {
+                                        className: 'text-center flex-grow'
+                                    },
+                                    `V skupine chýba tím s poradovým číslom ${pos}.`
+                                )
+                            )
                         )
-                      )
-                    )
-                  );
-              }
+                    );
+                }
             } else {
-                // Jeden alebo viac tímov na tomto poradovom čísle
                 teamsAtThisPosition.forEach((team, teamIdx) => {
                     let displayName = getCleanDisplayName(team);
                     const textColor = hasDuplicate ? 'text-red-700 font-semibold' : 'text-gray-800';
-                    
-                    // 🔥 ZÍSKAME MAPOVANÝ NÁZOV TÍMU (ak je matchTracker dostupný)
                     let mappedDisplayName = getMappedTeamName(team, displayName);
-    
-                    // NOVÁ KONTROLA: Je tím v nadstavbovej skupine a chýba v základnej?
                     const isSuperstructureTeam = team.isSuperstructureTeam;
-                    const isInSuperstructureGroup = team.groupName && 
-                        allGroupsByCategoryId[targetCategoryId]?.some(g => 
+                    const isInSuperstructureGroup = team.groupName &&
+                        allGroupsByCategoryId[targetCategoryId]?.some(g =>
                             g.name === team.groupName && g.type === 'nadstavbová skupina'
                         );
-    
                     let additionalClasses = '';
                     let title = '';
-                    let existsInBasic = true; // Predvolene true
-                    
+                    let existsInBasic = true;
                     if (isSuperstructureTeam && isInSuperstructureGroup) {
                         existsInBasic = teamExistsInBasicGroup(team.teamName, team.category, team.groupName);
                         if (!existsInBasic) {
@@ -1586,15 +1314,10 @@ const AddTeamsGroupApp = (props) => {
                             title = 'Tím nemá zástupcu v základnej skupine!';
                         }
                     }
-                    
-                    // 🔥 KONTROLA: Či zobraziť farebný kruh pre ubytovňu
-                    // Ak je tím v nadstavbovej skupine a názov tímu obsahuje názov kategórie, kruh sa nezobrazí
                     const showAccommodationCircle = !(isInSuperstructureGroup && team.teamName && team.teamName.includes(categoryName));
-                    
                     items.push(
                         React.createElement(
-                            'li',
-                            {
+                            'li', {
                                 key: team.id || `team-${pos}-${team.teamName}-${teamIdx}`,
                                 className: `flex justify-between items-center px-4 py-3 rounded-lg border shadow-sm ${
                                 team.isSuperstructureTeam 
@@ -1603,11 +1326,11 @@ const AddTeamsGroupApp = (props) => {
                                 } ${hasDuplicate ? 'border-red-300' : ''}`
                             },
                             React.createElement(
-                                'div',
-                                { className: 'flex items-center space-x-3 flex-grow' },
+                                'div', {
+                                    className: 'flex items-center space-x-3 flex-grow'
+                                },
                                 React.createElement(
-                                    'span', 
-                                    { 
+                                    'span', {
                                         className: `flex-grow ${textColor} ${additionalClasses}`,
                                         title: title
                                     },
@@ -1619,26 +1342,19 @@ const AddTeamsGroupApp = (props) => {
                 });
             }
         }
-    
-        // Extra tímy s order > maxOrder (napr. ručne nastavené vysoké číslo)
         sortedTeams
             .filter(t => typeof t.order === 'number' && t.order > maxOrder)
             .forEach(team => {
                 let displayName = getCleanDisplayName(team);
-                
-                // 🔥 ZÍSKAME MAPOVANÝ NÁZOV TÍMU (ak je matchTracker dostupný)
                 let mappedDisplayName = getMappedTeamName(team, displayName);
-                
                 const isSuperstructureTeam = team.isSuperstructureTeam;
-                const isInSuperstructureGroup = team.groupName && 
-                    allGroupsByCategoryId[targetCategoryId]?.some(g => 
+                const isInSuperstructureGroup = team.groupName &&
+                    allGroupsByCategoryId[targetCategoryId]?.some(g =>
                         g.name === team.groupName && g.type === 'nadstavbová skupina'
                     );
-                
                 let additionalClasses = '';
                 let title = '';
-                let existsInBasic = true; // Predvolene true
-                
+                let existsInBasic = true;
                 if (isSuperstructureTeam && isInSuperstructureGroup) {
                     existsInBasic = teamExistsInBasicGroup(team.teamName, team.category, team.groupName);
                     if (!existsInBasic) {
@@ -1646,14 +1362,10 @@ const AddTeamsGroupApp = (props) => {
                         title = 'Tím nemá zástupcu v základnej skupine!';
                     }
                 }
-                
-                // 🔥 KONTROLA: Či zobraziť farebný kruh pre ubytovňu (pre extra tímy)
                 const showAccommodationCircle = !(isInSuperstructureGroup && team.teamName && team.teamName.includes(categoryName));
-                
                 items.push(
                     React.createElement(
-                        'li',
-                        {
+                        'li', {
                             key: team.id || `extra-${team.order}-${team.teamName}`,
                             className: `flex justify-between items-center px-4 py-3 rounded-lg border shadow-sm ${
                             team.isSuperstructureTeam && existsInBasic === false
@@ -1662,11 +1374,11 @@ const AddTeamsGroupApp = (props) => {
                             }`
                         },
                         React.createElement(
-                            'div',
-                            { className: 'flex items-center space-x-3 flex-grow' },
+                            'div', {
+                                className: 'flex items-center space-x-3 flex-grow'
+                            },
                             React.createElement(
-                                'span',
-                                { 
+                                'span', {
                                     className: `flex-grow text-orange-800 ${additionalClasses}`,
                                     title: title
                                 },
@@ -1676,481 +1388,395 @@ const AddTeamsGroupApp = (props) => {
                     )
                 );
             });
-    
-        return React.createElement('ul', { className: 'space-y-2' }, ...items);
+        return React.createElement('ul', {
+            className: 'space-y-2'
+        }, ...items);
     };
-  
-const renderGroupedCategories = () => {
-    if (Object.keys(allGroupsByCategoryId).length === 0) {
-        return React.createElement('div', { className: 'w-full max-w-xl mx-auto' },
-            React.createElement('p', { className: 'text-center text-gray-500' }, 'Žiadne skupiny neboli nájdené.')
-        );
-    }
-    
-    const sortedCategoryEntries = Object.entries(categoryIdToNameMap).sort(([, a], [, b]) => a.localeCompare(b));
-    
-    return React.createElement(
-        'div',
-        { className: 'flex flex-col gap-8 w-full' },
-        sortedCategoryEntries.map(([categoryId, categoryName], index) => {
-            const groups = allGroupsByCategoryId[categoryId] || [];
-            const teamsInThisCategory = allTeams.filter(team => team.category === categoryName);
-            
-            // Rozdelenie skupín podľa typu
-            const basicGroups = groups.filter(g => g.type === 'základná skupina');
-            const superstructureGroups = groups.filter(g => g.type === 'nadstavbová skupina');
-            
-            // Triedenie skupín
-            const sortedBasicGroups = [...basicGroups].sort((a, b) => a.name.localeCompare(b.name));
-            const sortedSuperstructureGroups = [...superstructureGroups].sort((a, b) => a.name.localeCompare(b.name));
-            
-            // Počítač maximálnej výšky pre karty
-            const calculateMaxTeamCount = (groupList) => {
-                if (groupList.length === 0) return 0;
-                
-                let maxCount = 0;
-                groupList.forEach(group => {
-                    const teamsInGroup = teamsInThisCategory.filter(t => t.groupName === group.name);
-                    
-                    // Spočítame rôzne pozície (vrátane dier)
-                    const usedOrders = new Set(
-                        teamsInGroup
+    const renderGroupedCategories = () => {
+        if (Object.keys(allGroupsByCategoryId).length === 0) {
+            return React.createElement('div', {
+                    className: 'w-full max-w-xl mx-auto'
+                },
+                React.createElement('p', {
+                    className: 'text-center text-gray-500'
+                }, 'Žiadne skupiny neboli nájdené.')
+            );
+        }
+        const sortedCategoryEntries = Object.entries(categoryIdToNameMap).sort(([, a], [, b]) => a.localeCompare(b));
+        return React.createElement(
+            'div', {
+                className: 'flex flex-col gap-8 w-full'
+            },
+            sortedCategoryEntries.map(([categoryId, categoryName], index) => {
+                const groups = allGroupsByCategoryId[categoryId] || [];
+                const teamsInThisCategory = allTeams.filter(team => team.category === categoryName);
+                const basicGroups = groups.filter(g => g.type === 'základná skupina');
+                const superstructureGroups = groups.filter(g => g.type === 'nadstavbová skupina');
+                const sortedBasicGroups = [...basicGroups].sort((a, b) => a.name.localeCompare(b.name));
+                const sortedSuperstructureGroups = [...superstructureGroups].sort((a, b) => a.name.localeCompare(b.name));
+                const calculateMaxTeamCount = (groupList) => {
+                    if (groupList.length === 0) return 0;
+                    let maxCount = 0;
+                    groupList.forEach(group => {
+                        const teamsInGroup = teamsInThisCategory.filter(t => t.groupName === group.name);
+                        const usedOrders = new Set(
+                            teamsInGroup
                             .map(t => t.order)
                             .filter(o => Number.isInteger(o) && o >= 1)
-                    );
-                    
-                    const maxOrder = usedOrders.size > 0 ? Math.max(...usedOrders) : 0;
-                    const count = Math.max(teamsInGroup.length, maxOrder);
-                    maxCount = Math.max(maxCount, count);
-                });
-                
-                return maxCount;
-            };
-            
-            // Vypočítame maximálny počet tímov pre základné a nadstavbové skupiny
-            const maxBasicTeams = calculateMaxTeamCount(basicGroups);
-            const maxSuperTeams = calculateMaxTeamCount(superstructureGroups);
-            
-            // Výška na jeden tím (v px) + padding
-            const teamHeight = 65;
-            const baseCardHeight = 140;
-            
-            return React.createElement(
-                'div',
-                { 
-                    key: index, 
-                    className: `${!selectedCategoryId ? '' : 'bg-white rounded-xl shadow-xl'} p-6 mb-6 w-full`
-                },
-                // Názov kategórie
-                React.createElement('h3', { 
-                    className: 'text-3xl font-bold mb-6 text-center text-gray-800'
-                }, categoryName),
-                
-                // ============================================================
-                // 1. UPRAVENÝ renderGroupedCategories() – základné skupiny
-                // ============================================================
-                sortedBasicGroups.length > 0 && React.createElement(
-                    'div',
-                    { className: 'mb-8' },
-                    React.createElement('h4', { 
-                        className: 'text-xl font-semibold mb-4 text-gray-700 text-center'
-                    }, 'Základné skupiny'),
-                    React.createElement(
-                        'div',
-                        { 
-                            className: 'flex flex-wrap gap-6 pb-4 zoom-groups-container',
-                            style: { 
-                                overflow: 'visible',
-                                alignItems: 'stretch',
-                                justifyContent: 'center'
-                            }
+                        );
+                        const maxOrder = usedOrders.size > 0 ? Math.max(...usedOrders) : 0;
+                        const count = Math.max(teamsInGroup.length, maxOrder);
+                        maxCount = Math.max(maxCount, count);
+                    });
+                    return maxCount;
+                };
+                const maxBasicTeams = calculateMaxTeamCount(basicGroups);
+                const maxSuperTeams = calculateMaxTeamCount(superstructureGroups);
+                const teamHeight = 65;
+                const baseCardHeight = 140;
+                return React.createElement(
+                    'div', {
+                        key: index,
+                        className: `${!selectedCategoryId ? '' : 'bg-white rounded-xl shadow-xl'} p-6 mb-6 w-full`
+                    },
+                    React.createElement('h3', {
+                        className: 'text-3xl font-bold mb-6 text-center text-gray-800'
+                    }, categoryName),
+                    sortedBasicGroups.length > 0 && React.createElement(
+                        'div', {
+                            className: 'mb-8'
                         },
-                        sortedBasicGroups.map((group, groupIndex) => {
-                            const teamsInGroup = teamsInThisCategory.filter(t => t.groupName === group.name);
-                            
-                            const calculatedHeight = baseCardHeight + (maxBasicTeams * teamHeight);
-                            const minHeight = Math.max(calculatedHeight, 300);
-                            
-                            return React.createElement(
-                                'div',
-                                {
-                                    key: `basic-${groupIndex}`,
-                                    className: 'zoom-group-box',
-                                    style: { 
-                                        width: '380px',
-                                        minWidth: '380px',
-                                        maxWidth: '380px',
-                                        height: `${minHeight}px`,
-                                        minHeight: `${minHeight}px`
-                                    }
-                                },
-                                React.createElement(
-                                    'div',
-                                    {
-                                        className: 'flex flex-col rounded-xl shadow-xl p-6 h-full bg-green-100'
+                        React.createElement('h4', {
+                            className: 'text-xl font-semibold mb-4 text-gray-700 text-center'
+                        }, 'Základné skupiny'),
+                        React.createElement(
+                            'div', {
+                                className: 'flex flex-wrap gap-6 pb-4 zoom-groups-container',
+                                style: {
+                                    overflow: 'visible',
+                                    alignItems: 'stretch',
+                                    justifyContent: 'center'
+                                }
+                            },
+                            sortedBasicGroups.map((group, groupIndex) => {
+                                const teamsInGroup = teamsInThisCategory.filter(t => t.groupName === group.name);
+                                const calculatedHeight = baseCardHeight + (maxBasicTeams * teamHeight);
+                                const minHeight = Math.max(calculatedHeight, 300);
+                                return React.createElement(
+                                    'div', {
+                                        key: `basic-${groupIndex}`,
+                                        className: 'zoom-group-box',
+                                        style: {
+                                            width: '380px',
+                                            minWidth: '380px',
+                                            maxWidth: '380px',
+                                            height: `${minHeight}px`,
+                                            minHeight: `${minHeight}px`
+                                        }
                                     },
-                                    React.createElement('h4', { 
-                                        className: 'text-xl font-semibold mb-2 text-center whitespace-nowrap truncate flex-shrink-0' 
-                                    }, group.name),
-                                    React.createElement('p', { 
-                                        className: 'text-center text-sm text-gray-600 mb-4 whitespace-nowrap flex-shrink-0' 
-                                    }, group.type),
-                                    React.createElement('div', { 
-                                        className: 'mt-2 space-y-1 flex-grow overflow-hidden'
-                                    },
-                                        renderTeamList(teamsInGroup, group.name, categoryId)
+                                    React.createElement(
+                                        'div', {
+                                            className: 'flex flex-col rounded-xl shadow-xl p-6 h-full bg-green-100'
+                                        },
+                                        React.createElement('h4', {
+                                            className: 'text-xl font-semibold mb-2 text-center whitespace-nowrap truncate flex-shrink-0'
+                                        }, group.name),
+                                        React.createElement('p', {
+                                            className: 'text-center text-sm text-gray-600 mb-4 whitespace-nowrap flex-shrink-0'
+                                        }, group.type),
+                                        React.createElement('div', {
+                                                className: 'mt-2 space-y-1 flex-grow overflow-hidden'
+                                            },
+                                            renderTeamList(teamsInGroup, group.name, categoryId)
+                                        )
                                     )
-                                )
-                            );
-                        })
-                    )
-                ),
-                
-                // ============================================================
-                // 2. UPRAVENÝ renderGroupedCategories() – nadstavbové skupiny
-                // ============================================================
-                sortedSuperstructureGroups.length > 0 && React.createElement(
-                    'div',
-                    null,
-                    React.createElement('h4', { 
-                        className: 'text-xl font-semibold mb-4 text-gray-700 text-center'
-                    }, 'Nadstavbové skupiny'),
-                    React.createElement(
+                                );
+                            })
+                        )
+                    ),
+                    sortedSuperstructureGroups.length > 0 && React.createElement(
                         'div',
-                        { 
-                            className: 'flex flex-wrap gap-6 pb-4 zoom-groups-container',
-                            style: { 
-                                overflow: 'visible',
-                                alignItems: 'stretch',
-                                justifyContent: 'center'
-                            }
-                        },
-                        sortedSuperstructureGroups.map((group, groupIndex) => {
-                            const teamsInGroup = teamsInThisCategory.filter(t => t.groupName === group.name);
-                            
-                            const calculatedHeight = baseCardHeight + (maxSuperTeams * teamHeight);
-                            const minHeight = Math.max(calculatedHeight, 300);
-                            
-                            return React.createElement(
-                                'div',
-                                {
-                                    key: `super-${groupIndex}`,
-                                    className: 'zoom-group-box',
-                                    style: { 
-                                        width: '380px',
-                                        minWidth: '380px',
-                                        maxWidth: '380px',
-                                        height: `${minHeight}px`,
-                                        minHeight: `${minHeight}px`
-                                    }
-                                },
-                                React.createElement(
-                                    'div',
-                                    {
-                                        className: 'flex flex-col rounded-xl shadow-xl p-6 h-full bg-blue-100'
+                        null,
+                        React.createElement('h4', {
+                            className: 'text-xl font-semibold mb-4 text-gray-700 text-center'
+                        }, 'Nadstavbové skupiny'),
+                        React.createElement(
+                            'div', {
+                                className: 'flex flex-wrap gap-6 pb-4 zoom-groups-container',
+                                style: {
+                                    overflow: 'visible',
+                                    alignItems: 'stretch',
+                                    justifyContent: 'center'
+                                }
+                            },
+                            sortedSuperstructureGroups.map((group, groupIndex) => {
+                                const teamsInGroup = teamsInThisCategory.filter(t => t.groupName === group.name);
+                                const calculatedHeight = baseCardHeight + (maxSuperTeams * teamHeight);
+                                const minHeight = Math.max(calculatedHeight, 300);
+                                return React.createElement(
+                                    'div', {
+                                        key: `super-${groupIndex}`,
+                                        className: 'zoom-group-box',
+                                        style: {
+                                            width: '380px',
+                                            minWidth: '380px',
+                                            maxWidth: '380px',
+                                            height: `${minHeight}px`,
+                                            minHeight: `${minHeight}px`
+                                        }
                                     },
-                                    React.createElement('h4', { 
-                                        className: 'text-xl font-semibold mb-2 text-center whitespace-nowrap truncate flex-shrink-0' 
-                                    }, group.name),
-                                    React.createElement('p', { 
-                                        className: 'text-center text-sm text-gray-600 mb-4 whitespace-nowrap flex-shrink-0' 
-                                    }, group.type),
-                                    React.createElement('div', { 
-                                        className: 'mt-2 space-y-1 flex-grow overflow-hidden'
-                                    },
-                                        renderTeamList(teamsInGroup, group.name, categoryId)
+                                    React.createElement(
+                                        'div', {
+                                            className: 'flex flex-col rounded-xl shadow-xl p-6 h-full bg-blue-100'
+                                        },
+                                        React.createElement('h4', {
+                                            className: 'text-xl font-semibold mb-2 text-center whitespace-nowrap truncate flex-shrink-0'
+                                        }, group.name),
+                                        React.createElement('p', {
+                                            className: 'text-center text-sm text-gray-600 mb-4 whitespace-nowrap flex-shrink-0'
+                                        }, group.type),
+                                        React.createElement('div', {
+                                                className: 'mt-2 space-y-1 flex-grow overflow-hidden'
+                                            },
+                                            renderTeamList(teamsInGroup, group.name, categoryId)
+                                        )
                                     )
-                                )
-                            );
-                        })
+                                );
+                            })
+                        )
+                    ),
+                    basicGroups.length === 0 && superstructureGroups.length === 0 &&
+                    React.createElement(
+                        'p', {
+                            className: 'text-center text-gray-500 py-4'
+                        },
+                        'V tejto kategórii nie sú žiadne skupiny.'
                     )
-                ),
-                
-                // Správa ak nie sú skupiny
-                basicGroups.length === 0 && superstructureGroups.length === 0 &&
-                React.createElement(
-                    'p',
-                    { className: 'text-center text-gray-500 py-4' },
-                    'V tejto kategórii nie sú žiadne skupiny.'
-                )
-            );
-        })
-    );
-};
-  
-// Upravená funkcia renderSingleCategoryView()
-const renderSingleCategoryView = () => {
-    const categoryName = categoryIdToNameMap[selectedCategoryId] || "Neznáma kategória";
-    let groups = allGroupsByCategoryId[selectedCategoryId] || [];
-    if (selectedGroupName) {
-        groups = groups.filter(g => g.name === selectedGroupName);
-    }
-    
-    // Rozdelenie skupín podľa typu
-    const basicGroups = groups.filter(g => g.type === 'základná skupina');
-    const superstructureGroups = groups.filter(g => g.type === 'nadstavbová skupina');
-    
-    // Triedenie skupín
-    const sortedBasicGroups = [...basicGroups].sort((a, b) => a.name.localeCompare(b.name));
-    const sortedSuperstructureGroups = [...superstructureGroups].sort((a, b) => a.name.localeCompare(b.name));
-    
-    // Získaj tímy bez skupiny pre túto kategóriu
-    const teamsWithoutGroupForCategory = selectedCategoryId
-        ? allTeams.filter(t => t.category === categoryName && !t.groupName).sort((a, b) => a.teamName.localeCompare(b.teamName))
-        : [];
-    
-    // Dynamická šírka boxov podľa zoom levelu
-    const getBoxWidth = () => {
-        if (typeof window !== 'undefined') {
-            const width = window.innerWidth;
-            if (width < 768) return '95vw'; // Mobilné zariadenia
-            if (width < 1024) return '45vw'; // Tablety
-            if (width < 1280) return '35vw'; // Menšie monitory
-            return '380px'; // Štandardná šírka
-        }
-        return '380px';
+                );
+            })
+        );
     };
-    
-    const boxWidth = getBoxWidth();
-    
-    // Zistíme, či existujú tímy bez skupiny
-    const hasTeamsWithoutGroup = teamsWithoutGroupForCategory.length > 0;
-    
-    // Počítač maximálnej výšky pre karty v riadku
-    const calculateMaxTeamCount = (groupList) => {
-        if (groupList.length === 0) return 0;
-        
-        let maxCount = 0;
-        groupList.forEach(group => {
-            const teamsInGroup = allTeams.filter(t => 
-                t.category === categoryName && 
-                t.groupName === group.name
-            );
-            
-            // Spočítame rôzne pozície (vrátane dier)
-            const usedOrders = new Set(
-                teamsInGroup
+    const renderSingleCategoryView = () => {
+        const categoryName = categoryIdToNameMap[selectedCategoryId] || "Neznáma kategória";
+        let groups = allGroupsByCategoryId[selectedCategoryId] || [];
+        if (selectedGroupName) {
+            groups = groups.filter(g => g.name === selectedGroupName);
+        }
+        const basicGroups = groups.filter(g => g.type === 'základná skupina');
+        const superstructureGroups = groups.filter(g => g.type === 'nadstavbová skupina');
+        const sortedBasicGroups = [...basicGroups].sort((a, b) => a.name.localeCompare(b.name));
+        const sortedSuperstructureGroups = [...superstructureGroups].sort((a, b) => a.name.localeCompare(b.name));
+        const teamsWithoutGroupForCategory = selectedCategoryId ?
+            allTeams.filter(t => t.category === categoryName && !t.groupName).sort((a, b) => a.teamName.localeCompare(b.teamName)) :
+            [];
+        const getBoxWidth = () => {
+            if (typeof window !== 'undefined') {
+                const width = window.innerWidth;
+                if (width < 768) return '95vw';
+                if (width < 1024) return '45vw';
+                if (width < 1280) return '35vw';
+                return '380px';
+            }
+            return '380px';
+        };
+        const boxWidth = getBoxWidth();
+        const hasTeamsWithoutGroup = teamsWithoutGroupForCategory.length > 0;
+        const calculateMaxTeamCount = (groupList) => {
+            if (groupList.length === 0) return 0;
+            let maxCount = 0;
+            groupList.forEach(group => {
+                const teamsInGroup = allTeams.filter(t =>
+                    t.category === categoryName &&
+                    t.groupName === group.name
+                );
+                const usedOrders = new Set(
+                    teamsInGroup
                     .map(t => t.order)
                     .filter(o => Number.isInteger(o) && o >= 1)
-            );
-            
-            const maxOrder = usedOrders.size > 0 ? Math.max(...usedOrders) : 0;
-            const count = Math.max(teamsInGroup.length, maxOrder);
-            maxCount = Math.max(maxCount, count);
-        });
-        
-        return maxCount;
-    };
-    
-    // Vypočítame maximálny počet tímov pre základné a nadstavbové skupiny
-    const maxBasicTeams = calculateMaxTeamCount(basicGroups);
-    const maxSuperTeams = calculateMaxTeamCount(superstructureGroups);
-    
-    // Výška na jeden tím (v px) + padding
-    const teamHeight = 65; // približná výška jedného tímu s paddingom
-    const baseCardHeight = 140; // výška hlavičky karty + paddingy
-    
-    return React.createElement(
-        'div',
-        { 
-            className: 'w-full min-w-0 overflow-x-auto zoom-responsive',
-            style: { 
-                overflowX: 'auto',
-                scrollbarWidth: 'thin',
-                scrollbarColor: '#cbd5e0 #f1f5f9'
-            }
-        },
-        
-        // HLAVNÝ KONTAJNER S DYNAMICKOU ŠÍRKOU
-        React.createElement(
-            'div',
-            { 
-                className: `flex min-w-max px-4 pb-6 zoom-content ${!hasTeamsWithoutGroup ? 'justify-center' : ''}`,
-                style: { 
-                    minWidth: 'min-content',
-                    transition: 'all 0.3s ease'
+                );
+                const maxOrder = usedOrders.size > 0 ? Math.max(...usedOrders) : 0;
+                const count = Math.max(teamsInGroup.length, maxOrder);
+                maxCount = Math.max(maxCount, count);
+            });
+            return maxCount;
+        };
+        const maxBasicTeams = calculateMaxTeamCount(basicGroups);
+        const maxSuperTeams = calculateMaxTeamCount(superstructureGroups);
+        const teamHeight = 65;
+        const baseCardHeight = 140;
+        return React.createElement(
+            'div', {
+                className: 'w-full min-w-0 overflow-x-auto zoom-responsive',
+                style: {
+                    overflowX: 'auto',
+                    scrollbarWidth: 'thin',
+                    scrollbarColor: '#cbd5e0 #f1f5f9'
                 }
             },
-            
-            // ĽAVÝ STĹPEC - Tímy bez skupiny (LEN AK SÚ NEKTORÉ)
-            hasTeamsWithoutGroup && React.createElement(
-                'div',
-                {
-                    ref: teamsWithoutGroupRef,
-                    className: "bg-white rounded-xl shadow-xl p-6 mr-8 flex-shrink-0 zoom-box flex flex-col",
-                    style: { 
-                        width: boxWidth,
-                        minWidth: boxWidth,
-                        maxWidth: boxWidth,
-                        transition: 'width 0.3s ease, min-width 0.3s ease, max-width 0.3s ease'
+            React.createElement(
+                'div', {
+                    className: `flex min-w-max px-4 pb-6 zoom-content ${!hasTeamsWithoutGroup ? 'justify-center' : ''}`,
+                    style: {
+                        minWidth: 'min-content',
+                        transition: 'all 0.3s ease'
                     }
                 },
-                React.createElement('h3', { 
-                    className: 'text-2xl font-semibold mb-4 text-center flex-shrink-0' 
-                }, `Tímy bez skupiny v\u00A0kategórii: ${categoryName}`),
-                React.createElement('div', { 
-                    className: 'flex-grow overflow-y-auto min-h-0'
-                }, renderTeamList(teamsWithoutGroupForCategory, null, selectedCategoryId, true))
-            ),
-            
-            // PRAVÁ ČASŤ - Skupiny (základné + nadstavbové)
-            React.createElement(
-                'div',
-                { 
-                    className: `flex-grow min-w-0 flex flex-col ${!hasTeamsWithoutGroup ? 'items-center' : ''}`
-                },
-                
-                // ============================================================
-                // 3. UPRAVENÝ renderSingleCategoryView() – základné skupiny
-                // ============================================================
-                sortedBasicGroups.length > 0 && React.createElement(
-                    React.Fragment,
-                    null,
-                    React.createElement('h3', { 
-                        className: 'text-2xl font-semibold mb-4 text-gray-800 whitespace-nowrap text-center'
-                    }, 'Základné skupiny'),
-                    React.createElement(
-                        'div',
-                        { 
-                            className: 'flex flex-wrap mb-8 pb-4 zoom-groups-container',
-                            style: { 
-                                gap: '1.5rem',
-                                alignItems: 'stretch',
-                                justifyContent: 'center'
-                            }
-                        },
-                        sortedBasicGroups.map((group, groupIndex) => {
-                            const teamsInGroup = allTeams.filter(t => 
-                                t.category === categoryName && 
-                                t.groupName === group.name
-                            );
-                            
-                            const calculatedHeight = baseCardHeight + (maxBasicTeams * teamHeight);
-                            const minHeight = Math.max(calculatedHeight, 300);
-                            
-                            return React.createElement(
-                                'div',
-                                {
-                                    key: `basic-${groupIndex}`,
-                                    className: 'zoom-group-box',
-                                    style: { 
-                                        width: boxWidth,
-                                        minWidth: boxWidth,
-                                        maxWidth: boxWidth,
-                                        height: `${minHeight}px`,
-                                        minHeight: `${minHeight}px`,
-                                        transition: 'width 0.3s ease, min-width 0.3s ease, max-width 0.3s ease, height 0.3s ease'
-                                    }
-                                },
-                                React.createElement(
-                                    'div',
-                                    {
-                                        className: 'flex flex-col rounded-xl shadow-xl p-6 h-full bg-green-100'
-                                    },
-                                    React.createElement('h3', { 
-                                        className: 'text-2xl font-semibold mb-2 text-center whitespace-nowrap truncate flex-shrink-0' 
-                                    }, group.name),
-                                    React.createElement('p', { 
-                                        className: 'text-center text-sm text-gray-600 mb-4 whitespace-nowrap flex-shrink-0' 
-                                    }, group.type),
-                                    React.createElement('div', { 
-                                        className: 'mt-2 space-y-1 flex-grow overflow-hidden'
-                                    },
-                                        renderTeamList(teamsInGroup, group.name, selectedCategoryId)
-                                    )
-                                )
-                            );
-                        })
-                    )
-                ),
-                
-                // ============================================================
-                // 4. UPRAVENÝ renderSingleCategoryView() – nadstavbové skupiny
-                // ============================================================
-                sortedSuperstructureGroups.length > 0 && React.createElement(
-                    React.Fragment,
-                    null,
-                    React.createElement('h3', { 
-                        className: 'text-2xl font-semibold mb-4 text-gray-800 whitespace-nowrap text-center'
-                    }, 'Nadstavbové skupiny'),
-                    React.createElement(
-                        'div',
-                        { 
-                            className: 'flex flex-wrap pb-4 zoom-groups-container',
-                            style: { 
-                                gap: '1.5rem',
-                                alignItems: 'stretch',
-                                justifyContent: 'center'
-                            }
-                        },
-                        sortedSuperstructureGroups.map((group, groupIndex) => {
-                            const teamsInGroup = allTeams.filter(t => 
-                                t.category === categoryName && 
-                                t.groupName === group.name
-                            );
-                            
-                            const calculatedHeight = baseCardHeight + (maxSuperTeams * teamHeight);
-                            const minHeight = Math.max(calculatedHeight, 300);
-                            
-                            return React.createElement(
-                                'div',
-                                {
-                                    key: `super-${groupIndex}`,
-                                    className: 'zoom-group-box',
-                                    style: { 
-                                        width: boxWidth,
-                                        minWidth: boxWidth,
-                                        maxWidth: boxWidth,
-                                        height: `${minHeight}px`,
-                                        minHeight: `${minHeight}px`,
-                                        transition: 'width 0.3s ease, min-width 0.3s ease, max-width 0.3s ease, height 0.3s ease'
-                                    }
-                                },
-                                React.createElement(
-                                    'div',
-                                    {
-                                        className: 'flex flex-col rounded-xl shadow-xl p-6 h-full bg-blue-100'
-                                    },
-                                    React.createElement('h3', { 
-                                        className: 'text-2xl font-semibold mb-2 text-center whitespace-nowrap truncate flex-shrink-0' 
-                                    }, group.name),
-                                    React.createElement('p', { 
-                                        className: 'text-center text-sm text-gray-600 mb-4 whitespace-nowrap flex-shrink-0' 
-                                    }, group.type),
-                                    React.createElement('div', { 
-                                        className: 'mt-2 space-y-1 flex-grow overflow-hidden'
-                                    },
-                                        renderTeamList(teamsInGroup, group.name, selectedCategoryId)
-                                    )
-                                )
-                            );
-                        })
-                    )
-                ),
-                
-                // AK NIE SÚ ŽIADNE SKUPINY
-                sortedBasicGroups.length === 0 && sortedSuperstructureGroups.length === 0 && React.createElement(
-                    'div',
-                    { 
-                        className: 'min-w-96',
-                        style: { minWidth: boxWidth }
+                hasTeamsWithoutGroup && React.createElement(
+                    'div', {
+                        ref: teamsWithoutGroupRef,
+                        className: "bg-white rounded-xl shadow-xl p-6 mr-8 flex-shrink-0 zoom-box flex flex-col",
+                        style: {
+                            width: boxWidth,
+                            minWidth: boxWidth,
+                            maxWidth: boxWidth,
+                            transition: 'width 0.3s ease, min-width 0.3s ease, max-width 0.3s ease'
+                        }
                     },
-                    React.createElement('p', { className: 'text-center text-gray-500 py-8' }, 
-                        'Žiadne skupiny v tejto kategórii.'
+                    React.createElement('h3', {
+                        className: 'text-2xl font-semibold mb-4 text-center flex-shrink-0'
+                    }, `Tímy bez skupiny v\u00A0kategórii: ${categoryName}`),
+                    React.createElement('div', {
+                        className: 'flex-grow overflow-y-auto min-h-0'
+                    }, renderTeamList(teamsWithoutGroupForCategory, null, selectedCategoryId, true))
+                ),
+                React.createElement(
+                    'div', {
+                        className: `flex-grow min-w-0 flex flex-col ${!hasTeamsWithoutGroup ? 'items-center' : ''}`
+                    },
+                    sortedBasicGroups.length > 0 && React.createElement(
+                        React.Fragment,
+                        null,
+                        React.createElement('h3', {
+                            className: 'text-2xl font-semibold mb-4 text-gray-800 whitespace-nowrap text-center'
+                        }, 'Základné skupiny'),
+                        React.createElement(
+                            'div', {
+                                className: 'flex flex-wrap mb-8 pb-4 zoom-groups-container',
+                                style: {
+                                    gap: '1.5rem',
+                                    alignItems: 'stretch',
+                                    justifyContent: 'center'
+                                }
+                            },
+                            sortedBasicGroups.map((group, groupIndex) => {
+                                const teamsInGroup = allTeams.filter(t =>
+                                    t.category === categoryName &&
+                                    t.groupName === group.name
+                                );
+                                const calculatedHeight = baseCardHeight + (maxBasicTeams * teamHeight);
+                                const minHeight = Math.max(calculatedHeight, 300);
+                                return React.createElement(
+                                    'div', {
+                                        key: `basic-${groupIndex}`,
+                                        className: 'zoom-group-box',
+                                        style: {
+                                            width: boxWidth,
+                                            minWidth: boxWidth,
+                                            maxWidth: boxWidth,
+                                            height: `${minHeight}px`,
+                                            minHeight: `${minHeight}px`,
+                                            transition: 'width 0.3s ease, min-width 0.3s ease, max-width 0.3s ease, height 0.3s ease'
+                                        }
+                                    },
+                                    React.createElement(
+                                        'div', {
+                                            className: 'flex flex-col rounded-xl shadow-xl p-6 h-full bg-green-100'
+                                        },
+                                        React.createElement('h3', {
+                                            className: 'text-2xl font-semibold mb-2 text-center whitespace-nowrap truncate flex-shrink-0'
+                                        }, group.name),
+                                        React.createElement('p', {
+                                            className: 'text-center text-sm text-gray-600 mb-4 whitespace-nowrap flex-shrink-0'
+                                        }, group.type),
+                                        React.createElement('div', {
+                                                className: 'mt-2 space-y-1 flex-grow overflow-hidden'
+                                            },
+                                            renderTeamList(teamsInGroup, group.name, selectedCategoryId)
+                                        )
+                                    )
+                                );
+                            })
+                        )
+                    ),
+                    sortedSuperstructureGroups.length > 0 && React.createElement(
+                        React.Fragment,
+                        null,
+                        React.createElement('h3', {
+                            className: 'text-2xl font-semibold mb-4 text-gray-800 whitespace-nowrap text-center'
+                        }, 'Nadstavbové skupiny'),
+                        React.createElement(
+                            'div', {
+                                className: 'flex flex-wrap pb-4 zoom-groups-container',
+                                style: {
+                                    gap: '1.5rem',
+                                    alignItems: 'stretch',
+                                    justifyContent: 'center'
+                                }
+                            },
+                            sortedSuperstructureGroups.map((group, groupIndex) => {
+                                const teamsInGroup = allTeams.filter(t =>
+                                    t.category === categoryName &&
+                                    t.groupName === group.name
+                                );
+                                const calculatedHeight = baseCardHeight + (maxSuperTeams * teamHeight);
+                                const minHeight = Math.max(calculatedHeight, 300);
+                                return React.createElement(
+                                    'div', {
+                                        key: `super-${groupIndex}`,
+                                        className: 'zoom-group-box',
+                                        style: {
+                                            width: boxWidth,
+                                            minWidth: boxWidth,
+                                            maxWidth: boxWidth,
+                                            height: `${minHeight}px`,
+                                            minHeight: `${minHeight}px`,
+                                            transition: 'width 0.3s ease, min-width 0.3s ease, max-width 0.3s ease, height 0.3s ease'
+                                        }
+                                    },
+                                    React.createElement(
+                                        'div', {
+                                            className: 'flex flex-col rounded-xl shadow-xl p-6 h-full bg-blue-100'
+                                        },
+                                        React.createElement('h3', {
+                                            className: 'text-2xl font-semibold mb-2 text-center whitespace-nowrap truncate flex-shrink-0'
+                                        }, group.name),
+                                        React.createElement('p', {
+                                            className: 'text-center text-sm text-gray-600 mb-4 whitespace-nowrap flex-shrink-0'
+                                        }, group.type),
+                                        React.createElement('div', {
+                                                className: 'mt-2 space-y-1 flex-grow overflow-hidden'
+                                            },
+                                            renderTeamList(teamsInGroup, group.name, selectedCategoryId)
+                                        )
+                                    )
+                                );
+                            })
+                        )
+                    ),
+                    sortedBasicGroups.length === 0 && sortedSuperstructureGroups.length === 0 && React.createElement(
+                        'div', {
+                            className: 'min-w-96',
+                            style: {
+                                minWidth: boxWidth
+                            }
+                        },
+                        React.createElement('p', {
+                                className: 'text-center text-gray-500 py-8'
+                            },
+                            'Žiadne skupiny v tejto kategórii.'
+                        )
                     )
                 )
             )
-        )
-    );
-};
-  
-    const teamsWithoutGroup = selectedCategoryId
-        ? allTeams.filter(t => t.category === categoryIdToNameMap[selectedCategoryId] && !t.groupName).sort((a, b) => a.teamName.localeCompare(b.teamName))
-        : allTeams.filter(t => !t.groupName).sort((a, b) => a.teamName.localeCompare(b.teamName));
-    const teamsInGroups = selectedCategoryId
-        ? allTeams.filter(t => t.category === categoryIdToNameMap[selectedCategoryId] && t.groupName)
-        : allTeams.filter(t => t.groupName);
-    const sortedCategoryEntries = Object.entries(categoryIdToNameMap).sort(([,a], [,b]) => a.localeCompare(b));
+        );
+    };
+    const teamsWithoutGroup = selectedCategoryId ?
+        allTeams.filter(t => t.category === categoryIdToNameMap[selectedCategoryId] && !t.groupName).sort((a, b) => a.teamName.localeCompare(b.teamName)) :
+        allTeams.filter(t => !t.groupName).sort((a, b) => a.teamName.localeCompare(b.teamName));
+    const teamsInGroups = selectedCategoryId ?
+        allTeams.filter(t => t.category === categoryIdToNameMap[selectedCategoryId] && t.groupName) :
+        allTeams.filter(t => t.groupName);
+    const sortedCategoryEntries = Object.entries(categoryIdToNameMap).sort(([, a], [, b]) => a.localeCompare(b));
     const availableGroupsForSelect = (allGroupsByCategoryId[selectedCategoryId] || []).sort((a, b) => a.name.localeCompare(b.name));
     const uiNotificationClasses = `fixed top-4 left-1/2 -translate-x-1/2 px-6 py-3 rounded-lg shadow-2xl text-white text-center z-[9999] transition-all duration-400 ease-in-out ${
         uiNotification
@@ -2159,17 +1785,22 @@ const renderSingleCategoryView = () => {
     }`;
     let typeClasses = '';
     switch (uiNotification?.type) {
-        case 'success': typeClasses = 'bg-green-500'; break;
-        case 'error': typeClasses = 'bg-red-500'; break;
-        case 'info': typeClasses = 'bg-blue-500'; break;
-        default: typeClasses = 'bg-gray-700';
+        case 'success':
+            typeClasses = 'bg-green-500';
+            break;
+        case 'error':
+            typeClasses = 'bg-red-500';
+            break;
+        case 'info':
+            typeClasses = 'bg-blue-500';
+            break;
+        default:
+            typeClasses = 'bg-gray-700';
     }
     const fabBaseClasses = 'fixed bottom-8 right-8 p-5 rounded-full shadow-2xl transform focus:outline-none';
-
     useEffect(() => {
         const addGlobalStyles = () => {
             if (document.getElementById('group-cards-styles')) return;
-            
             const style = document.createElement('style');
             style.id = 'group-cards-styles';
             style.textContent = `
@@ -2225,9 +1856,7 @@ const renderSingleCategoryView = () => {
                 `;
             document.head.appendChild(style);
         };
-    
         addGlobalStyles();
-    
         return () => {
             const style = document.getElementById('group-cards-styles');
             if (style) {
@@ -2235,18 +1864,12 @@ const renderSingleCategoryView = () => {
             }
         };
     }, []);
-
     useEffect(() => {
-        // 🔥 AK SME UŽ NOTIFIKOVALI, PRESKOČÍME
         if (hasNotifiedMapping) return;
-        
-        // Kontrola, či už existuje mapovanie
         if (window.__teamNameMapping && Object.keys(window.__teamNameMapping).length > 0) {
             setHasNotifiedMapping(true);
-            
             const currentMappings = window.__teamNameMapping || {};
-            const mappingsCount = Object.keys(currentMappings).length;            
-            
+            const mappingsCount = Object.keys(currentMappings).length;
             const event = new CustomEvent('superstructureTeamsMappingReady', {
                 detail: {
                     mappings: currentMappings,
@@ -2257,55 +1880,45 @@ const renderSingleCategoryView = () => {
             });
             window.dispatchEvent(event);
         }
-    }, []); // 🔥 PRÁZDNA ZÁVISLOSŤ - SPUSTÍ SA LEN RAZ PRI MOUNTE
-  
-    // Pôvodný kód pred return v komponente AddTeamsGroupApp:
-return React.createElement(
-    'div',
-    { className: 'flex flex-col w-full relative text-[87.5%]' },
-    React.createElement(NotificationPortal, null),
-
-        selectedCategoryId
-            ? renderSingleCategoryView()
-            : React.createElement(
-                'div',
-                { className: 'flex flex-col lg:flex-row justify-center space-x-0 lg:space-x-4 w-full px-4' },
-                // Zobrazujeme ľavý obdĺžnik LEN AK EXISTUJÚ TÍMY BEZ SKUPINY
-                teamsWithoutGroup.length > 0 && React.createElement(
-                    'div',
-                    { className: 'w-full lg:w-1/4 max-w-sm bg-white rounded-xl shadow-xl p-8 mb-6 flex-shrink-0' },
-                    React.createElement('h3', { className: 'text-2xl font-semibold mb-4 text-center' }, 'Zoznam všetkých tímov'),
-                    renderTeamList(teamsWithoutGroup, null, null, true)
-                ),
-                React.createElement('div', { 
-                    className: `flex-grow min-w-0 ${teamsWithoutGroup.length === 0 ? 'w-full' : ''}` 
-                }, renderGroupedCategories())
+    }, []);
+    return React.createElement(
+        'div', {
+            className: 'flex flex-col w-full relative text-[87.5%]'
+        },
+        React.createElement(NotificationPortal, null),
+        selectedCategoryId ?
+        renderSingleCategoryView() :
+        React.createElement(
+            'div', {
+                className: 'flex flex-col lg:flex-row justify-center space-x-0 lg:space-x-4 w-full px-4'
+            },
+            teamsWithoutGroup.length > 0 && React.createElement(
+                'div', {
+                    className: 'w-full lg:w-1/4 max-w-sm bg-white rounded-xl shadow-xl p-8 mb-6 flex-shrink-0'
+                },
+                React.createElement('h3', {
+                    className: 'text-2xl font-semibold mb-4 text-center'
+                }, 'Zoznam všetkých tímov'),
+                renderTeamList(teamsWithoutGroup, null, null, true)
             ),
+            React.createElement('div', {
+                className: `flex-grow min-w-0 ${teamsWithoutGroup.length === 0 ? 'w-full' : ''}`
+            }, renderGroupedCategories())
+        ),
     );
 };
-
-// Inicializácia aplikácie
-// ============================================================
-// INICIALIZÁCIA APLIKÁCIE - OPRAVENÁ
-// ============================================================
 let isEmailSyncListenerSetup = false;
-
 const handleDataUpdateAndRender = (event) => {
     const userProfileData = event?.detail || null;
     const rootElement = document.getElementById('root');
-    
     if (!rootElement || typeof ReactDOM === 'undefined' || typeof React === 'undefined') {
         return;
     }
-
     try {
         const root = ReactDOM.createRoot(rootElement);
-        
-        root.render(React.createElement(AddTeamsGroupApp, { 
-            userProfileData: userProfileData || null 
-        }));        
-        
-        // Synchronizácia e-mailu (iba ak je používateľ prihlásený)
+        root.render(React.createElement(AddTeamsGroupApp, {
+            userProfileData: userProfileData || null
+        }));
         if (window.auth && window.db && !isEmailSyncListenerSetup && userProfileData) {
             onAuthStateChanged(window.auth, async (user) => {
                 if (user) {
@@ -2315,7 +1928,9 @@ const handleDataUpdateAndRender = (event) => {
                         if (docSnap.exists()) {
                             const firestoreEmail = docSnap.data().email;
                             if (user.email !== firestoreEmail) {
-                                await updateDoc(userProfileRef, { email: user.email });
+                                await updateDoc(userProfileRef, {
+                                    email: user.email
+                                });
                                 const notificationsCollectionRef = collection(window.db, 'notifications');
                                 await addDoc(notificationsCollectionRef, {
                                     userEmail: user.email,
@@ -2324,14 +1939,12 @@ const handleDataUpdateAndRender = (event) => {
                                 });
                             }
                         }
-                    } catch (error) {
-                    }
+                    } catch (error) {}
                 }
             });
             isEmailSyncListenerSetup = true;
         }
     } catch (error) {
-        // Zobraz chybu v UI
         rootElement.innerHTML = `
             <div class="text-center py-16">
                 <p class="text-red-600 text-lg">Chyba pri načítaní aplikácie</p>
@@ -2340,17 +1953,11 @@ const handleDataUpdateAndRender = (event) => {
         `;
     }
 };
-
-// Pridaj poslúchač pre event
 window.addEventListener('globalDataUpdated', handleDataUpdateAndRender);
-
-// 🔥 OKAMŽITE VYKRESLI APLIKÁCIU (aj bez dát)
 const rootElement = document.getElementById('root');
 if (rootElement && typeof ReactDOM !== 'undefined' && typeof React !== 'undefined') {
     const root = ReactDOM.createRoot(rootElement);
-    root.render(React.createElement(AddTeamsGroupApp, { 
-        userProfileData: window.globalUserProfileData || null 
+    root.render(React.createElement(AddTeamsGroupApp, {
+        userProfileData: window.globalUserProfileData || null
     }));
-} else {
-    console.error('❌ Cannot render: root element or React not available');
 }
