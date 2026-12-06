@@ -1833,23 +1833,23 @@ const MapApp = ({
                         color: '#6b7280'
                     };
                     const normalHtml = `
-              <div style="
-                background: white;
-                width: 38px;
-                height: 38px;
-                border-radius: 50%;
-                border: 3px solid ${typeConfig.color};
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                box-shadow: 0 3px 8px rgba(0,0,0,0.30);
-                color: ${typeConfig.color};
-                font-size: 18px;
-                transition: all 0.2s ease;
-              ">
-                <i class="fa-solid ${typeConfig.icon}"></i>
-              </div>
-            `;
+                          <div style="
+                            background: white;
+                            width: 38px;
+                            height: 38px;
+                            border-radius: 50%;
+                            border: 3px solid ${typeConfig.color};
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            box-shadow: 0 3px 8px rgba(0,0,0,0.30);
+                            color: ${typeConfig.color};
+                            font-size: 18px;
+                            transition: all 0.2s ease;
+                          ">
+                            <i class="fa-solid ${typeConfig.icon}"></i>
+                          </div>
+                        `;
                     const normalIcon = L.divIcon({
                         html: normalHtml,
                         className: 'custom-marker-no-border',
@@ -1857,23 +1857,23 @@ const MapApp = ({
                         iconAnchor: [19, 19]
                     });
                     const selectedHtml = `
-              <div style="
-                background: ${typeConfig.color};
-                width: 38px;
-                height: 38px;
-                border-radius: 50%;
-                border: 3px solid white;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                box-shadow: 0 3px 8px rgba(0,0,0,0.30);
-                color: white;
-                font-size: 18px;
-                transition: all 0.2s ease;
-              ">
-                <i class="fa-solid ${typeConfig.icon}"></i>
-              </div>
-            `;
+                          <div style="
+                            background: ${typeConfig.color};
+                            width: 38px;
+                            height: 38px;
+                            border-radius: 50%;
+                            border: 3px solid white;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            box-shadow: 0 3px 8px rgba(0,0,0,0.30);
+                            color: white;
+                            font-size: 18px;
+                            transition: all 0.2s ease;
+                          ">
+                            <i class="fa-solid ${typeConfig.icon}"></i>
+                          </div>
+                        `;
                     const selectedIcon = L.divIcon({
                         html: selectedHtml,
                         className: 'custom-marker-no-border',
@@ -1901,7 +1901,7 @@ const MapApp = ({
                         selectedMarker.marker.setZIndexOffset(1000);
                     }
                 }
-            }, err => console.error("onSnapshot error:", err));
+            }, err => {});
         }
         return () => {
             if (unsubscribePlaces) unsubscribePlaces();
