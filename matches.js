@@ -1,20 +1,29 @@
-// matches.js 
-
-import { collection, getDocs, doc, getDoc, onSnapshot, updateDoc, Timestamp, addDoc, query, where, orderBy, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
-const { useState, useEffect, useRef } = React;
-
-// ============================================================
-// DB HELPERS
-// ============================================================
-
+// matches.js
+import {
+    collection,
+    getDocs,
+    doc,
+    getDoc,
+    onSnapshot,
+    updateDoc,
+    Timestamp,
+    addDoc,
+    query,
+    where,
+    orderBy,
+    deleteDoc
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+const {
+    useState,
+    useEffect,
+    useRef
+} = React;
 const waitForDb = (timeoutMs = 10000) => {
     return new Promise((resolve, reject) => {
         if (window.db) {
             resolve(window.db);
             return;
         }
-        
         const startTime = Date.now();
         const interval = setInterval(() => {
             if (window.db) {
@@ -27,16 +36,12 @@ const waitForDb = (timeoutMs = 10000) => {
         }, 100);
     });
 };
-
 const isDbReady = () => !!window.db;
-
 const useDbEffect = (effectFn, deps = []) => {
     useEffect(() => {
         let unsubscribe = null;
         let cancelled = false;
-        
         const isCancelled = () => cancelled;
-        
         const setup = async () => {
             try {
                 await waitForDb();
@@ -53,32 +58,27 @@ const useDbEffect = (effectFn, deps = []) => {
                 console.error('useDbEffect error:', e);
             }
         };
-        
         setup();
-        
         return () => {
             cancelled = true;
             if (unsubscribe) unsubscribe();
         };
     }, deps);
 };
-
-// ============================================================
-// FORMAT HELPERS
-// ============================================================
-
 const formatMatchDateTime = (timestamp) => {
     if (!timestamp) return null;
     try {
         const date = timestamp.toDate();
         const hours = date.getHours().toString().padStart(2, '0');
         const minutes = date.getMinutes().toString().padStart(2, '0');
-        return { time: `${hours}:${minutes}`, dateObj: date };
+        return {
+            time: `${hours}:${minutes}`,
+            dateObj: date
+        };
     } catch (e) {
         return null;
     }
 };
-
 const formatDateHeader = (date) => {
     const days = ['Nedeľa', 'Pondelok', 'Utorok', 'Streda', 'Štvrtok', 'Piatok', 'Sobota'];
     const dayName = days[date.getDay()];
@@ -87,28 +87,20 @@ const formatDateHeader = (date) => {
     const year = date.getFullYear();
     return `${dayName} ${day}. ${month}. ${year}`;
 };
-
-// ============================================================
-// COLORS
-// ============================================================
-
 const ELIMINATION_COLORS = {
     backgroundColor: '#F3E8FF',
     textColor: '#6B21A5'
 };
-
 const REMOVAL_COLORS = {
     backgroundColor: '#FFEDD5',
     textColor: '#EA580C'
 };
-
 const getCategoryDrawColor = (categoryId) => {
     if (!window.categoryDrawColors || !categoryId) return '#3B82F6';
     const color = window.categoryDrawColors[categoryId];
     if (color && color !== '#3B82F6') return color;
     return '#3B82F6';
 };
-
 const getLighterColor = (color) => {
     const hex = color.replace('#', '');
     const r = parseInt(hex.substring(0, 2), 16);
@@ -119,25 +111,32 @@ const getLighterColor = (color) => {
     const lighterB = Math.min(255, Math.floor(b + (255 - b) * 0.8));
     return `#${lighterR.toString(16).padStart(2, '0')}${lighterG.toString(16).padStart(2, '0')}${lighterB.toString(16).padStart(2, '0')}`;
 };
-
 const getGroupTypeColors = (groupName, categoryId, groupsData) => {
-    let result = { backgroundColor: '#DCFCE7', textColor: '#166534' };
+    let result = {
+        backgroundColor: '#DCFCE7',
+        textColor: '#166534'
+    };
     if (!groupsData || !categoryId) return result;
     const categoryGroups = groupsData[categoryId] || [];
     const foundGroup = categoryGroups.find(g => g.name === groupName);
     if (foundGroup) {
         if (foundGroup.type === 'nadstavbová skupina') {
-            result = { backgroundColor: '#DBEAFE', textColor: '#1E40AF' };
+            result = {
+                backgroundColor: '#DBEAFE',
+                textColor: '#1E40AF'
+            };
         } else if (foundGroup.type === 'základná skupina') {
-            result = { backgroundColor: '#DCFCE7', textColor: '#166534' };
+            result = {
+                backgroundColor: '#DCFCE7',
+                textColor: '#166534'
+            };
         }
     }
     return result;
 };
-
 const isEliminationMatch = (match) => {
     if (match.isPlacementMatch) return true;
-    if (match.matchType === 'Playoff' || match.matchType === 'Semifinále' || 
+    if (match.matchType === 'Playoff' || match.matchType === 'Semifinále' ||
         match.matchType === 'Finále' || match.matchType === 'Štvrťfinále' ||
         match.matchType === 'Osemfinále' || (match.matchType && match.matchType.includes('finále')) ||
         (match.matchType && match.matchType.includes('miesto'))) {
@@ -145,19 +144,16 @@ const isEliminationMatch = (match) => {
     }
     return false;
 };
-
 const getMatchColors = (match, groupsData) => {
     if (isEliminationMatch(match)) return ELIMINATION_COLORS;
     if (match.groupName && match.categoryId) {
         return getGroupTypeColors(match.groupName, match.categoryId, groupsData);
     }
-    return { backgroundColor: '#DCFCE7', textColor: '#166534' };
+    return {
+        backgroundColor: '#DCFCE7',
+        textColor: '#166534'
+    };
 };
-
-// ============================================================
-// TEAM NAME HELPERS
-// ============================================================
-
 const getDisplayTeamName = (teamIdentifier) => {
     if (!teamIdentifier) return '???';
     if (window.teamManager && typeof window.teamManager.getTeamNameByDisplayIdSync === 'function') {
@@ -166,7 +162,6 @@ const getDisplayTeamName = (teamIdentifier) => {
     }
     return teamIdentifier;
 };
-
 const resolveTeamNameViaTeamManager = async (teamIdentifier, categoryName) => {
     if (!teamIdentifier) return teamIdentifier;
     let intermediateName = teamIdentifier;
@@ -188,7 +183,6 @@ const resolveTeamNameViaTeamManager = async (teamIdentifier, categoryName) => {
     if (intermediateName !== teamIdentifier) return intermediateName;
     return teamIdentifier;
 };
-
 const updateTeamNamesInMatches = async (matchesList, setTeamNames, currentTeamNames) => {
     if (!window.matchTracker || typeof window.matchTracker.getTeamNameByDisplayId !== 'function') return;
     const updatedNames = {};
@@ -224,9 +218,11 @@ const updateTeamNamesInMatches = async (matchesList, setTeamNames, currentTeamNa
             }
         }
     }
-    if (needsUpdate) setTeamNames(prev => ({ ...prev, ...updatedNames }));
+    if (needsUpdate) setTeamNames(prev => ({
+        ...prev,
+        ...updatedNames
+    }));
 };
-
 const getCategoryNameById = (categoryId) => {
     if (!categoryId) return null;
     if (window.categoriesData && window.categoriesData[categoryId]) return window.categoriesData[categoryId];
@@ -236,18 +232,12 @@ const getCategoryNameById = (categoryId) => {
     }
     return null;
 };
-
-// ============================================================
-// LOAD TEAM MEMBERS
-// ============================================================
-
 const loadTeamMembers = async (teamName, categoryName, onUpdate, onMappedName) => {
     if (!teamName || !categoryName) {
         if (onUpdate) onUpdate([]);
         if (onMappedName) onMappedName(teamName);
         return () => {};
     }
-    
     try {
         await waitForDb();
     } catch (e) {
@@ -256,7 +246,6 @@ const loadTeamMembers = async (teamName, categoryName, onUpdate, onMappedName) =
         if (onMappedName) onMappedName(teamName);
         return () => {};
     }
-    
     let actualTeamName = teamName;
     if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
         try {
@@ -273,9 +262,7 @@ const loadTeamMembers = async (teamName, categoryName, onUpdate, onMappedName) =
     } else {
         if (onMappedName) onMappedName(teamName);
     }
-    
     const usersRef = collection(window.db, 'users');
-    
     const unsubscribe = onSnapshot(usersRef, (usersSnapshot) => {
         for (const userDoc of usersSnapshot.docs) {
             const userId = userDoc.id;
@@ -296,7 +283,7 @@ const loadTeamMembers = async (teamName, categoryName, onUpdate, onMappedName) =
                                 jerseyNumber2: player.jerseyNumber2 || '',
                                 registrationNumber: player.registrationNumber || '',
                                 userId: userId,
-                                originalIndex: idx 
+                                originalIndex: idx
                             });
                         });
                     }
@@ -308,8 +295,8 @@ const loadTeamMembers = async (teamName, categoryName, onUpdate, onMappedName) =
                                 lastName: member.lastName || '',
                                 jerseyNumber: '',
                                 registrationNumber: member.registrationNumber || '',
-                                userId: userId, 
-                                originalIndex: idx 
+                                userId: userId,
+                                originalIndex: idx
                             });
                         });
                     }
@@ -321,8 +308,8 @@ const loadTeamMembers = async (teamName, categoryName, onUpdate, onMappedName) =
                                 lastName: member.lastName || '',
                                 jerseyNumber: '',
                                 registrationNumber: member.registrationNumber || '',
-                                userId: userId, 
-                                originalIndex: idx 
+                                userId: userId,
+                                originalIndex: idx
                             });
                         });
                     }
@@ -361,24 +348,25 @@ const loadTeamMembers = async (teamName, categoryName, onUpdate, onMappedName) =
     }, (error) => {
         if (onUpdate) onUpdate([]);
     });
-    
     return unsubscribe;
 };
-
-// ============================================================
-// EXCLUSION TIMER
-// ============================================================
-
-const ExclusionTimer = ({ member, matchId, teamType, exclusionDuration, matchTimerRef, match }) => {
+const ExclusionTimer = ({
+    member,
+    matchId,
+    teamType,
+    exclusionDuration,
+    matchTimerRef,
+    match
+}) => {
     const [exclusionEndTimeSeconds, setExclusionEndTimeSeconds] = useState(null);
     const [remainingSeconds, setRemainingSeconds] = useState(0);
     const [isExcluded, setIsExcluded] = useState(false);
     const [currentMatchTime, setCurrentMatchTime] = useState(0);
     const [periodDurationSec, setPeriodDurationSec] = useState(0);
-    
     const memberRef = useRef(member);
-    useEffect(() => { memberRef.current = member; }, [member]);
-    
+    useEffect(() => {
+        memberRef.current = member;
+    }, [member]);
     useEffect(() => {
         if (matchTimerRef?.current) {
             const timer = matchTimerRef.current;
@@ -392,7 +380,6 @@ const ExclusionTimer = ({ member, matchId, teamType, exclusionDuration, matchTim
             }
         }
     }, [matchTimerRef, match]);
-    
     useEffect(() => {
         const updateMatchTime = () => {
             let totalTime = 0;
@@ -413,48 +400,47 @@ const ExclusionTimer = ({ member, matchId, teamType, exclusionDuration, matchTim
             }
             setCurrentMatchTime(totalTime);
         };
-        
         updateMatchTime();
         const interval = setInterval(updateMatchTime, 100);
         return () => clearInterval(interval);
     }, [matchTimerRef, match, periodDurationSec]);
-    
     useDbEffect(async (isCancelled) => {
         if (!matchId || !member) return;
-        
         const eventsRef = collection(window.db, 'matchEvents');
         const q = query(eventsRef, where('matchId', '==', matchId));
-        
         return onSnapshot(q, (snapshot) => {
             if (isCancelled()) return;
             let latestExclusion = null;
             let latestReentry = null;
-            
             let targetTypeKey = member.dbArrayName;
             let targetIndex = member.originalIndex;
-            
             if (!targetTypeKey) {
                 if (member.type === 'Hráč') targetTypeKey = 'playerDetails';
                 else if (member.type === 'Člen RT (muž)') targetTypeKey = 'menTeamMemberDetails';
                 else if (member.type === 'Člen RT (žena)') targetTypeKey = 'womenTeamMemberDetails';
                 targetIndex = member.originalIndex !== undefined ? member.originalIndex : 0;
             }
-            
             snapshot.forEach((doc) => {
                 const event = doc.data();
                 if (event.team === teamType && event.memberTypeKey === targetTypeKey && event.memberIndex === targetIndex) {
                     if (event.eventType === 'exclusion') {
                         if (!latestExclusion || (event.totalTime || 0) > (latestExclusion.totalTime || 0)) {
-                            latestExclusion = { totalTime: event.totalTime || 0, period: event.period || 1, docId: doc.id };
+                            latestExclusion = {
+                                totalTime: event.totalTime || 0,
+                                period: event.period || 1,
+                                docId: doc.id
+                            };
                         }
                     } else if (event.eventType === 'reentry') {
                         if (!latestReentry || (event.totalTime || 0) > (latestReentry.totalTime || 0)) {
-                            latestReentry = { totalTime: event.totalTime || 0, docId: doc.id };
+                            latestReentry = {
+                                totalTime: event.totalTime || 0,
+                                docId: doc.id
+                            };
                         }
                     }
                 }
             });
-            
             if (latestExclusion && (!latestReentry || latestReentry.totalTime < latestExclusion.totalTime)) {
                 const exclusionStart = latestExclusion.totalTime;
                 const exclusionEnd = exclusionStart + (exclusionDuration * 60);
@@ -466,7 +452,6 @@ const ExclusionTimer = ({ member, matchId, teamType, exclusionDuration, matchTim
             }
         });
     }, [matchId, teamType, member, exclusionDuration]);
-    
     useEffect(() => {
         if (!isExcluded || exclusionEndTimeSeconds === null) {
             setRemainingSeconds(0);
@@ -475,26 +460,32 @@ const ExclusionTimer = ({ member, matchId, teamType, exclusionDuration, matchTim
         const remaining = Math.max(0, exclusionEndTimeSeconds - currentMatchTime);
         setRemainingSeconds(remaining);
     }, [currentMatchTime, isExcluded, exclusionEndTimeSeconds]);
-    
     if (!isExcluded || remainingSeconds <= 0) return null;
-    
     const mins = Math.floor(remainingSeconds / 60);
     const secs = remainingSeconds % 60;
     const timeDisplay = mins > 0 ? `${mins}:${secs.toString().padStart(2, '0')}` : `${secs}s`;
-    
     return React.createElement(
-        'div',
-        { className: 'mt-1 text-xs text-orange-600 bg-orange-50 rounded px-2 py-0.5 inline-block' },
-        React.createElement('i', { className: 'fa-solid fa-hourglass-half mr-1' }),
+        'div', {
+            className: 'mt-1 text-xs text-orange-600 bg-orange-50 rounded px-2 py-0.5 inline-block'
+        },
+        React.createElement('i', {
+            className: 'fa-solid fa-hourglass-half mr-1'
+        }),
         `Zostáva: ${timeDisplay}`
     );
 };
-
-// ============================================================
-// TEAM MEMBERS LIST
-// ============================================================
-
-const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedNameUpdate, matchId, periodDuration: propPeriodDuration, blueCardSuspensions: propBlueCardSuspensions, activeJerseyColor = 'home', jerseyColors }) => {
+const TeamMembersList = ({
+    teamName,
+    categoryName,
+    teamType,
+    timerRef,
+    onMappedNameUpdate,
+    matchId,
+    periodDuration: propPeriodDuration,
+    blueCardSuspensions: propBlueCardSuspensions,
+    activeJerseyColor = 'home',
+    jerseyColors
+}) => {
     const [members, setMembers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -503,22 +494,16 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
     const [exclusionDuration, setExclusionDuration] = useState(2);
     const [matchData, setMatchData] = useState(null);
     const [excludedMembers, setExcludedMembers] = useState({});
-    
     const [currentTotalTime, setCurrentTotalTime] = useState(0);
-    const [periodLengthSeconds, setPeriodLengthSeconds] = useState(0); 
+    const [periodLengthSeconds, setPeriodLengthSeconds] = useState(0);
     const matchDataRef = useRef(matchData);
     const timerIntervalRef = useRef(null);
-
     const [rosterRemovals, setRosterRemovals] = useState({});
     const [matchStatus, setMatchStatusLocal] = useState(null);
-
-    // Roster removals
     useDbEffect(async (isCancelled) => {
         if (!matchId) return;
-        
         const removalsRef = collection(window.db, 'matchEvents');
         const q = query(removalsRef, where('matchId', '==', matchId), where('eventType', '==', 'roster_removal'));
-        
         return onSnapshot(q, (snapshot) => {
             if (isCancelled()) return;
             const removals = {};
@@ -536,11 +521,8 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
             setRosterRemovals(removals);
         });
     }, [matchId]);
-    
-    // Match data (periodDuration, status)
     useDbEffect(async (isCancelled) => {
         if (!matchId) return;
-    
         const matchRef = doc(window.db, 'matches', matchId);
         return onSnapshot(matchRef, (docSnap) => {
             if (isCancelled()) return;
@@ -548,7 +530,6 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                 const data = docSnap.data();
                 setMatchData(data);
                 if (data.status) setMatchStatusLocal(data.status);
-                
                 if (propPeriodDuration) {
                     setPeriodLengthSeconds(propPeriodDuration * 60);
                 } else if (data.periodDuration) {
@@ -563,34 +544,28 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
             }
         });
     }, [matchId, propPeriodDuration]);
-    
-    useEffect(() => { matchDataRef.current = matchData; }, [matchData]);
-    
-    // Game time interval
+    useEffect(() => {
+        matchDataRef.current = matchData;
+    }, [matchData]);
     useEffect(() => {
         const updateGameTime = () => {
             const currentMatchData = matchDataRef.current;
             if (!currentMatchData) return;
             const periodLength = periodLengthSeconds;
             if (periodLength === 0) return;
-            
             const currentPeriod = currentMatchData.currentPeriod || 1;
             let currentPeriodTime = currentMatchData.manualTimeOffset || 0;
-            
             if (currentMatchData.status === 'in-progress' && currentMatchData.startedAt) {
                 const elapsed = Math.floor((Date.now() - currentMatchData.startedAt.toDate().getTime()) / 1000);
                 currentPeriodTime = (currentMatchData.manualTimeOffset || 0) + elapsed;
                 if (currentPeriodTime > periodLength) currentPeriodTime = periodLength;
             }
-            
             const totalGameTime = ((currentPeriod - 1) * periodLength) + currentPeriodTime;
             setCurrentTotalTime(prev => Math.abs(prev - totalGameTime) >= 0.5 ? totalGameTime : prev);
         };
-        
         updateGameTime();
         const interval = setInterval(updateGameTime, 200);
         timerIntervalRef.current = interval;
-        
         return () => {
             if (timerIntervalRef.current) {
                 clearInterval(timerIntervalRef.current);
@@ -598,15 +573,11 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
             }
         };
     }, [matchId, periodLengthSeconds]);
-    
-    // Exclusion duration settings
     useDbEffect(async (isCancelled) => {
         if (!matchId) return;
-        
         const matchRef = doc(window.db, 'matches', matchId);
         const matchSnap = await getDoc(matchRef);
         if (isCancelled()) return;
-        
         if (matchSnap.exists()) {
             const matchData = matchSnap.data();
             const categoryId = matchData.categoryId;
@@ -623,33 +594,26 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
             }
         }
     }, [matchId]);
-    
-    // Exclusions calculation
     useDbEffect(async (isCancelled) => {
         if (!matchId || members.length === 0) return;
-    
         const eventsRef = collection(window.db, 'matchEvents');
         const q = query(eventsRef, where('matchId', '==', matchId));
-        
         return onSnapshot(q, (snapshot) => {
             if (isCancelled()) return;
             const excluded = {};
             const currentMatchData = matchDataRef.current;
             const periodLength = periodLengthSeconds || (currentMatchData?.periodDuration * 60) || 1200;
             const currentPeriod = currentMatchData?.currentPeriod || 1;
-            
             members.forEach((member) => {
                 const uniqueKey = `${member.type}_${member.originalIndex}`;
                 let targetTypeKey = member.dbArrayName;
                 let targetIndex = member.originalIndex;
-                
                 if (!targetTypeKey) {
                     if (member.type === 'Hráč') targetTypeKey = 'playerDetails';
                     else if (member.type === 'Člen RT (muž)') targetTypeKey = 'menTeamMemberDetails';
                     else if (member.type === 'Člen RT (žena)') targetTypeKey = 'womenTeamMemberDetails';
                     targetIndex = member.originalIndex !== undefined ? member.originalIndex : 0;
                 }
-                
                 const exclusions = [];
                 snapshot.forEach((doc) => {
                     const event = doc.data();
@@ -659,20 +623,24 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                         if (!event.period && periodLength > 0) {
                             exclusionPeriod = Math.floor(exclusionTotalTime / periodLength) + 1;
                         }
-                        exclusions.push({ totalTime: exclusionTotalTime, period: exclusionPeriod, docId: doc.id });
+                        exclusions.push({
+                            totalTime: exclusionTotalTime,
+                            period: exclusionPeriod,
+                            docId: doc.id
+                        });
                     }
                 });
-                
                 exclusions.sort((a, b) => a.totalTime - b.totalTime);
-                
                 if (exclusions.length === 0) {
-                    excluded[uniqueKey] = { isExcluded: false, remainingSeconds: 0, endTotalTime: 0 };
+                    excluded[uniqueKey] = {
+                        isExcluded: false,
+                        remainingSeconds: 0,
+                        endTotalTime: 0
+                    };
                     return;
                 }
-                
                 let totalPenaltyEndTotalTime = 0;
                 const penaltyDurationSec = exclusionDuration * 60;
-                
                 for (let i = 0; i < exclusions.length; i++) {
                     const exclusion = exclusions[i];
                     const exclusionStartTotalTime = exclusion.totalTime;
@@ -682,9 +650,7 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                         totalPenaltyEndTotalTime = totalPenaltyEndTotalTime + penaltyDurationSec;
                     }
                 }
-                
                 const isCurrentlyExcluded = currentTotalTime < totalPenaltyEndTotalTime;
-                
                 if (isCurrentlyExcluded) {
                     const remainingTotalSeconds = Math.max(0, Math.ceil(totalPenaltyEndTotalTime - currentTotalTime));
                     excluded[uniqueKey] = {
@@ -694,31 +660,29 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                         exclusionCount: exclusions.length
                     };
                 } else {
-                    excluded[uniqueKey] = { isExcluded: false, remainingSeconds: 0, endTotalTime: 0 };
+                    excluded[uniqueKey] = {
+                        isExcluded: false,
+                        remainingSeconds: 0,
+                        endTotalTime: 0
+                    };
                 }
             });
-            
             setExcludedMembers(excluded);
         });
     }, [matchId, teamType, members, exclusionDuration, currentTotalTime, periodLengthSeconds, matchDataRef.current?.currentPeriod]);
-    
-    // Load members
     useDbEffect(async (isCancelled) => {
         setLoading(true);
         setError(null);
-        
         if (!teamName || !categoryName) {
             setLoading(false);
             return;
         }
-        
         const handleMembersUpdate = (updatedMembers) => {
             if (isCancelled()) return;
             const filteredMembers = updatedMembers.filter(m => m.type === 'Hráč' || m.type === 'Člen RT (muž)' || m.type === 'Člen RT (žena)');
             const rtMembers = filteredMembers.filter(m => m.type !== 'Hráč');
             const players = filteredMembers.filter(m => m.type === 'Hráč');
             const sortedMembers = [...rtMembers, ...players];
-            
             const membersWithOriginalIndex = sortedMembers.map((member, displayIdx) => {
                 let originalIndex = member.originalIndex !== undefined ? member.originalIndex : displayIdx;
                 return {
@@ -726,16 +690,13 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                     jerseyNumber: member.jerseyNumber || '',
                     jerseyNumber2: member.jerseyNumber2 || '',
                     originalIndex: originalIndex,
-                    dbArrayName: member.type === 'Hráč' ? 'playerDetails' : 
-                                (member.type === 'Člen RT (muž)' ? 'menTeamMemberDetails' : 'womenTeamMemberDetails'),
-                    userId: member.userId || null 
+                    dbArrayName: member.type === 'Hráč' ? 'playerDetails' : (member.type === 'Člen RT (muž)' ? 'menTeamMemberDetails' : 'womenTeamMemberDetails'),
+                    userId: member.userId || null
                 };
             });
-            
             setMembers(membersWithOriginalIndex);
             setLoading(false);
         };
-        
         const handleMappedName = (newMappedName) => {
             if (isCancelled()) return;
             if (newMappedName !== mappedName) {
@@ -745,46 +706,43 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                 }
             }
         };
-        
         const unsubscribe = await loadTeamMembers(teamName, categoryName, handleMembersUpdate, handleMappedName);
         const timeoutId = setTimeout(() => {
             if (!isCancelled()) setLoading(false);
         }, 5000);
-        
         return () => {
             clearTimeout(timeoutId);
             if (unsubscribe && typeof unsubscribe === 'function') unsubscribe();
         };
     }, [teamName, categoryName]);
-    
-    // Members stats
     useDbEffect(async (isCancelled) => {
         if (!matchId) return;
-    
         const eventsRef = collection(window.db, 'matchEvents');
         const q = query(eventsRef, where('matchId', '==', matchId));
-    
         return onSnapshot(q, (snapshot) => {
             if (isCancelled()) return;
             const newStats = {};
-            
             members.forEach((member) => {
                 const memberKey = `${member.type}_${member.originalIndex}`;
                 newStats[memberKey] = {
-                    goals: 0, convertedPenalties: 0, missedPenalties: 0,
-                    yellowCards: 0, redCards: 0, blueCards: 0, exclusions: 0,
-                    dbArrayName: member.dbArrayName, dbIndex: member.originalIndex,
+                    goals: 0,
+                    convertedPenalties: 0,
+                    missedPenalties: 0,
+                    yellowCards: 0,
+                    redCards: 0,
+                    blueCards: 0,
+                    exclusions: 0,
+                    dbArrayName: member.dbArrayName,
+                    dbIndex: member.originalIndex,
                     name: `${member.firstName} ${member.lastName}`.trim(),
                     jerseyNumber: member.jerseyNumber || '',
                     jerseyNumber2: member.jerseyNumber2 || '',
                     memberType: member.type
                 };
             });
-            
             snapshot.forEach((doc) => {
                 const event = doc.data();
                 if (event.team !== teamType) return;
-                
                 let foundMemberKey = null;
                 for (const [memberKey, stat] of Object.entries(newStats)) {
                     if (stat.dbArrayName === event.memberTypeKey && stat.dbIndex === event.memberIndex) {
@@ -794,7 +752,6 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                 }
                 if (!foundMemberKey) return;
                 const stat = newStats[foundMemberKey];
-                
                 switch (event.eventType) {
                     case 'goal':
                         stat.goals++;
@@ -813,75 +770,103 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                         break;
                 }
             });
-            
             setMembersStats(newStats);
         });
     }, [matchId, teamType, members]);
-
     const isPlayerSuspendedByBlueCard = (member) => {
         const suspensions = propBlueCardSuspensions || window.blueCardSuspensions;
         if (!suspensions) return false;
         const userId = member.userId;
-        const dbArrayName = member.dbArrayName || (member.type === 'Hráč' ? 'playerDetails' : 
-                              (member.type === 'Člen RT (muž)' ? 'menTeamMemberDetails' : 'womenTeamMemberDetails'));
+        const dbArrayName = member.dbArrayName || (member.type === 'Hráč' ? 'playerDetails' :
+            (member.type === 'Člen RT (muž)' ? 'menTeamMemberDetails' : 'womenTeamMemberDetails'));
         const originalIndex = member.originalIndex !== undefined ? member.originalIndex : 0;
         if (!userId) return false;
         const playerKey = `${userId}_${dbArrayName}_${originalIndex}`;
         const suspension = suspensions[playerKey];
         return suspension && suspension.isExcludedByBlueCard === true;
     };
-
     const isPlayerRemovedFromRoster = (member, matchId, removals) => {
         if (!removals || !matchId) return false;
         const userId = member.userId;
-        const dbArrayName = member.dbArrayName || (member.type === 'Hráč' ? 'playerDetails' : 
-                              (member.type === 'Člen RT (muž)' ? 'menTeamMemberDetails' : 'womenTeamMemberDetails'));
+        const dbArrayName = member.dbArrayName || (member.type === 'Hráč' ? 'playerDetails' :
+            (member.type === 'Člen RT (muž)' ? 'menTeamMemberDetails' : 'womenTeamMemberDetails'));
         const originalIndex = member.originalIndex !== undefined ? member.originalIndex : 0;
         if (!userId) return false;
         const memberKey = `${userId}_${dbArrayName}_${originalIndex}`;
         const removal = removals[memberKey];
         return removal && removal.isRemoved === true;
     };
-    
     const getMemberIcon = (memberType) => {
-        if (memberType === 'Hráč') return React.createElement('i', { className: 'fa-solid fa-user text-gray-500 mr-2', style: { width: '16px' } });
-        if (memberType === 'Člen RT (muž)') return React.createElement('i', { className: 'fa-solid fa-user-tie text-blue-500 mr-2', style: { width: '16px' } });
-        if (memberType === 'Člen RT (žena)') return React.createElement('i', { className: 'fa-solid fa-user-tie text-red-500 mr-2', style: { width: '16px' } });
-        return React.createElement('i', { className: 'fa-solid fa-user text-gray-500 mr-2', style: { width: '16px' } });
+        if (memberType === 'Hráč') return React.createElement('i', {
+            className: 'fa-solid fa-user text-gray-500 mr-2',
+            style: {
+                width: '16px'
+            }
+        });
+        if (memberType === 'Člen RT (muž)') return React.createElement('i', {
+            className: 'fa-solid fa-user-tie text-blue-500 mr-2',
+            style: {
+                width: '16px'
+            }
+        });
+        if (memberType === 'Člen RT (žena)') return React.createElement('i', {
+            className: 'fa-solid fa-user-tie text-red-500 mr-2',
+            style: {
+                width: '16px'
+            }
+        });
+        return React.createElement('i', {
+            className: 'fa-solid fa-user text-gray-500 mr-2',
+            style: {
+                width: '16px'
+            }
+        });
     };
-    
     const getMemberStats = (member) => {
         const memberKey = `${member.type}_${member.originalIndex}`;
         const stats = membersStats[memberKey];
         if (!stats) {
-            return { goals: 0, convertedPenalties: 0, missedPenalties: 0, yellowCards: 0, redCards: 0, blueCards: 0, exclusions: 0 };
+            return {
+                goals: 0,
+                convertedPenalties: 0,
+                missedPenalties: 0,
+                yellowCards: 0,
+                redCards: 0,
+                blueCards: 0,
+                exclusions: 0
+            };
         }
         return stats;
     };
-    
     if (loading) {
         return React.createElement(
-            'div',
-            { className: 'bg-white rounded-lg border border-gray-200 p-4 h-full' },
+            'div', {
+                className: 'bg-white rounded-lg border border-gray-200 p-4 h-full'
+            },
             React.createElement(
-                'div',
-                { className: 'text-center py-4' },
-                React.createElement('div', { className: 'animate-spin rounded-full h-6 w-6 border-b-2 border-gray-400 mx-auto' }),
-                React.createElement('p', { className: 'text-xs text-gray-400 mt-2' }, 'Načítavam členov...')
+                'div', {
+                    className: 'text-center py-4'
+                },
+                React.createElement('div', {
+                    className: 'animate-spin rounded-full h-6 w-6 border-b-2 border-gray-400 mx-auto'
+                }),
+                React.createElement('p', {
+                    className: 'text-xs text-gray-400 mt-2'
+                }, 'Načítavam členov...')
             )
         );
     }
-    
     if (error) {
         return React.createElement(
-            'div',
-            { className: 'bg-white rounded-lg border border-gray-200 p-4 h-full' },
-            React.createElement('div', { className: 'text-center py-4 text-red-500 text-sm' }, 'Nepodarilo sa načítať členov tímu')
+            'div', {
+                className: 'bg-white rounded-lg border border-gray-200 p-4 h-full'
+            },
+            React.createElement('div', {
+                className: 'text-center py-4 text-red-500 text-sm'
+            }, 'Nepodarilo sa načítať členov tímu')
         );
     }
-    
     const displayTeamName = mappedName !== teamName ? mappedName : teamName;
-    
     const sortedPlayers = [...members.filter(m => m.type === 'Hráč')].sort((a, b) => {
         const aNum = parseInt(activeJerseyColor === 'home' ? a.jerseyNumber : a.jerseyNumber2) || 999;
         const bNum = parseInt(activeJerseyColor === 'home' ? b.jerseyNumber : b.jerseyNumber2) || 999;
@@ -889,129 +874,229 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
     });
     const rtMembers = members.filter(m => m.type !== 'Hráč');
     const allMembersSorted = [...sortedPlayers, ...rtMembers];
-    
     return React.createElement(
-        'div',
-        { className: 'bg-white rounded-lg border border-gray-200 overflow-hidden h-full' },
+        'div', {
+            className: 'bg-white rounded-lg border border-gray-200 overflow-hidden h-full'
+        },
         React.createElement(
-            'div',
-            { className: 'bg-gray-50 px-4 py-2 border-b border-gray-200 flex items-center justify-between' },
+            'div', {
+                className: 'bg-gray-50 px-4 py-2 border-b border-gray-200 flex items-center justify-between'
+            },
             React.createElement(
                 'div',
                 null,
-                React.createElement('h3', { className: 'font-semibold text-gray-800' }, displayTeamName),
-                React.createElement('p', { className: 'text-xs text-gray-500 mt-0.5' }, 'Spolu: ' + members.length + ' členov')
+                React.createElement('h3', {
+                    className: 'font-semibold text-gray-800'
+                }, displayTeamName),
+                React.createElement('p', {
+                    className: 'text-xs text-gray-500 mt-0.5'
+                }, 'Spolu: ' + members.length + ' členov')
             ),
             (jerseyColors?.home || jerseyColors?.away) && React.createElement(
-                'div',
-                { 
+                'div', {
                     className: 'flex items-center gap-2 bg-white border border-gray-300 rounded-full px-3 py-1',
                     title: activeJerseyColor === 'home' ? `Farba dresov 1: ${jerseyColors.home}` : `Farba dresov 2: ${jerseyColors.away}`
                 },
-                React.createElement('i', { className: 'fa-solid fa-shirt text-gray-500 text-xs' }),
-                React.createElement('span', { className: 'text-xs font-medium text-gray-700' },
+                React.createElement('i', {
+                    className: 'fa-solid fa-shirt text-gray-500 text-xs'
+                }),
+                React.createElement('span', {
+                        className: 'text-xs font-medium text-gray-700'
+                    },
                     activeJerseyColor === 'home' ? (jerseyColors.home || '-') : (jerseyColors.away || '-')
                 )
             )
         ),
         React.createElement(
-            'div',
-            { className: 'overflow-x-auto' },
+            'div', {
+                className: 'overflow-x-auto'
+            },
             React.createElement(
-                'table',
-                { className: 'min-w-full text-sm' },
+                'table', {
+                    className: 'min-w-full text-sm'
+                },
                 React.createElement(
-                    'thead',
-                    { className: 'bg-gray-100 sticky top-0' },
+                    'thead', {
+                        className: 'bg-gray-100 sticky top-0'
+                    },
                     React.createElement(
-                        'tr',
-                        { className: 'border-b border-gray-200' },
-                        React.createElement('th', { className: 'px-2 py-2 text-left text-xs font-medium text-gray-500', style: { width: '30px' } }, ''),
-                        React.createElement('th', { className: 'px-2 py-2 text-left text-xs font-medium text-gray-500', style: { width: '45px' } },
-                            React.createElement('i', { className: 'fa-solid fa-shirt text-gray-400 text-xs' })
+                        'tr', {
+                            className: 'border-b border-gray-200'
+                        },
+                        React.createElement('th', {
+                            className: 'px-2 py-2 text-left text-xs font-medium text-gray-500',
+                            style: {
+                                width: '30px'
+                            }
+                        }, ''),
+                        React.createElement('th', {
+                                className: 'px-2 py-2 text-left text-xs font-medium text-gray-500',
+                                style: {
+                                    width: '45px'
+                                }
+                            },
+                            React.createElement('i', {
+                                className: 'fa-solid fa-shirt text-gray-400 text-xs'
+                            })
                         ),
-                        React.createElement('th', { className: 'px-2 py-2 text-left text-xs font-medium text-gray-500' }, 'Meno a priezvisko'),
-                        React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '45px' } },
-                            React.createElement('div', { className: 'flex flex-col items-center' },
-                                React.createElement('i', { className: 'fa-solid fa-futbol text-green-600 text-sm' }),
-                                React.createElement('span', { className: 'text-xs mt-0.5' }, 'Gól')
+                        React.createElement('th', {
+                            className: 'px-2 py-2 text-left text-xs font-medium text-gray-500'
+                        }, 'Meno a priezvisko'),
+                        React.createElement('th', {
+                                className: 'px-2 py-2 text-center text-xs font-medium text-gray-500',
+                                style: {
+                                    width: '45px'
+                                }
+                            },
+                            React.createElement('div', {
+                                    className: 'flex flex-col items-center'
+                                },
+                                React.createElement('i', {
+                                    className: 'fa-solid fa-futbol text-green-600 text-sm'
+                                }),
+                                React.createElement('span', {
+                                    className: 'text-xs mt-0.5'
+                                }, 'Gól')
                             )
                         ),
-                        React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '55px' } },
-                            React.createElement('div', { className: 'flex flex-col items-center' },
-                                React.createElement('i', { className: 'fa-solid fa-futbol text-teal-500 text-sm' }),
-                                React.createElement('span', { className: 'text-xs mt-0.5' }, '7m')
+                        React.createElement('th', {
+                                className: 'px-2 py-2 text-center text-xs font-medium text-gray-500',
+                                style: {
+                                    width: '55px'
+                                }
+                            },
+                            React.createElement('div', {
+                                    className: 'flex flex-col items-center'
+                                },
+                                React.createElement('i', {
+                                    className: 'fa-solid fa-futbol text-teal-500 text-sm'
+                                }),
+                                React.createElement('span', {
+                                    className: 'text-xs mt-0.5'
+                                }, '7m')
                             )
                         ),
-                        React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '45px' } },
-                            React.createElement('div', { className: 'flex flex-col items-center' },
-                                React.createElement('i', { className: 'fa-solid fa-square text-yellow-500 text-sm' }),
-                                React.createElement('span', { className: 'text-xs mt-0.5' }, 'ŽK')
+                        React.createElement('th', {
+                                className: 'px-2 py-2 text-center text-xs font-medium text-gray-500',
+                                style: {
+                                    width: '45px'
+                                }
+                            },
+                            React.createElement('div', {
+                                    className: 'flex flex-col items-center'
+                                },
+                                React.createElement('i', {
+                                    className: 'fa-solid fa-square text-yellow-500 text-sm'
+                                }),
+                                React.createElement('span', {
+                                    className: 'text-xs mt-0.5'
+                                }, 'ŽK')
                             )
                         ),
-                        React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '45px' } },
-                            React.createElement('div', { className: 'flex flex-col items-center' },
-                                React.createElement('i', { className: 'fa-solid fa-square text-red-600 text-sm' }),
-                                React.createElement('span', { className: 'text-xs mt-0.5' }, 'ČK')
+                        React.createElement('th', {
+                                className: 'px-2 py-2 text-center text-xs font-medium text-gray-500',
+                                style: {
+                                    width: '45px'
+                                }
+                            },
+                            React.createElement('div', {
+                                    className: 'flex flex-col items-center'
+                                },
+                                React.createElement('i', {
+                                    className: 'fa-solid fa-square text-red-600 text-sm'
+                                }),
+                                React.createElement('span', {
+                                    className: 'text-xs mt-0.5'
+                                }, 'ČK')
                             )
                         ),
-                        React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '45px' } },
-                            React.createElement('div', { className: 'flex flex-col items-center' },
-                                React.createElement('i', { className: 'fa-solid fa-square text-blue-500 text-sm' }),
-                                React.createElement('span', { className: 'text-xs mt-0.5' }, 'MK')
+                        React.createElement('th', {
+                                className: 'px-2 py-2 text-center text-xs font-medium text-gray-500',
+                                style: {
+                                    width: '45px'
+                                }
+                            },
+                            React.createElement('div', {
+                                    className: 'flex flex-col items-center'
+                                },
+                                React.createElement('i', {
+                                    className: 'fa-solid fa-square text-blue-500 text-sm'
+                                }),
+                                React.createElement('span', {
+                                    className: 'text-xs mt-0.5'
+                                }, 'MK')
                             )
                         ),
-                        React.createElement('th', { className: 'px-2 py-2 text-center text-xs font-medium text-gray-500', style: { width: '55px' } },
-                            React.createElement('div', { className: 'flex flex-col items-center' },
-                                React.createElement('i', { className: 'fa-solid fa-clock text-orange-500 text-sm' }),
-                                React.createElement('span', { className: 'text-xs mt-0.5' }, 'Vylúč.')
+                        React.createElement('th', {
+                                className: 'px-2 py-2 text-center text-xs font-medium text-gray-500',
+                                style: {
+                                    width: '55px'
+                                }
+                            },
+                            React.createElement('div', {
+                                    className: 'flex flex-col items-center'
+                                },
+                                React.createElement('i', {
+                                    className: 'fa-solid fa-clock text-orange-500 text-sm'
+                                }),
+                                React.createElement('span', {
+                                    className: 'text-xs mt-0.5'
+                                }, 'Vylúč.')
                             )
                         )
                     )
                 ),
                 React.createElement(
-                    'tbody',
-                    { className: 'divide-y divide-gray-100' },
+                    'tbody', {
+                        className: 'divide-y divide-gray-100'
+                    },
                     allMembersSorted.map((member, idx) => {
                         const stats = getMemberStats(member);
                         const fullName = (member.firstName + ' ' + member.lastName).trim() || 'Neznámy';
                         const jerseyDisplay = activeJerseyColor === 'home' ? (member.jerseyNumber || '') : (member.jerseyNumber2 || '');
-                        
-                        const memberIcon = member.type === 'Hráč' 
-                            ? React.createElement('i', { className: 'fa-solid fa-user text-gray-500 text-sm' })
-                            : (member.type === 'Člen RT (muž)' 
-                                ? React.createElement('i', { className: 'fa-solid fa-user-tie text-blue-500 text-sm' })
-                                : React.createElement('i', { className: 'fa-solid fa-user-tie text-red-500 text-sm' }));
-                        
+                        const memberIcon = member.type === 'Hráč' ?
+                            React.createElement('i', {
+                                className: 'fa-solid fa-user text-gray-500 text-sm'
+                            }) :
+                            (member.type === 'Člen RT (muž)' ?
+                                React.createElement('i', {
+                                    className: 'fa-solid fa-user-tie text-blue-500 text-sm'
+                                }) :
+                                React.createElement('i', {
+                                    className: 'fa-solid fa-user-tie text-red-500 text-sm'
+                                }));
                         const totalPenalties = stats.convertedPenalties + stats.missedPenalties;
                         const penaltiesDisplay = totalPenalties > 0 ? `${stats.convertedPenalties}/${totalPenalties}` : '';
-                        
                         const uniqueKey = `${member.type}_${member.originalIndex}`;
                         const exclusionInfo = excludedMembers[uniqueKey];
-
                         const isRemovedFromRoster = isPlayerRemovedFromRoster(member, matchId, rosterRemovals);
                         const isSuspendedByBlue = isPlayerSuspendedByBlueCard(member);
-                        const isExcludedNormally = 
-                            matchStatus !== 'completed' && 
-                            exclusionInfo?.isExcluded === true && 
+                        const isExcludedNormally =
+                            matchStatus !== 'completed' &&
+                            exclusionInfo?.isExcluded === true &&
                             (exclusionInfo?.remainingSeconds || 0) > 0;
-                        
                         let rowClassName = 'hover:bg-gray-50 transition-colors cursor-default';
                         if (isRemovedFromRoster) rowClassName = 'hover:bg-orange-100 transition-colors cursor-default bg-orange-100';
                         else if (isSuspendedByBlue) rowClassName = 'hover:bg-blue-100 transition-colors cursor-default bg-blue-100';
                         else if (isExcludedNormally) rowClassName = 'hover:bg-gray-100 transition-colors cursor-default bg-gray-100';
-                        
                         let exclusionDisplayRow = null;
-                        
                         if (isRemovedFromRoster) {
                             exclusionDisplayRow = React.createElement(
-                                'tr',
-                                { key: `removal-${idx}`, className: 'bg-orange-100' },
-                                React.createElement('td', { colspan: 9, className: 'px-2 py-1 text-center' },
+                                'tr', {
+                                    key: `removal-${idx}`,
+                                    className: 'bg-orange-100'
+                                },
+                                React.createElement('td', {
+                                        colspan: 9,
+                                        className: 'px-2 py-1 text-center'
+                                    },
                                     React.createElement(
-                                        'div',
-                                        { className: 'text-xs text-orange-700 font-medium flex items-center justify-center gap-1' },
-                                        React.createElement('i', { className: 'fa-solid fa-user-slash' }),
+                                        'div', {
+                                            className: 'text-xs text-orange-700 font-medium flex items-center justify-center gap-1'
+                                        },
+                                        React.createElement('i', {
+                                            className: 'fa-solid fa-user-slash'
+                                        }),
                                         React.createElement('span', {}, 'Pre tento zápas odstránený zo súpisky')
                                     )
                                 )
@@ -1022,48 +1107,84 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
                             const secs = remainingSeconds % 60;
                             const timeDisplay = mins > 0 ? `${mins}:${secs.toString().padStart(2, '0')}` : `0:${secs.toString().padStart(2, '0')}`;
                             exclusionDisplayRow = React.createElement(
-                                'tr',
-                                { key: `exclusion-${idx}`, className: 'bg-orange-100' },
-                                React.createElement('td', { colspan: 9, className: 'px-2 py-1 text-center' },
+                                'tr', {
+                                    key: `exclusion-${idx}`,
+                                    className: 'bg-orange-100'
+                                },
+                                React.createElement('td', {
+                                        colspan: 9,
+                                        className: 'px-2 py-1 text-center'
+                                    },
                                     React.createElement(
-                                        'div',
-                                        { className: 'text-xs text-orange-700 font-medium flex items-center justify-center gap-1' },
-                                        React.createElement('i', { className: 'fa-solid fa-hourglass-half' }),
+                                        'div', {
+                                            className: 'text-xs text-orange-700 font-medium flex items-center justify-center gap-1'
+                                        },
+                                        React.createElement('i', {
+                                            className: 'fa-solid fa-hourglass-half'
+                                        }),
                                         React.createElement('span', {}, `Zostáva: ${timeDisplay}`)
                                     )
                                 )
                             );
                         } else if (isSuspendedByBlue) {
                             exclusionDisplayRow = React.createElement(
-                                'tr',
-                                { key: `blue-suspension-${idx}`, className: 'bg-blue-100' },
-                                React.createElement('td', { colspan: 9, className: 'px-2 py-1 text-center' },
+                                'tr', {
+                                    key: `blue-suspension-${idx}`,
+                                    className: 'bg-blue-100'
+                                },
+                                React.createElement('td', {
+                                        colspan: 9,
+                                        className: 'px-2 py-1 text-center'
+                                    },
                                     React.createElement(
-                                        'div',
-                                        { className: 'text-xs text-blue-700 font-medium flex items-center justify-center gap-1' },
-                                        React.createElement('i', { className: 'fa-solid fa-ban' }),
+                                        'div', {
+                                            className: 'text-xs text-blue-700 font-medium flex items-center justify-center gap-1'
+                                        },
+                                        React.createElement('i', {
+                                            className: 'fa-solid fa-ban'
+                                        }),
                                         React.createElement('span', {}, `Vylúčenie za modrú kartu v predchádzajúcom zápase.`)
                                     )
                                 )
                             );
                         }
-                        
                         const mainRow = React.createElement(
-                            'tr',
-                            { key: `member-${idx}`, className: rowClassName },
-                            React.createElement('td', { className: 'px-2 py-2 text-center' }, memberIcon),
-                            React.createElement('td', { className: 'px-2 py-2 font-mono font-medium text-gray-700 text-center' }, jerseyDisplay || ''),
-                            React.createElement('td', { className: 'px-2 py-2 text-gray-800' }, fullName),
-                            React.createElement('td', { className: 'px-2 py-2 text-center font-bold text-green-600' }, stats.goals > 0 ? stats.goals : ''),
-                            React.createElement('td', { className: 'px-2 py-2 text-center font-medium text-teal-600' }, penaltiesDisplay),
-                            React.createElement('td', { className: 'px-2 py-2 text-center font-bold text-yellow-600' }, stats.yellowCards > 0 ? stats.yellowCards : ''),
-                            React.createElement('td', { className: 'px-2 py-2 text-center font-bold text-red-600' }, stats.redCards > 0 ? stats.redCards : ''),
-                            React.createElement('td', { className: 'px-2 py-2 text-center font-bold text-blue-600' }, stats.blueCards > 0 ? stats.blueCards : ''),
-                            React.createElement('td', { className: 'px-2 py-2 text-center font-bold text-orange-600' }, stats.exclusions > 0 ? stats.exclusions : '')
+                            'tr', {
+                                key: `member-${idx}`,
+                                className: rowClassName
+                            },
+                            React.createElement('td', {
+                                className: 'px-2 py-2 text-center'
+                            }, memberIcon),
+                            React.createElement('td', {
+                                className: 'px-2 py-2 font-mono font-medium text-gray-700 text-center'
+                            }, jerseyDisplay || ''),
+                            React.createElement('td', {
+                                className: 'px-2 py-2 text-gray-800'
+                            }, fullName),
+                            React.createElement('td', {
+                                className: 'px-2 py-2 text-center font-bold text-green-600'
+                            }, stats.goals > 0 ? stats.goals : ''),
+                            React.createElement('td', {
+                                className: 'px-2 py-2 text-center font-medium text-teal-600'
+                            }, penaltiesDisplay),
+                            React.createElement('td', {
+                                className: 'px-2 py-2 text-center font-bold text-yellow-600'
+                            }, stats.yellowCards > 0 ? stats.yellowCards : ''),
+                            React.createElement('td', {
+                                className: 'px-2 py-2 text-center font-bold text-red-600'
+                            }, stats.redCards > 0 ? stats.redCards : ''),
+                            React.createElement('td', {
+                                className: 'px-2 py-2 text-center font-bold text-blue-600'
+                            }, stats.blueCards > 0 ? stats.blueCards : ''),
+                            React.createElement('td', {
+                                className: 'px-2 py-2 text-center font-bold text-orange-600'
+                            }, stats.exclusions > 0 ? stats.exclusions : '')
                         );
-                        
                         if (exclusionDisplayRow) {
-                            return React.createElement(React.Fragment, { key: `fragment-${idx}` }, mainRow, exclusionDisplayRow);
+                            return React.createElement(React.Fragment, {
+                                key: `fragment-${idx}`
+                            }, mainRow, exclusionDisplayRow);
                         }
                         return mainRow;
                     })
@@ -1071,24 +1192,27 @@ const TeamMembersList = ({ teamName, categoryName, teamType, timerRef, onMappedN
             )
         ),
         members.length === 0 && React.createElement(
-            'div',
-            { className: 'text-center py-8 text-gray-400 text-sm' },
+            'div', {
+                className: 'text-center py-8 text-gray-400 text-sm'
+            },
             'Žiadni členovia tímu'
         )
     );
 };
-
-// ============================================================
-// MATCH TIMER
-// ============================================================
-
-const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySettings, teamNames, onActionSelected, selectedAction: externalSelectedAction }, ref) => {
+const MatchTimer = React.forwardRef(({
+    match,
+    matchId,
+    onTimeUpdate,
+    categorySettings,
+    teamNames,
+    onActionSelected,
+    selectedAction: externalSelectedAction
+}, ref) => {
     const [isRunning, setIsRunning] = useState(false);
     const [period, setPeriod] = useState(1);
     const [totalPeriods, setTotalPeriods] = useState(1);
     const [periodDuration, setPeriodDuration] = useState(20);
     const [displaySeconds, setDisplaySeconds] = useState(0);
-    
     const intervalRef = useRef(null);
     const isRunningRef = useRef(false);
     const startTimeRef = useRef(null);
@@ -1097,20 +1221,27 @@ const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySet
     const totalPeriodsRef = useRef(totalPeriods);
     const periodRef = useRef(period);
     const displaySecondsRef = useRef(0);
-
-    useEffect(() => { isRunningRef.current = isRunning; }, [isRunning]);
-    useEffect(() => { periodDurationRef.current = periodDuration; }, [periodDuration]);
-    useEffect(() => { totalPeriodsRef.current = totalPeriods; }, [totalPeriods]);
-    useEffect(() => { periodRef.current = period; }, [period]);
-    useEffect(() => { displaySecondsRef.current = displaySeconds; }, [displaySeconds]);
-
+    useEffect(() => {
+        isRunningRef.current = isRunning;
+    }, [isRunning]);
+    useEffect(() => {
+        periodDurationRef.current = periodDuration;
+    }, [periodDuration]);
+    useEffect(() => {
+        totalPeriodsRef.current = totalPeriods;
+    }, [totalPeriods]);
+    useEffect(() => {
+        periodRef.current = period;
+    }, [period]);
+    useEffect(() => {
+        displaySecondsRef.current = displaySeconds;
+    }, [displaySeconds]);
     const calculateTotalMatchTime = () => {
         const periodLengthSeconds = periodDuration * 60;
         let totalTime = displaySeconds;
         if (period > 1) totalTime = ((period - 1) * periodLengthSeconds) + displaySeconds;
         return totalTime;
     };
-
     const updateDisplay = () => {
         if (!isRunningRef.current) return;
         const now = Date.now();
@@ -1118,40 +1249,37 @@ const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySet
         const total = localStartOffsetRef.current + elapsed;
         const periodLength = periodDuration * 60;
         let clamped = Math.min(total, periodLength);
-    
         setDisplaySeconds(clamped);
         displaySecondsRef.current = clamped;
-    
         if (clamped >= periodLength && isRunningRef.current) {
             stopLocalInterval();
             setIsRunning(false);
             isRunningRef.current = false;
-            
             if (window.db && matchId) {
                 const matchRef = doc(window.db, 'matches', matchId);
                 updateDoc(matchRef, {
                     manualTimeOffset: clamped,
-                    currentPeriod: periodRef.current, 
+                    currentPeriod: periodRef.current,
                     status: 'paused',
                     startedAt: null,
                     pausedAt: Timestamp.now(),
                     updatedAt: Timestamp.now()
                 }).catch(console.error);
             }
-            
-            if (onTimeUpdate) onTimeUpdate({ 
-                totalSeconds: clamped, period: periodRef.current, isRunning: false, periodEnded: true
+            if (onTimeUpdate) onTimeUpdate({
+                totalSeconds: clamped,
+                period: periodRef.current,
+                isRunning: false,
+                periodEnded: true
             });
         }
     };
-
     const startLocalInterval = (startSeconds) => {
         if (intervalRef.current) clearInterval(intervalRef.current);
         startTimeRef.current = Date.now();
         localStartOffsetRef.current = startSeconds;
         intervalRef.current = setInterval(updateDisplay, 200);
     };
-
     const stopLocalInterval = () => {
         if (intervalRef.current) {
             clearInterval(intervalRef.current);
@@ -1159,35 +1287,31 @@ const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySet
         }
         startTimeRef.current = null;
     };
-
     useDbEffect(async (isCancelled) => {
         if (!matchId) return;
-    
         const matchRef = doc(window.db, 'matches', matchId);
-        
         return onSnapshot(matchRef, (docSnap) => {
             if (isCancelled()) return;
             if (!docSnap.exists()) return;
-            
             const data = docSnap.data();
             const serverStatus = data.status;
             let serverSeconds = data.manualTimeOffset || 0;
             let serverPeriod = data.currentPeriod || 1;
-            
             if (serverPeriod !== periodRef.current) {
                 setPeriod(serverPeriod);
                 periodRef.current = serverPeriod;
             }
-            
             if (serverStatus === 'in-progress' && data.startedAt) {
                 const now = Date.now();
                 const elapsed = Math.floor((now - data.startedAt.toDate().getTime()) / 1000);
                 const periodLength = periodDurationRef.current * 60;
                 serverSeconds = Math.min(serverSeconds + elapsed, periodLength);
             }
-            
             if (serverStatus === 'scheduled') {
-                if (intervalRef.current) { clearInterval(intervalRef.current); intervalRef.current = null; }
+                if (intervalRef.current) {
+                    clearInterval(intervalRef.current);
+                    intervalRef.current = null;
+                }
                 setIsRunning(false);
                 isRunningRef.current = false;
                 startTimeRef.current = null;
@@ -1196,13 +1320,16 @@ const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySet
                 displaySecondsRef.current = 0;
                 setPeriod(1);
                 periodRef.current = 1;
-                if (onTimeUpdate) onTimeUpdate({ totalSeconds: 0, period: 1, isRunning: false, resetComplete: true });
+                if (onTimeUpdate) onTimeUpdate({
+                    totalSeconds: 0,
+                    period: 1,
+                    isRunning: false,
+                    resetComplete: true
+                });
                 return;
             }
-            
             const currentDisplayValue = displaySecondsRef.current;
             const difference = Math.abs(serverSeconds - currentDisplayValue);
-            
             if (difference > 0.5) {
                 setDisplaySeconds(serverSeconds);
                 displaySecondsRef.current = serverSeconds;
@@ -1210,22 +1337,33 @@ const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySet
                     stopLocalInterval();
                     startLocalInterval(serverSeconds);
                 }
-                if (onTimeUpdate) onTimeUpdate({ totalSeconds: serverSeconds, period: serverPeriod, isRunning: isRunningRef.current });
+                if (onTimeUpdate) onTimeUpdate({
+                    totalSeconds: serverSeconds,
+                    period: serverPeriod,
+                    isRunning: isRunningRef.current
+                });
             }
-            
             if (serverStatus === 'in-progress') {
                 if (!isRunningRef.current) {
                     startLocalInterval(serverSeconds);
                     setIsRunning(true);
                     isRunningRef.current = true;
-                    if (onTimeUpdate) onTimeUpdate({ totalSeconds: serverSeconds, period: serverPeriod, isRunning: true });
+                    if (onTimeUpdate) onTimeUpdate({
+                        totalSeconds: serverSeconds,
+                        period: serverPeriod,
+                        isRunning: true
+                    });
                 }
             } else if (serverStatus === 'paused') {
                 if (isRunningRef.current) {
                     stopLocalInterval();
                     setIsRunning(false);
                     isRunningRef.current = false;
-                    if (onTimeUpdate) onTimeUpdate({ totalSeconds: serverSeconds, period: serverPeriod, isRunning: false });
+                    if (onTimeUpdate) onTimeUpdate({
+                        totalSeconds: serverSeconds,
+                        period: serverPeriod,
+                        isRunning: false
+                    });
                 }
             } else if (serverStatus === 'completed') {
                 if (isRunningRef.current) {
@@ -1236,29 +1374,23 @@ const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySet
             }
         }, (error) => {});
     }, [matchId]);
-
     useEffect(() => {
         if (!match) return;
         if (categorySettings) {
             if (categorySettings.periods !== undefined) setTotalPeriods(categorySettings.periods);
             if (categorySettings.periodDuration !== undefined) setPeriodDuration(categorySettings.periodDuration);
         }
-        
         let initialPeriod = match.currentPeriod || 1;
         let initialSeconds = match.manualTimeOffset || 0;
         const periodLength = periodDuration * 60;
-        
         setPeriod(initialPeriod);
         periodRef.current = initialPeriod;
-        
         if (match.status === 'in-progress' && match.startedAt) {
             const elapsed = Math.floor((Date.now() - match.startedAt.toDate().getTime()) / 1000);
             initialSeconds = Math.min(initialSeconds + elapsed, periodLength);
         }
-        
         setDisplaySeconds(initialSeconds);
         displaySecondsRef.current = initialSeconds;
-        
         if (match.status === 'in-progress') {
             startLocalInterval(initialSeconds);
             setIsRunning(true);
@@ -1268,43 +1400,66 @@ const MatchTimer = React.forwardRef(({ match, matchId, onTimeUpdate, categorySet
             setIsRunning(false);
             isRunningRef.current = false;
         }
-        
         return () => stopLocalInterval();
     }, [match?.id, categorySettings]);
-
     const formatTime = (totalSeconds) => {
         const totalMins = Math.floor(Math.max(0, totalSeconds) / 60);
         const totalSecs = Math.max(0, totalSeconds) % 60;
         return `${totalMins.toString().padStart(2, '0')}:${totalSecs.toString().padStart(2, '0')}`;
     };
-
     const isMatchCompleted = match?.status === 'completed';
-    
-    return React.createElement('div', { className: 'bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden' },
-        React.createElement('div', { className: 'bg-gray-50 px-6 py-3 border-b border-gray-200' },
-            React.createElement('h3', { className: 'font-semibold text-gray-800' }, 'Športový časovač'),
-            React.createElement('p', { className: 'text-xs text-gray-500 mt-0.5' }, `Trvanie periódy: ${periodDuration} min | Počet periód: ${totalPeriods}`)
+    return React.createElement('div', {
+            className: 'bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden'
+        },
+        React.createElement('div', {
+                className: 'bg-gray-50 px-6 py-3 border-b border-gray-200'
+            },
+            React.createElement('h3', {
+                className: 'font-semibold text-gray-800'
+            }, 'Športový časovač'),
+            React.createElement('p', {
+                className: 'text-xs text-gray-500 mt-0.5'
+            }, `Trvanie periódy: ${periodDuration} min | Počet periód: ${totalPeriods}`)
         ),
-        React.createElement('div', { className: 'p-6' },
-            React.createElement('div', { className: 'text-center' },
-                React.createElement('div', { className: 'text-6xl font-mono font-bold text-gray-800' }, formatTime(displaySeconds)),
-                React.createElement('div', { className: 'text-sm text-gray-500 mt-2' }, `Perióda ${period} / ${totalPeriods}`),
+        React.createElement('div', {
+                className: 'p-6'
+            },
+            React.createElement('div', {
+                    className: 'text-center'
+                },
+                React.createElement('div', {
+                    className: 'text-6xl font-mono font-bold text-gray-800'
+                }, formatTime(displaySeconds)),
+                React.createElement('div', {
+                    className: 'text-sm text-gray-500 mt-2'
+                }, `Perióda ${period} / ${totalPeriods}`),
                 isMatchCompleted && React.createElement(
-                    'div',
-                    { className: 'mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-green-50 text-green-700' },
-                    React.createElement('i', { className: 'fa-solid fa-flag-checkered' }),
-                    React.createElement('span', { className: 'font-medium' }, 'Zápas bol ukončený')
+                    'div', {
+                        className: 'mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-green-50 text-green-700'
+                    },
+                    React.createElement('i', {
+                        className: 'fa-solid fa-flag-checkered'
+                    }),
+                    React.createElement('span', {
+                        className: 'font-medium'
+                    }, 'Zápas bol ukončený')
                 )
             )
         )
     );
 });
-
-// ============================================================
-// MATCH DETAIL VIEW
-// ============================================================
-
-const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColors, groupsData, allMatches, currentMatchIndex, onNavigate, onMatchUpdate }) => {
+const MatchDetailView = ({
+    match,
+    teamNames,
+    onBack,
+    hallInfo,
+    categoryDrawColors,
+    groupsData,
+    allMatches,
+    currentMatchIndex,
+    onNavigate,
+    onMatchUpdate
+}) => {
     const dateTime = formatMatchDateTime(match.scheduledTime);
     const [currentHomeScore, setCurrentHomeScore] = React.useState(match.homeScore);
     const [currentAwayScore, setCurrentAwayScore] = React.useState(match.awayScore);
@@ -1313,52 +1468,54 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
     const categoryColor = getCategoryDrawColor(match.categoryId);
     const lighterCategoryColor = getLighterColor(categoryColor);
     const matchColors = getMatchColors(match, groupsData);
-
     const matchTimerRef = React.useRef(null);
-    
     const [categorySettings, setCategorySettings] = React.useState(null);
     const [loadingSettings, setLoadingSettings] = React.useState(true);
     const [currentMatchStatus, setCurrentMatchStatus] = React.useState(match.status || 'scheduled');
     const [homeTeamMappedName, setHomeTeamMappedName] = React.useState(homeTeamDisplay);
     const [awayTeamMappedName, setAwayTeamMappedName] = React.useState(awayTeamDisplay);
-    
     const [matchEvents, setMatchEvents] = React.useState([]);
     const [eventsLoading, setEventsLoading] = React.useState(true);
     const [calculatedHomeScore, setCalculatedHomeScore] = React.useState(0);
     const [calculatedAwayScore, setCalculatedAwayScore] = React.useState(0);
     const [useCalculatedScore, setUseCalculatedScore] = React.useState(false);
-
     const [blueCardSuspensions, setBlueCardSuspensions] = React.useState({});
     const [suspensionMatchesCount, setSuspensionMatchesCount] = React.useState(1);
-
     const [homeActiveJerseyColor, setHomeActiveJerseyColor] = React.useState('home');
     const [awayActiveJerseyColor, setAwayActiveJerseyColor] = React.useState('home');
-    const [homeJerseyColors, setHomeJerseyColors] = React.useState({ home: '', away: '' });
-    const [awayJerseyColors, setAwayJerseyColors] = React.useState({ home: '', away: '' });
-
+    const [homeJerseyColors, setHomeJerseyColors] = React.useState({
+        home: '',
+        away: ''
+    });
+    const [awayJerseyColors, setAwayJerseyColors] = React.useState({
+        home: '',
+        away: ''
+    });
     const [hallName, setHallName] = React.useState(null);
     const [loadingHall, setLoadingHall] = React.useState(true);
-
     const [isRostersVisible, setIsRostersVisible] = React.useState(
         window.pagesVisibility && window.pagesVisibility['rosters'] && window.pagesVisibility['rosters'].visible === true
     );
-
     const [isMappingReady, setIsMappingReady] = React.useState(() => {
-        try { return window.teamNameReplacer?.isMappingReady?.() === true; } catch (e) { return false; }
+        try {
+            return window.teamNameReplacer?.isMappingReady?.() === true;
+        } catch (e) {
+            return false;
+        }
     });
-
     React.useEffect(() => {
         if (isMappingReady) return;
-        const categoryNameForMatch = match?.categoryName || 
+        const categoryNameForMatch = match?.categoryName ||
             (match?.categoryId && window.categoriesData ? window.categoriesData[match.categoryId] : null);
         if (!categoryNameForMatch) return;
         const homeIsMapped = homeTeamDisplay && !homeTeamDisplay.includes(categoryNameForMatch);
         const awayIsMapped = awayTeamDisplay && !awayTeamDisplay.includes(categoryNameForMatch);
         if (homeIsMapped || awayIsMapped) setIsMappingReady(true);
     }, [homeTeamDisplay, awayTeamDisplay, match?.categoryName, match?.categoryId, isMappingReady]);
-
     React.useEffect(() => {
-        try { if (window.teamNameReplacer?.isMappingReady?.() === true) setIsMappingReady(true); } catch (e) {}
+        try {
+            if (window.teamNameReplacer?.isMappingReady?.() === true) setIsMappingReady(true);
+        } catch (e) {}
         const handleMappingReady = () => setIsMappingReady(true);
         const handleTeamNamesReplaced = () => setIsMappingReady(true);
         window.addEventListener('teamNameMappingReady', handleMappingReady);
@@ -1368,15 +1525,12 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
             window.removeEventListener('teamNamesReplaced', handleTeamNamesReplaced);
         };
     }, []);
-
-    // Rosters visibility
     useDbEffect(async (isCancelled) => {
         const updateRostersVisibility = () => {
             const visible = window.pagesVisibility && window.pagesVisibility['rosters'] && window.pagesVisibility['rosters'].visible === true;
             setIsRostersVisible(visible);
         };
         updateRostersVisibility();
-    
         const pagesRef = collection(window.db, 'pages');
         return onSnapshot(pagesRef, (snapshot) => {
             if (isCancelled()) return;
@@ -1388,12 +1542,12 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                 }
             });
             if (!window.pagesVisibility) window.pagesVisibility = {};
-            window.pagesVisibility['rosters'] = { visible: rostersVisible };
+            window.pagesVisibility['rosters'] = {
+                visible: rostersVisible
+            };
             setIsRostersVisible(rostersVisible);
         }, (error) => {});
     }, []);
-
-    // Hall name
     useDbEffect(async (isCancelled) => {
         if (!match.hallId) {
             setLoadingHall(false);
@@ -1415,19 +1569,15 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
             if (!isCancelled()) setLoadingHall(false);
         }
     }, [match.hallId]);
-
-    // Jersey colors
     useDbEffect(async (isCancelled) => {
-        const categoryNameForColors = match?.categoryName || 
+        const categoryNameForColors = match?.categoryName ||
             (match?.categoryId && window.categoriesData ? window.categoriesData[match.categoryId] : null);
         if (!categoryNameForColors) return;
-    
         const loadColorsForTeam = async (teamDisplayName, setter) => {
             try {
                 const usersRef = collection(window.db, 'users');
                 const usersSnapshot = await getDocs(usersRef);
                 if (isCancelled()) return;
-    
                 for (const userDoc of usersSnapshot.docs) {
                     const userData = userDoc.data();
                     const teams = userData.teams || {};
@@ -1446,13 +1596,15 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                 }
             } catch (err) {}
         };
-    
         if (homeTeamDisplay) await loadColorsForTeam(homeTeamDisplay, setHomeJerseyColors);
         if (awayTeamDisplay) await loadColorsForTeam(awayTeamDisplay, setAwayJerseyColors);
     }, [homeTeamDisplay, awayTeamDisplay, match?.categoryName, match?.categoryId]);
-
     const loadSuspensionSettings = async () => {
-        try { await waitForDb(); } catch (e) { return; }
+        try {
+            await waitForDb();
+        } catch (e) {
+            return;
+        }
         try {
             const settingsRef = doc(window.db, 'settings', 'table');
             const settingsSnap = await getDoc(settingsRef);
@@ -1463,11 +1615,13 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
             }
         } catch (err) {}
     };
-
     const loadTeamMatches = async (teamName, categoryName) => {
         if (!teamName) return [];
-        try { await waitForDb(); } catch (e) { return []; }
-        
+        try {
+            await waitForDb();
+        } catch (e) {
+            return [];
+        }
         try {
             let resolvedTeamName = teamName;
             if (categoryName && teamName && teamName.includes(categoryName)) {
@@ -1486,26 +1640,21 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                     } catch (err) {}
                 }
             }
-            
             const matchesRef = collection(window.db, 'matches');
             const matchesSnapshot = await getDocs(matchesRef);
             const teamMatches = [];
-            
             for (const doc of matchesSnapshot.docs) {
                 const matchData = doc.data();
                 if (!matchData.scheduledTime) continue;
-                
                 let matchCategoryName = matchData.categoryName;
                 if (!matchCategoryName && matchData.categoryId && window.categoriesData) {
                     matchCategoryName = window.categoriesData[matchData.categoryId];
                 }
                 if (categoryName && matchCategoryName && matchCategoryName !== categoryName) continue;
-                
                 let homeTeamName = matchData.homeTeamName;
                 let awayTeamName = matchData.awayTeamName;
                 if (!homeTeamName && matchData.homeTeamIdentifier) homeTeamName = matchData.homeTeamIdentifier;
                 if (!awayTeamName && matchData.awayTeamIdentifier) awayTeamName = matchData.awayTeamIdentifier;
-                
                 if (homeTeamName && matchCategoryName && homeTeamName.includes(matchCategoryName)) {
                     if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
                         try {
@@ -1522,7 +1671,6 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                         } catch (e) {}
                     }
                 }
-                
                 if (homeTeamName === resolvedTeamName || awayTeamName === resolvedTeamName) {
                     teamMatches.push({
                         id: doc.id,
@@ -1533,20 +1681,17 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                     });
                 }
             }
-            
             teamMatches.sort((a, b) => {
                 const timeA = a.scheduledTimeDate?.getTime() || 0;
                 const timeB = b.scheduledTimeDate?.getTime() || 0;
                 return timeA - timeB;
             });
-            
             return teamMatches;
         } catch (err) {
             console.error('Chyba pri načítaní zápasov tímu:', err);
             return [];
         }
     };
-
     const resolveTeamNameForMatch = async (teamName, categoryName) => {
         if (!teamName) return teamName;
         if (categoryName && teamName.includes(categoryName)) {
@@ -1559,27 +1704,26 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
         }
         return teamName;
     };
-
     const calculateBlueCardSuspensionsRealTime = async (homeTeamMatches, awayTeamMatches, homeTeamDisplayLocal, awayTeamDisplayLocal) => {
         if (!match.id) return;
-        try { await waitForDb(); } catch (e) { return; }
-        
+        try {
+            await waitForDb();
+        } catch (e) {
+            return;
+        }
         try {
             const eventsRef = collection(window.db, 'matchEvents');
             const eventsSnapshot = await getDocs(eventsRef);
             const usersSnapshot = await getDocs(collection(window.db, 'users'));
             const suspensions = {};
-            
             const currentMatchIndexHome = homeTeamMatches.findIndex(m => m.id === match.id);
             const currentMatchIndexAway = awayTeamMatches.findIndex(m => m.id === match.id);
-            const categoryNameForMatch = match.categoryName || 
+            const categoryNameForMatch = match.categoryName ||
                 (match.categoryId && window.categoriesData ? window.categoriesData[match.categoryId] : null);
-            
             const processTeam = async (teamDisplayLocal, teamMatches, currentMatchIndex) => {
                 if (currentMatchIndex === -1) return;
                 const resolvedTeamName = await resolveTeamNameForMatch(teamDisplayLocal, categoryNameForMatch);
                 let found = false;
-                
                 for (const userDoc of usersSnapshot.docs) {
                     const userData = userDoc.data();
                     const teams = userData.teams || {};
@@ -1591,31 +1735,39 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                             if (foundTeam.playerDetails && Array.isArray(foundTeam.playerDetails)) {
                                 foundTeam.playerDetails.forEach((player, idx) => {
                                     allMembers.push({
-                                        userId: userDoc.id, memberTypeKey: 'playerDetails', memberIndex: idx,
+                                        userId: userDoc.id,
+                                        memberTypeKey: 'playerDetails',
+                                        memberIndex: idx,
                                         name: `${player.firstName || ''} ${player.lastName || ''}`.trim() || 'Neznámy hráč',
-                                        jerseyNumber: player.jerseyNumber || '', type: 'Hráč'
+                                        jerseyNumber: player.jerseyNumber || '',
+                                        type: 'Hráč'
                                     });
                                 });
                             }
                             if (foundTeam.menTeamMemberDetails && Array.isArray(foundTeam.menTeamMemberDetails)) {
                                 foundTeam.menTeamMemberDetails.forEach((member, idx) => {
                                     allMembers.push({
-                                        userId: userDoc.id, memberTypeKey: 'menTeamMemberDetails', memberIndex: idx,
+                                        userId: userDoc.id,
+                                        memberTypeKey: 'menTeamMemberDetails',
+                                        memberIndex: idx,
                                         name: `${member.firstName || ''} ${member.lastName || ''}`.trim() || 'Neznámy člen RT',
-                                        jerseyNumber: '', type: 'Člen RT (muž)'
+                                        jerseyNumber: '',
+                                        type: 'Člen RT (muž)'
                                     });
                                 });
                             }
                             if (foundTeam.womenTeamMemberDetails && Array.isArray(foundTeam.womenTeamMemberDetails)) {
                                 foundTeam.womenTeamMemberDetails.forEach((member, idx) => {
                                     allMembers.push({
-                                        userId: userDoc.id, memberTypeKey: 'womenTeamMemberDetails', memberIndex: idx,
+                                        userId: userDoc.id,
+                                        memberTypeKey: 'womenTeamMemberDetails',
+                                        memberIndex: idx,
                                         name: `${member.firstName || ''} ${member.lastName || ''}`.trim() || 'Neznámy člen RT',
-                                        jerseyNumber: '', type: 'Člen RT (žena)'
+                                        jerseyNumber: '',
+                                        type: 'Člen RT (žena)'
                                     });
                                 });
                             }
-                            
                             for (const member of allMembers) {
                                 const memberKey = `${userDoc.id}_${member.memberTypeKey}_${member.memberIndex}`;
                                 const blueCardEvents = [];
@@ -1627,7 +1779,10 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                                         event.memberIndex === member.memberIndex) {
                                         const matchIndex = teamMatches.findIndex(m => m.id === event.matchId);
                                         if (matchIndex !== -1 && matchIndex < currentMatchIndex) {
-                                            blueCardEvents.push({ matchIndex, matchId: event.matchId });
+                                            blueCardEvents.push({
+                                                matchIndex,
+                                                matchId: event.matchId
+                                            });
                                         }
                                     }
                                 });
@@ -1654,19 +1809,16 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                     if (found) break;
                 }
             };
-            
             await processTeam(homeTeamDisplayLocal, homeTeamMatches, currentMatchIndexHome);
             await processTeam(awayTeamDisplayLocal, awayTeamMatches, currentMatchIndexAway);
-            
             setBlueCardSuspensions(suspensions);
         } catch (err) {}
     };
-
     const calculateBlueCardSuspensions = async () => {
         if (!match.id) return;
         if (!isMappingReady) return;
         try {
-            const categoryNameForMatch = match.categoryName || 
+            const categoryNameForMatch = match.categoryName ||
                 (match.categoryId && window.categoriesData ? window.categoriesData[match.categoryId] : null);
             const homeTeamMatches = await loadTeamMatches(homeTeamDisplay, categoryNameForMatch);
             const awayTeamMatches = await loadTeamMatches(awayTeamDisplay, categoryNameForMatch);
@@ -1675,7 +1827,6 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
             console.error('Chyba pri výpočte vylúčení:', err);
         }
     };
-
     const getCategoryDisplayName = () => {
         if (match.categoryName) return match.categoryName;
         if (match.categoryId && window.categoriesData && window.categoriesData[match.categoryId]) {
@@ -1683,60 +1834,62 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
         }
         return null;
     };
-    
     const categoryDisplayName = getCategoryDisplayName();
-    
     const calculateGoalsFromEvents = (events) => {
-        let homeGoals = 0, awayGoals = 0;
+        let homeGoals = 0,
+            awayGoals = 0;
         events.forEach(event => {
             if (event.eventType === 'goal') {
                 if (event.team === 'home') homeGoals++;
                 else if (event.team === 'away') awayGoals++;
             }
         });
-        return { homeGoals, awayGoals };
+        return {
+            homeGoals,
+            awayGoals
+        };
     };
-
-    // Jersey color changes
     useDbEffect(async (isCancelled) => {
         if (!match.id) return;
         const eventsRef = collection(window.db, 'matchEvents');
         const q = query(eventsRef, where('matchId', '==', match.id), where('eventType', '==', 'jersey_color_change'));
-        
         return onSnapshot(q, (snapshot) => {
             if (isCancelled()) return;
-            let latestHome = null, latestAway = null;
+            let latestHome = null,
+                latestAway = null;
             snapshot.forEach((doc) => {
                 const event = doc.data();
                 const ts = event.timestamp?.toDate?.()?.getTime() || event.createdAt?.toDate?.()?.getTime() || 0;
                 if (event.team === 'home') {
-                    if (!latestHome || ts > latestHome.ts) latestHome = { ts, value: event.eventSubtype };
+                    if (!latestHome || ts > latestHome.ts) latestHome = {
+                        ts,
+                        value: event.eventSubtype
+                    };
                 } else if (event.team === 'away') {
-                    if (!latestAway || ts > latestAway.ts) latestAway = { ts, value: event.eventSubtype };
+                    if (!latestAway || ts > latestAway.ts) latestAway = {
+                        ts,
+                        value: event.eventSubtype
+                    };
                 }
             });
             if (latestHome && (latestHome.value === 'home' || latestHome.value === 'away')) setHomeActiveJerseyColor(latestHome.value);
             if (latestAway && (latestAway.value === 'home' || latestAway.value === 'away')) setAwayActiveJerseyColor(latestAway.value);
         }, (error) => {});
     }, [match.id]);
-
-    // Suspension settings
     useDbEffect(async (isCancelled) => {
         await loadSuspensionSettings();
     }, []);
-
-    // Calculate suspensions
     useDbEffect(async (isCancelled) => {
         if (match.id && homeTeamDisplay && awayTeamDisplay) {
             await calculateBlueCardSuspensions();
         }
     }, [match.id, homeTeamDisplay, awayTeamDisplay, suspensionMatchesCount, isMappingReady]);
-    
     React.useEffect(() => {
         window.blueCardSuspensions = blueCardSuspensions;
-        return () => { delete window.blueCardSuspensions; };
+        return () => {
+            delete window.blueCardSuspensions;
+        };
     }, [blueCardSuspensions]);
-
     React.useEffect(() => {
         if (match.resetComplete || match.resetEvents) {
             setCalculatedHomeScore(0);
@@ -1744,11 +1897,13 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
             setUseCalculatedScore(false);
         }
     }, [match.resetComplete, match.resetEvents]);
-    
     React.useEffect(() => {
         const isMatchInProgress = currentMatchStatus === 'in-progress' || currentMatchStatus === 'paused';
         if (isMatchInProgress) {
-            const { homeGoals, awayGoals } = calculateGoalsFromEvents(matchEvents);
+            const {
+                homeGoals,
+                awayGoals
+            } = calculateGoalsFromEvents(matchEvents);
             setCalculatedHomeScore(homeGoals);
             setCalculatedAwayScore(awayGoals);
             setUseCalculatedScore(true);
@@ -1756,62 +1911,75 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
             setUseCalculatedScore(false);
         }
     }, [matchEvents, currentMatchStatus]);
-        
     const loadMatchEvents = async () => {
         if (!match.id) return;
-        try { await waitForDb(); } catch (e) { setEventsLoading(false); return; }
-        
+        try {
+            await waitForDb();
+        } catch (e) {
+            setEventsLoading(false);
+            return;
+        }
         try {
             const eventsRef = collection(window.db, 'matchEvents');
             const q = query(eventsRef, where('matchId', '==', match.id), orderBy('timestamp', 'desc'));
             const querySnapshot = await getDocs(q);
             const events = [];
-            querySnapshot.forEach((doc) => { events.push({ id: doc.id, ...doc.data() }); });
+            querySnapshot.forEach((doc) => {
+                events.push({
+                    id: doc.id,
+                    ...doc.data()
+                });
+            });
             setMatchEvents(events);
         } catch (err) {} finally {
             setEventsLoading(false);
         }
     };
-    
-    // Match events onSnapshot
     useDbEffect(async (isCancelled) => {
         if (!match.id) return;
         await loadMatchEvents();
         if (isCancelled()) return;
-        
         const eventsRef = collection(window.db, 'matchEvents');
         const q = query(eventsRef, where('matchId', '==', match.id), orderBy('timestamp', 'desc'));
-        
         return onSnapshot(q, (snapshot) => {
             if (isCancelled()) return;
             const events = [];
-            snapshot.forEach((doc) => { events.push({ id: doc.id, ...doc.data() }); });
+            snapshot.forEach((doc) => {
+                events.push({
+                    id: doc.id,
+                    ...doc.data()
+                });
+            });
             setMatchEvents(events);
             setEventsLoading(false);
         }, (error) => {
             if (!isCancelled()) setEventsLoading(false);
         });
     }, [match.id]);
-    
     const getMatchStatusText = () => {
         switch (currentMatchStatus) {
-            case 'in-progress': return 'Práve prebieha';
-            case 'paused': return 'Pozastavený';
-            case 'completed': return 'Ukončený';
-            default: return 'Naplánovaný';
+            case 'in-progress':
+                return 'Práve prebieha';
+            case 'paused':
+                return 'Pozastavený';
+            case 'completed':
+                return 'Ukončený';
+            default:
+                return 'Naplánovaný';
         }
     };
-    
     const getMatchStatusColor = () => {
         switch (currentMatchStatus) {
-            case 'in-progress': return 'text-green-600 bg-green-50';
-            case 'paused': return 'text-yellow-600 bg-yellow-50';
-            case 'completed': return 'text-blue-600 bg-blue-50';
-            default: return 'text-gray-500 bg-gray-50';
+            case 'in-progress':
+                return 'text-green-600 bg-green-50';
+            case 'paused':
+                return 'text-yellow-600 bg-yellow-50';
+            case 'completed':
+                return 'text-blue-600 bg-blue-50';
+            default:
+                return 'text-gray-500 bg-gray-50';
         }
     };
-
-    // ZLÚČENÉ: matchRef onSnapshot pre skóre aj status
     useDbEffect(async (isCancelled) => {
         if (!match.id) return;
         const matchRef = doc(window.db, 'matches', match.id);
@@ -1826,8 +1994,8 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                 setCurrentAwayScore(newAwayScore);
                 setCurrentMatchStatus(newStatus);
                 if (onMatchUpdate) {
-                    onMatchUpdate(match.id, { 
-                        homeScore: newHomeScore, 
+                    onMatchUpdate(match.id, {
+                        homeScore: newHomeScore,
                         awayScore: newAwayScore,
                         status: newStatus
                     });
@@ -1835,8 +2003,6 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
             }
         });
     }, [match.id]);
-
-    // Category settings
     useDbEffect(async (isCancelled) => {
         if (!match.categoryId) {
             setLoadingSettings(false);
@@ -1846,12 +2012,15 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
             const settingsRef = doc(window.db, 'settings', 'categories');
             const settingsSnap = await getDoc(settingsRef);
             if (isCancelled()) return;
-            
             const defaults = {
-                periods: 2, periodDuration: 20, breakDuration: 2,
-                matchBreak: 5, timeoutCount: 2, timeoutDuration: 1, exclusionTime: 2
+                periods: 2,
+                periodDuration: 20,
+                breakDuration: 2,
+                matchBreak: 5,
+                timeoutCount: 2,
+                timeoutDuration: 1,
+                exclusionTime: 2
             };
-            
             if (settingsSnap.exists()) {
                 const data = settingsSnap.data();
                 const categoryData = data[match.categoryId];
@@ -1874,49 +2043,54 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
         } catch (err) {
             if (!isCancelled()) {
                 setCategorySettings({
-                    periods: 2, periodDuration: 20, breakDuration: 2,
-                    matchBreak: 5, timeoutCount: 2, timeoutDuration: 1, exclusionTime: 2
+                    periods: 2,
+                    periodDuration: 20,
+                    breakDuration: 2,
+                    matchBreak: 5,
+                    timeoutCount: 2,
+                    timeoutDuration: 1,
+                    exclusionTime: 2
                 });
             }
         } finally {
             if (!isCancelled()) setLoadingSettings(false);
         }
     }, [match.categoryId]);
-    
     React.useEffect(() => {
         if (match.status && match.status !== currentMatchStatus) {
             setCurrentMatchStatus(match.status);
         }
     }, [match.status]);
-    
-    // Team mapped name updates
     React.useEffect(() => {
         if (homeTeamMappedName !== homeTeamDisplay && match.homeTeamIdentifier) {
             if (onMatchUpdate) {
-                onMatchUpdate(match.id, { updatedHomeTeamName: homeTeamMappedName, homeTeamIdentifier: match.homeTeamIdentifier });
+                onMatchUpdate(match.id, {
+                    updatedHomeTeamName: homeTeamMappedName,
+                    homeTeamIdentifier: match.homeTeamIdentifier
+                });
             }
             if (window.updateTeamNamesGlobally && typeof window.updateTeamNamesGlobally === 'function') {
                 window.updateTeamNamesGlobally();
             }
         }
     }, [homeTeamMappedName]);
-    
     React.useEffect(() => {
         if (awayTeamMappedName !== awayTeamDisplay && match.awayTeamIdentifier) {
             if (onMatchUpdate) {
-                onMatchUpdate(match.id, { updatedAwayTeamName: awayTeamMappedName, awayTeamIdentifier: match.awayTeamIdentifier });
+                onMatchUpdate(match.id, {
+                    updatedAwayTeamName: awayTeamMappedName,
+                    awayTeamIdentifier: match.awayTeamIdentifier
+                });
             }
             if (window.updateTeamNamesGlobally && typeof window.updateTeamNamesGlobally === 'function') {
                 window.updateTeamNamesGlobally();
             }
         }
     }, [awayTeamMappedName]);
-
     let groupInfo = null;
     if (match.groupName && !match.isPlacementMatch) {
         groupInfo = getGroupTypeColors(match.groupName, match.categoryId, groupsData);
     }
-    
     const formattedDate = dateTime?.dateObj ? formatDateHeader(dateTime.dateObj) : 'Dátum neznámy';
     const handleTimeUpdate = (timeData) => {
         if (onMatchUpdate) {
@@ -1928,28 +2102,37 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
             });
         }
     };
-    
     let finalDisplayScore = null;
     const isMatchInProgress = currentMatchStatus === 'in-progress' || currentMatchStatus === 'paused';
     if (isMatchInProgress && useCalculatedScore) {
-        finalDisplayScore = { home: calculatedHomeScore, away: calculatedAwayScore };
+        finalDisplayScore = {
+            home: calculatedHomeScore,
+            away: calculatedAwayScore
+        };
     } else if (currentMatchStatus === 'completed' && currentHomeScore !== undefined && currentHomeScore !== null) {
-        finalDisplayScore = { home: currentHomeScore, away: currentAwayScore };
+        finalDisplayScore = {
+            home: currentHomeScore,
+            away: currentAwayScore
+        };
     } else if (currentHomeScore !== undefined && currentHomeScore !== null) {
-        finalDisplayScore = { home: currentHomeScore, away: currentAwayScore };
+        finalDisplayScore = {
+            home: currentHomeScore,
+            away: currentAwayScore
+        };
     }
     const showScore = finalDisplayScore !== null;
-    
     const renderMatchEvents = () => {
         const [memberDataCache, setMemberDataCache] = React.useState({});
-        
         const loadMemberDetails = async (userId, categoryName, teamName, memberTypeKey, memberIndex, eventId) => {
             if (!memberTypeKey || memberIndex === undefined) {
-                return { name: 'Neznámy hráč', jerseyNumber: '', jerseyNumber2: '' };
+                return {
+                    name: 'Neznámy hráč',
+                    jerseyNumber: '',
+                    jerseyNumber2: ''
+                };
             }
             const cacheKey = `${userId || 'noid'}_${memberTypeKey}_${memberIndex}_${categoryName || ''}_${teamName || ''}`;
             if (memberDataCache[cacheKey]) return memberDataCache[cacheKey];
-            
             const extractMember = (team) => {
                 if (!team) return null;
                 if (memberTypeKey === 'playerDetails' && team.playerDetails && team.playerDetails[memberIndex]) return team.playerDetails[memberIndex];
@@ -1957,20 +2140,20 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                 if (memberTypeKey === 'womenTeamMemberDetails' && team.womenTeamMemberDetails && team.womenTeamMemberDetails[memberIndex]) return team.womenTeamMemberDetails[memberIndex];
                 return null;
             };
-            
             const buildResult = (member) => {
                 const data = {
                     name: `${member.firstName || ''} ${member.lastName || ''}`.trim() || 'Neznámy hráč',
                     jerseyNumber: member.jerseyNumber || '',
                     jerseyNumber2: member.jerseyNumber2 || ''
                 };
-                setMemberDataCache(prev => ({ ...prev, [cacheKey]: data }));
+                setMemberDataCache(prev => ({
+                    ...prev,
+                    [cacheKey]: data
+                }));
                 return data;
             };
-            
             try {
                 await waitForDb();
-                
                 if (userId) {
                     const userSnap = await getDoc(doc(window.db, 'users', userId));
                     if (userSnap.exists()) {
@@ -1979,7 +2162,11 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                         for (const [categoryKey, teamsArray] of Object.entries(teams)) {
                             for (const team of (teamsArray || [])) {
                                 const member = extractMember(team);
-                                if (member) candidates.push({ categoryKey, teamName: team.teamName, member });
+                                if (member) candidates.push({
+                                    categoryKey,
+                                    teamName: team.teamName,
+                                    member
+                                });
                             }
                         }
                         if (candidates.length > 0) {
@@ -1990,9 +2177,7 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                         }
                     }
                 }
-                
                 const usersSnapshot = await getDocs(collection(window.db, 'users'));
-                
                 if (categoryName && teamName) {
                     for (const userDoc of usersSnapshot.docs) {
                         const teams = userDoc.data().teams || {};
@@ -2006,7 +2191,6 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                         }
                     }
                 }
-                
                 if (categoryName) {
                     for (const userDoc of usersSnapshot.docs) {
                         const teams = userDoc.data().teams || {};
@@ -2019,7 +2203,6 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                         }
                     }
                 }
-                
                 for (const userDoc of usersSnapshot.docs) {
                     const teams = userDoc.data().teams || {};
                     for (const teamsArray of Object.values(teams)) {
@@ -2032,31 +2215,82 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
             } catch (err) {
                 console.error('loadMemberDetails error:', err);
             }
-            
-            return { name: 'Neznámy hráč', jerseyNumber: '', jerseyNumber2: '' };
+            return {
+                name: 'Neznámy hráč',
+                jerseyNumber: '',
+                jerseyNumber2: ''
+            };
         };
-        
         const getEventIcon = (eventType, eventSubtype) => {
             switch (eventType) {
                 case 'goal':
-                    if (eventSubtype === 'converted_penalty') return React.createElement('i', { className: 'fa-solid fa-futbol text-green-600', style: { fontSize: '18px' } });
-                    return React.createElement('i', { className: 'fa-solid fa-futbol text-black', style: { fontSize: '18px' } });
+                    if (eventSubtype === 'converted_penalty') return React.createElement('i', {
+                        className: 'fa-solid fa-futbol text-green-600',
+                        style: {
+                            fontSize: '18px'
+                        }
+                    });
+                    return React.createElement('i', {
+                        className: 'fa-solid fa-futbol text-black',
+                        style: {
+                            fontSize: '18px'
+                        }
+                    });
                 case 'penalty':
-                    return React.createElement('i', { className: 'fa-solid fa-futbol text-red-600', style: { fontSize: '18px' } });
+                    return React.createElement('i', {
+                        className: 'fa-solid fa-futbol text-red-600',
+                        style: {
+                            fontSize: '18px'
+                        }
+                    });
                 case 'card':
-                    if (eventSubtype === 'yellow') return React.createElement('i', { className: 'fa-solid fa-square text-yellow-500', style: { fontSize: '18px' } });
-                    if (eventSubtype === 'red') return React.createElement('i', { className: 'fa-solid fa-square text-red-600', style: { fontSize: '18px' } });
-                    if (eventSubtype === 'blue') return React.createElement('i', { className: 'fa-solid fa-square text-blue-500', style: { fontSize: '18px' } });
-                    return React.createElement('i', { className: 'fa-solid fa-id-card', style: { fontSize: '18px' } });
+                    if (eventSubtype === 'yellow') return React.createElement('i', {
+                        className: 'fa-solid fa-square text-yellow-500',
+                        style: {
+                            fontSize: '18px'
+                        }
+                    });
+                    if (eventSubtype === 'red') return React.createElement('i', {
+                        className: 'fa-solid fa-square text-red-600',
+                        style: {
+                            fontSize: '18px'
+                        }
+                    });
+                    if (eventSubtype === 'blue') return React.createElement('i', {
+                        className: 'fa-solid fa-square text-blue-500',
+                        style: {
+                            fontSize: '18px'
+                        }
+                    });
+                    return React.createElement('i', {
+                        className: 'fa-solid fa-id-card',
+                        style: {
+                            fontSize: '18px'
+                        }
+                    });
                 case 'exclusion':
-                    return React.createElement('i', { className: 'fa-solid fa-clock text-orange-600', style: { fontSize: '18px' } });
+                    return React.createElement('i', {
+                        className: 'fa-solid fa-clock text-orange-600',
+                        style: {
+                            fontSize: '18px'
+                        }
+                    });
                 case 'roster_removal':
-                    return React.createElement('i', { className: 'fa-solid fa-user-slash text-orange-600', style: { fontSize: '18px' } });
+                    return React.createElement('i', {
+                        className: 'fa-solid fa-user-slash text-orange-600',
+                        style: {
+                            fontSize: '18px'
+                        }
+                    });
                 default:
-                    return React.createElement('i', { className: 'fa-solid fa-circle-info', style: { fontSize: '18px' } });
+                    return React.createElement('i', {
+                        className: 'fa-solid fa-circle-info',
+                        style: {
+                            fontSize: '18px'
+                        }
+                    });
             }
         };
-        
         const formatMatchTime = (event) => {
             let seconds = event.totalTime;
             if (seconds === undefined || seconds === null) seconds = event.matchTime;
@@ -2065,15 +2299,19 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
             const secs = seconds % 60;
             return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
         };
-        
-        const PlayerDisplay = ({ event, isHomeEvent }) => {
-            const [memberData, setMemberData] = React.useState({ name: '', jerseyNumber: '', jerseyNumber2: '' });
+        const PlayerDisplay = ({
+            event,
+            isHomeEvent
+        }) => {
+            const [memberData, setMemberData] = React.useState({
+                name: '',
+                jerseyNumber: '',
+                jerseyNumber2: ''
+            });
             const [loading, setLoading] = React.useState(true);
-            
-            const teamName = isHomeEvent 
-                ? (teamNames?.[match.homeTeamIdentifier] || getDisplayTeamName(match.homeTeamIdentifier))
-                : (teamNames?.[match.awayTeamIdentifier] || getDisplayTeamName(match.awayTeamIdentifier));
-            
+            const teamName = isHomeEvent ?
+                (teamNames?.[match.homeTeamIdentifier] || getDisplayTeamName(match.homeTeamIdentifier)) :
+                (teamNames?.[match.awayTeamIdentifier] || getDisplayTeamName(match.awayTeamIdentifier));
             React.useEffect(() => {
                 const loadData = async () => {
                     const data = await loadMemberDetails(
@@ -2085,29 +2323,40 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                 };
                 loadData();
             }, [event.userId, event.categoryName, teamName, event.memberTypeKey, event.memberIndex]);
-            
-            if (loading) return React.createElement('span', { className: 'text-gray-400 text-xs' }, '');
-            
+            if (loading) return React.createElement('span', {
+                className: 'text-gray-400 text-xs'
+            }, '');
             const displayName = memberData.name;
             const activeColorForTeam = isHomeEvent ? homeActiveJerseyColor : awayActiveJerseyColor;
             const jerseyNumber = activeColorForTeam === 'home' ? (memberData.jerseyNumber || '') : (memberData.jerseyNumber2 || '');
-            
             if (isHomeEvent) {
-                return React.createElement('div', { className: 'flex items-center justify-end gap-2' },
-                    React.createElement('span', { className: 'text-gray-800' }, displayName),
-                    jerseyNumber && React.createElement('span', { className: 'inline-flex items-center justify-center bg-gray-100 text-gray-600 rounded-full w-6 h-6 text-xs font-mono font-bold' }, jerseyNumber)
+                return React.createElement('div', {
+                        className: 'flex items-center justify-end gap-2'
+                    },
+                    React.createElement('span', {
+                        className: 'text-gray-800'
+                    }, displayName),
+                    jerseyNumber && React.createElement('span', {
+                        className: 'inline-flex items-center justify-center bg-gray-100 text-gray-600 rounded-full w-6 h-6 text-xs font-mono font-bold'
+                    }, jerseyNumber)
                 );
             } else {
-                return React.createElement('div', { className: 'flex items-center gap-2' },
-                    jerseyNumber && React.createElement('span', { className: 'inline-flex items-center justify-center bg-gray-100 text-gray-600 rounded-full w-6 h-6 text-xs font-mono font-bold' }, jerseyNumber),
-                    React.createElement('span', { className: 'text-gray-800' }, displayName)
+                return React.createElement('div', {
+                        className: 'flex items-center gap-2'
+                    },
+                    jerseyNumber && React.createElement('span', {
+                        className: 'inline-flex items-center justify-center bg-gray-100 text-gray-600 rounded-full w-6 h-6 text-xs font-mono font-bold'
+                    }, jerseyNumber),
+                    React.createElement('span', {
+                        className: 'text-gray-800'
+                    }, displayName)
                 );
             }
         };
-        
         const getScoreAtEvent = (eventsSortedDesc, targetEvent) => {
             if (targetEvent.eventType !== 'goal') return null;
-            let homeGoals = 0, awayGoals = 0;
+            let homeGoals = 0,
+                awayGoals = 0;
             for (let i = eventsSortedDesc.length - 1; i >= 0; i--) {
                 const event = eventsSortedDesc[i];
                 if (event.id !== targetEvent.id && event.eventType === 'goal') {
@@ -2120,9 +2369,11 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                     break;
                 }
             }
-            return { home: homeGoals, away: awayGoals };
+            return {
+                home: homeGoals,
+                away: awayGoals
+            };
         };
-        
         const eventsSortedDesc = [...matchEvents]
             .filter(event => event.eventType !== 'roster_removal' && event.eventType !== 'jersey_color_change')
             .sort((a, b) => {
@@ -2133,185 +2384,360 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
                 const timestampB = b.timestamp?.toDate?.()?.getTime() || b.createdAt?.toDate?.()?.getTime() || 0;
                 return timestampB - timestampA;
             });
-        
         return React.createElement(
-            'div',
-            { className: 'mt-6 bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden' },
-            React.createElement('div', { className: 'bg-gray-50 px-6 py-3 border-b border-gray-200' },
-                React.createElement('h3', { className: 'font-semibold text-center text-gray-800' }, 'Udalosti zápasu')
+            'div', {
+                className: 'mt-6 bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden'
+            },
+            React.createElement('div', {
+                    className: 'bg-gray-50 px-6 py-3 border-b border-gray-200'
+                },
+                React.createElement('h3', {
+                    className: 'font-semibold text-center text-gray-800'
+                }, 'Udalosti zápasu')
             ),
-            React.createElement('div', { className: 'w-full' },
-                eventsLoading ? 
-                    React.createElement('div', { className: 'text-center py-8 text-gray-400' },
-                        React.createElement('div', { className: 'animate-spin rounded-full h-6 w-6 border-b-2 border-gray-400 mx-auto' }),
-                        React.createElement('p', { className: 'text-sm mt-2' }, 'Načítavam udalosti...')
-                    ) :
-                    eventsSortedDesc.length === 0 ?
-                        React.createElement('div', { className: 'text-center py-8 text-gray-400' },
-                            React.createElement('i', { className: 'fa-regular fa-clock text-3xl mb-2 opacity-50' }),
-                            React.createElement('p', { className: 'text-sm' }, 'Žiadne udalosti zápasu.')
-                        ) :
-                        React.createElement('table', { className: 'min-w-full divide-y divide-gray-100' },
-                            React.createElement('thead', { className: 'bg-gray-50' },
-                                React.createElement('tr', null,
-                                    React.createElement('th', { className: 'px-4 py-2 text-right text-xs font-medium text-gray-500 w-1/4' }, 'Domáci'),
-                                    React.createElement('th', { className: 'px-4 py-2 text-center text-xs font-medium text-gray-500 w-16' }, 'Skóre'),
-                                    React.createElement('th', { className: 'px-4 py-2 text-center text-xs font-medium text-gray-500 w-12' }, 'Udalosť'),
-                                    React.createElement('th', { className: 'px-4 py-2 text-center text-xs font-medium text-gray-500 w-20' }, 'Čas'),
-                                    React.createElement('th', { className: 'px-4 py-2 text-center text-xs font-medium text-gray-500 w-12' }, 'Udalosť'),
-                                    React.createElement('th', { className: 'px-4 py-2 text-center text-xs font-medium text-gray-500 w-16' }, 'Skóre'),
-                                    React.createElement('th', { className: 'px-4 py-2 text-left text-xs font-medium text-gray-500 w-1/4' }, 'Hostia')
-                                )
-                            ),
-                            React.createElement('tbody', { className: 'divide-y divide-gray-100' },
-                                eventsSortedDesc.map((event) => {
-                                    const isHomeEvent = event.team === 'home';
-                                    const isGoal = event.eventType === 'goal';
-                                    const score = isGoal ? getScoreAtEvent(eventsSortedDesc, event) : null;
-                                    
-                                    const getActionTitle = () => {
-                                        switch (event.eventType) {
-                                            case 'goal': return event.eventSubtype === 'converted_penalty' ? '7m (premenený)' : 'Gól';
-                                            case 'penalty': return '7m (nepremenený)';
-                                            case 'card':
-                                                if (event.eventSubtype === 'yellow') return 'Žltá karta';
-                                                if (event.eventSubtype === 'red') return 'Červená karta';
-                                                if (event.eventSubtype === 'blue') return 'Modrá karta';
-                                                return 'Karta';
-                                            case 'exclusion': return 'Vylúčenie';
-                                            case 'roster_removal': return 'Odstránený zo súpisky';
-                                            default: return 'Udalosť';
-                                        }
-                                    };
-                                    
-                                    return React.createElement('tr', { key: event.id, className: 'hover:bg-gray-50 transition-colors' },
-                                        React.createElement('td', { className: 'px-4 py-2 text-sm text-right' },
-                                            isHomeEvent ? React.createElement(PlayerDisplay, { event, isHomeEvent: true }) : React.createElement('div', {}, '')
-                                        ),
-                                        React.createElement('td', { className: 'px-4 py-2 text-center font-mono text-sm font-bold' },
-                                            isGoal && isHomeEvent && score ? React.createElement('span', { className: 'inline-block px-2 py-0.5 rounded text-black-700' }, `${score.home}:${score.away}`) : React.createElement('span', { className: 'text-gray-300' }, '')
-                                        ),
-                                        React.createElement('td', { className: 'px-4 py-2 text-center' },
-                                            isHomeEvent && React.createElement('div', { className: 'flex justify-center', title: getActionTitle() }, getEventIcon(event.eventType, event.eventSubtype))
-                                        ),
-                                        React.createElement('td', { className: 'px-4 py-2 text-center font-mono text-sm font-medium text-gray-600' },
-                                            React.createElement('span', {}, formatMatchTime(event))
-                                        ),
-                                        React.createElement('td', { className: 'px-4 py-2 text-center' },
-                                            !isHomeEvent && React.createElement('div', { className: 'flex justify-center', title: getActionTitle() }, getEventIcon(event.eventType, event.eventSubtype))
-                                        ),
-                                        React.createElement('td', { className: 'px-4 py-2 text-center font-mono text-sm font-bold' },
-                                            isGoal && !isHomeEvent && score ? React.createElement('span', { className: 'inline-block px-2 py-0.5 rounded text-black-700' }, `${score.home}:${score.away}`) : React.createElement('span', { className: 'text-gray-300' }, '')
-                                        ),
-                                        React.createElement('td', { className: 'px-4 py-2 text-sm text-left' },
-                                            !isHomeEvent ? React.createElement(PlayerDisplay, { event, isHomeEvent: false }) : React.createElement('div', {}, '')
-                                        )
-                                    );
-                                })
-                            )
+            React.createElement('div', {
+                    className: 'w-full'
+                },
+                eventsLoading ?
+                React.createElement('div', {
+                        className: 'text-center py-8 text-gray-400'
+                    },
+                    React.createElement('div', {
+                        className: 'animate-spin rounded-full h-6 w-6 border-b-2 border-gray-400 mx-auto'
+                    }),
+                    React.createElement('p', {
+                        className: 'text-sm mt-2'
+                    }, 'Načítavam udalosti...')
+                ) :
+                eventsSortedDesc.length === 0 ?
+                React.createElement('div', {
+                        className: 'text-center py-8 text-gray-400'
+                    },
+                    React.createElement('i', {
+                        className: 'fa-regular fa-clock text-3xl mb-2 opacity-50'
+                    }),
+                    React.createElement('p', {
+                        className: 'text-sm'
+                    }, 'Žiadne udalosti zápasu.')
+                ) :
+                React.createElement('table', {
+                        className: 'min-w-full divide-y divide-gray-100'
+                    },
+                    React.createElement('thead', {
+                            className: 'bg-gray-50'
+                        },
+                        React.createElement('tr', null,
+                            React.createElement('th', {
+                                className: 'px-4 py-2 text-right text-xs font-medium text-gray-500 w-1/4'
+                            }, 'Domáci'),
+                            React.createElement('th', {
+                                className: 'px-4 py-2 text-center text-xs font-medium text-gray-500 w-16'
+                            }, 'Skóre'),
+                            React.createElement('th', {
+                                className: 'px-4 py-2 text-center text-xs font-medium text-gray-500 w-12'
+                            }, 'Udalosť'),
+                            React.createElement('th', {
+                                className: 'px-4 py-2 text-center text-xs font-medium text-gray-500 w-20'
+                            }, 'Čas'),
+                            React.createElement('th', {
+                                className: 'px-4 py-2 text-center text-xs font-medium text-gray-500 w-12'
+                            }, 'Udalosť'),
+                            React.createElement('th', {
+                                className: 'px-4 py-2 text-center text-xs font-medium text-gray-500 w-16'
+                            }, 'Skóre'),
+                            React.createElement('th', {
+                                className: 'px-4 py-2 text-left text-xs font-medium text-gray-500 w-1/4'
+                            }, 'Hostia')
                         )
+                    ),
+                    React.createElement('tbody', {
+                            className: 'divide-y divide-gray-100'
+                        },
+                        eventsSortedDesc.map((event) => {
+                            const isHomeEvent = event.team === 'home';
+                            const isGoal = event.eventType === 'goal';
+                            const score = isGoal ? getScoreAtEvent(eventsSortedDesc, event) : null;
+                            const getActionTitle = () => {
+                                switch (event.eventType) {
+                                    case 'goal':
+                                        return event.eventSubtype === 'converted_penalty' ? '7m (premenený)' : 'Gól';
+                                    case 'penalty':
+                                        return '7m (nepremenený)';
+                                    case 'card':
+                                        if (event.eventSubtype === 'yellow') return 'Žltá karta';
+                                        if (event.eventSubtype === 'red') return 'Červená karta';
+                                        if (event.eventSubtype === 'blue') return 'Modrá karta';
+                                        return 'Karta';
+                                    case 'exclusion':
+                                        return 'Vylúčenie';
+                                    case 'roster_removal':
+                                        return 'Odstránený zo súpisky';
+                                    default:
+                                        return 'Udalosť';
+                                }
+                            };
+                            return React.createElement('tr', {
+                                    key: event.id,
+                                    className: 'hover:bg-gray-50 transition-colors'
+                                },
+                                React.createElement('td', {
+                                        className: 'px-4 py-2 text-sm text-right'
+                                    },
+                                    isHomeEvent ? React.createElement(PlayerDisplay, {
+                                        event,
+                                        isHomeEvent: true
+                                    }) : React.createElement('div', {}, '')
+                                ),
+                                React.createElement('td', {
+                                        className: 'px-4 py-2 text-center font-mono text-sm font-bold'
+                                    },
+                                    isGoal && isHomeEvent && score ? React.createElement('span', {
+                                        className: 'inline-block px-2 py-0.5 rounded text-black-700'
+                                    }, `${score.home}:${score.away}`) : React.createElement('span', {
+                                        className: 'text-gray-300'
+                                    }, '')
+                                ),
+                                React.createElement('td', {
+                                        className: 'px-4 py-2 text-center'
+                                    },
+                                    isHomeEvent && React.createElement('div', {
+                                        className: 'flex justify-center',
+                                        title: getActionTitle()
+                                    }, getEventIcon(event.eventType, event.eventSubtype))
+                                ),
+                                React.createElement('td', {
+                                        className: 'px-4 py-2 text-center font-mono text-sm font-medium text-gray-600'
+                                    },
+                                    React.createElement('span', {}, formatMatchTime(event))
+                                ),
+                                React.createElement('td', {
+                                        className: 'px-4 py-2 text-center'
+                                    },
+                                    !isHomeEvent && React.createElement('div', {
+                                        className: 'flex justify-center',
+                                        title: getActionTitle()
+                                    }, getEventIcon(event.eventType, event.eventSubtype))
+                                ),
+                                React.createElement('td', {
+                                        className: 'px-4 py-2 text-center font-mono text-sm font-bold'
+                                    },
+                                    isGoal && !isHomeEvent && score ? React.createElement('span', {
+                                        className: 'inline-block px-2 py-0.5 rounded text-black-700'
+                                    }, `${score.home}:${score.away}`) : React.createElement('span', {
+                                        className: 'text-gray-300'
+                                    }, '')
+                                ),
+                                React.createElement('td', {
+                                        className: 'px-4 py-2 text-sm text-left'
+                                    },
+                                    !isHomeEvent ? React.createElement(PlayerDisplay, {
+                                        event,
+                                        isHomeEvent: false
+                                    }) : React.createElement('div', {}, '')
+                                )
+                            );
+                        })
+                    )
+                )
             )
         );
     };
-    
     return React.createElement(
-        'div',
-        { className: 'max-w-6xl mx-auto px-4 py-6' },
-        React.createElement('div', { className: 'mb-6 flex flex-wrap items-center justify-between gap-3' },
-            React.createElement('button', {
-                onClick: onBack,
-                className: 'flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
+        'div', {
+            className: 'max-w-6xl mx-auto px-4 py-6'
+        },
+        React.createElement('div', {
+                className: 'mb-6 flex flex-wrap items-center justify-between gap-3'
             },
-                React.createElement('i', { className: 'fa-solid fa-arrow-left' }),
+            React.createElement('button', {
+                    onClick: onBack,
+                    className: 'flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
+                },
+                React.createElement('i', {
+                    className: 'fa-solid fa-arrow-left'
+                }),
                 React.createElement('span', {}, 'Späť na zoznam zápasov')
             )
         ),
-        React.createElement('div', { className: 'text-center mb-6' },
-            React.createElement('h1', { className: 'text-2xl font-bold text-gray-800' }, 'Detail zápasu'),
-            React.createElement('div', { className: 'flex items-center justify-center gap-2 mt-1' },
-                React.createElement('i', { className: 'fa-solid fa-location-dot text-blue-500 text-sm' }),
-                React.createElement('span', { className: 'text-gray-600' }, loadingHall ? 'Načítavam...' : (hallName || 'Športová hala'))
+        React.createElement('div', {
+                className: 'text-center mb-6'
+            },
+            React.createElement('h1', {
+                className: 'text-2xl font-bold text-gray-800'
+            }, 'Detail zápasu'),
+            React.createElement('div', {
+                    className: 'flex items-center justify-center gap-2 mt-1'
+                },
+                React.createElement('i', {
+                    className: 'fa-solid fa-location-dot text-blue-500 text-sm'
+                }),
+                React.createElement('span', {
+                    className: 'text-gray-600'
+                }, loadingHall ? 'Načítavam...' : (hallName || 'Športová hala'))
             )
         ),
-        React.createElement('div', { className: 'bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden mb-6' },
-            React.createElement('div', { className: 'bg-gray-50 px-6 py-3 border-b border-gray-200' },
-                React.createElement('div', { className: 'flex flex-wrap items-center justify-between gap-3' },
-                    React.createElement('div', { className: 'flex items-center gap-4' },
-                        React.createElement('div', { className: 'flex items-center gap-2' },
-                            React.createElement('i', { className: 'fa-regular fa-calendar text-gray-400' }),
-                            React.createElement('span', { className: 'text-gray-700 text-sm' }, formattedDate)
-                        ),
-                        React.createElement('div', { className: 'flex items-center gap-2' },
-                            React.createElement('i', { className: 'fa-regular fa-clock text-gray-400' }),
-                            React.createElement('span', { className: 'font-mono text-gray-700 text-sm' }, dateTime?.time || '--:--')
-                        ),
-                        React.createElement('div', { className: `inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${getMatchStatusColor()}` },
+        React.createElement('div', {
+                className: 'bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden mb-6'
+            },
+            React.createElement('div', {
+                    className: 'bg-gray-50 px-6 py-3 border-b border-gray-200'
+                },
+                React.createElement('div', {
+                        className: 'flex flex-wrap items-center justify-between gap-3'
+                    },
+                    React.createElement('div', {
+                            className: 'flex items-center gap-4'
+                        },
+                        React.createElement('div', {
+                                className: 'flex items-center gap-2'
+                            },
                             React.createElement('i', {
-                                className: currentMatchStatus === 'in-progress' ? 'fa-solid fa-play' :
-                                          currentMatchStatus === 'paused' ? 'fa-solid fa-pause' :
-                                          currentMatchStatus === 'completed' ? 'fa-solid fa-check' : 'fa-regular fa-clock'
+                                className: 'fa-regular fa-calendar text-gray-400'
+                            }),
+                            React.createElement('span', {
+                                className: 'text-gray-700 text-sm'
+                            }, formattedDate)
+                        ),
+                        React.createElement('div', {
+                                className: 'flex items-center gap-2'
+                            },
+                            React.createElement('i', {
+                                className: 'fa-regular fa-clock text-gray-400'
+                            }),
+                            React.createElement('span', {
+                                className: 'font-mono text-gray-700 text-sm'
+                            }, dateTime?.time || '--:--')
+                        ),
+                        React.createElement('div', {
+                                className: `inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${getMatchStatusColor()}`
+                            },
+                            React.createElement('i', {
+                                className: currentMatchStatus === 'in-progress' ? 'fa-solid fa-play' : currentMatchStatus === 'paused' ? 'fa-solid fa-pause' : currentMatchStatus === 'completed' ? 'fa-solid fa-check' : 'fa-regular fa-clock'
                             }),
                             React.createElement('span', {}, getMatchStatusText())
                         )
                     ),
-                    React.createElement('div', { className: 'flex flex-wrap gap-2' },
+                    React.createElement('div', {
+                            className: 'flex flex-wrap gap-2'
+                        },
                         match.matchType && !match.isPlacementMatch && React.createElement('span', {
                             className: 'inline-block text-xs px-2 py-0.5 rounded-full',
-                            style: { backgroundColor: matchColors.backgroundColor, color: matchColors.textColor, fontWeight: '500' }
+                            style: {
+                                backgroundColor: matchColors.backgroundColor,
+                                color: matchColors.textColor,
+                                fontWeight: '500'
+                            }
                         }, match.matchType),
                         match.isPlacementMatch && React.createElement('span', {
                             className: 'inline-block text-xs px-2 py-0.5 rounded-full',
-                            style: { backgroundColor: ELIMINATION_COLORS.backgroundColor, color: ELIMINATION_COLORS.textColor, fontWeight: '500' }
+                            style: {
+                                backgroundColor: ELIMINATION_COLORS.backgroundColor,
+                                color: ELIMINATION_COLORS.textColor,
+                                fontWeight: '500'
+                            }
                         }, 'o ' + match.placementRank + '. miesto'),
                         match.groupName && !match.isPlacementMatch && React.createElement('span', {
                             className: 'inline-block text-xs px-2 py-0.5 rounded-full',
-                            style: { backgroundColor: groupInfo?.backgroundColor || matchColors.backgroundColor, color: groupInfo?.textColor || matchColors.textColor, fontWeight: '500' }
+                            style: {
+                                backgroundColor: groupInfo?.backgroundColor || matchColors.backgroundColor,
+                                color: groupInfo?.textColor || matchColors.textColor,
+                                fontWeight: '500'
+                            }
                         }, match.groupName),
                         (match.categoryName || categoryDisplayName) && React.createElement('span', {
                             className: 'inline-block text-xs px-2 py-0.5 rounded-full',
-                            style: { backgroundColor: lighterCategoryColor, color: categoryColor, fontWeight: '500' }
+                            style: {
+                                backgroundColor: lighterCategoryColor,
+                                color: categoryColor,
+                                fontWeight: '500'
+                            }
                         }, match.categoryName || categoryDisplayName)
                     )
                 )
             ),
-            React.createElement('div', { className: 'px-6 py-6 bg-gradient-to-r from-gray-50 to-white' },
-                React.createElement('div', { className: 'grid grid-cols-3 gap-4 items-center' },
-                    React.createElement('div', { className: 'text-center' },
-                        React.createElement('div', { className: 'text-xs text-gray-500 mb-1' }, 'DOMÁCI'),
-                        React.createElement('div', { className: 'text-lg font-bold text-gray-800' }, homeTeamDisplay)
+            React.createElement('div', {
+                    className: 'px-6 py-6 bg-gradient-to-r from-gray-50 to-white'
+                },
+                React.createElement('div', {
+                        className: 'grid grid-cols-3 gap-4 items-center'
+                    },
+                    React.createElement('div', {
+                            className: 'text-center'
+                        },
+                        React.createElement('div', {
+                            className: 'text-xs text-gray-500 mb-1'
+                        }, 'DOMÁCI'),
+                        React.createElement('div', {
+                            className: 'text-lg font-bold text-gray-800'
+                        }, homeTeamDisplay)
                     ),
-                    React.createElement('div', { className: 'text-center' },
+                    React.createElement('div', {
+                            className: 'text-center'
+                        },
                         showScore && finalDisplayScore ?
-                            React.createElement('div', { className: 'flex items-center justify-center gap-3' },
-                                React.createElement('span', { className: 'text-3xl font-bold text-gray-800' }, finalDisplayScore.home),
-                                React.createElement('span', { className: 'text-xl text-gray-400' }, ':'),
-                                React.createElement('span', { className: 'text-3xl font-bold text-gray-800' }, finalDisplayScore.away)
-                            ) :
-                            React.createElement('div', { className: 'text-center' },
-                                React.createElement('span', { className: 'text-lg text-gray-400 font-medium' }, 'VS'),
-                                React.createElement('div', { className: 'text-xs text-gray-400 mt-1' }, getMatchStatusText())
-                            )
+                        React.createElement('div', {
+                                className: 'flex items-center justify-center gap-3'
+                            },
+                            React.createElement('span', {
+                                className: 'text-3xl font-bold text-gray-800'
+                            }, finalDisplayScore.home),
+                            React.createElement('span', {
+                                className: 'text-xl text-gray-400'
+                            }, ':'),
+                            React.createElement('span', {
+                                className: 'text-3xl font-bold text-gray-800'
+                            }, finalDisplayScore.away)
+                        ) :
+                        React.createElement('div', {
+                                className: 'text-center'
+                            },
+                            React.createElement('span', {
+                                className: 'text-lg text-gray-400 font-medium'
+                            }, 'VS'),
+                            React.createElement('div', {
+                                className: 'text-xs text-gray-400 mt-1'
+                            }, getMatchStatusText())
+                        )
                     ),
-                    React.createElement('div', { className: 'text-center' },
-                        React.createElement('div', { className: 'text-xs text-gray-500 mb-1' }, 'HOSTIA'),
-                        React.createElement('div', { className: 'text-lg font-bold text-gray-800' }, awayTeamDisplay)
+                    React.createElement('div', {
+                            className: 'text-center'
+                        },
+                        React.createElement('div', {
+                            className: 'text-xs text-gray-500 mb-1'
+                        }, 'HOSTIA'),
+                        React.createElement('div', {
+                            className: 'text-lg font-bold text-gray-800'
+                        }, awayTeamDisplay)
                     )
                 )
             )
         ),
         !loadingSettings && currentMatchStatus !== 'completed' && React.createElement(MatchTimer, {
             ref: matchTimerRef,
-            match: { ...match, status: currentMatchStatus, homeScore: currentHomeScore, awayScore: currentAwayScore },
+            match: {
+                ...match,
+                status: currentMatchStatus,
+                homeScore: currentHomeScore,
+                awayScore: currentAwayScore
+            },
             matchId: match.id,
             onTimeUpdate: handleTimeUpdate,
             categorySettings: categorySettings,
             teamNames: teamNames
         }),
-        loadingSettings && React.createElement('div', { className: 'bg-gradient-to-r from-gray-800 to-gray-900 rounded-xl p-4 text-white shadow-xl text-center' },
-            React.createElement('div', { className: 'animate-spin rounded-full h-8 w-8 border-b-2 border-white mx-auto' }),
-            React.createElement('p', { className: 'text-sm mt-2' }, 'Načítavam nastavenia časovača...')
+        loadingSettings && React.createElement('div', {
+                className: 'bg-gradient-to-r from-gray-800 to-gray-900 rounded-xl p-4 text-white shadow-xl text-center'
+            },
+            React.createElement('div', {
+                className: 'animate-spin rounded-full h-8 w-8 border-b-2 border-white mx-auto'
+            }),
+            React.createElement('p', {
+                className: 'text-sm mt-2'
+            }, 'Načítavam nastavenia časovača...')
         ),
-        React.createElement('div', { className: 'grid grid-cols-1 md:grid-cols-2 gap-6 mt-6' },
+        React.createElement('div', {
+                className: 'grid grid-cols-1 md:grid-cols-2 gap-6 mt-6'
+            },
             (() => {
                 if (!isRostersVisible) return null;
                 return React.createElement(React.Fragment, null,
@@ -2345,11 +2771,6 @@ const MatchDetailView = ({ match, teamNames, onBack, hallInfo, categoryDrawColor
         renderMatchEvents()
     );
 };
-
-// ============================================================
-// MATCHES HALL APP
-// ============================================================
-
 const MatchesHallApp = () => {
     const [matches, setMatches] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -2361,67 +2782,49 @@ const MatchesHallApp = () => {
     const [groupsData, setGroupsData] = useState({});
     const [categoriesData, setCategoriesData] = useState({});
     const [categoriesList, setCategoriesList] = useState([]);
-    
     const [selectedMatch, setSelectedMatch] = useState(null);
     const [showingDetail, setShowingDetail] = useState(false);
     const [allMatchesList, setAllMatchesList] = useState([]);
     const [currentMatchIndex, setCurrentMatchIndex] = useState(0);
-    const [hallNames, setHallNames] = useState({});    
-    
+    const [hallNames, setHallNames] = useState({});
     const [matchStatuses, setMatchStatuses] = useState({});
     const [matchScoresFromEvents, setMatchScoresFromEvents] = useState({});
-    
     const [teamNamesLoaded, setTeamNamesLoaded] = useState(false);
     const [matchScoresFromDb, setMatchScoresFromDb] = useState({});
-
-    // --- STAVY PRE FILTROVANIE ---
     const [selectedDay, setSelectedDay] = useState(null);
     const [selectedCategory, setSelectedCategory] = useState(null);
     const [selectedGroup, setSelectedGroup] = useState(null);
     const [selectedHall, setSelectedHall] = useState(null);
     const [filteredMatches, setFilteredMatches] = useState([]);
-    
-    // --- STAV PRE ZOBRAZENIE SKUPÍN PRE VYBRANÚ KATEGÓRIU ---
     const [groupsForSelectedCategory, setGroupsForSelectedCategory] = useState([]);
-
-    // --- STAV PRE SPRACOVANIE URL HASH PRI NAČÍTANÍ ---
     const [initialHashProcessed, setInitialHashProcessed] = useState(false);
     const [isHashChangeFromNavigation, setIsHashChangeFromNavigation] = useState(false);
     const [isInitialLoad, setIsInitialLoad] = useState(true);
-
-    // --- FUNKCIE PRE PRÁCU S URL FILTAMI ---
     const updateUrlFilters = (day, category, group, hall) => {
         const params = new URLSearchParams(window.location.search);
-        
         if (day) {
             params.set('day', day);
         } else {
             params.delete('day');
         }
-        
         if (category) {
             params.set('category', category);
         } else {
             params.delete('category');
         }
-        
-        // OPRAVA: Uložíme aj špeciálne hodnoty skupín do URL
         if (group) {
             params.set('group', group);
         } else {
             params.delete('group');
         }
-        
         if (hall) {
             params.set('hall', hall);
         } else {
             params.delete('hall');
         }
-        
         const newUrl = window.location.pathname + '?' + params.toString();
         window.history.replaceState(null, '', newUrl);
     };
-
     const parseUrlFilters = () => {
         const params = new URLSearchParams(window.location.search);
         return {
@@ -2431,7 +2834,6 @@ const MatchesHallApp = () => {
             hall: params.get('hall') || null
         };
     };
-
     const loadHallNames = async (matches) => {
         const hallIds = new Set();
         matches.forEach(match => {
@@ -2439,10 +2841,10 @@ const MatchesHallApp = () => {
                 hallIds.add(match.hallId);
             }
         });
-    
-        const names = { ...hallNames };
+        const names = {
+            ...hallNames
+        };
         let needsUpdate = false;
-        
         for (const hallId of hallIds) {
             if (!names[hallId]) {
                 try {
@@ -2462,32 +2864,29 @@ const MatchesHallApp = () => {
                 }
             }
         }
-        
         if (needsUpdate) {
             setHallNames(names);
         }
     };
-
     const calculateGoalsFromEvents = (events) => {
         let homeGoals = 0;
         let awayGoals = 0;
-    
         events.forEach(event => {
             if (event.eventType === 'goal') {
                 if (event.team === 'home') homeGoals++;
                 else if (event.team === 'away') awayGoals++;
             }
         });
-        
-        return { home: homeGoals, away: awayGoals };
+        return {
+            home: homeGoals,
+            away: awayGoals
+        };
     };
-    
     const createMatchHash = (homeTeamId, awayTeamId) => {
         const encodedHome = encodeURIComponent(homeTeamId.replace(/ /g, '-'));
         const encodedAway = encodeURIComponent(awayTeamId.replace(/ /g, '-'));
         return `#match/${encodedHome}/${encodedAway}`;
     };
-    
     const parseMatchHash = () => {
         const hash = window.location.hash;
         const matchPattern = /^#match\/([^/]+)\/([^/]+)$/;
@@ -2502,14 +2901,12 @@ const MatchesHallApp = () => {
         }
         return null;
     };
-    
     const findMatchByIdentifiers = (homeTeamIdentifier, awayTeamIdentifier, matchesList) => {
-        return matchesList.findIndex(match => 
-            match.homeTeamIdentifier === homeTeamIdentifier && 
+        return matchesList.findIndex(match =>
+            match.homeTeamIdentifier === homeTeamIdentifier &&
             match.awayTeamIdentifier === awayTeamIdentifier
         );
     };
-    
     const updateUrlForMatch = (match) => {
         if (match && match.homeTeamIdentifier && match.awayTeamIdentifier) {
             const newHash = createMatchHash(match.homeTeamIdentifier, match.awayTeamIdentifier);
@@ -2517,13 +2914,12 @@ const MatchesHallApp = () => {
             window.history.replaceState(null, '', window.location.pathname + searchParams + newHash);
         }
     };
-    
     const showMatchFromUrl = (matchesList) => {
         const urlMatch = parseMatchHash();
         if (urlMatch && matchesList.length > 0) {
             const matchIndex = findMatchByIdentifiers(
-                urlMatch.homeTeamIdentifier, 
-                urlMatch.awayTeamIdentifier, 
+                urlMatch.homeTeamIdentifier,
+                urlMatch.awayTeamIdentifier,
                 matchesList
             );
             if (matchIndex !== -1) {
@@ -2535,43 +2931,37 @@ const MatchesHallApp = () => {
         }
         return false;
     };
-    
     const setupMatchesRealTimeListener = (hallId) => {
         if (!window.db || !hallId) return;
-        
         const matchesRef = collection(window.db, 'matches');
-        
         let localMatchStatuses = {};
         let localMatchScores = {};
-        
         setMatchStatuses(prev => {
-            localMatchStatuses = { ...prev };
+            localMatchStatuses = {
+                ...prev
+            };
             return prev;
         });
-        
         setMatchScoresFromDb(prev => {
-            localMatchScores = { ...prev };
+            localMatchScores = {
+                ...prev
+            };
             return prev;
         });
-        
         let pendingUpdateTimeout = null;
-        
         const unsubscribe = onSnapshot(matchesRef, (snapshot) => {
             const updatedStatuses = {};
             const updatedScores = {};
             const updatedMatches = [];
             let hasMatchCompletedAnywhere = false;
             let completedMatchesList = [];
-            
             snapshot.docChanges().forEach(change => {
                 const match = {
                     id: change.doc.id,
                     ...change.doc.data()
                 };
-                
                 const oldStatus = localMatchStatuses[match.id];
                 const newStatus = match.status || 'scheduled';
-                
                 if (change.type === 'modified' && oldStatus && oldStatus !== 'completed' && newStatus === 'completed') {
                     hasMatchCompletedAnywhere = true;
                     completedMatchesList.push({
@@ -2583,10 +2973,8 @@ const MatchesHallApp = () => {
                         newStatus: newStatus
                     });
                 }
-                
                 localMatchStatuses[match.id] = newStatus;
                 updatedStatuses[match.id] = newStatus;
-                
                 if (match.homeScore !== undefined || match.awayScore !== undefined) {
                     const score = {
                         home: match.homeScore,
@@ -2595,26 +2983,29 @@ const MatchesHallApp = () => {
                     localMatchScores[match.id] = score;
                     updatedScores[match.id] = score;
                 }
-                
                 if (match.hallId === hallId) {
                     updatedMatches.push(match);
-                    
                     setMatches(prevMatches => {
                         const existingIndex = prevMatches.findIndex(m => m.id === match.id);
                         if (existingIndex !== -1) {
                             const updatedPrevMatches = [...prevMatches];
-                            updatedPrevMatches[existingIndex] = { ...updatedPrevMatches[existingIndex], ...match };
+                            updatedPrevMatches[existingIndex] = {
+                                ...updatedPrevMatches[existingIndex],
+                                ...match
+                            };
                             return updatedPrevMatches;
                         } else {
                             return [...prevMatches, match];
                         }
                     });
-                    
                     setAllMatchesList(prevList => {
                         const existingIndex = prevList.findIndex(m => m.id === match.id);
                         if (existingIndex !== -1) {
                             const updatedList = [...prevList];
-                            updatedList[existingIndex] = { ...updatedList[existingIndex], ...match };
+                            updatedList[existingIndex] = {
+                                ...updatedList[existingIndex],
+                                ...match
+                            };
                             return updatedList;
                         } else {
                             return [...prevList, match];
@@ -2622,20 +3013,22 @@ const MatchesHallApp = () => {
                     });
                 }
             });
-            
             if (Object.keys(updatedStatuses).length > 0) {
-                setMatchStatuses(prev => ({ ...prev, ...updatedStatuses }));
+                setMatchStatuses(prev => ({
+                    ...prev,
+                    ...updatedStatuses
+                }));
             }
-            
             if (Object.keys(updatedScores).length > 0) {
-                setMatchScoresFromDb(prev => ({ ...prev, ...updatedScores }));
+                setMatchScoresFromDb(prev => ({
+                    ...prev,
+                    ...updatedScores
+                }));
             }
-            
             if (hasMatchCompletedAnywhere) {
                 if (pendingUpdateTimeout) {
                     clearTimeout(pendingUpdateTimeout);
                 }
-                
                 pendingUpdateTimeout = setTimeout(async () => {
                     if (allMatchesList.length > 0) {
                         await globalUpdateTeamNames();
@@ -2643,7 +3036,6 @@ const MatchesHallApp = () => {
                     pendingUpdateTimeout = null;
                 }, 2000);
             }
-            
             setMatches(prevMatches => {
                 return [...prevMatches].sort((a, b) => {
                     if (!a.scheduledTime) return 1;
@@ -2657,7 +3049,6 @@ const MatchesHallApp = () => {
                     }
                 });
             });
-            
             setAllMatchesList(prevList => {
                 return [...prevList].sort((a, b) => {
                     if (!a.scheduledTime) return 1;
@@ -2671,41 +3062,31 @@ const MatchesHallApp = () => {
                     }
                 });
             });
-            
-        }, (error) => {
-        });
-        
+        }, (error) => {});
         const cleanup = () => {
             if (pendingUpdateTimeout) {
                 clearTimeout(pendingUpdateTimeout);
                 pendingUpdateTimeout = null;
             }
         };
-        
         return () => {
             cleanup();
             unsubscribe();
         };
     };
-
     useEffect(() => {
         if (!window.db) return;
-        
         const matchesRef = collection(window.db, 'matches');
-        
         const unsubscribe = onSnapshot(matchesRef, (snapshot) => {
             const updatedStatuses = {};
             const updatedScores = {};
-            
             snapshot.docChanges().forEach(change => {
                 const match = {
                     id: change.doc.id,
                     ...change.doc.data()
                 };
-                
                 const newStatus = match.status || 'scheduled';
                 updatedStatuses[match.id] = newStatus;
-                
                 if (match.homeScore !== undefined || match.awayScore !== undefined) {
                     updatedScores[match.id] = {
                         home: match.homeScore,
@@ -2713,43 +3094,43 @@ const MatchesHallApp = () => {
                     };
                 }
             });
-            
             if (Object.keys(updatedStatuses).length > 0) {
-                setMatchStatuses(prev => ({ ...prev, ...updatedStatuses }));
+                setMatchStatuses(prev => ({
+                    ...prev,
+                    ...updatedStatuses
+                }));
             }
-            
             if (Object.keys(updatedScores).length > 0) {
-                setMatchScoresFromDb(prev => ({ ...prev, ...updatedScores }));
+                setMatchScoresFromDb(prev => ({
+                    ...prev,
+                    ...updatedScores
+                }));
             }
-        }, (error) => {
-        });
-        
+        }, (error) => {});
         return () => unsubscribe();
     }, [window.db]);
-
     const loadCategoryColors = async () => {
         if (!window.db) return;
-        
         try {
             const settingsRef = doc(window.db, 'settings', 'categories');
             const settingsSnap = await getDoc(settingsRef);
-            
             if (settingsSnap.exists()) {
                 const data = settingsSnap.data();
                 const colors = {};
                 const categories = {};
                 const list = [];
-                
                 Object.entries(data).forEach(([catId, catData]) => {
                     if (catData.drawColor) {
                         colors[catId] = catData.drawColor;
                     }
                     if (catData.name) {
                         categories[catId] = catData.name;
-                        list.push({ id: catId, name: catData.name });
+                        list.push({
+                            id: catId,
+                            name: catData.name
+                        });
                     }
                 });
-                
                 setCategoryDrawColors(colors);
                 setCategoriesData(categories);
                 setCategoriesList(list);
@@ -2757,49 +3138,43 @@ const MatchesHallApp = () => {
                 window.categoriesData = categories;
                 window.categoriesList = list;
             }
-        } catch (err) {
-        }
+        } catch (err) {}
     };
-
     const loadGroupsData = async () => {
         if (!window.db) return;
-        
         try {
             const groupsRef = doc(window.db, 'settings', 'groups');
             const groupsSnap = await getDoc(groupsRef);
-            
             if (groupsSnap.exists()) {
                 const data = groupsSnap.data();
                 setGroupsData(data);
                 window.groupsData = data;
             }
-        } catch (err) {
-        }
+        } catch (err) {}
     };
-
     const loadHallInfo = async (hallId) => {
         if (!window.db || !hallId) return;
-        
         try {
             const hallRef = doc(window.db, 'places', hallId);
             const hallSnap = await getDoc(hallRef);
             if (hallSnap.exists()) {
-                setHallInfo({ id: hallSnap.id, ...hallSnap.data() });
+                setHallInfo({
+                    id: hallSnap.id,
+                    ...hallSnap.data()
+                });
             }
-        } catch (err) {
-        }
+        } catch (err) {}
     };
-
     const processTeamNames = async (matches) => {
-        const names = { ...teamNames };
+        const names = {
+            ...teamNames
+        };
         let needsUpdate = false;
-        
         let attempts = 0;
         while (!window.matchTracker && attempts < 10) {
             await new Promise(resolve => setTimeout(resolve, 200));
             attempts++;
         }
-        
         if (!window.matchTracker) {
             for (const match of matches) {
                 if (match.homeTeamIdentifier && !names[match.homeTeamIdentifier]) {
@@ -2813,13 +3188,11 @@ const MatchesHallApp = () => {
             setTeamNamesLoaded(true);
             return;
         }
-        
         for (const match of matches) {
             let categoryName = match.categoryName;
             if (!categoryName && match.categoryId && window.categoriesData && window.categoriesData[match.categoryId]) {
                 categoryName = window.categoriesData[match.categoryId];
             }
-            
             if (!categoryName) {
                 if (match.categoryId) {
                     try {
@@ -2831,21 +3204,20 @@ const MatchesHallApp = () => {
                                 categoryName = catData.name;
                                 if (!window.categoriesData) window.categoriesData = {};
                                 window.categoriesData[match.categoryId] = categoryName;
-                                setCategoriesData(prev => ({ ...prev, [match.categoryId]: categoryName }));
+                                setCategoriesData(prev => ({
+                                    ...prev,
+                                    [match.categoryId]: categoryName
+                                }));
                             }
                         }
-                    } catch (err) {
-                    }
+                    } catch (err) {}
                 }
-                
                 if (!categoryName) {
                     continue;
                 }
             }
-            
             if (match.homeTeamIdentifier) {
                 const currentDisplayName = names[match.homeTeamIdentifier] || getDisplayTeamName(match.homeTeamIdentifier);
-                
                 if (currentDisplayName && (currentDisplayName.includes(categoryName) || currentDisplayName === match.homeTeamIdentifier)) {
                     try {
                         const newName = await resolveTeamNameViaTeamManager(currentDisplayName, categoryName);
@@ -2853,16 +3225,13 @@ const MatchesHallApp = () => {
                             names[match.homeTeamIdentifier] = newName;
                             needsUpdate = true;
                         }
-                    } catch (err) {
-                    }
+                    } catch (err) {}
                 } else if (!names[match.homeTeamIdentifier]) {
                     names[match.homeTeamIdentifier] = currentDisplayName;
                 }
             }
-            
             if (match.awayTeamIdentifier) {
                 const currentDisplayName = names[match.awayTeamIdentifier] || getDisplayTeamName(match.awayTeamIdentifier);
-                
                 if (currentDisplayName && (currentDisplayName.includes(categoryName) || currentDisplayName === match.awayTeamIdentifier)) {
                     try {
                         const newName = await resolveTeamNameViaTeamManager(currentDisplayName, categoryName);
@@ -2870,62 +3239,52 @@ const MatchesHallApp = () => {
                             names[match.awayTeamIdentifier] = newName;
                             needsUpdate = true;
                         }
-                    } catch (err) {
-                    }
+                    } catch (err) {}
                 } else if (!names[match.awayTeamIdentifier]) {
                     names[match.awayTeamIdentifier] = currentDisplayName;
                 }
             }
         }
-        
         if (needsUpdate) {
-            setTeamNames(prev => ({ ...prev, ...names }));
+            setTeamNames(prev => ({
+                ...prev,
+                ...names
+            }));
         } else {
             setTeamNames(names);
         }
-        
         setTeamNamesLoaded(true);
     };
-
     const loadMatches = async (hallId) => {
-    
         if (!window.db) {
             setError('Databáza nie je inicializovaná');
             setLoading(false);
             return;
         }
-        
         setLoading(true);
         setError(null);
-    
-        try {            
+        try {
             const matchesRef = collection(window.db, 'matches');
             const querySnapshot = await getDocs(matchesRef);
-            
             const hallMatches = [];
             const allStatuses = {};
             const allScores = {};
-            
             querySnapshot.forEach((doc) => {
                 const match = {
                     id: doc.id,
                     ...doc.data()
                 };
-                
                 allStatuses[doc.id] = match.status || 'scheduled';
-                
                 if (match.homeScore !== undefined || match.awayScore !== undefined) {
                     allScores[doc.id] = {
                         home: match.homeScore,
                         away: match.awayScore
                     };
                 }
-                
                 if (!hallId || match.hallId === hallId) {
                     hallMatches.push(match);
                 }
-            });            
-            
+            });
             hallMatches.sort((a, b) => {
                 if (!a.scheduledTime) return 1;
                 if (!b.scheduledTime) return -1;
@@ -2937,19 +3296,13 @@ const MatchesHallApp = () => {
                     return 0;
                 }
             });
-            
             setMatches(hallMatches);
             setAllMatchesList(hallMatches);
             setMatchStatuses(allStatuses);
             setMatchScoresFromDb(allScores);
-    
             await loadHallNames(hallMatches);
             await processTeamNames(hallMatches);
-            
-            // --- DÔLEŽITÉ: NAČÍTAME groupsData PRED SPRACOVANÍM URL FILTROV ---
-            // Kontrola, či máme groupsData načítané
             let groupsLoaded = Object.keys(groupsData).length > 0;
-            
             if (!groupsLoaded) {
                 try {
                     const groupsRef = doc(window.db, 'settings', 'groups');
@@ -2958,34 +3311,27 @@ const MatchesHallApp = () => {
                         const data = groupsSnap.data();
                         setGroupsData(data);
                         window.groupsData = data;
-                        // Aktualizujeme lokálnu premennú pre tento scope
                         Object.assign(groupsData, data);
                         groupsLoaded = true;
                     }
-                } catch (err) {
-                }
+                } catch (err) {}
             }
-            
-            // --- SPRACOVANIE URL FILTROV ---
             const urlFilters = parseUrlFilters();
-            
             let dayFilter = urlFilters.day;
             let categoryFilter = urlFilters.category;
             let groupFilter = urlFilters.group;
             let hallFilter = urlFilters.hall;
-            
-            // KONTROLA EXISTENCIE DNA
             if (dayFilter) {
                 const dayExists = hallMatches.some(match => {
                     if (!match.scheduledTime) return false;
                     try {
                         return match.scheduledTime.toDate().toDateString() === dayFilter;
-                    } catch (e) { return false; }
+                    } catch (e) {
+                        return false;
+                    }
                 });
                 if (!dayExists) dayFilter = null;
             }
-            
-            // KONTROLA EXISTENCIE KATEGÓRIE
             if (categoryFilter) {
                 const categoryExists = hallMatches.some(match => {
                     if (match.categoryId === categoryFilter) return true;
@@ -2995,13 +3341,10 @@ const MatchesHallApp = () => {
                 });
                 if (!categoryExists) categoryFilter = null;
             }
-            
             if (groupFilter && groupsLoaded) {
                 const isSpecialGroup = groupFilter === '__ALL_BASIC__' || groupFilter === '__ALL_ADVANCED__' || groupFilter === '__PLAYOFF__';
-                
                 if (isSpecialGroup) {
                     let hasMatches = false;
-                    
                     if (groupFilter === '__PLAYOFF__') {
                         hasMatches = hallMatches.some(match => isEliminationMatch(match));
                     } else if (groupFilter === '__ALL_BASIC__') {
@@ -3047,7 +3390,6 @@ const MatchesHallApp = () => {
                         }
                         hasMatches = hallMatches.some(match => match.groupName && advancedGroupNames.includes(match.groupName));
                     }
-                    
                     if (!hasMatches) {
                         groupFilter = null;
                     }
@@ -3058,8 +3400,6 @@ const MatchesHallApp = () => {
                     }
                 }
             }
-            
-            // KONTROLA EXISTENCIE HALY
             if (hallFilter) {
                 const hallExists = hallMatches.some(match => {
                     if (match.hallId === hallFilter) return true;
@@ -3068,25 +3408,21 @@ const MatchesHallApp = () => {
                 });
                 if (!hallExists) hallFilter = null;
             }
-            
-            // NASTAVENIE FILTROV
             setSelectedDay(dayFilter);
             setSelectedCategory(categoryFilter);
             setSelectedGroup(groupFilter);
             setSelectedHall(hallFilter);
-            
-            // APLIKUJEME FILTRE NA VÝSLEDKY
             let result = [...hallMatches];
-            
             if (dayFilter) {
                 result = result.filter(match => {
                     if (!match.scheduledTime) return false;
                     try {
                         return match.scheduledTime.toDate().toDateString() === dayFilter;
-                    } catch (e) { return false; }
+                    } catch (e) {
+                        return false;
+                    }
                 });
             }
-            
             if (categoryFilter) {
                 result = result.filter(match => {
                     if (match.categoryId === categoryFilter) return true;
@@ -3095,8 +3431,6 @@ const MatchesHallApp = () => {
                     return false;
                 });
             }
-            
-            // APLIKÁCIA FILTRA SKUPINY - S KONTROLOU, ČI MÁME groupsData
             if (groupFilter && groupsLoaded) {
                 if (groupFilter === '__ALL_BASIC__') {
                     const basicGroupNames = [];
@@ -3154,8 +3488,6 @@ const MatchesHallApp = () => {
                     });
                 }
             }
-            
-            // APLIKÁCIA FILTRA HALY
             if (hallFilter) {
                 result = result.filter(match => {
                     if (match.hallId === hallFilter) return true;
@@ -3163,11 +3495,8 @@ const MatchesHallApp = () => {
                     return hallName === hallFilter || hallNames[match.hallId] === hallFilter;
                 });
             }
-            
             setFilteredMatches(result);
-            
             const hasHash = window.location.hash && window.location.hash.startsWith('#match/');
-            
             if (hasHash) {
                 const matchShown = showMatchFromUrl(hallMatches);
                 if (!matchShown) {
@@ -3175,48 +3504,39 @@ const MatchesHallApp = () => {
                     window.history.replaceState(null, '', window.location.pathname + searchParams);
                 }
             }
-            
             setInitialHashProcessed(true);
             setIsInitialLoad(false);
-            
             if (!hasHash) {
                 setLoading(false);
             }
-            
             if (hallId) {
                 const unsubscribe = setupMatchesRealTimeListener(hallId);
                 window.__matchesRealTimeUnsubscribe = unsubscribe;
             } else {
                 setLoading(false);
-            }            
-            
+            }
         } catch (err) {
             setError('Nepodarilo sa načítať zápasy: ' + err.message);
             setLoading(false);
         }
     };
-    
     const globalUpdateTeamNames = async () => {
-        if (allMatchesList.length === 0) return;        
-        
-        const names = { ...teamNames };
+        if (allMatchesList.length === 0) return;
+        const names = {
+            ...teamNames
+        };
         let needsUpdate = false;
-        
         if (!window.matchTracker || typeof window.matchTracker.getTeamNameByDisplayId !== 'function') {
             return;
         }
-        
         for (const match of allMatchesList) {
             let categoryName = match.categoryName;
             if (!categoryName && match.categoryId && window.categoriesData && window.categoriesData[match.categoryId]) {
                 categoryName = window.categoriesData[match.categoryId];
             }
-            
             if (!categoryName) continue;
-            
             if (match.homeTeamIdentifier) {
                 const currentDisplayName = names[match.homeTeamIdentifier] || getDisplayTeamName(match.homeTeamIdentifier);
-                
                 if (currentDisplayName && (currentDisplayName.includes(categoryName) || currentDisplayName === match.homeTeamIdentifier)) {
                     try {
                         const newName = await resolveTeamNameViaTeamManager(currentDisplayName, categoryName);
@@ -3224,16 +3544,13 @@ const MatchesHallApp = () => {
                             names[match.homeTeamIdentifier] = newName;
                             needsUpdate = true;
                         }
-                    } catch (err) {
-                    }
+                    } catch (err) {}
                 } else if (!names[match.homeTeamIdentifier]) {
                     names[match.homeTeamIdentifier] = currentDisplayName;
                 }
             }
-            
             if (match.awayTeamIdentifier) {
                 const currentDisplayName = names[match.awayTeamIdentifier] || getDisplayTeamName(match.awayTeamIdentifier);
-                
                 if (currentDisplayName && (currentDisplayName.includes(categoryName) || currentDisplayName === match.awayTeamIdentifier)) {
                     try {
                         const newName = await resolveTeamNameViaTeamManager(currentDisplayName, categoryName);
@@ -3241,22 +3558,21 @@ const MatchesHallApp = () => {
                             names[match.awayTeamIdentifier] = newName;
                             needsUpdate = true;
                         }
-                    } catch (err) {
-                    }
+                    } catch (err) {}
                 } else if (!names[match.awayTeamIdentifier]) {
                     names[match.awayTeamIdentifier] = currentDisplayName;
                 }
             }
         }
-        
         if (needsUpdate) {
-            setTeamNames(prev => ({ ...prev, ...names }));
+            setTeamNames(prev => ({
+                ...prev,
+                ...names
+            }));
         }
     };
-    
     useEffect(() => {
         window.updateTeamNamesGlobally = globalUpdateTeamNames;
-        
         const interval = setInterval(() => {
             if (allMatchesList.length > 0) {
                 let hasCompleted = false;
@@ -3267,19 +3583,16 @@ const MatchesHallApp = () => {
                         break;
                     }
                 }
-                
                 if (hasCompleted) {
                     globalUpdateTeamNames();
                 }
             }
         }, 5000);
-        
         return () => {
             delete window.updateTeamNamesGlobally;
             clearInterval(interval);
         };
     }, [allMatchesList, teamNames, matchStatuses]);
-    
     const handleDetailClick = (match, index) => {
         setSelectedMatch(match);
         setCurrentMatchIndex(index);
@@ -3288,7 +3601,6 @@ const MatchesHallApp = () => {
         updateUrlForMatch(match);
         window.scrollTo(0, 0);
     };
-
     const handleNavigateMatch = (direction) => {
         let newIndex;
         if (direction === 'prev') {
@@ -3296,7 +3608,6 @@ const MatchesHallApp = () => {
         } else {
             newIndex = currentMatchIndex + 1;
         }
-        
         if (newIndex >= 0 && newIndex < allMatchesList.length) {
             const newMatch = allMatchesList[newIndex];
             setSelectedMatch(newMatch);
@@ -3306,7 +3617,6 @@ const MatchesHallApp = () => {
             window.scrollTo(0, 0);
         }
     };
-
     const refreshMatchInList = (matchId, updates) => {
         let teamNamesUpdates = {};
         if (updates.updatedHomeTeamName && updates.homeTeamIdentifier) {
@@ -3315,28 +3625,37 @@ const MatchesHallApp = () => {
         if (updates.updatedAwayTeamName && updates.awayTeamIdentifier) {
             teamNamesUpdates[updates.awayTeamIdentifier] = updates.updatedAwayTeamName;
         }
-        
         if (Object.keys(teamNamesUpdates).length > 0) {
-            setTeamNames(prev => ({ ...prev, ...teamNamesUpdates }));
+            setTeamNames(prev => ({
+                ...prev,
+                ...teamNamesUpdates
+            }));
         }
-    
-        setMatches(prevMatches => 
-            prevMatches.map(m => m.id === matchId ? { ...m, ...updates } : m)
+        setMatches(prevMatches =>
+            prevMatches.map(m => m.id === matchId ? {
+                ...m,
+                ...updates
+            } : m)
         );
-    
-        setAllMatchesList(prevList => 
-            prevList.map(m => m.id === matchId ? { ...m, ...updates } : m)
+        setAllMatchesList(prevList =>
+            prevList.map(m => m.id === matchId ? {
+                ...m,
+                ...updates
+            } : m)
         );
-    
-        setFilteredMatches(prevList => 
-            prevList.map(m => m.id === matchId ? { ...m, ...updates } : m)
+        setFilteredMatches(prevList =>
+            prevList.map(m => m.id === matchId ? {
+                ...m,
+                ...updates
+            } : m)
         );
-    
         if (selectedMatch && selectedMatch.id === matchId) {
-            setSelectedMatch(prev => ({ ...prev, ...updates }));
+            setSelectedMatch(prev => ({
+                ...prev,
+                ...updates
+            }));
         }
     };
-    
     const handleMatchUpdate = (matchId, updates) => {
         if (updates.resetComplete) {
             refreshMatchInList(matchId, {
@@ -3348,28 +3667,23 @@ const MatchesHallApp = () => {
             refreshMatchInList(matchId, updates);
         }
     };
-
     const handleBackToList = () => {
         setSelectedMatch(null);
         setShowingDetail(false);
         setCurrentMatchIndex(0);
         setIsHashChangeFromNavigation(true);
-        
         const searchParams = window.location.search;
         window.history.replaceState(null, '', window.location.pathname + searchParams);
-        
         if (!teamNamesLoaded && allMatchesList.length > 0) {
             processTeamNames(allMatchesList);
         }
     };
-
     useEffect(() => {
         const handleHashChange = () => {
             if (isHashChangeFromNavigation) {
                 setIsHashChangeFromNavigation(false);
                 return;
             }
-            
             if (allMatchesList.length > 0) {
                 const urlMatch = parseMatchHash();
                 if (urlMatch) {
@@ -3390,36 +3704,30 @@ const MatchesHallApp = () => {
                 }
             }
         };
-        
         window.addEventListener('hashchange', handleHashChange);
         return () => window.removeEventListener('hashchange', handleHashChange);
     }, [allMatchesList, showingDetail, selectedMatch, isHashChangeFromNavigation]);
-
     useEffect(() => {
-        const handleUrlChange = () => {            
+        const handleUrlChange = () => {
             if (showingDetail) return;
             if (isInitialLoad) return;
             if (!initialHashProcessed) return;
-            
             const urlFilters = parseUrlFilters();
-            
             let dayFilter = urlFilters.day;
             let categoryFilter = urlFilters.category;
             let groupFilter = urlFilters.group;
             let hallFilter = urlFilters.hall;
-            
-            // KONTROLA EXISTENCIE DNA
             if (dayFilter) {
                 const dayExists = allMatchesList.some(match => {
                     if (!match.scheduledTime) return false;
                     try {
                         return match.scheduledTime.toDate().toDateString() === dayFilter;
-                    } catch (e) { return false; }
+                    } catch (e) {
+                        return false;
+                    }
                 });
                 if (!dayExists) dayFilter = null;
             }
-            
-            // KONTROLA EXISTENCIE KATEGÓRIE
             if (categoryFilter) {
                 const categoryExists = allMatchesList.some(match => {
                     if (match.categoryId === categoryFilter) return true;
@@ -3429,14 +3737,10 @@ const MatchesHallApp = () => {
                 });
                 if (!categoryExists) categoryFilter = null;
             }
-            
-            // KONTROLA EXISTENCIE SKUPINY - PONECHAŤ ŠPECIÁLNE HODNOTY
             if (groupFilter) {
                 const isSpecialGroup = groupFilter === '__ALL_BASIC__' || groupFilter === '__ALL_ADVANCED__' || groupFilter === '__PLAYOFF__';
-                
                 if (isSpecialGroup) {
                     let hasMatches = false;
-                    
                     if (groupFilter === '__PLAYOFF__') {
                         hasMatches = allMatchesList.some(match => isEliminationMatch(match));
                     } else if (groupFilter === '__ALL_BASIC__') {
@@ -3482,11 +3786,9 @@ const MatchesHallApp = () => {
                         }
                         hasMatches = allMatchesList.some(match => match.groupName && advancedGroupNames.includes(match.groupName));
                     }
-                    
                     if (!hasMatches) {
                         groupFilter = null;
                     }
-                    // Ak existujú zápasy, PONECHÁME groupFilter (napr. '__ALL_BASIC__')
                 } else {
                     const groupExists = allMatchesList.some(match => match.groupName === groupFilter);
                     if (!groupExists) {
@@ -3494,8 +3796,6 @@ const MatchesHallApp = () => {
                     }
                 }
             }
-            
-            // KONTROLA EXISTENCIE HALY
             if (hallFilter) {
                 const hallExists = allMatchesList.some(match => {
                     if (match.hallId === hallFilter) return true;
@@ -3504,9 +3804,6 @@ const MatchesHallApp = () => {
                 });
                 if (!hallExists) hallFilter = null;
             }
-            
-            
-            // NASTAVENIE FILTROV IBA AK SA ZMENILI
             if (selectedDay !== dayFilter) setSelectedDay(dayFilter);
             if (selectedCategory !== categoryFilter) setSelectedCategory(categoryFilter);
             if (selectedGroup !== groupFilter) {
@@ -3514,24 +3811,22 @@ const MatchesHallApp = () => {
             }
             if (selectedHall !== hallFilter) setSelectedHall(hallFilter);
         };
-        
         window.addEventListener('popstate', handleUrlChange);
         return () => window.removeEventListener('popstate', handleUrlChange);
     }, [allMatchesList, categoriesData, hallNames, showingDetail, selectedDay, selectedCategory, selectedGroup, selectedHall, initialHashProcessed, isInitialLoad]);
-
     useEffect(() => {
-        if (!window.db) return;        
-        
+        if (!window.db) return;
         const eventsRef = collection(window.db, 'matchEvents');
-        
         const unsubscribe = onSnapshot(eventsRef, (snapshot) => {
             const goalsByMatch = {};
-            
             snapshot.forEach(doc => {
                 const event = doc.data();
                 if (event.eventType === 'goal') {
                     if (!goalsByMatch[event.matchId]) {
-                        goalsByMatch[event.matchId] = { home: 0, away: 0 };
+                        goalsByMatch[event.matchId] = {
+                            home: 0,
+                            away: 0
+                        };
                     }
                     if (event.team === 'home') {
                         goalsByMatch[event.matchId].home++;
@@ -3540,7 +3835,6 @@ const MatchesHallApp = () => {
                     }
                 }
             });
-            
             setMatchScoresFromEvents(prev => {
                 const newScores = {};
                 Object.keys(goalsByMatch).forEach(matchId => {
@@ -3548,15 +3842,11 @@ const MatchesHallApp = () => {
                 });
                 return newScores;
             });
-            
-        }, (error) => {
-        });
-        
+        }, (error) => {});
         return () => {
             unsubscribe();
         };
     }, [window.db]);
-    
     useEffect(() => {
         return () => {
             if (window.__matchesRealTimeUnsubscribe && typeof window.__matchesRealTimeUnsubscribe === 'function') {
@@ -3564,22 +3854,16 @@ const MatchesHallApp = () => {
             }
         };
     }, []);
-
-    useEffect(() => {    
+    useEffect(() => {
         if (selectedCategory) {
             const categoryId = selectedCategory;
             const categoryGroups = groupsData[categoryId] || [];
             setGroupsForSelectedCategory(categoryGroups);
-        
-            // TOTO MÔŽE BYŤ PROBLÉM - resetuje selectedGroup na null
             if (selectedGroup) {
                 const groupExists = categoryGroups.some(g => g.name === selectedGroup);
-                // Skontrolujeme aj špeciálne hodnoty
-                const isSpecialGroup = selectedGroup === '__ALL_BASIC__' || 
-                                      selectedGroup === '__ALL_ADVANCED__' || 
-                                      selectedGroup === '__PLAYOFF__';
-                
-                // Ak skupina neexistuje a nie je špeciálna, resetujeme
+                const isSpecialGroup = selectedGroup === '__ALL_BASIC__' ||
+                    selectedGroup === '__ALL_ADVANCED__' ||
+                    selectedGroup === '__PLAYOFF__';
                 if (!groupExists && !isSpecialGroup) {
                     setSelectedGroup(null);
                 }
@@ -3589,23 +3873,17 @@ const MatchesHallApp = () => {
             setSelectedGroup(null);
         }
     }, [selectedCategory, groupsData]);
-
-    useEffect(() => {   
-        // SKIPNUTIE POČAS INICIALIZÁCIE - ak ešte nebol initialHashProcessed, preskočíme
+    useEffect(() => {
         if (!initialHashProcessed) {
             return;
         }
-        
         if (allMatchesList.length === 0) {
             return;
         }
-        
         if (showingDetail) {
             return;
         }
-        
         let result = [...allMatchesList];
-        
         if (selectedDay !== null) {
             result = result.filter(match => {
                 if (!match.scheduledTime) return false;
@@ -3618,7 +3896,6 @@ const MatchesHallApp = () => {
                 }
             });
         }
-        
         if (selectedCategory !== null) {
             result = result.filter(match => {
                 if (match.categoryId === selectedCategory) return true;
@@ -3627,7 +3904,6 @@ const MatchesHallApp = () => {
                 return false;
             });
         }
-        
         if (selectedGroup !== null) {
             if (selectedGroup === '__ALL_BASIC__') {
                 const basicGroupNames = [];
@@ -3685,7 +3961,6 @@ const MatchesHallApp = () => {
                 });
             }
         }
-        
         if (selectedHall !== null) {
             result = result.filter(match => {
                 if (match.hallId === selectedHall) return true;
@@ -3693,36 +3968,26 @@ const MatchesHallApp = () => {
                 return hallName === selectedHall || hallNames[match.hallId] === selectedHall;
             });
         }
-        
         setFilteredMatches(result);
-        
-        // --- OPRAVA: Aktualizujeme URL IBA AK SA FILTER ZMENIL POUŽÍVATEĽOM ---
         if (!showingDetail && !isInitialLoad) {
             const urlFilters = parseUrlFilters();
             const currentGroup = urlFilters.group;
             const currentCategory = urlFilters.category;
             const currentDay = urlFilters.day;
             const currentHall = urlFilters.hall;
-            
-            // Skontrolujeme, či sa niektorý filter zmenil oproti URL
             const groupChanged = selectedGroup !== currentGroup;
             const categoryChanged = selectedCategory !== currentCategory;
             const dayChanged = selectedDay !== currentDay;
             const hallChanged = selectedHall !== currentHall;
-            
-            // Aktualizujeme URL IBA ak sa filter naozaj zmenil
             if (groupChanged || categoryChanged || dayChanged || hallChanged) {
                 updateUrlFilters(selectedDay, selectedCategory, selectedGroup, selectedHall);
             }
         }
-        
     }, [selectedDay, selectedCategory, selectedGroup, selectedHall, allMatchesList, categoriesData, hallNames, showingDetail, isInitialLoad]);
-
     useEffect(() => {
         const init = async () => {
             await loadCategoryColors();
             await loadGroupsData();
-            
             if (window.globalUserProfileData) {
                 setUserProfile(window.globalUserProfileData);
                 const hallId = window.globalUserProfileData.hallId;
@@ -3736,10 +4001,8 @@ const MatchesHallApp = () => {
                 await loadMatches(null);
             }
         };
-    
         init();
     }, []);
-
     useEffect(() => {
         if (teamNamesLoaded && matches.length > 0) {
             setMatches(prevMatches => [...prevMatches]);
@@ -3747,18 +4010,14 @@ const MatchesHallApp = () => {
             setFilteredMatches(prevList => [...prevList]);
         }
     }, [teamNamesLoaded, teamNames]);
-
     const renderDetailButton = (match, dayIndex, matchIndex, matchesByDay) => {
         const matchStatus = matchStatuses[match.id] || match.status || 'scheduled';
         const isActive = matchStatus === 'in-progress' || matchStatus === 'paused';
-
-        const buttonClass = isActive 
-            ? 'bg-yellow-100 hover:bg-yellow-200 text-yellow-800 text-xs px-3 py-1 rounded-full transition-colors cursor-pointer'
-            : 'bg-gray-200 hover:bg-gray-300 text-gray-900 text-xs px-3 py-1 rounded-full transition-colors cursor-pointer';
-
+        const buttonClass = isActive ?
+            'bg-yellow-100 hover:bg-yellow-200 text-yellow-800 text-xs px-3 py-1 rounded-full transition-colors cursor-pointer' :
+            'bg-gray-200 hover:bg-gray-300 text-gray-900 text-xs px-3 py-1 rounded-full transition-colors cursor-pointer';
         return React.createElement(
-            'button',
-            {
+            'button', {
                 onClick: () => {
                     const matchIndexInAll = allMatchesList.findIndex(m => m.id === match.id);
                     if (matchIndexInAll !== -1) {
@@ -3768,15 +4027,15 @@ const MatchesHallApp = () => {
                     }
                 },
                 className: buttonClass,
-                style: { fontWeight: '500' }
+                style: {
+                    fontWeight: '500'
+                }
             },
             'Detail'
         );
     };
-
     const getMatchesByDay = (matchesList) => {
         const groups = {};
-        
         matchesList.forEach(match => {
             if (match.scheduledTime) {
                 try {
@@ -3789,13 +4048,11 @@ const MatchesHallApp = () => {
                         };
                     }
                     groups[dateKey].matches.push(match);
-                } catch(e) {}
+                } catch (e) {}
             }
         });
-        
         return Object.values(groups).sort((a, b) => a.date - b.date);
     };
-
     if (showingDetail && selectedMatch) {
         return React.createElement(MatchDetailView, {
             match: selectedMatch,
@@ -3810,56 +4067,51 @@ const MatchesHallApp = () => {
             onMatchUpdate: handleMatchUpdate
         });
     }
-
     if (loading) {
         return React.createElement(
-            'div',
-            { className: 'flex justify-center items-center py-16' },
-            React.createElement('div', { className: 'animate-spin rounded-full h-12 w-12 border-b-4 border-blue-500' })
+            'div', {
+                className: 'flex justify-center items-center py-16'
+            },
+            React.createElement('div', {
+                className: 'animate-spin rounded-full h-12 w-12 border-b-4 border-blue-500'
+            })
         );
     }
-
     if (error) {
         return React.createElement(
-            'div',
-            { className: 'bg-yellow-50 border border-yellow-200 rounded-lg p-6 text-center m-4' },
-            React.createElement('i', { className: 'fa-solid fa-exclamation-triangle text-yellow-500 text-3xl mb-3' }),
-            React.createElement('p', { className: 'text-yellow-700' }, error)
+            'div', {
+                className: 'bg-yellow-50 border border-yellow-200 rounded-lg p-6 text-center m-4'
+            },
+            React.createElement('i', {
+                className: 'fa-solid fa-exclamation-triangle text-yellow-500 text-3xl mb-3'
+            }),
+            React.createElement('p', {
+                className: 'text-yellow-700'
+            }, error)
         );
     }
-
-    // Zistíme, či sú aktívne nejaké filtre
     const hasFilters = selectedDay !== null || selectedCategory !== null || selectedGroup !== null || selectedHall !== null;
-    
-    // Rozhodneme, ktoré zápasy zobraziť
     let displayMatches;
     let displayDays;
     let totalMatches;
-    
     if (hasFilters) {
-        // Ak máme filtre, použijeme filteredMatches
         displayMatches = filteredMatches;
         displayDays = getMatchesByDay(filteredMatches);
         totalMatches = filteredMatches.length;
     } else {
-        // Ak nemáme filtre, zobrazíme všetky zápasy
         displayMatches = allMatchesList;
         displayDays = getMatchesByDay(allMatchesList);
         totalMatches = allMatchesList.length;
     }
-
     const allDays = getMatchesByDay(allMatchesList);
-
     const uniqueCategories = [];
     const categoryMap = {};
-    
     allMatchesList.forEach(match => {
         let categoryName = match.categoryName;
         if (!categoryName && match.categoryId && categoriesData[match.categoryId]) {
             categoryName = categoriesData[match.categoryId];
         }
         if (!categoryName) return;
-        
         const categoryKey = match.categoryId || categoryName;
         if (!categoryMap[categoryKey]) {
             categoryMap[categoryKey] = {
@@ -3869,12 +4121,11 @@ const MatchesHallApp = () => {
             uniqueCategories.push(categoryMap[categoryKey]);
         }
     });
-
-    uniqueCategories.sort((a, b) => a.name.localeCompare(b.name, 'sk', { sensitivity: 'base' }));
-
+    uniqueCategories.sort((a, b) => a.name.localeCompare(b.name, 'sk', {
+        sensitivity: 'base'
+    }));
     const uniqueHalls = [];
     const hallMap = {};
-    
     allMatchesList.forEach(match => {
         if (!match.hallId) return;
         const hallName = hallNames[match.hallId] || 'Športová hala';
@@ -3886,12 +4137,11 @@ const MatchesHallApp = () => {
             uniqueHalls.push(hallMap[match.hallId]);
         }
     });
-
-    uniqueHalls.sort((a, b) => a.name.localeCompare(b.name, 'sk', { sensitivity: 'base' }));
-
+    uniqueHalls.sort((a, b) => a.name.localeCompare(b.name, 'sk', {
+        sensitivity: 'base'
+    }));
     const uniqueGroups = [];
     const groupMap = {};
-    
     if (selectedCategory) {
         const categoryGroups = groupsData[selectedCategory] || [];
         categoryGroups.forEach(group => {
@@ -3900,26 +4150,28 @@ const MatchesHallApp = () => {
                 uniqueGroups.push(group);
             }
         });
-        
-        uniqueGroups.sort((a, b) => a.name.localeCompare(b.name, 'sk', { sensitivity: 'base' }));
+        uniqueGroups.sort((a, b) => a.name.localeCompare(b.name, 'sk', {
+            sensitivity: 'base'
+        }));
     }
-
     return React.createElement(
-        'div',
-        { className: 'max-w-7xl mx-auto px-4 py-6' },
-        
+        'div', {
+            className: 'max-w-7xl mx-auto px-4 py-6'
+        },
         React.createElement(
-            'div',
-            { className: 'mb-8 text-center' },
-            React.createElement('h1', { className: 'text-2xl font-bold text-gray-800' }, 'Zápasy'),
+            'div', {
+                className: 'mb-8 text-center'
+            },
+            React.createElement('h1', {
+                className: 'text-2xl font-bold text-gray-800'
+            }, 'Zápasy'),
         ),
-
         allDays.length > 0 && React.createElement(
-            'div',
-            { className: 'mb-3 flex flex-wrap gap-2 justify-center' },
+            'div', {
+                className: 'mb-3 flex flex-wrap gap-2 justify-center'
+            },
             React.createElement(
-                'button',
-                {
+                'button', {
                     onClick: () => setSelectedDay(null),
                     className: `px-4 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer ${
                         selectedDay === null 
@@ -3933,8 +4185,7 @@ const MatchesHallApp = () => {
                 const dateKey = dayGroup.date.toDateString();
                 const isSelected = selectedDay === dateKey;
                 return React.createElement(
-                    'button',
-                    {
+                    'button', {
                         key: `day-filter-${index}`,
                         onClick: () => setSelectedDay(isSelected ? null : dateKey),
                         className: `px-4 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer ${
@@ -3947,13 +4198,12 @@ const MatchesHallApp = () => {
                 );
             })
         ),
-
         uniqueCategories.length > 0 && React.createElement(
-            'div',
-            { className: 'mb-3 flex flex-wrap gap-2 justify-center border-t border-gray-200 pt-3' },
+            'div', {
+                className: 'mb-3 flex flex-wrap gap-2 justify-center border-t border-gray-200 pt-3'
+            },
             React.createElement(
-                'button',
-                {
+                'button', {
                     onClick: () => {
                         setSelectedCategory(null);
                         setSelectedGroup(null);
@@ -3970,10 +4220,8 @@ const MatchesHallApp = () => {
                 const isSelected = selectedCategory === cat.id || selectedCategory === cat.name;
                 const color = categoryDrawColors[cat.id] || '#3B82F6';
                 const lighterColor = getLighterColor(color);
-                
                 return React.createElement(
-                    'button',
-                    {
+                    'button', {
                         key: `category-filter-${index}`,
                         onClick: () => {
                             if (isSelected) {
@@ -3989,34 +4237,36 @@ const MatchesHallApp = () => {
                                 ? 'text-white shadow-md scale-105' 
                                 : 'text-gray-700 hover:bg-gray-300'
                         }`,
-                        style: isSelected ? { backgroundColor: color } : { backgroundColor: lighterColor }
+                        style: isSelected ? {
+                            backgroundColor: color
+                        } : {
+                            backgroundColor: lighterColor
+                        }
                     },
                     cat.name
                 );
             })
         ),
-
         selectedCategory && uniqueGroups.length > 0 && React.createElement(
-            'div',
-            { className: 'mb-3 flex flex-col gap-2 border-t border-gray-200 pt-3' },
-            
+            'div', {
+                className: 'mb-3 flex flex-col gap-2 border-t border-gray-200 pt-3'
+            },
             (() => {
                 const basicGroups = uniqueGroups.filter(g => g.type === 'základná skupina');
                 if (basicGroups.length === 0) return null;
-                
                 const isAllBasicSelected = selectedGroup === '__ALL_BASIC__';
-                
                 return React.createElement(
-                    'div',
-                    { className: 'flex flex-wrap gap-2 justify-center' },
+                    'div', {
+                        className: 'flex flex-wrap gap-2 justify-center'
+                    },
                     React.createElement(
-                        'span',
-                        { className: 'text-xs text-gray-500 font-medium mr-1 self-center' },
+                        'span', {
+                            className: 'text-xs text-gray-500 font-medium mr-1 self-center'
+                        },
                         'Základné:'
                     ),
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             onClick: () => {
                                 if (isAllBasicSelected) {
                                     setSelectedGroup(null);
@@ -4037,10 +4287,8 @@ const MatchesHallApp = () => {
                         const groupColors = getGroupTypeColors(group.name, selectedCategory, groupsData);
                         const bgColor = isSelected ? groupColors.textColor : groupColors.backgroundColor;
                         const textColor = isSelected ? '#FFFFFF' : groupColors.textColor;
-                        
                         return React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 key: `basic-group-${index}`,
                                 onClick: () => {
                                     if (isSelected) {
@@ -4064,24 +4312,22 @@ const MatchesHallApp = () => {
                     })
                 );
             })(),
-            
             (() => {
                 const advancedGroups = uniqueGroups.filter(g => g.type === 'nadstavbová skupina');
                 if (advancedGroups.length === 0) return null;
-                
                 const isAllAdvancedSelected = selectedGroup === '__ALL_ADVANCED__';
-                
                 return React.createElement(
-                    'div',
-                    { className: 'flex flex-wrap gap-2 justify-center' },
+                    'div', {
+                        className: 'flex flex-wrap gap-2 justify-center'
+                    },
                     React.createElement(
-                        'span',
-                        { className: 'text-xs text-gray-500 font-medium mr-1 self-center' },
+                        'span', {
+                            className: 'text-xs text-gray-500 font-medium mr-1 self-center'
+                        },
                         'Nadstavbové:'
                     ),
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             onClick: () => {
                                 if (isAllAdvancedSelected) {
                                     setSelectedGroup(null);
@@ -4102,10 +4348,8 @@ const MatchesHallApp = () => {
                         const groupColors = getGroupTypeColors(group.name, selectedCategory, groupsData);
                         const bgColor = isSelected ? groupColors.textColor : groupColors.backgroundColor;
                         const textColor = isSelected ? '#FFFFFF' : groupColors.textColor;
-                        
                         return React.createElement(
-                            'button',
-                            {
+                            'button', {
                                 key: `advanced-group-${index}`,
                                 onClick: () => {
                                     if (isSelected) {
@@ -4129,19 +4373,18 @@ const MatchesHallApp = () => {
                     })
                 );
             })(),
-            
-            // --- PRIDANÉ TLAČIDLO PRE PLAYOFF A ZÁPASY O UMIESTNENIE ---
             React.createElement(
-                'div',
-                { className: 'flex flex-wrap gap-2 justify-center' },
+                'div', {
+                    className: 'flex flex-wrap gap-2 justify-center'
+                },
                 React.createElement(
-                    'span',
-                    { className: 'text-xs text-gray-500 font-medium mr-1 self-center' },
+                    'span', {
+                        className: 'text-xs text-gray-500 font-medium mr-1 self-center'
+                    },
                     'Playoff:'
                 ),
                 React.createElement(
-                    'button',
-                    {
+                    'button', {
                         onClick: () => {
                             const isSelected = selectedGroup === '__PLAYOFF__';
                             if (isSelected) {
@@ -4155,22 +4398,22 @@ const MatchesHallApp = () => {
                                 ? 'bg-red-600 text-white shadow-md scale-105' 
                                 : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
                         }`,
-                        style: selectedGroup === '__PLAYOFF__' 
-                            ? { backgroundColor: '#DC2626' } 
-                            : {}
+                        style: selectedGroup === '__PLAYOFF__' ?
+                            {
+                                backgroundColor: '#DC2626'
+                            } :
+                            {}
                     },
-//                    React.createElement('i', { className: 'fa-solid fa-trophy mr-1', style: { fontSize: '12px' } }),
                     'Playoff'
                 )
             )
         ),
-
         uniqueHalls.length > 1 && React.createElement(
-            'div',
-            { className: 'mb-3 flex flex-wrap gap-2 justify-center border-t border-gray-200 pt-3' },
+            'div', {
+                className: 'mb-3 flex flex-wrap gap-2 justify-center border-t border-gray-200 pt-3'
+            },
             React.createElement(
-                'button',
-                {
+                'button', {
                     onClick: () => setSelectedHall(null),
                     className: `px-4 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer ${
                         selectedHall === null 
@@ -4182,10 +4425,8 @@ const MatchesHallApp = () => {
             ),
             uniqueHalls.map((hall, index) => {
                 const isSelected = selectedHall === hall.id || selectedHall === hall.name;
-                
                 return React.createElement(
-                    'button',
-                    {
+                    'button', {
                         key: `hall-filter-${index}`,
                         onClick: () => setSelectedHall(isSelected ? null : (hall.id || hall.name)),
                         className: `px-4 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer ${
@@ -4194,26 +4435,27 @@ const MatchesHallApp = () => {
                                 : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
                         }`
                     },
-                    React.createElement('i', { className: 'fa-solid fa-location-dot mr-1', style: { fontSize: '12px' } }),
+                    React.createElement('i', {
+                        className: 'fa-solid fa-location-dot mr-1',
+                        style: {
+                            fontSize: '12px'
+                        }
+                    }),
                     hall.name
                 );
             })
         ),
-
         (() => {
             if (hasFilters && displayDays.length === 0) {
                 const filterDescriptions = [];
-                
                 if (selectedDay) {
                     const date = new Date(selectedDay);
                     filterDescriptions.push(formatDateHeader(date));
                 }
-                
                 if (selectedCategory) {
                     const categoryName = categoriesData[selectedCategory] || selectedCategory;
                     filterDescriptions.push(`kategória: ${categoryName}`);
                 }
-                
                 if (selectedGroup) {
                     let groupDisplay = selectedGroup;
                     if (selectedGroup === '__ALL_BASIC__') {
@@ -4223,22 +4465,23 @@ const MatchesHallApp = () => {
                     }
                     filterDescriptions.push(`skupina: ${groupDisplay}`);
                 }
-                
                 if (selectedHall) {
                     const hallName = hallNames[selectedHall] || selectedHall;
                     filterDescriptions.push(`miesto: ${hallName}`);
                 }
-                
                 const filterText = filterDescriptions.join(', ');
-                
                 return React.createElement(
-                    'div',
-                    { className: 'text-center py-12 bg-gray-50 rounded-xl border border-gray-200' },
-                    React.createElement('i', { className: 'fa-solid fa-filter text-4xl mb-4 text-gray-400' }),
-                    React.createElement('p', { className: 'text-lg font-medium text-gray-700 mb-2' }, 'Pre zvolený filter neexistujú žiadne zápasy'),
+                    'div', {
+                        className: 'text-center py-12 bg-gray-50 rounded-xl border border-gray-200'
+                    },
+                    React.createElement('i', {
+                        className: 'fa-solid fa-filter text-4xl mb-4 text-gray-400'
+                    }),
+                    React.createElement('p', {
+                        className: 'text-lg font-medium text-gray-700 mb-2'
+                    }, 'Pre zvolený filter neexistujú žiadne zápasy'),
                     React.createElement(
-                        'button',
-                        {
+                        'button', {
                             onClick: () => {
                                 setSelectedDay(null);
                                 setSelectedCategory(null);
@@ -4251,64 +4494,90 @@ const MatchesHallApp = () => {
                     )
                 );
             }
-            
             if (!hasFilters && displayDays.length === 0) {
                 return React.createElement(
-                    'div',
-                    { className: 'text-center py-12 text-gray-500 bg-gray-50 rounded-xl' },
-                    React.createElement('i', { className: 'fa-solid fa-calendar-xmark text-5xl mb-3 opacity-50' }),
-                    React.createElement('p', { className: 'text-lg' }, 'Žiadne zápasy')
+                    'div', {
+                        className: 'text-center py-12 text-gray-500 bg-gray-50 rounded-xl'
+                    },
+                    React.createElement('i', {
+                        className: 'fa-solid fa-calendar-xmark text-5xl mb-3 opacity-50'
+                    }),
+                    React.createElement('p', {
+                        className: 'text-lg'
+                    }, 'Žiadne zápasy')
                 );
             }
-            
             return React.createElement(
-                'div',
-                { className: 'overflow-x-auto border border-gray-200 rounded-lg bg-white' },
+                'div', {
+                    className: 'overflow-x-auto border border-gray-200 rounded-lg bg-white'
+                },
                 React.createElement(
-                    'table',
-                    { className: 'min-w-full divide-y divide-gray-200' },
-                    
+                    'table', {
+                        className: 'min-w-full divide-y divide-gray-200'
+                    },
                     React.createElement(
-                        'thead',
-                        { className: 'bg-gray-50' },
+                        'thead', {
+                            className: 'bg-gray-50'
+                        },
                         React.createElement(
                             'tr',
                             null,
-                            React.createElement('th', { className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-24' }, 'Čas'),
-                            React.createElement('th', { className: 'px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider' }, 'Domáci'),
-                            React.createElement('th', { className: 'px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider w-20' }, 'VS'),
-                            React.createElement('th', { className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider' }, 'Hostia'),
-                            React.createElement('th', { className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-32' }, 'Miesto'),
-                            React.createElement('th', { className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-48' }, 'Info'),
-                            React.createElement('th', { className: 'px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider w-20' }, '')
+                            React.createElement('th', {
+                                className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-24'
+                            }, 'Čas'),
+                            React.createElement('th', {
+                                className: 'px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider'
+                            }, 'Domáci'),
+                            React.createElement('th', {
+                                className: 'px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider w-20'
+                            }, 'VS'),
+                            React.createElement('th', {
+                                className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'
+                            }, 'Hostia'),
+                            React.createElement('th', {
+                                className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-32'
+                            }, 'Miesto'),
+                            React.createElement('th', {
+                                className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-48'
+                            }, 'Info'),
+                            React.createElement('th', {
+                                className: 'px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider w-20'
+                            }, '')
                         )
                     ),
-                    
                     React.createElement(
-                        'tbody',
-                        { className: 'divide-y divide-gray-100' },
+                        'tbody', {
+                            className: 'divide-y divide-gray-100'
+                        },
                         displayDays.map((dayGroup, dayIndex) => {
                             const dayMatches = dayGroup.matches;
                             const dayDate = dayGroup.date;
                             const dayRows = [];
-                            
                             dayRows.push(
                                 React.createElement(
-                                    'tr',
-                                    { key: `day-${dayIndex}`, className: 'bg-blue-50' },
+                                    'tr', {
+                                        key: `day-${dayIndex}`,
+                                        className: 'bg-blue-50'
+                                    },
                                     React.createElement(
-                                        'td',
-                                        { colSpan: 7, className: 'px-4 py-4 text-left' },
+                                        'td', {
+                                            colSpan: 7,
+                                            className: 'px-4 py-4 text-left'
+                                        },
                                         React.createElement(
-                                            'div',
-                                            { className: 'flex items-center gap-2' },
-                                            React.createElement('i', { className: 'fa-regular fa-calendar text-blue-500 text-lg' }),
-                                            React.createElement('span', { className: 'font-semibold text-gray-800 text-base' }, formatDateHeader(dayDate)),
+                                            'div', {
+                                                className: 'flex items-center gap-2'
+                                            },
+                                            React.createElement('i', {
+                                                className: 'fa-regular fa-calendar text-blue-500 text-lg'
+                                            }),
+                                            React.createElement('span', {
+                                                className: 'font-semibold text-gray-800 text-base'
+                                            }, formatDateHeader(dayDate)),
                                         )
                                     )
                                 )
                             );
-                            
                             dayMatches.forEach((match, matchIndex) => {
                                 const dateTime = formatMatchDateTime(match.scheduledTime);
                                 const eventsScore = matchScoresFromEvents[match.id];
@@ -4317,17 +4586,14 @@ const MatchesHallApp = () => {
                                 const isMatchInProgress = matchStatus === 'in-progress' || matchStatus === 'paused';
                                 const isMatchCompleted = matchStatus === 'completed';
                                 const hasDbScore = dbScore && (dbScore.home !== undefined && dbScore.home !== null && dbScore.away !== undefined && dbScore.away !== null);
-                            
                                 let displayHomeScore = null;
                                 let displayAwayScore = null;
                                 let showScore = false;
-                            
                                 if (isMatchCompleted && hasDbScore) {
                                     displayHomeScore = dbScore.home;
                                     displayAwayScore = dbScore.away;
                                     showScore = true;
-                                }
-                                else if (isMatchInProgress) {
+                                } else if (isMatchInProgress) {
                                     if (eventsScore && (eventsScore.home > 0 || eventsScore.away > 0)) {
                                         displayHomeScore = eventsScore.home;
                                         displayAwayScore = eventsScore.away;
@@ -4336,55 +4602,46 @@ const MatchesHallApp = () => {
                                         displayAwayScore = 0;
                                     }
                                     showScore = true;
-                                }
-                                else if (hasDbScore) {
+                                } else if (hasDbScore) {
                                     displayHomeScore = dbScore.home;
                                     displayAwayScore = dbScore.away;
                                     showScore = true;
                                 }
-                            
                                 const homeTeamDisplay = teamNames[match.homeTeamIdentifier] || getDisplayTeamName(match.homeTeamIdentifier);
                                 const awayTeamDisplay = teamNames[match.awayTeamIdentifier] || getDisplayTeamName(match.awayTeamIdentifier);
-                            
                                 const matchHallName = hallNames[match.hallId] || hallInfo?.name || 'Športová hala';
-                            
                                 const categoryColor = getCategoryDrawColor(match.categoryId);
                                 const lighterCategoryColor = getLighterColor(categoryColor);
-                            
                                 const matchColors = getMatchColors(match, groupsData);
-                            
                                 const infoTags = [];
-                            
                                 if (match.matchType && !match.isPlacementMatch) {
                                     infoTags.push(
-                                        React.createElement('span', { 
-                                            key: 'type',
-                                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
-                                            style: {
-                                                backgroundColor: matchColors.backgroundColor,
-                                                color: matchColors.textColor,
-                                                fontWeight: '500'
-                                            }
-                                        },
-                                        match.matchType
-                                    ));
+                                        React.createElement('span', {
+                                                key: 'type',
+                                                className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                                                style: {
+                                                    backgroundColor: matchColors.backgroundColor,
+                                                    color: matchColors.textColor,
+                                                    fontWeight: '500'
+                                                }
+                                            },
+                                            match.matchType
+                                        ));
                                 }
-                            
                                 if (match.isPlacementMatch) {
                                     infoTags.push(
-                                        React.createElement('span', { 
-                                            key: 'placement',
-                                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
-                                            style: {
-                                                backgroundColor: ELIMINATION_COLORS.backgroundColor,
-                                                color: ELIMINATION_COLORS.textColor,
-                                                fontWeight: '500'
-                                            }
-                                        },
-                                        `o ${match.placementRank}. miesto`
-                                    ));
+                                        React.createElement('span', {
+                                                key: 'placement',
+                                                className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                                                style: {
+                                                    backgroundColor: ELIMINATION_COLORS.backgroundColor,
+                                                    color: ELIMINATION_COLORS.textColor,
+                                                    fontWeight: '500'
+                                                }
+                                            },
+                                            `o ${match.placementRank}. miesto`
+                                        ));
                                 }
-                            
                                 if (match.groupName && !match.isPlacementMatch) {
                                     let groupColors;
                                     if (isEliminationMatch(match)) {
@@ -4392,113 +4649,134 @@ const MatchesHallApp = () => {
                                     } else {
                                         groupColors = getGroupTypeColors(match.groupName, match.categoryId, groupsData);
                                     }
-                            
                                     infoTags.push(
-                                        React.createElement('span', { 
-                                            key: 'group',
-                                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
-                                            style: {
-                                                backgroundColor: groupColors.backgroundColor,
-                                                color: groupColors.textColor,
-                                                fontWeight: '500'
-                                            }
-                                        },
-                                        match.groupName
-                                    ));
+                                        React.createElement('span', {
+                                                key: 'group',
+                                                className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                                                style: {
+                                                    backgroundColor: groupColors.backgroundColor,
+                                                    color: groupColors.textColor,
+                                                    fontWeight: '500'
+                                                }
+                                            },
+                                            match.groupName
+                                        ));
                                 }
-                            
                                 let categoryDisplayTag = match.categoryName;
                                 if (!categoryDisplayTag && match.categoryId && categoriesData[match.categoryId]) {
                                     categoryDisplayTag = categoriesData[match.categoryId];
                                 }
-                            
                                 if (categoryDisplayTag) {
                                     infoTags.push(
-                                        React.createElement('span', { 
-                                            key: 'category',
-                                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
-                                            style: {
-                                                backgroundColor: lighterCategoryColor,
-                                                color: categoryColor,
-                                                fontWeight: '500'
-                                            }
-                                        },
-                                        categoryDisplayTag
-                                    ));
+                                        React.createElement('span', {
+                                                key: 'category',
+                                                className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                                                style: {
+                                                    backgroundColor: lighterCategoryColor,
+                                                    color: categoryColor,
+                                                    fontWeight: '500'
+                                                }
+                                            },
+                                            categoryDisplayTag
+                                        ));
                                 }
-                            
                                 dayRows.push(
                                     React.createElement(
-                                        'tr',
-                                        { key: `match-${dayIndex}-${matchIndex}`, className: 'hover:bg-gray-50 transition-colors' },
-                            
+                                        'tr', {
+                                            key: `match-${dayIndex}-${matchIndex}`,
+                                            className: 'hover:bg-gray-50 transition-colors'
+                                        },
                                         React.createElement(
-                                            'td',
-                                            { className: 'px-4 py-3 whitespace-nowrap' },
+                                            'td', {
+                                                className: 'px-4 py-3 whitespace-nowrap'
+                                            },
                                             React.createElement(
-                                                'div',
-                                                { className: 'flex items-center gap-1' },
-                                                React.createElement('i', { className: 'fa-regular fa-clock text-gray-400 text-xs' }),
-                                                React.createElement('span', { className: 'font-mono font-medium text-gray-700 text-sm' }, dateTime?.time || '--:--')
+                                                'div', {
+                                                    className: 'flex items-center gap-1'
+                                                },
+                                                React.createElement('i', {
+                                                    className: 'fa-regular fa-clock text-gray-400 text-xs'
+                                                }),
+                                                React.createElement('span', {
+                                                    className: 'font-mono font-medium text-gray-700 text-sm'
+                                                }, dateTime?.time || '--:--')
                                             )
                                         ),
-                            
                                         React.createElement(
-                                            'td',
-                                            { className: 'px-4 py-3 whitespace-nowrap text-right' },
-                                            React.createElement('span', { className: 'font-medium text-gray-800 text-sm' }, homeTeamDisplay)
+                                            'td', {
+                                                className: 'px-4 py-3 whitespace-nowrap text-right'
+                                            },
+                                            React.createElement('span', {
+                                                className: 'font-medium text-gray-800 text-sm'
+                                            }, homeTeamDisplay)
                                         ),
-                            
                                         React.createElement(
-                                            'td',
-                                            { className: 'px-4 py-3 whitespace-nowrap text-center' },
+                                            'td', {
+                                                className: 'px-4 py-3 whitespace-nowrap text-center'
+                                            },
                                             showScore ?
-                                                React.createElement(
-                                                    'div',
-                                                    { className: 'flex items-center justify-center gap-1' },
-                                                    React.createElement('span', { className: 'font-bold text-gray-800' }, displayHomeScore),
-                                                    React.createElement('span', { className: 'text-gray-400' }, ':'),
-                                                    React.createElement('span', { className: 'font-bold text-gray-800' }, displayAwayScore)
-                                                ) :
-                                                React.createElement('span', { className: 'text-gray-400 font-medium text-sm' }, 'VS')
-                                        ),
-                            
-                                        React.createElement(
-                                            'td',
-                                            { className: 'px-4 py-3 whitespace-nowrap text-left' },
-                                            React.createElement('span', { className: 'font-medium text-gray-800 text-sm' }, awayTeamDisplay)
-                                        ),
-                            
-                                        React.createElement(
-                                            'td',
-                                            { className: 'px-4 py-3 whitespace-nowrap text-left' },
                                             React.createElement(
-                                                'div',
-                                                { className: 'flex items-center gap-1' },
-                                                React.createElement('i', { className: 'fa-solid fa-location-dot text-blue-400 text-xs' }),
-                                                React.createElement('span', { className: 'text-gray-600 text-sm max-w-32' }, matchHallName)
+                                                'div', {
+                                                    className: 'flex items-center justify-center gap-1'
+                                                },
+                                                React.createElement('span', {
+                                                    className: 'font-bold text-gray-800'
+                                                }, displayHomeScore),
+                                                React.createElement('span', {
+                                                    className: 'text-gray-400'
+                                                }, ':'),
+                                                React.createElement('span', {
+                                                    className: 'font-bold text-gray-800'
+                                                }, displayAwayScore)
+                                            ) :
+                                            React.createElement('span', {
+                                                className: 'text-gray-400 font-medium text-sm'
+                                            }, 'VS')
+                                        ),
+                                        React.createElement(
+                                            'td', {
+                                                className: 'px-4 py-3 whitespace-nowrap text-left'
+                                            },
+                                            React.createElement('span', {
+                                                className: 'font-medium text-gray-800 text-sm'
+                                            }, awayTeamDisplay)
+                                        ),
+                                        React.createElement(
+                                            'td', {
+                                                className: 'px-4 py-3 whitespace-nowrap text-left'
+                                            },
+                                            React.createElement(
+                                                'div', {
+                                                    className: 'flex items-center gap-1'
+                                                },
+                                                React.createElement('i', {
+                                                    className: 'fa-solid fa-location-dot text-blue-400 text-xs'
+                                                }),
+                                                React.createElement('span', {
+                                                    className: 'text-gray-600 text-sm max-w-32'
+                                                }, matchHallName)
                                             )
                                         ),
-                            
                                         React.createElement(
-                                            'td',
-                                            { className: 'px-4 py-3' },
+                                            'td', {
+                                                className: 'px-4 py-3'
+                                            },
                                             React.createElement(
-                                                'div',
-                                                { className: 'flex flex-col gap-1' },
+                                                'div', {
+                                                    className: 'flex flex-col gap-1'
+                                                },
                                                 infoTags
                                             )
                                         ),
-                            
                                         React.createElement(
-                                            'td',
-                                            { className: 'px-4 py-3 whitespace-nowrap text-center' },
+                                            'td', {
+                                                className: 'px-4 py-3 whitespace-nowrap text-center'
+                                            },
                                             renderDetailButton(match, dayIndex, matchIndex, displayDays)
                                         )
                                     )
                                 );
                             });
-                            
                             return dayRows;
                         }).flat()
                     )
@@ -4507,7 +4785,6 @@ const MatchesHallApp = () => {
         })()
     );
 };
-
 const renderApp = () => {
     const rootElement = document.getElementById('root');
     if (rootElement && ReactDOM) {
@@ -4515,5 +4792,4 @@ const renderApp = () => {
         root.render(React.createElement(MatchesHallApp));
     }
 };
-
 renderApp();
