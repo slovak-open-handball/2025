@@ -1,10 +1,28 @@
 // logged-in-map.js
-// Importy pre Firebase funkcie
-import { doc, getDoc, getDocs, onSnapshot, updateDoc, addDoc, collection, Timestamp, deleteDoc, GeoPoint, setDoc }
-  from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-const { useState, useEffect, useRef, useCallback, useMemo } = React;
-// Leaflet + Font Awesome
+import {
+    doc,
+    getDoc,
+    getDocs,
+    onSnapshot,
+    updateDoc,
+    addDoc,
+    collection,
+    Timestamp,
+    deleteDoc,
+    GeoPoint,
+    setDoc
+}
+from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import {
+    onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+const {
+    useState,
+    useEffect,
+    useRef,
+    useCallback,
+    useMemo
+} = React;
 const leafletCSS = document.createElement('link');
 leafletCSS.rel = 'stylesheet';
 leafletCSS.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
@@ -16,15 +34,25 @@ const faCSS = document.createElement('link');
 faCSS.rel = 'stylesheet';
 faCSS.href = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css';
 document.head.appendChild(faCSS);
-// Globálne predvolené hodnoty (fallback)
 const DEFAULT_CENTER = [49.195340, 18.786106];
 const DEFAULT_ZOOM = 13;
-// Typy a ikony značiek
 const typeIcons = {
-    sportova_hala: { icon: 'fa-futbol', color: '#dc2626' },
-    stravovanie: { icon: 'fa-utensils', color: '#16a34a' },
-    ubytovanie: { icon: 'fa-bed', color: '#6b7280' },
-    zastavka: { icon: 'fa-bus', color: '#2563eb' }
+    sportova_hala: {
+        icon: 'fa-futbol',
+        color: '#dc2626'
+    },
+    stravovanie: {
+        icon: 'fa-utensils',
+        color: '#16a34a'
+    },
+    ubytovanie: {
+        icon: 'fa-bed',
+        color: '#6b7280'
+    },
+    zastavka: {
+        icon: 'fa-bus',
+        color: '#2563eb'
+    }
 };
 const typeLabels = {
     sportova_hala: "Športová hala",
@@ -32,8 +60,6 @@ const typeLabels = {
     stravovanie: "Stravovanie",
     zastavka: "Zastávka",
 };
-
-// Global notification helper
 window.showGlobalNotification = (message, type = 'success') => {
     let el = document.getElementById('global-notification');
     if (!el) {
@@ -44,15 +70,17 @@ window.showGlobalNotification = (message, type = 'success') => {
     }
     const base = 'fixed top-4 left-1/2 -translate-x-1/2 px-6 py-3 rounded-lg shadow-xl z-[99999]';
     let cls = type === 'success' ? 'bg-green-500 text-white' :
-              type === 'error' ? 'bg-red-500 text-white' :
-              type === 'info' ? 'bg-blue-500 text-white' :
-              'bg-gray-700 text-white';
+        type === 'error' ? 'bg-red-500 text-white' :
+        type === 'info' ? 'bg-blue-500 text-white' :
+        'bg-gray-700 text-white';
     el.className = `${base} ${cls} opacity-0 scale-95`;
     el.textContent = message;
     setTimeout(() => el.className = `${base} ${cls} opacity-100 scale-100`, 10);
     setTimeout(() => el.className = `${base} ${cls} opacity-0 scale-95`, 5000);
 };
-const MapApp = ({ userProfileData }) => {
+const MapApp = ({
+    userProfileData
+}) => {
     const mapRef = useRef(null);
     const leafletMap = useRef(null);
     const placesLayerRef = useRef(null);
@@ -96,13 +124,11 @@ const MapApp = ({ userProfileData }) => {
     const [isModalOpening, setIsModalOpening] = useState(false);
     const [newPlaceNote, setNewPlaceNote] = useState('');
     const [editNote, setEditNote] = useState('');
-    // Premenné pre cenu ubytovania
     const [newPricePerNight, setNewPricePerNight] = useState('');
     const [editPricePerNight, setEditPricePerNight] = useState('');
-    const [newCostPerNight, setNewCostPerNight] = useState(''); 
+    const [newCostPerNight, setNewCostPerNight] = useState('');
     const [editCostPerNight, setEditCostPerNight] = useState('');
     const [priceError, setPriceError] = useState(null);
-  
     const [newBreakfastPrice, setNewBreakfastPrice] = useState('');
     const [newLunchPrice, setNewLunchPrice] = useState('');
     const [newDinnerPrice, setNewDinnerPrice] = useState('');
@@ -110,113 +136,96 @@ const MapApp = ({ userProfileData }) => {
     const [editLunchPrice, setEditLunchPrice] = useState('');
     const [editDinnerPrice, setEditDinnerPrice] = useState('');
     const [mealPriceError, setMealPriceError] = useState(null);
-
     const [hallRentalPrices, setHallRentalPrices] = useState({});
     const [editHallRentalPrices, setEditHallRentalPrices] = useState({});
-    const [tournamentDates, setTournamentDates] = useState({ start: null, end: null, days: [] });
-
-    // NOVÉ: Premenná pre rozbaľovacie menu typov ubytovania
+    const [tournamentDates, setTournamentDates] = useState({
+        start: null,
+        end: null,
+        days: []
+    });
     const [showAccommodationTypesDropdown, setShowAccommodationTypesDropdown] = useState(false);
     const [selectedAccommodationTypeFilter, setSelectedAccommodationTypeFilter] = useState(null);
-
     const [isPlaceAssigned, setIsPlaceAssigned] = useState(false);
     const [isSportHallAssigned, setIsSportHallAssigned] = useState(false);
     const [isCateringPlaceAssigned, setIsCateringPlaceAssigned] = useState(false);
-
-    const [isStopAssigned, setIsStopAssigned] = useState(false); // ← NOVÉ
-
+    const [isStopAssigned, setIsStopAssigned] = useState(false);
     const [newHeaderColor, setNewHeaderColor] = useState('#1e40af');
     const [editHeaderColor, setEditHeaderColor] = useState('#1e40af');
     const [newHeaderTextColor, setNewHeaderTextColor] = useState('#000000');
     const [editHeaderTextColor, setEditHeaderTextColor] = useState('#000000');
-
     const formatDateForDisplay = (dateStr) => {
         if (!dateStr) return '';
         const [year, month, day] = dateStr.split('-');
         return `${day}. ${month}. ${year}`;
     };
-
     const formatPrice = (price) => {
         if (price == null) return '';
         return price.toFixed(2).replace('.', ',');
     };
-
     const waitForMarkerRender = () => {
-      return new Promise((resolve) => {
-        const check = () => {
-          if (tempMarkerRef.current && mapRef.current && leafletMap.current) {
-            requestAnimationFrame(() => {
-              resolve();
-            });
-          } else {
-            setTimeout(check, 50);
-          }
-        };
-        check();
-      });
+        return new Promise((resolve) => {
+            const check = () => {
+                if (tempMarkerRef.current && mapRef.current && leafletMap.current) {
+                    requestAnimationFrame(() => {
+                        resolve();
+                    });
+                } else {
+                    setTimeout(check, 50);
+                }
+            };
+            check();
+        });
     };
-  
     const accommodationAvailabilityEdit = useMemo(() => {
-      if (!accommodationTypes.length || !selectedPlace) return {};
- 
-      const result = {};
-      accommodationTypes.forEach((accType) => {
-        const total = accType.capacity || 0;
-        let occupied = places
-          .filter(p => p.type === 'ubytovanie' && p.accommodationType === accType.type)
-          .reduce((sum, p) => sum + (p.capacity || 0), 0);
- 
-        if (
-          selectedPlace?.type === 'ubytovanie' &&
-          selectedPlace?.accommodationType === accType.type
-        ) {
-          occupied -= selectedPlace?.capacity || 0;
-        }
-        const free = total - occupied;
-        result[accType.type] = {
-          free,
-          isFull: free <= 0,
-          total,
-        };
-      });
-      return result;
+        if (!accommodationTypes.length || !selectedPlace) return {};
+        const result = {};
+        accommodationTypes.forEach((accType) => {
+            const total = accType.capacity || 0;
+            let occupied = places
+                .filter(p => p.type === 'ubytovanie' && p.accommodationType === accType.type)
+                .reduce((sum, p) => sum + (p.capacity || 0), 0);
+            if (
+                selectedPlace?.type === 'ubytovanie' &&
+                selectedPlace?.accommodationType === accType.type
+            ) {
+                occupied -= selectedPlace?.capacity || 0;
+            }
+            const free = total - occupied;
+            result[accType.type] = {
+                free,
+                isFull: free <= 0,
+                total,
+            };
+        });
+        return result;
     }, [accommodationTypes, places, selectedPlace]);
-    
     const accommodationAvailabilityAdd = useMemo(() => {
         if (!accommodationTypes.length) return {};
         const result = {};
         accommodationTypes.forEach((accType) => {
-          const total = accType.capacity || 0;
-          const occupied = places
-            .filter(p => p.type === 'ubytovanie' && p.accommodationType === accType.type)
-            .reduce((sum, p) => sum + (p.capacity || 0), 0);
-          const free = total - occupied;
-          result[accType.type] = {
-            free,
-            isFull: free <= 0,
-            total,
-          };
+            const total = accType.capacity || 0;
+            const occupied = places
+                .filter(p => p.type === 'ubytovanie' && p.accommodationType === accType.type)
+                .reduce((sum, p) => sum + (p.capacity || 0), 0);
+            const free = total - occupied;
+            result[accType.type] = {
+                free,
+                isFull: free <= 0,
+                total,
+            };
         });
         return result;
-      }, [accommodationTypes, places]);
-    
-    // Ref pre kontajner zoznamu miest
+    }, [accommodationTypes, places]);
     const placesListRef = useRef(null);
-    
-    // Ref pre rozbaľovacie menu
     const dropdownRef = useRef(null);
-    
-    // Funkcia na scrollovanie k vybranému miestu v zozname
     const scrollToSelectedPlace = useCallback(() => {
         if (!selectedPlace || !placesListRef.current) return;
-    
-        // Počkáme na renderovanie DOM
         setTimeout(() => {
             if (placesListRef.current) {
                 const selectedElement = placesListRef.current.querySelector(`[data-place-id="${selectedPlace.id}"]`);
                 if (selectedElement) {
-                    selectedElement.scrollIntoView({ 
-                        behavior: 'smooth', 
+                    selectedElement.scrollIntoView({
+                        behavior: 'smooth',
                         block: 'center',
                         inline: 'nearest'
                     });
@@ -224,303 +233,253 @@ const MapApp = ({ userProfileData }) => {
             }
         }, 200);
     }, [selectedPlace]);
-
     useEffect(() => {
         if (!window.db) return;
-    
         const fetchTournamentDates = async () => {
             try {
                 const settingsRef = doc(window.db, 'settings', 'registration');
                 const settingsSnap = await getDoc(settingsRef);
-                
                 if (settingsSnap.exists()) {
                     const data = settingsSnap.data();
                     const startDate = data.tournamentStart?.toDate();
                     const endDate = data.tournamentEnd?.toDate();
-                    
                     if (startDate && endDate && startDate <= endDate) {
                         const days = [];
                         const currentDate = new Date(startDate);
                         currentDate.setHours(0, 0, 0, 0);
                         const endDateTime = new Date(endDate);
                         endDateTime.setHours(0, 0, 0, 0);
-                        
                         while (currentDate <= endDateTime) {
                             const dateStr = currentDate.toISOString().split('T')[0];
                             days.push(dateStr);
                             currentDate.setDate(currentDate.getDate() + 1);
                         }
-                        
                         setTournamentDates({
                             start: startDate,
                             end: endDate,
                             days: days
                         });
                     } else {
-                        setTournamentDates({ start: null, end: null, days: [] });
+                        setTournamentDates({
+                            start: null,
+                            end: null,
+                            days: []
+                        });
                     }
                 }
             } catch (err) {}
         };
-        
         fetchTournamentDates();
-        
-        // Počúvanie na zmeny v settings/registration
         const unsubscribe = onSnapshot(doc(window.db, 'settings', 'registration'), (docSnap) => {
             if (docSnap.exists()) {
                 const data = docSnap.data();
                 const startDate = data.tournamentStart?.toDate();
                 const endDate = data.tournamentEnd?.toDate();
-                
                 if (startDate && endDate && startDate <= endDate) {
                     const days = [];
                     const currentDate = new Date(startDate);
                     currentDate.setHours(0, 0, 0, 0);
                     const endDateTime = new Date(endDate);
                     endDateTime.setHours(0, 0, 0, 0);
-                    
                     while (currentDate <= endDateTime) {
                         const dateStr = currentDate.toISOString().split('T')[0];
                         days.push(dateStr);
                         currentDate.setDate(currentDate.getDate() + 1);
                     }
-                    
                     setTournamentDates({
                         start: startDate,
                         end: endDate,
                         days: days
                     });
                 } else {
-                    setTournamentDates({ start: null, end: null, days: [] });
+                    setTournamentDates({
+                        start: null,
+                        end: null,
+                        days: []
+                    });
                 }
             }
         });
-        
         return () => unsubscribe();
     }, []);
-
     useEffect(() => {
         const checkIfSportHallHasMatches = async () => {
             if (!selectedPlace || !window.db || selectedPlace.type !== 'sportova_hala') {
                 setIsSportHallAssigned(false);
                 return;
             }
-            
             try {
-                // Načítaj všetky zápasy, ktoré majú priradenú túto halu
                 const matchesRef = collection(window.db, 'matches');
                 const matchesSnapshot = await getDocs(matchesRef);
-                
                 let hasMatches = false;
-                
                 matchesSnapshot.forEach((matchDoc) => {
                     const matchData = matchDoc.data();
                     if (matchData.hallId === selectedPlace.id) {
                         hasMatches = true;
                     }
                 });
-                
                 setIsSportHallAssigned(hasMatches);
             } catch (err) {
                 setIsSportHallAssigned(false);
             }
         };
-        
         checkIfSportHallHasMatches();
     }, [selectedPlace, places]);
-
     useEffect(() => {
         const checkIfCateringPlaceIsAssigned = async () => {
             if (!selectedPlace || !window.db || selectedPlace.type !== 'stravovanie') {
                 setIsCateringPlaceAssigned(false);
                 return;
             }
-    
             try {
                 const cateringRef = collection(window.db, 'catering');
                 const cateringSnapshot = await getDocs(cateringRef);
-
                 let hasAssignments = false;
-
                 cateringSnapshot.forEach((docSnap) => {
                     const data = docSnap.data() || {};
                     if (data.placeId === selectedPlace.id) {
                         hasAssignments = true;
                     }
                 });
-
                 setIsCateringPlaceAssigned(hasAssignments);
             } catch (err) {
                 setIsCateringPlaceAssigned(false);
             }
         };
-
         checkIfCateringPlaceIsAssigned();
     }, [selectedPlace, places]);
-
-    // NOVÉ: Kontrola, či je zastávka priradená v trase autobusu
-    // Kontrola prebieha VÝHRADNE podľa ID (placeFromId / placeToId),
-    // pretože v DB sa už názvy miest neukladajú.
     useEffect(() => {
         const checkIfStopIsAssigned = async () => {
             if (!selectedPlace || !window.db || selectedPlace.type !== 'zastavka') {
                 setIsStopAssigned(false);
                 return;
             }
-
             try {
                 const transportRef = collection(window.db, 'transport');
                 const transportSnapshot = await getDocs(transportRef);
-    
                 let isAssigned = false;
                 const stopId = selectedPlace.id;
-    
                 transportSnapshot.forEach((docSnap) => {
                     if (isAssigned) return;
                     const data = docSnap.data() || {};
                     if (data.type !== 'busRow') return;
-    
                     const placeFromId = data.placeFromId || null;
                     const placeToId = data.placeToId || null;
-
                     if (placeFromId === stopId || placeToId === stopId) {
                         isAssigned = true;
                     }
                 });
-
                 setIsStopAssigned(isAssigned);
             } catch (err) {
                 setIsStopAssigned(false);
             }
         };
-
         checkIfStopIsAssigned();
     }, [selectedPlace, places]);
-
     useEffect(() => {
-      const checkIfPlaceIsAssigned = async () => {
-        if (!selectedPlace || !window.db) return;
-        
-        try {
-          // Načítaj všetkých používateľov a skontroluj, či niektorý tím má priradené toto miesto
-          const allUsers = await getDocs(collection(window.db, 'users'));
-          let assigned = false;
-          
-          for (const userDoc of allUsers.docs) {
-            const userData = userDoc.data();
-            const teams = userData.teams || {};
-            
-            for (const category in teams) {
-              const teamArray = teams[category];
-              if (!Array.isArray(teamArray)) continue;
-              
-              for (const team of teamArray) {
-                if (team.accommodation?.name === selectedPlace.name) {
-                  assigned = true;
-                  break;
+        const checkIfPlaceIsAssigned = async () => {
+            if (!selectedPlace || !window.db) return;
+            try {
+                const allUsers = await getDocs(collection(window.db, 'users'));
+                let assigned = false;
+                for (const userDoc of allUsers.docs) {
+                    const userData = userDoc.data();
+                    const teams = userData.teams || {};
+                    for (const category in teams) {
+                        const teamArray = teams[category];
+                        if (!Array.isArray(teamArray)) continue;
+                        for (const team of teamArray) {
+                            if (team.accommodation?.name === selectedPlace.name) {
+                                assigned = true;
+                                break;
+                            }
+                        }
+                        if (assigned) break;
+                    }
+                    if (assigned) break;
                 }
-              }
-              if (assigned) break;
+                setIsPlaceAssigned(assigned);
+            } catch (err) {
+                setIsPlaceAssigned(false);
             }
-            if (assigned) break;
-          }
-          
-          setIsPlaceAssigned(assigned);
-        } catch (err) {
-          setIsPlaceAssigned(false);
-        }
-      };
-      
-      checkIfPlaceIsAssigned();
+        };
+        checkIfPlaceIsAssigned();
     }, [selectedPlace, places]);
-
-    // NOVÉ: Effect pre zatváranie dropdownu pri kliknutí mimo
     useEffect(() => {
         const handleClickOutside = (event) => {
             if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
                 setShowAccommodationTypesDropdown(false);
             }
         };
-        
         document.addEventListener('mousedown', handleClickOutside);
         return () => {
             document.removeEventListener('mousedown', handleClickOutside);
         };
     }, []);
-
     useEffect(() => {
         window.goToDefaultView = () => {
             if (leafletMap.current) {
-                leafletMap.current.setView(defaultCenter, defaultZoom, { animate: true });
+                leafletMap.current.setView(defaultCenter, defaultZoom, {
+                    animate: true
+                });
             }
         };
         return () => {
             delete window.goToDefaultView;
         };
     }, [defaultCenter, defaultZoom]);
-
     useEffect(() => {
         scrollToSelectedPlace();
     }, [selectedPlace, scrollToSelectedPlace]);
-    
-    // Funkcia na kliknutie na miesto (používa sa pri kliknutí na kartu aj na mape)
     const handlePlaceClick = useCallback((place) => {
         setSelectedPlace(place);
         setPlaceHash(place.id);
-    
-        // Reset filtrov, ak klikáme na miesto
         if (activeFilter !== place.type) {
             setActiveFilter(null);
             setSelectedAccommodationTypeFilter(null);
             setShowAccommodationTypesDropdown(false);
         }
-        
         if (leafletMap.current) {
-          leafletMap.current.setView([place.lat, place.lng], 18, { animate: true });
-        }  
+            leafletMap.current.setView([place.lat, place.lng], 18, {
+                animate: true
+            });
+        }
     }, [activeFilter]);
-    
-    // Samostatná funkcia – vytvorí sa iba raz
     const handleAddClick = useCallback(async (e) => {
-      const pos = { lat: e.latlng.lat, lng: e.latlng.lng };
-    
-      setSelectedAddPosition(pos);
-      setTempAddPosition(pos);
-    
-      leafletMap.current?.off('mousemove', moveHandlerRef.current);
-      leafletMap.current?.off('click', addClickHandlerRef.current);
-      moveHandlerRef.current = null;
-      addClickHandlerRef.current = null;
-    
-      if (tempMarkerRef.current) {
-        tempMarkerRef.current.remove();
-        tempMarkerRef.current = null;
-      }
-    
-      setNewPlaceName('');
-      setNewPlaceType('');
-      setNewCapacity('');
-      setSelectedAccommodationType('');
-      setNameTypeError(null);
-      setCapacityError(null);
-      setNewPricePerNight('');
-      setNewCostPerNight('');
-      setPriceError(null);
-      // NOVÉ: Vynulovať ceny stravovania
-      setNewBreakfastPrice('');
-      setNewLunchPrice('');
-      setNewDinnerPrice('');
-      setMealPriceError(null);
-    
-      setIsAddingPlace(false);
-      window.lastAddedPosition = pos;
-    
-      // Vytvor marker
-      if (leafletMap.current) {
-        tempMarkerRef.current = L.marker([pos.lat, pos.lng], {
-          icon: L.divIcon({
-            className: 'adding-marker',
-            html: `
+        const pos = {
+            lat: e.latlng.lat,
+            lng: e.latlng.lng
+        };
+        setSelectedAddPosition(pos);
+        setTempAddPosition(pos);
+        leafletMap.current?.off('mousemove', moveHandlerRef.current);
+        leafletMap.current?.off('click', addClickHandlerRef.current);
+        moveHandlerRef.current = null;
+        addClickHandlerRef.current = null;
+        if (tempMarkerRef.current) {
+            tempMarkerRef.current.remove();
+            tempMarkerRef.current = null;
+        }
+        setNewPlaceName('');
+        setNewPlaceType('');
+        setNewCapacity('');
+        setSelectedAccommodationType('');
+        setNameTypeError(null);
+        setCapacityError(null);
+        setNewPricePerNight('');
+        setNewCostPerNight('');
+        setPriceError(null);
+        setNewBreakfastPrice('');
+        setNewLunchPrice('');
+        setNewDinnerPrice('');
+        setMealPriceError(null);
+        setIsAddingPlace(false);
+        window.lastAddedPosition = pos;
+        if (leafletMap.current) {
+            tempMarkerRef.current = L.marker([pos.lat, pos.lng], {
+                icon: L.divIcon({
+                    className: 'adding-marker',
+                    html: `
               <div style="
                 background: #ef4444;
                 width: 36px;
@@ -532,40 +491,35 @@ const MapApp = ({ userProfileData }) => {
                 position: relative;
               "></div>
             `,
-            iconSize: [36, 36],
-            iconAnchor: [18, 18]
-          }),
-          pane: 'markerPane',
-          interactive: false,
-          keyboard: false,
-          riseOnHover: false
-        }).addTo(leafletMap.current);
-    
-        await waitForMarkerRender();
-    
-        requestAnimationFrame(() => {
-          if (leafletMap.current) {
-            leafletMap.current.invalidateSize(false);
-          }
-          setShowModal(true);
-        });
-      } else {
-        setShowModal(true);
-      }
+                    iconSize: [36, 36],
+                    iconAnchor: [18, 18]
+                }),
+                pane: 'markerPane',
+                interactive: false,
+                keyboard: false,
+                riseOnHover: false
+            }).addTo(leafletMap.current);
+            await waitForMarkerRender();
+            requestAnimationFrame(() => {
+                if (leafletMap.current) {
+                    leafletMap.current.invalidateSize(false);
+                }
+                setShowModal(true);
+            });
+        } else {
+            setShowModal(true);
+        }
     }, []);
-    
     useEffect(() => {
-      if (!showModal || !tempAddPosition || !leafletMap.current) return;
-
-      if (tempMarkerRef.current) {
-        tempMarkerRef.current.remove();
-        tempMarkerRef.current = null;
-      }
-    
-      tempMarkerRef.current = L.marker([tempAddPosition.lat, tempAddPosition.lng], {
-        icon: L.divIcon({
-          className: 'adding-marker',
-          html: `
+        if (!showModal || !tempAddPosition || !leafletMap.current) return;
+        if (tempMarkerRef.current) {
+            tempMarkerRef.current.remove();
+            tempMarkerRef.current = null;
+        }
+        tempMarkerRef.current = L.marker([tempAddPosition.lat, tempAddPosition.lng], {
+            icon: L.divIcon({
+                className: 'adding-marker',
+                html: `
             <div style="
               background: #ef4444;
               width: 36px;
@@ -577,118 +531,107 @@ const MapApp = ({ userProfileData }) => {
               position: relative;
             "></div>
           `,
-          iconSize: [36, 36],
-          iconAnchor: [18, 18]
-        }),
-        pane: 'markerPane',
-        interactive: false,
-        keyboard: false,
-        riseOnHover: false
-      }).addTo(leafletMap.current);
-    
-      setIsModalOpening(true);
-    
-      const timeoutId = setTimeout(() => {
-        if (leafletMap.current) {
-          leafletMap.current.invalidateSize(false);
-        }
-        setTimeout(() => {
-          setIsModalOpening(false);
-          setShowModal(true);
+                iconSize: [36, 36],
+                iconAnchor: [18, 18]
+            }),
+            pane: 'markerPane',
+            interactive: false,
+            keyboard: false,
+            riseOnHover: false
+        }).addTo(leafletMap.current);
+        setIsModalOpening(true);
+        const timeoutId = setTimeout(() => {
+            if (leafletMap.current) {
+                leafletMap.current.invalidateSize(false);
+            }
+            setTimeout(() => {
+                setIsModalOpening(false);
+                setShowModal(true);
+            }, 500);
         }, 500);
-      }, 500);
-    
-      return () => {
-        clearTimeout(timeoutId);
-        if (tempMarkerRef.current) {
-          tempMarkerRef.current.remove();
-          tempMarkerRef.current = null;
-        }
-      };
+        return () => {
+            clearTimeout(timeoutId);
+            if (tempMarkerRef.current) {
+                tempMarkerRef.current.remove();
+                tempMarkerRef.current = null;
+            }
+        };
     }, [showModal, tempAddPosition]);
-    
     const startAddingPlace = () => {
         if (isAddingPlace) return;
         setIsAddingPlace(true);
         setTempAddPosition(null);
         setShowModal(false);
-        
         if (moveHandlerRef.current) {
             leafletMap.current?.off('mousemove', moveHandlerRef.current);
             moveHandlerRef.current = null;
         }
-        
         const onMouseMove = (e) => {
-            setTempAddPosition({ lat: e.latlng.lat, lng: e.latlng.lng });
+            setTempAddPosition({
+                lat: e.latlng.lat,
+                lng: e.latlng.lng
+            });
         };
         leafletMap.current.on('mousemove', onMouseMove);
         moveHandlerRef.current = onMouseMove;
-        
         if (addClickHandlerRef.current) {
             leafletMap.current.off('click', addClickHandlerRef.current);
         }
         addClickHandlerRef.current = handleAddClick;
         leafletMap.current.on('click', handleAddClick);
     };
-    
     const cancelAddingPlace = () => {
         setIsAddingPlace(false);
         setTempAddPosition(null);
         setShowModal(false);
         setSelectedAddPosition(null);
         window.lastAddedPosition = null;
-        
         if (moveHandlerRef.current) {
             leafletMap.current?.off('mousemove', moveHandlerRef.current);
             moveHandlerRef.current = null;
         }
-        
         if (leafletMap.current && addClickHandlerRef.current) {
             leafletMap.current.off('click', addClickHandlerRef.current);
             addClickHandlerRef.current = null;
         }
-        
         if (tempMarkerRef.current) {
             tempMarkerRef.current.remove();
             tempMarkerRef.current = null;
         }
     };
-    
     const setPlaceHash = (placeId) => {
-      if (placeId) {
-        window.history.replaceState(null, '', `#place-${placeId}`);
-      } else {
-        window.history.replaceState(null, '', window.location.pathname);
-      }
+        if (placeId) {
+            window.history.replaceState(null, '', `#place-${placeId}`);
+        } else {
+            window.history.replaceState(null, '', window.location.pathname);
+        }
     };
-    
-    const handleAddPlace = async () => {        
+    const handleAddPlace = async () => {
         if (!newPlaceName.trim() || !newPlaceType) return;
-        
         let position = selectedAddPosition;
         if (!position && window.lastAddedPosition) {
             position = window.lastAddedPosition;
         }
-        
         if (!position) {
             window.showGlobalNotification('Najprv kliknite na mapu pre výber polohy', 'error');
             return;
         }
-
         const nameTrimmed = newPlaceName.trim();
-    
         const alreadyExists = allPlaces.some(
-            p => p.name.trim().toLowerCase() === nameTrimmed.toLowerCase()
-              && p.type === newPlaceType
-          );
-          
+            p => p.name.trim().toLowerCase() === nameTrimmed.toLowerCase() &&
+            p.type === newPlaceType
+        );
         if (alreadyExists) {
             setNameTypeError(
                 React.createElement('span', null,
                     "Miesto s názvom ",
-                    React.createElement('strong', { className: "font-bold text-red-900" }, nameTrimmed),
+                    React.createElement('strong', {
+                        className: "font-bold text-red-900"
+                    }, nameTrimmed),
                     " a typom ",
-                    React.createElement('strong', { className: "font-bold text-red-900" },
+                    React.createElement('strong', {
+                            className: "font-bold text-red-900"
+                        },
                         typeLabels[newPlaceType] || newPlaceType
                     ),
                     " už existuje."
@@ -697,9 +640,7 @@ const MapApp = ({ userProfileData }) => {
             window.showGlobalNotification("Duplicitné miesto – nepridávam", "error");
             return;
         }
-        
         setNameTypeError(null);
-        
         try {
             const placeData = {
                 name: newPlaceName.trim(),
@@ -709,40 +650,31 @@ const MapApp = ({ userProfileData }) => {
                 lat: position.lat,
                 lng: position.lng,
             };
-            
-            // Ubytovanie - cena pre kluby a náklady
             if (newPlaceType === 'ubytovanie') {
                 if (!selectedAccommodationType) {
                     window.showGlobalNotification('Vyberte typ ubytovania', 'error');
                     return;
                 }
                 placeData.accommodationType = selectedAccommodationType;
-                
                 const price = parseFloat(newPricePerNight);
                 if (isNaN(price) || price <= 0) {
                     setPriceError('Cena musí byť kladné číslo');
                     return;
                 }
                 placeData.pricePerNight = price;
-                
-                // NOVÉ: Pridanie nákladov
                 const cost = parseFloat(newCostPerNight);
                 if (isNaN(cost) || cost <= 0) {
                     setPriceError('Náklady musia byť kladné číslo');
                     return;
                 }
                 placeData.costPerNight = cost;
-
                 placeData.headerColor = newHeaderColor || '#1e40af';
                 placeData.headerTextColor = newHeaderTextColor || '#000000';
             }
-
-            // NOVÉ: Farby pre stravovanie
             if (newPlaceType === 'stravovanie') {
                 placeData.headerColor = newHeaderColor || '#1e40af';
                 placeData.headerTextColor = newHeaderTextColor || '#000000';
             }
-
             if (newPlaceType === 'sportova_hala' && tournamentDates.days.length > 0) {
                 const prices = {};
                 tournamentDates.days.forEach(date => {
@@ -755,14 +687,10 @@ const MapApp = ({ userProfileData }) => {
                     placeData.hallRentalPrices = prices;
                 }
             }
-            
-            // Stravovanie - ceny za jedlá
             if (newPlaceType === 'stravovanie') {
-                // Validácia cien pre stravovanie
                 const breakfastPrice = newBreakfastPrice ? parseFloat(newBreakfastPrice) : null;
                 const lunchPrice = newLunchPrice ? parseFloat(newLunchPrice) : null;
                 const dinnerPrice = newDinnerPrice ? parseFloat(newDinnerPrice) : null;
-                
                 if (breakfastPrice !== null && (isNaN(breakfastPrice) || breakfastPrice < 0)) {
                     setMealPriceError('Cena za raňajky musí byť kladné číslo');
                     return;
@@ -775,14 +703,10 @@ const MapApp = ({ userProfileData }) => {
                     setMealPriceError('Cena za večeru musí byť kladné číslo');
                     return;
                 }
-                
-                // Uloženie cien do placeData
                 if (breakfastPrice !== null) placeData.breakfastPrice = breakfastPrice;
                 if (lunchPrice !== null) placeData.lunchPrice = lunchPrice;
                 if (dinnerPrice !== null) placeData.dinnerPrice = dinnerPrice;
             }
-            
-            // Kapacita...
             let cap = parseInt(newCapacity, 10);
             if (newPlaceType === 'ubytovanie' || newPlaceType === 'stravovanie') {
                 if (isNaN(cap) || cap <= 0) {
@@ -791,7 +715,6 @@ const MapApp = ({ userProfileData }) => {
                 }
                 placeData.capacity = cap;
             }
-            
             if (newPlaceType === 'ubytovanie' && selectedAccommodationType) {
                 const selectedTypeConfig = accommodationTypes.find(t => t.type === selectedAccommodationType);
                 const total = selectedTypeConfig ? selectedTypeConfig.capacity || 0 : 0;
@@ -804,65 +727,47 @@ const MapApp = ({ userProfileData }) => {
                     return;
                 }
             }
-            
             if (!isNaN(cap) && cap > 0) {
                 placeData.capacity = cap;
             }
-            
-            // Poznámka
             if (newPlaceNote.trim()) {
                 placeData.note = newPlaceNote.trim();
             }
-            
             const newPlaceDoc = await addDoc(collection(window.db, 'places'), placeData);
-            
-            // Zostavenie správy pre notifikáciu
             let addMessage = `Vytvorené nové miesto: '''${newPlaceName.trim()} (${typeLabels[newPlaceType] || newPlaceType})'`;
-            
             if (placeData.capacity != null) {
                 addMessage += `, kapacita: ${placeData.capacity}`;
             }
-            
             if (placeData.accommodationType) {
                 addMessage += `, typ ubytovania: ${placeData.accommodationType}`;
             }
-            
             if (placeData.pricePerNight != null) {
                 addMessage += `, cena pre kluby: ${formatPrice(placeData.pricePerNight)} €/os/noc`;
             }
             if (placeData.costPerNight != null) {
                 addMessage += `, náklady: ${formatPrice(placeData.costPerNight)} €/os/noc`;
             }
-            
-            // NOVÉ: Pridanie cien stravovania do notifikácie
             if (newPlaceType === 'stravovanie') {
                 const mealPrices = [];
                 if (placeData.breakfastPrice != null) mealPrices.push(`raňajky: ${formatPrice(placeData.breakfastPrice)}€`);
                 if (placeData.lunchPrice != null) mealPrices.push(`obed: ${formatPrice(placeData.lunchPrice)}€`);
                 if (placeData.dinnerPrice != null) mealPrices.push(`večera: ${formatPrice(placeData.dinnerPrice)}€`);
-                
                 if (mealPrices.length > 0) {
                     addMessage += `, ceny: ${mealPrices.join(', ')}`;
                 }
             }
-            
             if (placeData.note) {
                 addMessage += `, poznámka: ${placeData.note}`;
             }
-
             if (newPlaceType === 'sportova_hala' && placeData.hallRentalPrices) {
                 addMessage += `, ceny prenájmu: ${Object.entries(placeData.hallRentalPrices).map(([date, price]) => `${date}: ${formatPrice(price)}€/h`).join(', ')}`;
             }
-            
             await createPlaceChangeNotification('place_created', [addMessage], {
                 id: newPlaceDoc.id,
                 name: newPlaceName.trim(),
                 type: newPlaceType,
             });
-            
             window.showGlobalNotification('Miesto bolo pridané', 'success');
-  
-            // Vyčistenie
             setShowModal(false);
             setNewPlaceName('');
             setNewPlaceType('');
@@ -872,12 +777,10 @@ const MapApp = ({ userProfileData }) => {
             setSelectedAddPosition(null);
             window.lastAddedPosition = null;
             setNewPricePerNight('');
-            // NOVÉ: Vynulovať ceny stravovania
             setNewBreakfastPrice('');
             setNewLunchPrice('');
             setNewDinnerPrice('');
             setNewPlaceNote('');
-            
             if (tempMarkerRef.current) {
                 tempMarkerRef.current.remove();
                 tempMarkerRef.current = null;
@@ -886,21 +789,17 @@ const MapApp = ({ userProfileData }) => {
             window.showGlobalNotification('Nepodarilo sa pridať miesto', 'error');
         }
     };
-
     useEffect(() => {
         if (newPlaceType !== 'ubytovanie') {
             setPriceError(null);
             return;
         }
-    
         const price = parseFloat(newPricePerNight);
         const cost = parseFloat(newCostPerNight);
-        
         if (!newPricePerNight || !newCostPerNight) {
             setPriceError(null);
             return;
         }
-      
         if (isNaN(price) || price <= 0) {
             setPriceError('Cena pre kluby musí byť kladné číslo');
         } else if (isNaN(cost) || cost <= 0) {
@@ -909,22 +808,17 @@ const MapApp = ({ userProfileData }) => {
             setPriceError(null);
         }
     }, [newPricePerNight, newCostPerNight, newPlaceType]);
-
-    // Validácia ceny a nákladov pre ubytovanie (editácia)
     useEffect(() => {
         if (!isEditingNameAndType || editType !== 'ubytovanie') {
             setPriceError(null);
             return;
         }
-
         const price = parseFloat(editPricePerNight);
         const cost = parseFloat(editCostPerNight);
-    
         if (!editPricePerNight || !editCostPerNight) {
             setPriceError(null);
             return;
         }
-    
         if (isNaN(price) || price <= 0) {
             setPriceError('Cena pre kluby musí byť kladné číslo');
         } else if (isNaN(cost) || cost <= 0) {
@@ -933,75 +827,61 @@ const MapApp = ({ userProfileData }) => {
             setPriceError(null);
         }
     }, [editPricePerNight, editCostPerNight, editType, isEditingNameAndType]);
-      
     useEffect(() => {
         if (newPlaceType !== 'ubytovanie' || !selectedAccommodationType || !newCapacity) {
             setCapacityError(null);
             return;
         }
- 
         const cap = parseInt(newCapacity, 10);
         if (isNaN(cap) || cap <= 0) {
             setCapacityError('Kapacita musí byť kladné číslo');
             return;
         }
- 
         const avail = accommodationAvailabilityAdd[selectedAccommodationType];
         if (!avail) {
             setCapacityError('Neviem zistiť dostupnú kapacitu');
             return;
         }
- 
         if (cap > avail.free) {
             setCapacityError(`Maximálne môžete zadať ${avail.free} lôžok (voľných je ${avail.free}/${avail.total})`);
         } else {
             setCapacityError(null);
         }
     }, [newCapacity, selectedAccommodationType, newPlaceType, accommodationAvailabilityAdd]);
-    
     useEffect(() => {
         if (!isEditingNameAndType) {
             setCapacityError(null);
             return;
         }
- 
         if (editType !== 'ubytovanie' || !editAccommodationType || !editCapacity) {
             setCapacityError(null);
             return;
         }
- 
         const cap = parseInt(editCapacity, 10);
         if (isNaN(cap) || cap <= 0) {
             setCapacityError('Kapacita musí byť kladné číslo');
             return;
         }
- 
         const avail = accommodationAvailabilityEdit[editAccommodationType];
         if (!avail) {
             setCapacityError('Neviem zistiť dostupnú kapacitu');
             return;
         }
- 
         if (cap > avail.free) {
             setCapacityError(`Maximálne môžete zadať ${avail.free} lôžok (voľných je ${avail.free}/${avail.total})`);
         } else {
             setCapacityError(null);
         }
     }, [editCapacity, editAccommodationType, editType, isEditingNameAndType, accommodationAvailabilityEdit]);
-    
-    // NOVÉ: Validácia cien pre stravovanie (pridávanie)
     useEffect(() => {
         if (newPlaceType !== 'stravovanie') {
             setMealPriceError(null);
             return;
         }
- 
         const breakfastPrice = newBreakfastPrice ? parseFloat(newBreakfastPrice) : null;
         const lunchPrice = newLunchPrice ? parseFloat(newLunchPrice) : null;
         const dinnerPrice = newDinnerPrice ? parseFloat(newDinnerPrice) : null;
-        
         let error = null;
-        
         if (breakfastPrice !== null && (isNaN(breakfastPrice) || breakfastPrice < 0)) {
             error = 'Cena za raňajky musí byť kladné číslo';
         } else if (lunchPrice !== null && (isNaN(lunchPrice) || lunchPrice < 0)) {
@@ -1009,23 +889,17 @@ const MapApp = ({ userProfileData }) => {
         } else if (dinnerPrice !== null && (isNaN(dinnerPrice) || dinnerPrice < 0)) {
             error = 'Cena za večeru musí byť kladné číslo';
         }
-        
         setMealPriceError(error);
     }, [newBreakfastPrice, newLunchPrice, newDinnerPrice, newPlaceType]);
-    
-    // NOVÉ: Validácia cien pre stravovanie (editácia)
     useEffect(() => {
         if (!isEditingNameAndType || editType !== 'stravovanie') {
             setMealPriceError(null);
             return;
         }
- 
         const breakfastPrice = editBreakfastPrice ? parseFloat(editBreakfastPrice) : null;
         const lunchPrice = editLunchPrice ? parseFloat(editLunchPrice) : null;
         const dinnerPrice = editDinnerPrice ? parseFloat(editDinnerPrice) : null;
-        
         let error = null;
-        
         if (breakfastPrice !== null && (isNaN(breakfastPrice) || breakfastPrice < 0)) {
             error = 'Cena za raňajky musí byť kladné číslo';
         } else if (lunchPrice !== null && (isNaN(lunchPrice) || lunchPrice < 0)) {
@@ -1033,46 +907,39 @@ const MapApp = ({ userProfileData }) => {
         } else if (dinnerPrice !== null && (isNaN(dinnerPrice) || dinnerPrice < 0)) {
             error = 'Cena za večeru musí byť kladné číslo';
         }
-        
         setMealPriceError(error);
     }, [editBreakfastPrice, editLunchPrice, editDinnerPrice, editType, isEditingNameAndType]);
-    
     useEffect(() => {
-      if (!window.db) return;
- 
-      const unsubscribe = onSnapshot(
-        doc(window.db, 'settings', 'accommodation'),
-        (docSnap) => {
-          if (docSnap.exists()) {
-            const data = docSnap.data();
-            const typesArray = Array.isArray(data.types) ? data.types : [];
-     
-            const validTypes = typesArray
-              .filter(item => item && typeof item === 'object' && typeof item.type === 'string')
-              .map(item => ({
-                type: item.type.trim(),
-                capacity: Number(item.capacity) || 0
-              }));
-
-            setAccommodationTypes(validTypes);         
-          } else {
-            setAccommodationTypes([]);
-          }
-          },
-        (error) => {
-          setAccommodationTypes([]);
-        }
-      );
-      return () => unsubscribe();
+        if (!window.db) return;
+        const unsubscribe = onSnapshot(
+            doc(window.db, 'settings', 'accommodation'),
+            (docSnap) => {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    const typesArray = Array.isArray(data.types) ? data.types : [];
+                    const validTypes = typesArray
+                        .filter(item => item && typeof item === 'object' && typeof item.type === 'string')
+                        .map(item => ({
+                            type: item.type.trim(),
+                            capacity: Number(item.capacity) || 0
+                        }));
+                    setAccommodationTypes(validTypes);
+                } else {
+                    setAccommodationTypes([]);
+                }
+            },
+            (error) => {
+                setAccommodationTypes([]);
+            }
+        );
+        return () => unsubscribe();
     }, []);
-    
     useEffect(() => {
         if (!showModal && !isAddingPlace) {
             if (tempMarkerRef.current) {
                 tempMarkerRef.current.remove();
                 tempMarkerRef.current = null;
             }
-            
             setNewPlaceName('');
             setNewPlaceType('');
             setNewCapacity('');
@@ -1083,34 +950,33 @@ const MapApp = ({ userProfileData }) => {
             setNewPricePerNight('');
             setNewCostPerNight('');
             setPriceError(null);
-            // NOVÉ: Vynulovať ceny stravovania
             setNewBreakfastPrice('');
             setNewLunchPrice('');
             setNewDinnerPrice('');
             setMealPriceError(null);
         }
     }, [showModal, isAddingPlace]);
-    
     useEffect(() => {
         if (!newPlaceName.trim() || !newPlaceType || !showModal) {
             setNameTypeError(null);
             return;
         }
-    
         const nameTrimmed = newPlaceName.trim();
-    
         const duplicate = allPlaces.some(
-            p => p.name.trim().toLowerCase() === nameTrimmed.toLowerCase()
-              && p.type === newPlaceType
+            p => p.name.trim().toLowerCase() === nameTrimmed.toLowerCase() &&
+            p.type === newPlaceType
         );
-    
         if (duplicate) {
             setNameTypeError(
                 React.createElement('span', null,
                     "Miesto s názvom ",
-                    React.createElement('strong', { className: "font-bold text-red-900" }, nameTrimmed),
+                    React.createElement('strong', {
+                        className: "font-bold text-red-900"
+                    }, nameTrimmed),
                     " a typom ",
-                    React.createElement('strong', { className: "font-bold text-red-900" },
+                    React.createElement('strong', {
+                            className: "font-bold text-red-900"
+                        },
                         typeLabels[newPlaceType] || newPlaceType
                     ),
                     " už existuje."
@@ -1120,7 +986,6 @@ const MapApp = ({ userProfileData }) => {
             setNameTypeError(null);
         }
     }, [newPlaceName, newPlaceType, showModal, allPlaces]);
-    
     useEffect(() => {
         const handleHashChange = () => {
             const hash = window.location.hash;
@@ -1136,28 +1001,27 @@ const MapApp = ({ userProfileData }) => {
         window.addEventListener('hashchange', handleHashChange);
         return () => window.removeEventListener('hashchange', handleHashChange);
     }, [places]);
-    
     useEffect(() => {
-      const loadGlobalView = async () => {
-        try {
-          const snap = await getDoc(globalViewRef);
-          if (snap.exists()) {
-            const data = snap.data();
-            if (data.center && typeof data.zoom === 'number') {
-              const newCenter = [data.center.lat, data.center.lng];
-              setDefaultCenter(newCenter);
-              setDefaultZoom(data.zoom);
-              if (leafletMap.current) {
-                leafletMap.current.setView(newCenter, data.zoom, { animate: true });
-              }
-            }
-          }
-        } catch (err) {}
-      };
-      loadGlobalView();
+        const loadGlobalView = async () => {
+            try {
+                const snap = await getDoc(globalViewRef);
+                if (snap.exists()) {
+                    const data = snap.data();
+                    if (data.center && typeof data.zoom === 'number') {
+                        const newCenter = [data.center.lat, data.center.lng];
+                        setDefaultCenter(newCenter);
+                        setDefaultZoom(data.zoom);
+                        if (leafletMap.current) {
+                            leafletMap.current.setView(newCenter, data.zoom, {
+                                animate: true
+                            });
+                        }
+                    }
+                }
+            } catch (err) {}
+        };
+        loadGlobalView();
     }, []);
-    
-    // Pomocné funkcie
     const closeDetail = () => {
         setSelectedPlace(null);
         setIsEditingLocation(false);
@@ -1176,7 +1040,6 @@ const MapApp = ({ userProfileData }) => {
         setShowAccommodationTypesDropdown(false);
         setHallRentalPrices({});
         setEditHallRentalPrices({});
-        
         if (editMarkerRef.current) {
             if (editMarkerRef.current._clickHandler) {
                 leafletMap.current.off('click', editMarkerRef.current._clickHandler);
@@ -1184,21 +1047,19 @@ const MapApp = ({ userProfileData }) => {
             editMarkerRef.current.remove();
             editMarkerRef.current = null;
         }
-    
         if (leafletMap.current) {
-            leafletMap.current.setView(defaultCenter, defaultZoom, { animate: true });
+            leafletMap.current.setView(defaultCenter, defaultZoom, {
+                animate: true
+            });
         }
         setPlaceHash(null);
-
         Object.keys(markersRef.current).forEach(placeId => {
             const markerObj = markersRef.current[placeId];
             if (markerObj && markerObj.marker) {
-              markerObj.marker.setIcon(markerObj.normalIcon);
-              markerObj.marker.setZIndexOffset(0);
+                markerObj.marker.setIcon(markerObj.normalIcon);
+                markerObj.marker.setZIndexOffset(0);
             }
         });
-    
-        // NOVÉ: Scroll na začátek seznamu míst
         setTimeout(() => {
             if (placesListRef.current) {
                 placesListRef.current.scrollTo({
@@ -1208,30 +1069,24 @@ const MapApp = ({ userProfileData }) => {
             }
         }, 100);
     };
-    
     const handleSaveNameAndType = async () => {
         if (!selectedPlace || !window.db) return;
         if (!editName.trim() || !editType) {
             window.showGlobalNotification('Názov a typ musia byť vyplnené', 'error');
             return;
         }
-    
         const oldName = selectedPlace.name;
         const newName = editName.trim();
         let totalTransferredTeams = 0;
-    
         const updates = {
             name: newName,
             type: editType,
             updatedAt: Timestamp.now(),
         };
-        
         if (editType === 'ubytovanie' && !editAccommodationType) {
             window.showGlobalNotification('Vyberte typ ubytovania', 'error');
             return;
         }
-        
-        // Validácia ceny pre ubytovanie
         if (editType === 'ubytovanie') {
             updates.accommodationType = editAccommodationType || null;
             const price = parseFloat(editPricePerNight);
@@ -1242,7 +1097,6 @@ const MapApp = ({ userProfileData }) => {
             if (!isNaN(cost) && cost > 0) {
                 updates.costPerNight = cost;
             }
-            // Pridanie farieb
             if (editHeaderColor) {
                 updates.headerColor = editHeaderColor;
             }
@@ -1254,8 +1108,6 @@ const MapApp = ({ userProfileData }) => {
             updates.pricePerNight = null;
             updates.costPerNight = null;
         }
-
-        // NOVÉ: Farby pre stravovanie
         if (editType === 'stravovanie') {
             if (editHeaderColor) {
                 updates.headerColor = editHeaderColor;
@@ -1264,7 +1116,6 @@ const MapApp = ({ userProfileData }) => {
                 updates.headerTextColor = editHeaderTextColor;
             }
         }
-    
         if (editType === 'sportova_hala' && tournamentDates.days.length > 0) {
             const prices = {};
             tournamentDates.days.forEach(date => {
@@ -1280,14 +1131,11 @@ const MapApp = ({ userProfileData }) => {
             }
         } else {
             updates.hallRentalPrices = null;
-        }     
-        
-        // Validácia cien pre stravovanie
+        }
         if (editType === 'stravovanie') {
             const breakfastPrice = editBreakfastPrice ? parseFloat(editBreakfastPrice) : null;
             const lunchPrice = editLunchPrice ? parseFloat(editLunchPrice) : null;
             const dinnerPrice = editDinnerPrice ? parseFloat(editDinnerPrice) : null;
-            
             if (breakfastPrice !== null && (isNaN(breakfastPrice) || breakfastPrice < 0)) {
                 setMealPriceError('Cena za raňajky musí byť kladné číslo');
                 return;
@@ -1301,25 +1149,21 @@ const MapApp = ({ userProfileData }) => {
                 return;
             }
         }
-    
-        try {            
-            // Ak sa mení názov ubytovne, aktualizuj všetky priradené tímy
+        try {
             if (oldName !== newName && editType === 'ubytovanie') {
                 const allUsers = await getDocs(collection(window.db, 'users'));
                 const userUpdates = [];
-                
                 for (const userDoc of allUsers.docs) {
                     const userData = userDoc.data();
                     const teams = userData.teams || {};
                     let userTransferredCount = 0;
                     let needsUpdate = false;
-                    // Opravené: definujeme updatedTeams na základe teams
-                    const updatedTeams = { ...teams };
-                    
+                    const updatedTeams = {
+                        ...teams
+                    };
                     for (const category in teams) {
                         const teamArray = teams[category];
                         if (!Array.isArray(teamArray)) continue;
-                        
                         const updatedTeamArray = teamArray.map(team => {
                             if (team.accommodation?.name === oldName) {
                                 needsUpdate = true;
@@ -1334,12 +1178,10 @@ const MapApp = ({ userProfileData }) => {
                             }
                             return team;
                         });
-                        
                         if (needsUpdate) {
                             updatedTeams[category] = updatedTeamArray;
                         }
                     }
-                    
                     if (needsUpdate) {
                         userUpdates.push({
                             userId: userDoc.id,
@@ -1349,14 +1191,12 @@ const MapApp = ({ userProfileData }) => {
                         totalTransferredTeams += userTransferredCount;
                     }
                 }
-                
                 for (const update of userUpdates) {
                     await updateDoc(doc(window.db, 'users', update.userId), {
                         teams: update.teams
                     });
                 }
             }
-    
             if (editType === 'ubytovanie') {
                 updates.accommodationType = editAccommodationType || null;
                 const price = parseFloat(editPricePerNight);
@@ -1372,37 +1212,30 @@ const MapApp = ({ userProfileData }) => {
                 updates.pricePerNight = null;
                 updates.costPerNight = null;
             }
-            
-            // NOVÉ: Ceny pre stravovanie
             if (editType === 'stravovanie') {
                 const breakfastPrice = editBreakfastPrice ? parseFloat(editBreakfastPrice) : null;
                 const lunchPrice = editLunchPrice ? parseFloat(editLunchPrice) : null;
                 const dinnerPrice = editDinnerPrice ? parseFloat(editDinnerPrice) : null;
-                
                 if (breakfastPrice !== null) {
                     updates.breakfastPrice = breakfastPrice;
                 } else {
                     updates.breakfastPrice = null;
                 }
-                
                 if (lunchPrice !== null) {
                     updates.lunchPrice = lunchPrice;
                 } else {
                     updates.lunchPrice = null;
                 }
-                
                 if (dinnerPrice !== null) {
                     updates.dinnerPrice = dinnerPrice;
                 } else {
                     updates.dinnerPrice = null;
                 }
             } else {
-                // Ak sa zmení typ z 'stravovanie' na iný, vymaž ceny
                 updates.breakfastPrice = null;
                 updates.lunchPrice = null;
                 updates.dinnerPrice = null;
             }
-    
             let cap = parseInt(editCapacity, 10);
             if (editType === 'ubytovanie' || editType === 'stravovanie') {
                 if (isNaN(cap) || cap <= 0) {
@@ -1410,7 +1243,6 @@ const MapApp = ({ userProfileData }) => {
                     return;
                 }
             }
-            
             if (editType === 'ubytovanie' && editAccommodationType) {
                 const selectedTypeConfig = accommodationTypes.find(t => t.type === editAccommodationType);
                 const total = selectedTypeConfig ? selectedTypeConfig.capacity || 0 : 0;
@@ -1429,15 +1261,12 @@ const MapApp = ({ userProfileData }) => {
                     return;
                 }
             }
-            
             if (!isNaN(cap) && cap > 0) {
                 updates.capacity = cap;
             } else {
                 updates.capacity = null;
             }
-    
             updates.note = editNote.trim() || null;
-    
             const placeRef = doc(window.db, 'places', selectedPlace.id);
             const original = {
                 name: selectedPlace.name || '',
@@ -1453,32 +1282,25 @@ const MapApp = ({ userProfileData }) => {
                 headerColor: selectedPlace.headerColor || '#1e40af',
                 headerTextColor: selectedPlace.headerTextColor || '#000000',
             };
-    
             await updateDoc(placeRef, updates);
-    
-            // ZBER ZMIEN
             const changesList = [];
             const placeTypeLabel = typeLabels[original.type] || original.type || 'neznámy typ';
             changesList.push(`Úprava miesta: '''${original.name || '(bez názvu)'} (${placeTypeLabel})'`);
-    
             if (original.name.trim() !== updates.name.trim()) {
                 changesList.push(
                     `Zmena názvu miesta z '${original.name}' na '${updates.name}'`
                 );
-                
                 if (editType === 'ubytovanie' && totalTransferredTeams > 0) {
                     changesList.push(
                         `Automaticky prenesených ${totalTransferredTeams} tímov z ubytovne '${original.name}' na '${updates.name}'`
                     );
                 }
             }
-    
             if (original.type !== updates.type) {
                 changesList.push(
                     `Zmena typu miesta z '${typeLabels[original.type] || original.type}' na '${typeLabels[updates.type] || updates.type}'`
                 );
             }
-    
             if (original.capacity !== updates.capacity) {
                 const oldCapStr = original.capacity != null ? original.capacity : '–';
                 const newCapStr = updates.capacity != null ? updates.capacity : '–';
@@ -1486,7 +1308,6 @@ const MapApp = ({ userProfileData }) => {
                     `Zmena kapacity z '${oldCapStr}' na '${newCapStr}'`
                 );
             }
-    
             if (original.accommodationType !== updates.accommodationType) {
                 const oldAcc = original.accommodationType || '-';
                 const newAcc = updates.accommodationType || '-';
@@ -1494,26 +1315,20 @@ const MapApp = ({ userProfileData }) => {
                     `Zmena typu ubytovania z '${oldAcc}' na '${newAcc}'`
                 );
             }
-            
-            // Zmena ceny ubytovania
             if (original.pricePerNight !== updates.pricePerNight) {
-                const oldPriceStr = original.pricePerNight != null ? `${formatPrice(original.pricePerNight)}€` : '–'; 
+                const oldPriceStr = original.pricePerNight != null ? `${formatPrice(original.pricePerNight)}€` : '–';
                 const newPriceStr = updates.pricePerNight != null ? `${formatPrice(updates.pricePerNight)}€` : '–';
                 changesList.push(
                     `Zmena ceny pre kluby z '${oldPriceStr}/os/noc' na '${newPriceStr}/os/noc'`
                 );
             }
-            
-            // NOVÉ: Zmena nákladov
             if (original.costPerNight !== updates.costPerNight) {
-                const oldCostStr = original.costPerNight != null ? `${formatPrice(original.costPerNight)}€` : '–'; 
+                const oldCostStr = original.costPerNight != null ? `${formatPrice(original.costPerNight)}€` : '–';
                 const newCostStr = updates.costPerNight != null ? `${formatPrice(updates.costPerNight)}€` : '–';
                 changesList.push(
                     `Zmena nákladov z '${oldCostStr}/os/noc' na '${newCostStr}/os/noc'`
                 );
             }
-            
-            // NOVÉ: Zmeny cien stravovania
             if (original.breakfastPrice !== updates.breakfastPrice) {
                 const oldPriceStr = original.breakfastPrice != null ? `${formatPrice(original.breakfastPrice)}€` : '–';
                 const newPriceStr = updates.breakfastPrice != null ? `${formatPrice(updates.breakfastPrice)}€` : '–';
@@ -1521,7 +1336,6 @@ const MapApp = ({ userProfileData }) => {
                     `Zmena ceny za raňajky z '${oldPriceStr}' na '${newPriceStr}'`
                 );
             }
-            
             if (original.lunchPrice !== updates.lunchPrice) {
                 const oldPriceStr = original.lunchPrice != null ? `${formatPrice(original.lunchPrice)}€` : '–';
                 const newPriceStr = updates.lunchPrice != null ? `${formatPrice(updates.lunchPrice)}€` : '–';
@@ -1529,7 +1343,6 @@ const MapApp = ({ userProfileData }) => {
                     `Zmena ceny za obed z '${oldPriceStr}' na '${newPriceStr}'`
                 );
             }
-            
             if (original.dinnerPrice !== updates.dinnerPrice) {
                 const oldPriceStr = original.dinnerPrice != null ? `${formatPrice(original.dinnerPrice)}€` : '–';
                 const newPriceStr = updates.dinnerPrice != null ? `${formatPrice(updates.dinnerPrice)}€` : '–';
@@ -1537,7 +1350,6 @@ const MapApp = ({ userProfileData }) => {
                     `Zmena ceny za večeru z '${oldPriceStr}' na '${newPriceStr}'`
                 );
             }
-    
             if (original.note !== updates.note) {
                 const oldNote = original.note ? `${original.note}` : '–';
                 const newNote = updates.note ? `${updates.note}` : '–';
@@ -1545,7 +1357,6 @@ const MapApp = ({ userProfileData }) => {
                     `Zmena poznámky z '${oldNote}' na '${newNote}'`
                 );
             }
-
             if (original.headerColor !== updates.headerColor) {
                 const oldColor = original.headerColor || '#1e40af';
                 const newColor = updates.headerColor || '#1e40af';
@@ -1553,8 +1364,6 @@ const MapApp = ({ userProfileData }) => {
                     `Zmena farby pozadia z '${oldColor}' na '${newColor}'`
                 );
             }
-            
-            // Zmena farby textu
             if (original.headerTextColor !== updates.headerTextColor) {
                 const oldColor = original.headerTextColor || '#000000';
                 const newColor = updates.headerTextColor || '#000000';
@@ -1562,8 +1371,6 @@ const MapApp = ({ userProfileData }) => {
                     `Zmena farby textu z '${oldColor}' na '${newColor}'`
                 );
             }
-    
-            // Ak sa niečo zmenilo → uložíme jedno upozornenie s viacerými riadkami
             if (changesList.length > 1) {
                 await createPlaceChangeNotification('place_field_updated', changesList, {
                     id: selectedPlace.id,
@@ -1571,8 +1378,6 @@ const MapApp = ({ userProfileData }) => {
                     type: updates.type,
                 });
             }
-    
-            // Ak boli prenesené tímy, pošli samostatnú notifikáciu (iba raz)
             if (totalTransferredTeams > 0) {
                 await createPlaceChangeNotification('accommodation_name_updated', [
                     `Automatická aktualizácia tímov: ${totalTransferredTeams} tímov bolo prenesených z ubytovne '${oldName}' do ubytovne '${newName}'`
@@ -1582,8 +1387,6 @@ const MapApp = ({ userProfileData }) => {
                     type: editType
                 });
             }
-    
-            // Aktualizácia lokálneho stavu
             setSelectedPlace(prev => ({
                 ...prev,
                 name: updates.name,
@@ -1597,51 +1400,49 @@ const MapApp = ({ userProfileData }) => {
                 dinnerPrice: updates.dinnerPrice || undefined,
                 note: updates.note || undefined,
             }));
-    
             setPlaces(prevPlaces =>
                 prevPlaces.map(p =>
-                    p.id === selectedPlace.id
-                        ? { ...p, 
-                            name: updates.name, 
-                            type: updates.type, 
-                            capacity: updates.capacity, 
-                            accommodationType: updates.accommodationType || undefined,
-                            pricePerNight: updates.pricePerNight || undefined,
-                            costPerNight: updates.costPerNight || undefined,
-                            breakfastPrice: updates.breakfastPrice || undefined,
-                            lunchPrice: updates.lunchPrice || undefined,
-                            dinnerPrice: updates.dinnerPrice || undefined,
-                            note: updates.note || undefined
-                          }
-                        : p
+                    p.id === selectedPlace.id ?
+                    {
+                        ...p,
+                        name: updates.name,
+                        type: updates.type,
+                        capacity: updates.capacity,
+                        accommodationType: updates.accommodationType || undefined,
+                        pricePerNight: updates.pricePerNight || undefined,
+                        costPerNight: updates.costPerNight || undefined,
+                        breakfastPrice: updates.breakfastPrice || undefined,
+                        lunchPrice: updates.lunchPrice || undefined,
+                        dinnerPrice: updates.dinnerPrice || undefined,
+                        note: updates.note || undefined
+                    } :
+                    p
                 )
             );
-    
             setAllPlaces(prevPlaces =>
                 prevPlaces.map(p =>
-                    p.id === selectedPlace.id
-                        ? { ...p, 
-                            name: updates.name, 
-                            type: updates.type, 
-                            capacity: updates.capacity, 
-                            accommodationType: updates.accommodationType || undefined,
-                            pricePerNight: updates.pricePerNight || undefined,
-                            costPerNight: updates.costPerNight || undefined,
-                            breakfastPrice: updates.breakfastPrice || undefined,
-                            lunchPrice: updates.lunchPrice || undefined,
-                            dinnerPrice: updates.dinnerPrice || undefined,
-                            note: updates.note || undefined
-                          }
-                        : p
+                    p.id === selectedPlace.id ?
+                    {
+                        ...p,
+                        name: updates.name,
+                        type: updates.type,
+                        capacity: updates.capacity,
+                        accommodationType: updates.accommodationType || undefined,
+                        pricePerNight: updates.pricePerNight || undefined,
+                        costPerNight: updates.costPerNight || undefined,
+                        breakfastPrice: updates.breakfastPrice || undefined,
+                        lunchPrice: updates.lunchPrice || undefined,
+                        dinnerPrice: updates.dinnerPrice || undefined,
+                        note: updates.note || undefined
+                    } :
+                    p
                 )
             );
-    
             let successMessage = 'Údaje boli aktualizované';
             if (totalTransferredTeams > 0) {
                 successMessage += ` a ${totalTransferredTeams} tímov bolo automaticky prenesených`;
             }
             window.showGlobalNotification(successMessage, 'success');
-            
             setIsEditingNameAndType(false);
             setEditCapacity('');
             setEditNote('');
@@ -1651,59 +1452,47 @@ const MapApp = ({ userProfileData }) => {
             setEditLunchPrice('');
             setEditDinnerPrice('');
             setMealPriceError(null);
-    
         } catch (err) {
             window.showGlobalNotification('Nepodarilo sa uložiť zmeny', 'error');
         }
     };
-    
     const handleSaveNewLocation = async () => {
         if (!selectedPlace || !tempLocation || !window.db) return;
-  
         try {
             const placeRef = doc(window.db, 'places', selectedPlace.id);
-  
             const originalLocation = {
                 lat: selectedPlace.lat,
                 lng: selectedPlace.lng,
             };
-  
             const newLocation = {
                 lat: tempLocation.lat,
                 lng: tempLocation.lng,
             };
-  
             await updateDoc(placeRef, {
                 location: new GeoPoint(tempLocation.lat, tempLocation.lng),
                 lat: tempLocation.lat,
                 lng: tempLocation.lng,
                 updatedAt: Timestamp.now(),
             });
-  
-            // Notifikácia iba ak sa súradnice zmenili
             if (originalLocation.lat !== newLocation.lat || originalLocation.lng !== newLocation.lng) {
                 const changesList = [];
                 const placeTypeLabel = typeLabels[selectedPlace.type] || selectedPlace.type || 'neznámy typ';
                 changesList.push(`Úprava miesta: '''${selectedPlace.name || '(bez názvu)'} (${placeTypeLabel})'`);
                 changesList.push(`Zmena polohy z '[${originalLocation.lat?.toFixed(6)}, ${originalLocation.lng?.toFixed(6)}]' na '[${newLocation.lat?.toFixed(6)}, ${newLocation.lng?.toFixed(6)}]'`);
-          
                 await createPlaceChangeNotification('place_field_updated', changesList, {
                     id: selectedPlace.id,
                     name: selectedPlace.name,
                     type: selectedPlace.type,
                 });
             }
-  
             setSelectedPlace(prev => prev ? {
                 ...prev,
                 lat: tempLocation.lat,
                 lng: tempLocation.lng
             } : null);
-  
             window.showGlobalNotification('Poloha bola aktualizovaná', 'success');
             setIsEditingLocation(false);
             setTempLocation(null);
-  
             if (editMarkerRef.current) {
                 if (editMarkerRef.current._clickHandler) {
                     leafletMap.current.off('click', editMarkerRef.current._clickHandler);
@@ -1715,7 +1504,6 @@ const MapApp = ({ userProfileData }) => {
             window.showGlobalNotification('Nepodarilo sa uložiť novú polohu', 'error');
         }
     };
-    
     const handleCancelEditLocation = () => {
         setIsEditingLocation(false);
         setTempLocation(null);
@@ -1727,45 +1515,35 @@ const MapApp = ({ userProfileData }) => {
             editMarkerRef.current = null;
         }
     };
-    
     const confirmDeletePlace = async () => {
         if (!placeToDelete || !window.db) return;
         try {
-            const place = { ...placeToDelete };
-  
+            const place = {
+                ...placeToDelete
+            };
             await deleteDoc(doc(window.db, 'places', place.id));
-  
-            // Notifikácia
             let deleteMessage = `Odstránené miesto: '''${place.name} (${typeLabels[place.type] || place.type})'`;
-            
             if (place.capacity != null) {
                 deleteMessage += `, kapacita: ${place.capacity}`;
             }
-            
             if (place.accommodationType) {
                 deleteMessage += `, typ ubytovania: ${place.accommodationType}`;
             }
-            
             if (place.pricePerNight != null) {
                 deleteMessage += `, cena: ${formatPrice(place.pricePerNight)} €/os/noc`;
             }
-            
-            // NOVÉ: Ceny stravovania v notifikácii
             if (place.type === 'stravovanie') {
                 const mealPrices = [];
                 if (place.breakfastPrice != null) mealPrices.push(`raňajky: ${formatPrice(place.breakfastPrice)}€`);
                 if (place.lunchPrice != null) mealPrices.push(`obed: ${formatPrice(place.lunchPrice)}€`);
                 if (place.dinnerPrice != null) mealPrices.push(`večera: ${formatPrice(place.dinnerPrice)}€`);
-                
                 if (mealPrices.length > 0) {
                     deleteMessage += `, ceny: ${mealPrices.join(', ')}`;
                 }
             }
-            
             if (place.note) {
                 deleteMessage += `, poznámka: ${place.note}`;
             }
-            
             await createPlaceChangeNotification('place_deleted', [deleteMessage], {
                 id: place.id,
                 name: place.name,
@@ -1776,30 +1554,23 @@ const MapApp = ({ userProfileData }) => {
         } catch (err) {
             window.showGlobalNotification('Nepodarilo sa odstrániť miesto', 'error');
         }
-        // Zatvoríme modálne okno
         setShowDeleteConfirm(false);
         setPlaceToDelete(null);
     };
-    
     const handleDeletePlace = () => {
         if (!selectedPlace) return;
-      
         setPlaceToDelete(selectedPlace);
         setShowDeleteConfirm(true);
-    };  
-    
-    // NOVÉ: Upravené funkcie pre tlačidlo Ubytovanie
+    };
     const handleAccommodationButtonClick = () => {
         if (activeFilter === 'ubytovanie') {
-            // Ak už je filter aktívny, zruš ho (zobraz všetky miesta)
             setActiveFilter(null);
             setSelectedAccommodationTypeFilter(null);
             setShowAccommodationTypesDropdown(false);
             setSelectedPlace(null);
             setPlaceHash(null);
             window.goToDefaultView?.();
-        } else {  
-            // Ak filter nie je aktívny, aktivuj filter ubytovanie (všetky typy)
+        } else {
             setActiveFilter('ubytovanie');
             setSelectedAccommodationTypeFilter(null);
             setShowAccommodationTypesDropdown(false);
@@ -1808,12 +1579,8 @@ const MapApp = ({ userProfileData }) => {
             window.goToDefaultView?.();
         }
     };
-
-    // NOVÉ: Funkcia pre kliknutie na šipku (len rozbalenie/zatvorenie dropdownu)
     const handleAccommodationArrowClick = (e) => {
-        e.stopPropagation(); // Zastaví event aby sa nespustil handleAccommodationButtonClick
-        
-        // Ak filter ešte nie je aktivovaný, aktivuj ho
+        e.stopPropagation();
         if (activeFilter !== 'ubytovanie') {
             setActiveFilter('ubytovanie');
             setSelectedAccommodationTypeFilter(null);
@@ -1821,12 +1588,8 @@ const MapApp = ({ userProfileData }) => {
             setPlaceHash(null);
             window.goToDefaultView?.();
         }
-        
-        // Toggle dropdown menu
         setShowAccommodationTypesDropdown(!showAccommodationTypesDropdown);
-    }; 
-
-    // NOVÉ: Funkcia pre výber všetkých ubytovní
+    };
     const handleSelectAllAccommodations = () => {
         setSelectedAccommodationTypeFilter(null);
         setActiveFilter('ubytovanie');
@@ -1835,11 +1598,8 @@ const MapApp = ({ userProfileData }) => {
         setPlaceHash(null);
         window.goToDefaultView?.();
     };
-
-    // NOVÉ: Upravená funkcia pre výber typu ubytovania
     const handleSelectAccommodationTypeFilter = (type) => {
         if (type === selectedAccommodationTypeFilter) {
-            // Ak klikneme na už vybraný typ, zrušíme filter typu, ale ponecháme filter ubytovanie
             setSelectedAccommodationTypeFilter(null);
         } else {
             setSelectedAccommodationTypeFilter(type);
@@ -1848,69 +1608,52 @@ const MapApp = ({ userProfileData }) => {
         setPlaceHash(null);
         window.goToDefaultView?.();
     };
-    
-    // NOVÉ: Výpočet počtu ubytovní podľa typu
     const getAccommodationCountByType = (type) => {
         return allPlaces.filter(p => p.type === 'ubytovanie' && p.accommodationType === type).length;
     };
-    
-    // Inicializácia mapy
     useEffect(() => {
         if (leafletMap.current) return;
         const initMap = () => {
             const initialCenter = defaultCenter;
             const initialZoom = defaultZoom;
- 
             leafletMap.current = L.map(mapRef.current, {
-                zoomControl: false,
-                zoomDelta: 0.25,
-                wheelPxPerZoomLevel: 100
-              })
-              .setView(defaultCenter, defaultZoom);
-    
-            // Hlavná vrstva
+                    zoomControl: false,
+                    zoomDelta: 0.25,
+                    wheelPxPerZoomLevel: 100
+                })
+                .setView(defaultCenter, defaultZoom);
             const mainLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 maxZoom: 19,
                 attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-                detectRetina: false, // Zmena z true na false
-                crossOrigin: 'anonymous', // Upresnenie crossOrigin
-                noWrap: true, // Zabrániť opakovaniu dlaždíc
-                errorTileUrl: '', // Prázdna URL pre chybové dlaždice
-                updateWhenIdle: true, // Optimizácia aktualizácie
-                reuseTiles: false, // Zmena z true na false
-                updateWhenZooming: false // Zmena z true na false
+                detectRetina: false,
+                crossOrigin: 'anonymous',
+                noWrap: true,
+                errorTileUrl: '',
+                updateWhenIdle: true,
+                reuseTiles: false,
+                updateWhenZooming: false
             });
-    
-            // Fallback vrstva (len pre prípad potreby)
             const fallbackLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 maxZoom: 19,
                 attribution: '© OpenStreetMap contributors',
-                subdomains: ['a', 'b', 'c'], // Pridané subdomény pre lepšiu dostupnosť
+                subdomains: ['a', 'b', 'c'],
                 detectRetina: false
             });
-    
-            // Skúste pridať hlavnú vrstvu
             mainLayer.addTo(leafletMap.current);
-            
-            // Ak hlavná vrstva zlyhá, prepnite na fallback
-            mainLayer.on('tileerror', function(e) {                
-                // Vytvor novú dlaždicu na chybovú
+            mainLayer.on('tileerror', function(e) {
                 const errorImg = e.tile;
                 errorImg.onload = null;
                 errorImg.onerror = null;
-                
-                // Skús alternatívnu URL
                 const originalSrc = e.tile.src;
                 const altSrc = originalSrc.replace('tile.openstreetmap.org', '{s}.tile.openstreetmap.org');
                 e.tile.src = altSrc.replace('{s}', 'a');
-            });  
-            
-            // Custom Zoom + Home control
+            });
             L.Control.ZoomHome = L.Control.extend({
-                options: { position: 'topleft' },
-                onAdd: function (map) {
+                options: {
+                    position: 'topleft'
+                },
+                onAdd: function(map) {
                     const container = L.DomUtil.create('div', 'leaflet-control-zoom leaflet-bar');
-                    
                     this._zoomIn = L.DomUtil.create('a', 'leaflet-control-zoom-in', container);
                     this._zoomIn.innerHTML = '+';
                     this._zoomIn.href = '#';
@@ -1918,9 +1661,10 @@ const MapApp = ({ userProfileData }) => {
                     L.DomEvent.on(this._zoomIn, 'click', L.DomEvent.stopPropagation);
                     L.DomEvent.on(this._zoomIn, 'click', () => {
                         const current = map.getZoom();
-                        map.setZoom(current + 1, { animate: true });
+                        map.setZoom(current + 1, {
+                            animate: true
+                        });
                     });
-                    
                     this._home = L.DomUtil.create('a', 'leaflet-control-zoom-home', container);
                     this._home.innerHTML = '🏠';
                     this._home.href = '#';
@@ -1929,7 +1673,6 @@ const MapApp = ({ userProfileData }) => {
                     L.DomEvent.on(this._home, 'click', () => {
                         window.goToDefaultView?.();
                     });
-                    
                     this._zoomOut = L.DomUtil.create('a', 'leaflet-control-zoom-out', container);
                     this._zoomOut.innerHTML = '−';
                     this._zoomOut.href = '#';
@@ -1937,20 +1680,21 @@ const MapApp = ({ userProfileData }) => {
                     L.DomEvent.on(this._zoomOut, 'click', L.DomEvent.stopPropagation);
                     L.DomEvent.on(this._zoomOut, 'click', () => {
                         const current = map.getZoom();
-                        map.setZoom(current - 1, { animate: true });
+                        map.setZoom(current - 1, {
+                            animate: true
+                        });
                     });
-             
                     return container;
                 }
             });
-            L.control.zoomHome = function (options) {
+            L.control.zoomHome = function(options) {
                 return new L.Control.ZoomHome(options);
             };
             L.control.zoomHome().addTo(leafletMap.current);
-            
-            // Tlačidlo ★
-            const setGlobalHome = L.control({ position: 'topright' });
-            setGlobalHome.onAdd = function (map) {
+            const setGlobalHome = L.control({
+                position: 'topright'
+            });
+            setGlobalHome.onAdd = function(map) {
                 const div = L.DomUtil.create('div', 'leaflet-bar leaflet-control');
                 div.innerHTML = '<a href="#" title="Nastaviť aktuálne zobrazenie ako východzie pre všetkých" style="width:26px;height:26px;line-height:26px;text-align:center;font-size:16px;">★</a>';
                 div.firstChild.onclick = async function(e) {
@@ -1960,13 +1704,20 @@ const MapApp = ({ userProfileData }) => {
                     const zoom = map.getZoom();
                     try {
                         await setDoc(globalViewRef, {
-                            center: { lat: center.lat, lng: center.lng },
+                            center: {
+                                lat: center.lat,
+                                lng: center.lng
+                            },
                             zoom: zoom,
                             updatedAt: Timestamp.now()
-                        }, { merge: true });
+                        }, {
+                            merge: true
+                        });
                         setDefaultCenter([center.lat, center.lng]);
                         setDefaultZoom(zoom);
-                        map.setView([center.lat, center.lng], zoom, { animate: true });
+                        map.setView([center.lat, center.lng], zoom, {
+                            animate: true
+                        });
                         window.showGlobalNotification('Globálne východzie uložené a nastavené!', 'success');
                     } catch (err) {
                         window.showGlobalNotification('Nepodarilo sa uložiť', 'error');
@@ -1975,31 +1726,26 @@ const MapApp = ({ userProfileData }) => {
                 return div;
             };
             setGlobalHome.addTo(leafletMap.current);
-            
             leafletMap.current.on('moveend zoomend resize', () => {
                 const c = leafletMap.current.getCenter();
             });
-            
             setTimeout(() => leafletMap.current?.invalidateSize(), 400);
-            leafletMap.current.on('click', (e) => {
-            });
+            leafletMap.current.on('click', (e) => {});
         };
-        
         if (defaultCenter !== DEFAULT_CENTER || defaultZoom !== DEFAULT_ZOOM) {
-          leafletMap.current.setView(defaultCenter, defaultZoom, { animate: true });
+            leafletMap.current.setView(defaultCenter, defaultZoom, {
+                animate: true
+            });
         }
-        
         if (window.L) {
             initMap();
         } else {
-            // Pridajte listener pre načítanie scriptu
             leafletJS.onload = () => {
                 setTimeout(() => {
                     if (window.L) initMap();
                 }, 100);
             };
         }
-        
         return () => {
             if (leafletMap.current) {
                 leafletMap.current.eachLayer(layer => leafletMap.current.removeLayer(layer));
@@ -2017,11 +1763,12 @@ const MapApp = ({ userProfileData }) => {
             }
         };
     }, []);
-    
     useEffect(() => {
         if (!leafletMap.current || !selectedPlace) return;
-        const { lat, lng } = selectedPlace;
-        
+        const {
+            lat,
+            lng
+        } = selectedPlace;
         const timer = setTimeout(() => {
             if (leafletMap.current) {
                 leafletMap.current.setView([lat, lng], 18, {
@@ -2031,73 +1778,61 @@ const MapApp = ({ userProfileData }) => {
                 });
             }
         }, 300);
-        
         return () => clearTimeout(timer);
     }, [selectedPlace, leafletMap.current]);
-    
-    // Načítanie a filtrovanie miest
     useEffect(() => {
-      let unsubscribePlaces = null;
-      if (window.db) {
-        unsubscribePlaces = onSnapshot(collection(window.db, 'places'), (snapshot) => {
-          const loadedPlaces = [];
-          snapshot.forEach(docSnap => {
-            const data = docSnap.data();
-            const loc = data.location;
-            loadedPlaces.push({
-              id: docSnap.id,
-              name: data.name,
-              type: data.type,
-              lat: loc?.latitude ?? data.lat,
-              lng: loc?.longitude ?? data.lng,
-              createdAt: data.createdAt,
-              capacity: data.capacity || null,
-              accommodationType: data.accommodationType || null,
-              pricePerNight: data.pricePerNight || null,
-              costPerNight: data.costPerNight || null,
-              breakfastPrice: data.breakfastPrice || null,
-              lunchPrice: data.lunchPrice || null,
-              dinnerPrice: data.dinnerPrice || null,
-              note: data.note || null,
-              hallRentalPrices: data.hallRentalPrices || null,
-              headerColor: data.headerColor || '#1e40af',
-              headerTextColor: data.headerTextColor || '#000000' 
-            });
-          });
-          
-          setAllPlaces(loadedPlaces);
-          
-          let filteredPlaces = loadedPlaces;
-          if (activeFilter) {
-            if (activeFilter === 'ubytovanie' && selectedAccommodationTypeFilter) {
-              // Filter podľa typu ubytovania
-              filteredPlaces = loadedPlaces.filter(place => 
-                place.type === 'ubytovanie' && place.accommodationType === selectedAccommodationTypeFilter
-              );
-            } else {
-              filteredPlaces = loadedPlaces.filter(place => place.type === activeFilter);
-            }
-          }
-          setPlaces(filteredPlaces);
-          
-          // Přidejte podmínku - nerefreshujte markery pokud máme otevřený detail
-          if (!leafletMap.current || selectedPlace) return;
-          
-          if (placesLayerRef.current) {
-            placesLayerRef.current.clearLayers();
-          } else {
-            placesLayerRef.current = L.layerGroup().addTo(leafletMap.current);
-          }
-          
-          filteredPlaces.forEach(place => {
-            if (typeof place.lat !== 'number' || typeof place.lng !== 'number') return;
-     
-            const typeConfig = typeIcons[place.type] || {
-              icon: 'fa-map-pin',
-              color: '#6b7280'
-            };
-     
-            const normalHtml = `
+        let unsubscribePlaces = null;
+        if (window.db) {
+            unsubscribePlaces = onSnapshot(collection(window.db, 'places'), (snapshot) => {
+                const loadedPlaces = [];
+                snapshot.forEach(docSnap => {
+                    const data = docSnap.data();
+                    const loc = data.location;
+                    loadedPlaces.push({
+                        id: docSnap.id,
+                        name: data.name,
+                        type: data.type,
+                        lat: loc?.latitude ?? data.lat,
+                        lng: loc?.longitude ?? data.lng,
+                        createdAt: data.createdAt,
+                        capacity: data.capacity || null,
+                        accommodationType: data.accommodationType || null,
+                        pricePerNight: data.pricePerNight || null,
+                        costPerNight: data.costPerNight || null,
+                        breakfastPrice: data.breakfastPrice || null,
+                        lunchPrice: data.lunchPrice || null,
+                        dinnerPrice: data.dinnerPrice || null,
+                        note: data.note || null,
+                        hallRentalPrices: data.hallRentalPrices || null,
+                        headerColor: data.headerColor || '#1e40af',
+                        headerTextColor: data.headerTextColor || '#000000'
+                    });
+                });
+                setAllPlaces(loadedPlaces);
+                let filteredPlaces = loadedPlaces;
+                if (activeFilter) {
+                    if (activeFilter === 'ubytovanie' && selectedAccommodationTypeFilter) {
+                        filteredPlaces = loadedPlaces.filter(place =>
+                            place.type === 'ubytovanie' && place.accommodationType === selectedAccommodationTypeFilter
+                        );
+                    } else {
+                        filteredPlaces = loadedPlaces.filter(place => place.type === activeFilter);
+                    }
+                }
+                setPlaces(filteredPlaces);
+                if (!leafletMap.current || selectedPlace) return;
+                if (placesLayerRef.current) {
+                    placesLayerRef.current.clearLayers();
+                } else {
+                    placesLayerRef.current = L.layerGroup().addTo(leafletMap.current);
+                }
+                filteredPlaces.forEach(place => {
+                    if (typeof place.lat !== 'number' || typeof place.lng !== 'number') return;
+                    const typeConfig = typeIcons[place.type] || {
+                        icon: 'fa-map-pin',
+                        color: '#6b7280'
+                    };
+                    const normalHtml = `
               <div style="
                 background: white;
                 width: 38px;
@@ -2115,15 +1850,13 @@ const MapApp = ({ userProfileData }) => {
                 <i class="fa-solid ${typeConfig.icon}"></i>
               </div>
             `;
-     
-            const normalIcon = L.divIcon({
-              html: normalHtml,
-              className: 'custom-marker-no-border',
-              iconSize: [38, 38],
-              iconAnchor: [19, 19]
-            });
-     
-            const selectedHtml = `
+                    const normalIcon = L.divIcon({
+                        html: normalHtml,
+                        className: 'custom-marker-no-border',
+                        iconSize: [38, 38],
+                        iconAnchor: [19, 19]
+                    });
+                    const selectedHtml = `
               <div style="
                 background: ${typeConfig.color};
                 width: 38px;
@@ -2141,56 +1874,44 @@ const MapApp = ({ userProfileData }) => {
                 <i class="fa-solid ${typeConfig.icon}"></i>
               </div>
             `;
-     
-            const selectedIcon = L.divIcon({
-              html: selectedHtml,
-              className: 'custom-marker-no-border',
-              iconSize: [38, 38],
-              iconAnchor: [19, 19]
-            });
-     
-            const marker = L.marker([place.lat, place.lng], { 
-              icon: normalIcon,
-              zIndexOffset: 0
-            });
-     
-            marker.on('click', (e) => {
-              handlePlaceClick(place);
-            });
-     
-            placesLayerRef.current.addLayer(marker);
-     
-            markersRef.current[place.id] = {
-              marker,
-              normalIcon,
-              selectedIcon
-            };
-          });
-          
-          // Po pridaní všetkých markerov, nastav vybraný marker (ak existuje)
-          if (selectedPlace && markersRef.current[selectedPlace.id]) {
-            const selectedMarker = markersRef.current[selectedPlace.id];
-            if (selectedMarker && selectedMarker.marker) {
-              selectedMarker.marker.setIcon(selectedMarker.selectedIcon);
-              selectedMarker.marker.setZIndexOffset(1000);
-            }
-          }
-        }, err => console.error("onSnapshot error:", err));
-      }
-      return () => {
-        if (unsubscribePlaces) unsubscribePlaces();
-        // Nemažeme vrstvu pokud máme otevřený detail
-        if (placesLayerRef.current && !selectedPlace) {
-          placesLayerRef.current.clearLayers();
+                    const selectedIcon = L.divIcon({
+                        html: selectedHtml,
+                        className: 'custom-marker-no-border',
+                        iconSize: [38, 38],
+                        iconAnchor: [19, 19]
+                    });
+                    const marker = L.marker([place.lat, place.lng], {
+                        icon: normalIcon,
+                        zIndexOffset: 0
+                    });
+                    marker.on('click', (e) => {
+                        handlePlaceClick(place);
+                    });
+                    placesLayerRef.current.addLayer(marker);
+                    markersRef.current[place.id] = {
+                        marker,
+                        normalIcon,
+                        selectedIcon
+                    };
+                });
+                if (selectedPlace && markersRef.current[selectedPlace.id]) {
+                    const selectedMarker = markersRef.current[selectedPlace.id];
+                    if (selectedMarker && selectedMarker.marker) {
+                        selectedMarker.marker.setIcon(selectedMarker.selectedIcon);
+                        selectedMarker.marker.setZIndexOffset(1000);
+                    }
+                }
+            }, err => console.error("onSnapshot error:", err));
         }
-      };
-    }, [activeFilter, selectedAccommodationTypeFilter]); // Odstraňte handlePlaceClick z dependency array
-    
-    // Potom přidejte samostatný efekt pro aktualizaci ikon při změně selectedPlace:
+        return () => {
+            if (unsubscribePlaces) unsubscribePlaces();
+            if (placesLayerRef.current && !selectedPlace) {
+                placesLayerRef.current.clearLayers();
+            }
+        };
+    }, [activeFilter, selectedAccommodationTypeFilter]);
     useEffect(() => {
         if (!leafletMap.current || !placesLayerRef.current || !selectedPlace) return;
-
-        // Reset všetkých markerov na normálnu ikonu
         Object.keys(markersRef.current).forEach(placeId => {
             const markerObj = markersRef.current[placeId];
             if (markerObj && markerObj.marker) {
@@ -2198,8 +1919,6 @@ const MapApp = ({ userProfileData }) => {
                 markerObj.marker.setZIndexOffset(0);
             }
         });
-    
-        // Nastav vybranému markeru selected ikonu
         if (selectedPlace && markersRef.current[selectedPlace.id]) {
             const selectedMarker = markersRef.current[selectedPlace.id];
             if (selectedMarker && selectedMarker.marker) {
@@ -2208,661 +1927,789 @@ const MapApp = ({ userProfileData }) => {
             }
         }
     }, [selectedPlace]);
-    
     const addFreeCapacity = useMemo(() => {
-      if (newPlaceType !== 'ubytovanie' || !selectedAccommodationType) return null;
-      const selectedTypeConfig = accommodationTypes.find(t => t.type === selectedAccommodationType);
-      if (!selectedTypeConfig) return 0;
-      const total = selectedTypeConfig.capacity || 0;
-      const occupied = places
-        .filter(p => p.type === 'ubytovanie' && p.accommodationType === selectedAccommodationType)
-        .reduce((sum, p) => sum + (p.capacity || 0), 0);
-      return total - occupied;
+        if (newPlaceType !== 'ubytovanie' || !selectedAccommodationType) return null;
+        const selectedTypeConfig = accommodationTypes.find(t => t.type === selectedAccommodationType);
+        if (!selectedTypeConfig) return 0;
+        const total = selectedTypeConfig.capacity || 0;
+        const occupied = places
+            .filter(p => p.type === 'ubytovanie' && p.accommodationType === selectedAccommodationType)
+            .reduce((sum, p) => sum + (p.capacity || 0), 0);
+        return total - occupied;
     }, [newPlaceType, selectedAccommodationType, accommodationTypes, places]);
- 
     const editFreeCapacity = useMemo(() => {
-      if (editType !== 'ubytovanie' || !editAccommodationType) return null;
-      const selectedTypeConfig = accommodationTypes.find(t => t.type === editAccommodationType);
-      if (!selectedTypeConfig) return 0;
-      const total = selectedTypeConfig.capacity || 0;
-      let occupied = places
-        .filter(p => p.type === 'ubytovanie' && p.accommodationType === editAccommodationType)
-        .reduce((sum, p) => sum + (p.capacity || 0), 0);
-      const oldType = selectedPlace?.type;
-      const oldAccType = selectedPlace?.accommodationType;
-      const oldCap = selectedPlace?.capacity || 0;
-      if (oldType === 'ubytovanie' && oldAccType === editAccommodationType) {
-        occupied -= oldCap;
-      }
-      return total - occupied;
+        if (editType !== 'ubytovanie' || !editAccommodationType) return null;
+        const selectedTypeConfig = accommodationTypes.find(t => t.type === editAccommodationType);
+        if (!selectedTypeConfig) return 0;
+        const total = selectedTypeConfig.capacity || 0;
+        let occupied = places
+            .filter(p => p.type === 'ubytovanie' && p.accommodationType === editAccommodationType)
+            .reduce((sum, p) => sum + (p.capacity || 0), 0);
+        const oldType = selectedPlace?.type;
+        const oldAccType = selectedPlace?.accommodationType;
+        const oldCap = selectedPlace?.capacity || 0;
+        if (oldType === 'ubytovanie' && oldAccType === editAccommodationType) {
+            occupied -= oldCap;
+        }
+        return total - occupied;
     }, [editType, editAccommodationType, accommodationTypes, places, selectedPlace]);
-    
-    // NOVÉ: Získanie názvu vybraného typu ubytovania pre zobrazenie v tlačidle
     const getSelectedAccommodationTypeLabel = () => {
         if (!selectedAccommodationTypeFilter) return 'Všetky typy';
         const type = accommodationTypes.find(t => t.type === selectedAccommodationTypeFilter);
         return type ? type.type : selectedAccommodationTypeFilter;
     };
-    
-        // RENDER
-    return React.createElement('div', { className: 'flex-grow flex justify-center items-center p-0 sm:p-2 relative' },
-      React.createElement('div', { className: 'w-full max-w-[1920px] mx-auto bg-white rounded-xl shadow-2xl p-2 sm:p-4 lg:p-6' },
-        // NADPIS A ŠTATISTIKY PREHĽADU
-        React.createElement('div', { className: 'flex flex-col items-center justify-center mb-1 md:mb-2 p-3 -mx-2 sm:-mx-4 -mt-2 sm:-mt-4 rounded-t-xl bg-white text-black' },
-          React.createElement('h2', { className: 'text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-center mb-3' }, 'Mapa'),
-          
-          // ŠTATISTIKY PREHĽADU (nahradili tlačidlá filtrov)
-          React.createElement('div', { className: 'w-full mb-2' },
-            React.createElement('div', { className: 'grid grid-cols-2 sm:grid-cols-4 gap-3' },
-              // Športové haly
-              React.createElement('button', {
-                onClick: () => { 
-                  setActiveFilter(activeFilter === 'sportova_hala' ? null : 'sportova_hala'); 
-                  setSelectedAccommodationTypeFilter(null);
-                  setShowAccommodationTypesDropdown(false);
-                  setSelectedPlace(null); 
-                  setPlaceHash(null); 
-                  window.goToDefaultView?.(); 
+    return React.createElement('div', {
+            className: 'flex-grow flex justify-center items-center p-0 sm:p-2 relative'
+        },
+        React.createElement('div', {
+                className: 'w-full max-w-[1920px] mx-auto bg-white rounded-xl shadow-2xl p-2 sm:p-4 lg:p-6'
+            },
+            React.createElement('div', {
+                    className: 'flex flex-col items-center justify-center mb-1 md:mb-2 p-3 -mx-2 sm:-mx-4 -mt-2 sm:-mt-4 rounded-t-xl bg-white text-black'
                 },
-                className: `p-3 rounded-lg border-2 transition-all duration-200 flex items-start shadow-sm h-18 ${
+                React.createElement('h2', {
+                    className: 'text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-center mb-3'
+                }, 'Mapa'),
+                React.createElement('div', {
+                        className: 'w-full mb-2'
+                    },
+                    React.createElement('div', {
+                            className: 'grid grid-cols-2 sm:grid-cols-4 gap-3'
+                        },
+                        React.createElement('button', {
+                                onClick: () => {
+                                    setActiveFilter(activeFilter === 'sportova_hala' ? null : 'sportova_hala');
+                                    setSelectedAccommodationTypeFilter(null);
+                                    setShowAccommodationTypesDropdown(false);
+                                    setSelectedPlace(null);
+                                    setPlaceHash(null);
+                                    window.goToDefaultView?.();
+                                },
+                                className: `p-3 rounded-lg border-2 transition-all duration-200 flex items-start shadow-sm h-18 ${
                   activeFilter === 'sportova_hala'
                     ? 'bg-red-50 border-red-300 scale-105'
                     : 'bg-white border-gray-200 hover:bg-red-50 hover:border-red-200'
                 }`
-              },
-
-                React.createElement('div', { className: 'flex items-start w-full' },
-                  React.createElement('div', { className: 'w-16 h-16 rounded-full bg-red-100 flex items-center justify-center mr-3 mt-1' },
-                    React.createElement('i', { className: 'fa-solid fa-futbol text-red-600 text-3xl' })
-                  ),
-                  React.createElement('div', { className: 'flex-1 text-left' },
-                    React.createElement('p', { className: 'text-3xl font-bold text-gray-800 leading-tight' }, 
-                      allPlaces.filter(p => p.type === 'sportova_hala').length
-                    ),
-                    React.createElement('p', { className: `text-2xl font-medium mt-1 leading-tight ${
+                            },
+                            React.createElement('div', {
+                                    className: 'flex items-start w-full'
+                                },
+                                React.createElement('div', {
+                                        className: 'w-16 h-16 rounded-full bg-red-100 flex items-center justify-center mr-3 mt-1'
+                                    },
+                                    React.createElement('i', {
+                                        className: 'fa-solid fa-futbol text-red-600 text-3xl'
+                                    })
+                                ),
+                                React.createElement('div', {
+                                        className: 'flex-1 text-left'
+                                    },
+                                    React.createElement('p', {
+                                            className: 'text-3xl font-bold text-gray-800 leading-tight'
+                                        },
+                                        allPlaces.filter(p => p.type === 'sportova_hala').length
+                                    ),
+                                    React.createElement('p', {
+                                        className: `text-2xl font-medium mt-1 leading-tight ${
                       activeFilter === 'sportova_hala' ? 'text-red-700' : 'text-gray-600'
-                    }` }, 'Športové haly')
-                  )
-                )
-              ),
-              
-              // Ubytovanie (s rozbaľovacím menu)
-              React.createElement('div', { 
-                  ref: dropdownRef,
-                  className: 'relative'
-              },
-                  React.createElement('button', {
-                      onClick: handleAccommodationButtonClick,
-                      className: `p-3 rounded-lg border-2 transition-all duration-200 flex items-start shadow-sm h-18 w-full ${
+                    }`
+                                    }, 'Športové haly')
+                                )
+                            )
+                        ),
+                        React.createElement('div', {
+                                ref: dropdownRef,
+                                className: 'relative'
+                            },
+                            React.createElement('button', {
+                                    onClick: handleAccommodationButtonClick,
+                                    className: `p-3 rounded-lg border-2 transition-all duration-200 flex items-start shadow-sm h-18 w-full ${
                           activeFilter === 'ubytovanie'
                               ? 'bg-gray-50 border-gray-300 scale-105'
                               : 'bg-white border-gray-200 hover:bg-gray-50 hover:border-gray-300'
                       }`
-                  },
-                      React.createElement('div', { className: 'flex items-start w-full' },
-                          React.createElement('div', { className: 'w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center mr-3 mt-1' },
-                              React.createElement('i', { className: 'fa-solid fa-bed text-gray-600 text-3xl' })
-                          ),
-                          React.createElement('div', { className: 'flex-1 text-left' },
-                              React.createElement('p', { className: 'text-3xl font-bold text-gray-800 leading-tight' }, 
-                                  selectedAccommodationTypeFilter 
-                                      ? allPlaces.filter(p => p.type === 'ubytovanie' && p.accommodationType === selectedAccommodationTypeFilter).length
-                                      : allPlaces.filter(p => p.type === 'ubytovanie').length
-                              ),
-                              React.createElement('div', { className: 'flex justify-between items-center' },
-                                  React.createElement('p', { className: `text-2xl font-medium mt-1 leading-tight ${
+                                },
+                                React.createElement('div', {
+                                        className: 'flex items-start w-full'
+                                    },
+                                    React.createElement('div', {
+                                            className: 'w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center mr-3 mt-1'
+                                        },
+                                        React.createElement('i', {
+                                            className: 'fa-solid fa-bed text-gray-600 text-3xl'
+                                        })
+                                    ),
+                                    React.createElement('div', {
+                                            className: 'flex-1 text-left'
+                                        },
+                                        React.createElement('p', {
+                                                className: 'text-3xl font-bold text-gray-800 leading-tight'
+                                            },
+                                            selectedAccommodationTypeFilter ?
+                                            allPlaces.filter(p => p.type === 'ubytovanie' && p.accommodationType === selectedAccommodationTypeFilter).length :
+                                            allPlaces.filter(p => p.type === 'ubytovanie').length
+                                        ),
+                                        React.createElement('div', {
+                                                className: 'flex justify-between items-center'
+                                            },
+                                            React.createElement('p', {
+                                                    className: `text-2xl font-medium mt-1 leading-tight ${
                                       activeFilter === 'ubytovanie' ? 'text-gray-700' : 'text-gray-600'
-                                  }` }, 
-                                      selectedAccommodationTypeFilter 
-                                          ? `Ubytovanie (${getSelectedAccommodationTypeLabel()})`
-                                          : 'Ubytovanie'
-                                  ),
-                                  React.createElement('button', {
-                                      onClick: handleAccommodationArrowClick,
-                                      className: `ml-2 w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-200 transition-colors ${
+                                  }`
+                                                },
+                                                selectedAccommodationTypeFilter ?
+                                                `Ubytovanie (${getSelectedAccommodationTypeLabel()})` :
+                                                'Ubytovanie'
+                                            ),
+                                            React.createElement('button', {
+                                                    onClick: handleAccommodationArrowClick,
+                                                    className: `ml-2 w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-200 transition-colors ${
                                           activeFilter === 'ubytovanie' ? 'text-gray-700' : 'text-gray-600'
                                       }`
-                                  },
-                                      React.createElement('i', { 
-                                          className: `fas fa-chevron-down text-lg transition-transform ${showAccommodationTypesDropdown ? 'transform rotate-180' : ''}`
-                                      })
-                                  )
-                              )
-                          )
-                      )
-                  ),
-                  
-                  // Rozbaľovacie menu typov ubytovania (zobrazené iba keď je filter aktívny)
-                  showAccommodationTypesDropdown && React.createElement('div', {
-                      className: 'absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-50 max-h-60 overflow-y-auto'
-                  },
-                      // Položka "Všetky typy"
-                      React.createElement('button', {
-                          onClick: () => {
-                              handleSelectAllAccommodations();
-                              setShowAccommodationTypesDropdown(false);
-                          },
-                          className: `w-full px-4 py-3 text-left hover:bg-gray-50 flex justify-between items-center ${
+                                                },
+                                                React.createElement('i', {
+                                                    className: `fas fa-chevron-down text-lg transition-transform ${showAccommodationTypesDropdown ? 'transform rotate-180' : ''}`
+                                                })
+                                            )
+                                        )
+                                    )
+                                )
+                            ),
+                            showAccommodationTypesDropdown && React.createElement('div', {
+                                    className: 'absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-50 max-h-60 overflow-y-auto'
+                                },
+                                React.createElement('button', {
+                                        onClick: () => {
+                                            handleSelectAllAccommodations();
+                                            setShowAccommodationTypesDropdown(false);
+                                        },
+                                        className: `w-full px-4 py-3 text-left hover:bg-gray-50 flex justify-between items-center ${
                               !selectedAccommodationTypeFilter ? 'bg-gray-100' : ''
                           }`
-                      },
-                          React.createElement('span', { 
-                              className: `text-lg font-medium ${!selectedAccommodationTypeFilter ? 'text-gray-800' : 'text-gray-600'}`
-                          }, 'Všetky typy'),
-                          React.createElement('span', { className: 'text-gray-500 text-lg' },
-                              allPlaces.filter(p => p.type === 'ubytovanie').length
-                          )
-                      ),
-                      
-                      // Oddeľovač
-                      React.createElement('div', { className: 'border-t border-gray-200' }),
-                      
-                      // Typy ubytovania
-                      accommodationTypes.map((item, index) => {
-                          const count = getAccommodationCountByType(item.type);
-                          const isSelected = selectedAccommodationTypeFilter === item.type;
-                          return React.createElement('button', {
-                              key: index,
-                              onClick: () => {
-                                  handleSelectAccommodationTypeFilter(item.type);
-                                  setShowAccommodationTypesDropdown(false);
-                              },
-                              className: `w-full px-4 py-3 text-left hover:bg-gray-50 flex justify-between items-center ${
+                                    },
+                                    React.createElement('span', {
+                                        className: `text-lg font-medium ${!selectedAccommodationTypeFilter ? 'text-gray-800' : 'text-gray-600'}`
+                                    }, 'Všetky typy'),
+                                    React.createElement('span', {
+                                            className: 'text-gray-500 text-lg'
+                                        },
+                                        allPlaces.filter(p => p.type === 'ubytovanie').length
+                                    )
+                                ),
+                                React.createElement('div', {
+                                    className: 'border-t border-gray-200'
+                                }),
+                                accommodationTypes.map((item, index) => {
+                                    const count = getAccommodationCountByType(item.type);
+                                    const isSelected = selectedAccommodationTypeFilter === item.type;
+                                    return React.createElement('button', {
+                                            key: index,
+                                            onClick: () => {
+                                                handleSelectAccommodationTypeFilter(item.type);
+                                                setShowAccommodationTypesDropdown(false);
+                                            },
+                                            className: `w-full px-4 py-3 text-left hover:bg-gray-50 flex justify-between items-center ${
                                   isSelected ? 'bg-gray-100' : ''
                               }`
-                          },
-                              React.createElement('span', { 
-                                  className: `text-lg font-medium ${isSelected ? 'text-gray-800' : 'text-gray-600'}`
-                              }, item.type),
-                              React.createElement('span', { className: 'text-gray-500 text-base' },
-                                  count
-                              )
-                          );
-                      })
-                  )
-              ),
-              
-              // Stravovanie
-              React.createElement('button', {
-                onClick: () => { 
-                  setActiveFilter(activeFilter === 'stravovanie' ? null : 'stravovanie'); 
-                  setSelectedAccommodationTypeFilter(null); 
-                  setShowAccommodationTypesDropdown(false); 
-                  setSelectedPlace(null); 
-                  setPlaceHash(null); 
-                  window.goToDefaultView?.(); 
-                },
-                className: `p-3 rounded-lg border-2 transition-all duration-200 flex items-start shadow-sm h-18 ${
+                                        },
+                                        React.createElement('span', {
+                                            className: `text-lg font-medium ${isSelected ? 'text-gray-800' : 'text-gray-600'}`
+                                        }, item.type),
+                                        React.createElement('span', {
+                                                className: 'text-gray-500 text-base'
+                                            },
+                                            count
+                                        )
+                                    );
+                                })
+                            )
+                        ),
+                        React.createElement('button', {
+                                onClick: () => {
+                                    setActiveFilter(activeFilter === 'stravovanie' ? null : 'stravovanie');
+                                    setSelectedAccommodationTypeFilter(null);
+                                    setShowAccommodationTypesDropdown(false);
+                                    setSelectedPlace(null);
+                                    setPlaceHash(null);
+                                    window.goToDefaultView?.();
+                                },
+                                className: `p-3 rounded-lg border-2 transition-all duration-200 flex items-start shadow-sm h-18 ${
                   activeFilter === 'stravovanie'
                     ? 'bg-green-50 border-green-300 scale-105'
                     : 'bg-white border-gray-200 hover:bg-green-50 hover:border-green-200'
                 }`
-              },
-                React.createElement('div', { className: 'flex items-start w-full' },
-                  React.createElement('div', { className: 'w-16 h-16 rounded-full bg-green-100 flex items-center justify-center mr-3 mt-1' },
-                    React.createElement('i', { className: 'fa-solid fa-utensils text-green-600 text-3xl' })
-                  ),
-                  React.createElement('div', { className: 'flex-1 text-left' },
-                    React.createElement('p', { className: 'text-3xl font-bold text-gray-800 leading-tight' }, 
-                      allPlaces.filter(p => p.type === 'stravovanie').length
-                    ),
-                    React.createElement('p', { className: `text-2xl font-medium mt-1 leading-tight ${
+                            },
+                            React.createElement('div', {
+                                    className: 'flex items-start w-full'
+                                },
+                                React.createElement('div', {
+                                        className: 'w-16 h-16 rounded-full bg-green-100 flex items-center justify-center mr-3 mt-1'
+                                    },
+                                    React.createElement('i', {
+                                        className: 'fa-solid fa-utensils text-green-600 text-3xl'
+                                    })
+                                ),
+                                React.createElement('div', {
+                                        className: 'flex-1 text-left'
+                                    },
+                                    React.createElement('p', {
+                                            className: 'text-3xl font-bold text-gray-800 leading-tight'
+                                        },
+                                        allPlaces.filter(p => p.type === 'stravovanie').length
+                                    ),
+                                    React.createElement('p', {
+                                        className: `text-2xl font-medium mt-1 leading-tight ${
                       activeFilter === 'stravovanie' ? 'text-green-700' : 'text-gray-600'
-                    }` }, 'Stravovanie')
-                  )
-                )
-              ),
-              
-              // Zastávky
-              React.createElement('button', {
-                onClick: () => { 
-                  setActiveFilter(activeFilter === 'zastavka' ? null : 'zastavka'); 
-                  setSelectedAccommodationTypeFilter(null); 
-                  setShowAccommodationTypesDropdown(false); 
-                  setSelectedPlace(null); 
-                  setPlaceHash(null); 
-                  window.goToDefaultView?.(); 
-                },
-                className: `p-3 rounded-lg border-2 transition-all duration-200 flex items-start shadow-sm h-18 ${
+                    }`
+                                    }, 'Stravovanie')
+                                )
+                            )
+                        ),
+                        React.createElement('button', {
+                                onClick: () => {
+                                    setActiveFilter(activeFilter === 'zastavka' ? null : 'zastavka');
+                                    setSelectedAccommodationTypeFilter(null);
+                                    setShowAccommodationTypesDropdown(false);
+                                    setSelectedPlace(null);
+                                    setPlaceHash(null);
+                                    window.goToDefaultView?.();
+                                },
+                                className: `p-3 rounded-lg border-2 transition-all duration-200 flex items-start shadow-sm h-18 ${
                   activeFilter === 'zastavka'
                     ? 'bg-blue-50 border-blue-300 scale-105'
                     : 'bg-white border-gray-200 hover:bg-blue-50 hover:border-blue-200'
                 }`
-              },
-                React.createElement('div', { className: 'flex items-start w-full' },
-                  React.createElement('div', { className: 'w-16 h-16 rounded-full bg-blue-100 flex items-center justify-center mr-3 mt-1' },
-                    React.createElement('i', { className: 'fa-solid fa-bus text-blue-600 text-3xl' })
-                  ),
-                  React.createElement('div', { className: 'flex-1 text-left' },
-                    React.createElement('p', { className: 'text-3xl font-bold text-gray-800 leading-tight' }, 
-                      allPlaces.filter(p => p.type === 'zastavka').length
-                    ),
-                    React.createElement('p', { className: `text-2xl font-medium mt-1 leading-tight ${
+                            },
+                            React.createElement('div', {
+                                    className: 'flex items-start w-full'
+                                },
+                                React.createElement('div', {
+                                        className: 'w-16 h-16 rounded-full bg-blue-100 flex items-center justify-center mr-3 mt-1'
+                                    },
+                                    React.createElement('i', {
+                                        className: 'fa-solid fa-bus text-blue-600 text-3xl'
+                                    })
+                                ),
+                                React.createElement('div', {
+                                        className: 'flex-1 text-left'
+                                    },
+                                    React.createElement('p', {
+                                            className: 'text-3xl font-bold text-gray-800 leading-tight'
+                                        },
+                                        allPlaces.filter(p => p.type === 'zastavka').length
+                                    ),
+                                    React.createElement('p', {
+                                        className: `text-2xl font-medium mt-1 leading-tight ${
                       activeFilter === 'zastavka' ? 'text-blue-700' : 'text-gray-600'
-                    }` }, 'Zastávky')
-                  )
+                    }`
+                                    }, 'Zastávky')
+                                )
+                            )
+                        )
+                    )
                 )
-              )
-            )
-          )
-        ),
-
-        // ZMENENÉ: Main content s flex layoutom
-        React.createElement('div', { className: 'flex flex-col lg:flex-row gap-3 lg:gap-4' },
-          // Ľavá časť - Mapa a jej kontroly
-          React.createElement('div', { className: 'lg:w-3/4 relative' },
-            React.createElement('div', { className: 'relative' },
-              // Mapa
-              React.createElement('div', {
-                id: 'map',
-                ref: mapRef,
-                className: 'w-full rounded-xl shadow-inner border border-gray-200 h-[68vh] md:h-[68vh] min-h-[450px] z-0'
-              }),
-
-              // Detail vybraného miesta (sidebar)
-              selectedPlace && React.createElement(
-                'div',
-                {
-                  key: selectedPlace.id,
-                  className: `absolute top-0 right-0 z-[1100] w-full md:w-80 h-[68vh] md:h-[68vh] min-h-[450px]
-                              bg-white shadow-2xl rounded-xl border border-gray-200 overflow-hidden flex flex-col transition-all duration-300`
+            ),
+            React.createElement('div', {
+                    className: 'flex flex-col lg:flex-row gap-3 lg:gap-4'
                 },
-                React.createElement('div', { className: 'p-4 border-b border-gray-200 flex justify-between items-center bg-gray-50' },
-                  React.createElement('h3', { className: 'text-lg font-bold text-gray-800' }, 'Detail miesta'),
-                  React.createElement('button', {
-                    onClick: closeDetail,
-                    className: 'text-gray-500 hover:text-gray-800 text-2xl leading-none'
-                  }, '×')
-                ),
-                React.createElement('div', { className: 'p-5 flex-1 overflow-y-auto' },
-                  React.createElement('h4', { className: 'text-xl font-semibold mb-4' }, selectedPlace.name || '(bez názvu)'),
-                  React.createElement('p', { className: 'text-gray-600 mb-3' },
-                    React.createElement('strong', null, 'Typ: '),
-                    selectedPlace.type === 'ubytovanie' && selectedPlace.accommodationType ? `${typeLabels[selectedPlace.type]} (${selectedPlace.accommodationType})` : typeLabels[selectedPlace.type] || selectedPlace.type || '(nevyplnený)'
-                  ),
-                  (selectedPlace.capacity && (selectedPlace.type === 'ubytovanie' || selectedPlace.type === 'stravovanie')) &&
-                    React.createElement('p', { className: 'text-gray-600 mb-3 flex items-center gap-2' },
-                      React.createElement('strong', null,
-                        selectedPlace.type === 'ubytovanie' ? 'Počet lôžok:' : 'Kapacita:'
-                      ),
-                      selectedPlace.capacity
-                    ),
-                  
-                  // Cena ubytovania
-                  selectedPlace.pricePerNight && selectedPlace.type === 'ubytovanie' &&
-                    React.createElement('p', { className: 'text-gray-600 mb-3 flex items-center gap-2' },
-                      React.createElement('strong', null, 'Cena pre kluby: '),
-                      `${formatPrice(selectedPlace.pricePerNight)} €/os/noc`
-                    ),
-
-                    // Farby pre ubytovanie a stravovanie
-                    (selectedPlace.type === 'ubytovanie' || selectedPlace.type === 'stravovanie') && (
-                      React.createElement('div', { className: 'mb-3 flex items-center gap-3' },
-                        React.createElement('strong', { className: 'text-gray-700' }, 'Farba:'),
-                        React.createElement('div', { 
-                          className: 'px-4 py-2 rounded-lg text-sm font-medium shadow-sm',
-                          style: { 
-                            backgroundColor: selectedPlace.headerColor || '#1e40af',
-                            color: selectedPlace.headerTextColor || '#000000'
-                          }
-                        }, '')
-                      )
-                    ),
-                  
-                  // NOVÉ: Náklady
-                  selectedPlace.costPerNight && selectedPlace.type === 'ubytovanie' &&
-                    React.createElement('p', { className: 'text-gray-600 mb-3 flex items-center gap-2' },
-                      React.createElement('strong', null, 'Náklady: '),
-                      `${formatPrice(selectedPlace.costPerNight)} €/os/noc`
-                    ),
-                  
-                  // NOVÉ: Ceny stravovania
-                  selectedPlace.type === 'stravovanie' && (
-                    React.createElement('div', { className: 'mb-3' },
-                      React.createElement('strong', { className: 'block text-gray-700 mb-1' }, 'Ceny:'),
-                      selectedPlace.breakfastPrice != null && 
-                        React.createElement('p', { className: 'text-gray-600' }, `• Raňajky: ${formatPrice(selectedPlace.breakfastPrice)} €`),
-                      selectedPlace.lunchPrice != null && 
-                        React.createElement('p', { className: 'text-gray-600' }, `• Obed: ${formatPrice(selectedPlace.lunchPrice)} €`),
-                      selectedPlace.dinnerPrice != null && 
-                        React.createElement('p', { className: 'text-gray-600' }, `• Večera: ${formatPrice(selectedPlace.dinnerPrice)} €`),
-                      (selectedPlace.breakfastPrice == null && selectedPlace.lunchPrice == null && selectedPlace.dinnerPrice == null) &&
-                        React.createElement('p', { className: 'text-gray-500 italic' }, 'Ceny nie sú nastavené')
-                    )
-                  ),
-
-                  selectedPlace.type === 'sportova_hala' && selectedPlace.hallRentalPrices && Object.keys(selectedPlace.hallRentalPrices).length > 0 && (
-                      React.createElement('div', { className: 'mb-3' },
-                          React.createElement('strong', { className: 'block text-gray-700 mb-2' }, 'Ceny prenájmu haly (€/hodinu):'),
-                          React.createElement('div', { className: 'space-y-1 pl-2' },
-                              Object.entries(selectedPlace.hallRentalPrices)
-                                  .sort(([a], [b]) => a.localeCompare(b))
-                                  .map(([date, price]) => 
-                                      React.createElement('p', { key: date, className: 'text-gray-600 text-sm' },
-                                          `${formatDateForDisplay(date)}: ${formatPrice(price)} €/hodinu`
-                                      )
-                                  )
-                          )
-                      )
-                  ),
-                  
-                  React.createElement('p', { className: 'text-gray-600 mb-3' },
-                    React.createElement('strong', null, 'Súradnice: '),
-                    tempLocation
-                      ? `${tempLocation.lat.toFixed(6)}, ${tempLocation.lng.toFixed(6)} (dočasné)`
-                      : `${selectedPlace.lat.toFixed(6)}, ${selectedPlace.lng.toFixed(6)}`
-                  ),
-                  
-                  selectedPlace.note && React.createElement('div', { className: 'mb-3' },
-                    React.createElement('strong', { className: 'block text-gray-700 mb-1' }, 'Poznámka:'),
-                    React.createElement('p', { className: 'text-gray-600 whitespace-pre-line' },  
-                      selectedPlace.note
-                    )
-                  ),
-                ),
-                React.createElement('div', { className: 'p-4 border-t border-gray-200 bg-gray-50 space-y-3' },
-                  React.createElement('button', {
-                    onClick: () => {
-                      if (selectedPlace?.lat && selectedPlace?.lng) {
-                        const url = `https://www.google.com/maps/dir/?api=1&destination=${selectedPlace.lat},${selectedPlace.lng}`;
-                        window.open(url, '_blank', 'noopener,noreferrer');
-                      } else {
-                        window.showGlobalNotification('Poloha miesta nie je dostupná', 'error');
-                      }
+                React.createElement('div', {
+                        className: 'lg:w-3/4 relative'
                     },
-                    className: 'w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition flex items-center justify-center gap-2'
-                  },
-                    React.createElement('i', { className: 'fa-solid fa-directions text-lg' }),
-                    'Navigovať'
-                  ),
-                  React.createElement('button', {
-                      onClick: () => {
-                          setIsEditingNameAndType(true);
-                          setEditName(selectedPlace.name || '');
-                          setEditType(selectedPlace.type || '');
-                          setEditCapacity(selectedPlace.capacity != null ? String(selectedPlace.capacity) : '');
-                          setEditAccommodationType(selectedPlace.accommodationType || '');
-                          setEditPricePerNight(selectedPlace.pricePerNight != null ? String(selectedPlace.pricePerNight) : '');
-                          setEditCostPerNight(selectedPlace.costPerNight != null ? String(selectedPlace.costPerNight) : '');
-                          setEditBreakfastPrice(selectedPlace.breakfastPrice != null ? String(selectedPlace.breakfastPrice) : '');
-                          setEditLunchPrice(selectedPlace.lunchPrice != null ? String(selectedPlace.lunchPrice) : '');
-                          setEditDinnerPrice(selectedPlace.dinnerPrice != null ? String(selectedPlace.dinnerPrice) : '');
-                          setEditNote(selectedPlace.note || '');
-                          setEditHeaderColor(selectedPlace.headerColor || '#1e40af');
-                          setEditHeaderTextColor(selectedPlace.headerTextColor || '#000000');
-        
-                          // Naplnenie cien prenájmu haly pre editáciu
-                          if (selectedPlace.type === 'sportova_hala') {
-                              const prices = {};
-                              tournamentDates.days.forEach(date => {
-                                  prices[date] = selectedPlace.hallRentalPrices?.[date]?.toString() || '';
-                              });
-                              setEditHallRentalPrices(prices);
-                          } else {
-                              setEditHallRentalPrices({});
-                          }
-                      },
-                      className: 'w-full py-3 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg transition'
-                  },
-                      (() => {
-                          if (selectedPlace?.type === 'ubytovanie') {
-                              return isPlaceAssigned 
-                                  ? 'Upraviť názov/kapacitu/cenu/farbu/poznámku'
-                                  : 'Upraviť názov/typ/kapacitu/cenu/farbu/poznámku';
-                          } else if (selectedPlace?.type === 'stravovanie') {
-                              return isCateringPlaceAssigned
-                                  ? 'Upraviť názov/kapacitu/cenu/farbu/poznámku'
-                                  : 'Upraviť názov/typ/kapacitu/cenu/farbu/poznámku';
-                          } else if (selectedPlace?.type === 'sportova_hala') {
-                              return isSportHallAssigned
-                                  ? 'Upraviť názov, cenu, poznámku'
-                                  : 'Upraviť názov/typ/cenu/poznámku';
-                          } else if (selectedPlace?.type === 'zastavka') {
-                              return isStopAssigned
-                                  ? 'Upraviť poznámku'
-                                  : 'Upraviť názov/typ/poznámku';
-                          } else {
-                              return 'Upraviť názov/typ/poznámku';
-                          }
-                      })()
-                  ),
-                  isEditingLocation
-                    ? React.createElement('div', { className: 'flex gap-2' },
-                        React.createElement('button', {
-                          onClick: handleSaveNewLocation,
-                          className: 'flex-1 py-3 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg transition'
-                        }, 'Uložiť novú polohu'),
-                        React.createElement('button', {
-                          onClick: handleCancelEditLocation,
-                          className: 'flex-1 py-3 bg-gray-500 hover:bg-gray-600 text-white font-medium rounded-lg transition'
-                        }, 'Zrušiť')
-                      )
-                    : React.createElement('button', {
-                        onClick: () => {
-                          setIsEditingLocation(true);
-                          setTempLocation({ lat: selectedPlace.lat, lng: selectedPlace.lng });
-                          if (leafletMap.current) {
-                            editMarkerRef.current = L.marker([selectedPlace.lat, selectedPlace.lng], {
-                              draggable: true,
-                              icon: L.divIcon({
-                                className: 'editing-marker',
-                                html: '<div style="background:red;width:20px;height:20px;border-radius:50%;border:3px solid white;"></div>'
-                              })
-                            }).addTo(leafletMap.current);
-                            editMarkerRef.current.on('dragend', e => {
-                              const pos = e.target.getLatLng();
-                              setTempLocation({ lat: pos.lat, lng: pos.lng });
-                            });
-                            const clickHandler = e => {
-                              setTempLocation({ lat: e.latlng.lat, lng: e.latlng.lng });
-                              if (editMarkerRef.current) editMarkerRef.current.setLatLng(e.latlng);
-                            };
-                            leafletMap.current.on('click', clickHandler);
-                            editMarkerRef.current._clickHandler = clickHandler;
-                          }
+                    React.createElement('div', {
+                            className: 'relative'
                         },
-                        className: 'w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg transition'
-                      }, 'Upraviť polohu'),
-                      (() => {
-                         const isDeleteBlocked =
-                             (selectedPlace?.type === 'ubytovanie' && isPlaceAssigned) ||
-                             (selectedPlace?.type === 'sportova_hala' && isSportHallAssigned) ||
-                             (selectedPlace?.type === 'stravovanie' && isCateringPlaceAssigned) ||
-                             (selectedPlace?.type === 'zastavka' && isStopAssigned);
-
-                         let deleteTitle = 'Odstrániť miesto';
-                         if (selectedPlace?.type === 'ubytovanie' && isPlaceAssigned) {
-                             deleteTitle = 'Miesto nie je možné odstrániť (priradené tímy)';
-                         } else if (selectedPlace?.type === 'sportova_hala' && isSportHallAssigned) {
-                             deleteTitle = 'Halu nie je možné odstrániť (priradené zápasy)';
-                         } else if (selectedPlace?.type === 'stravovanie' && isCateringPlaceAssigned) {
-                             deleteTitle = 'Miesto nie je možné odstrániť (priradené tímy)';
-                         } else if (selectedPlace?.type === 'zastavka' && isStopAssigned) {
-                             deleteTitle = 'Zastávku nie je možné odstrániť (priradená v trase autobusu)';
-                         }
-
-                         return React.createElement('button', {
-                             onClick: isDeleteBlocked ? null : handleDeletePlace,
-                             disabled: isDeleteBlocked,
-                             className: `w-full py-3 font-medium rounded-lg transition flex items-center justify-center gap-2
+                        React.createElement('div', {
+                            id: 'map',
+                            ref: mapRef,
+                            className: 'w-full rounded-xl shadow-inner border border-gray-200 h-[68vh] md:h-[68vh] min-h-[450px] z-0'
+                        }),
+                        selectedPlace && React.createElement(
+                            'div', {
+                                key: selectedPlace.id,
+                                className: `absolute top-0 right-0 z-[1100] w-full md:w-80 h-[68vh] md:h-[68vh] min-h-[450px]
+                              bg-white shadow-2xl rounded-xl border border-gray-200 overflow-hidden flex flex-col transition-all duration-300`
+                            },
+                            React.createElement('div', {
+                                    className: 'p-4 border-b border-gray-200 flex justify-between items-center bg-gray-50'
+                                },
+                                React.createElement('h3', {
+                                    className: 'text-lg font-bold text-gray-800'
+                                }, 'Detail miesta'),
+                                React.createElement('button', {
+                                    onClick: closeDetail,
+                                    className: 'text-gray-500 hover:text-gray-800 text-2xl leading-none'
+                                }, '×')
+                            ),
+                            React.createElement('div', {
+                                    className: 'p-5 flex-1 overflow-y-auto'
+                                },
+                                React.createElement('h4', {
+                                    className: 'text-xl font-semibold mb-4'
+                                }, selectedPlace.name || '(bez názvu)'),
+                                React.createElement('p', {
+                                        className: 'text-gray-600 mb-3'
+                                    },
+                                    React.createElement('strong', null, 'Typ: '),
+                                    selectedPlace.type === 'ubytovanie' && selectedPlace.accommodationType ? `${typeLabels[selectedPlace.type]} (${selectedPlace.accommodationType})` : typeLabels[selectedPlace.type] || selectedPlace.type || '(nevyplnený)'
+                                ),
+                                (selectedPlace.capacity && (selectedPlace.type === 'ubytovanie' || selectedPlace.type === 'stravovanie')) &&
+                                React.createElement('p', {
+                                        className: 'text-gray-600 mb-3 flex items-center gap-2'
+                                    },
+                                    React.createElement('strong', null,
+                                        selectedPlace.type === 'ubytovanie' ? 'Počet lôžok:' : 'Kapacita:'
+                                    ),
+                                    selectedPlace.capacity
+                                ),
+                                selectedPlace.pricePerNight && selectedPlace.type === 'ubytovanie' &&
+                                React.createElement('p', {
+                                        className: 'text-gray-600 mb-3 flex items-center gap-2'
+                                    },
+                                    React.createElement('strong', null, 'Cena pre kluby: '),
+                                    `${formatPrice(selectedPlace.pricePerNight)} €/os/noc`
+                                ),
+                                (selectedPlace.type === 'ubytovanie' || selectedPlace.type === 'stravovanie') && (
+                                    React.createElement('div', {
+                                            className: 'mb-3 flex items-center gap-3'
+                                        },
+                                        React.createElement('strong', {
+                                            className: 'text-gray-700'
+                                        }, 'Farba:'),
+                                        React.createElement('div', {
+                                            className: 'px-4 py-2 rounded-lg text-sm font-medium shadow-sm',
+                                            style: {
+                                                backgroundColor: selectedPlace.headerColor || '#1e40af',
+                                                color: selectedPlace.headerTextColor || '#000000'
+                                            }
+                                        }, '')
+                                    )
+                                ),
+                                selectedPlace.costPerNight && selectedPlace.type === 'ubytovanie' &&
+                                React.createElement('p', {
+                                        className: 'text-gray-600 mb-3 flex items-center gap-2'
+                                    },
+                                    React.createElement('strong', null, 'Náklady: '),
+                                    `${formatPrice(selectedPlace.costPerNight)} €/os/noc`
+                                ),
+                                selectedPlace.type === 'stravovanie' && (
+                                    React.createElement('div', {
+                                            className: 'mb-3'
+                                        },
+                                        React.createElement('strong', {
+                                            className: 'block text-gray-700 mb-1'
+                                        }, 'Ceny:'),
+                                        selectedPlace.breakfastPrice != null &&
+                                        React.createElement('p', {
+                                            className: 'text-gray-600'
+                                        }, `• Raňajky: ${formatPrice(selectedPlace.breakfastPrice)} €`),
+                                        selectedPlace.lunchPrice != null &&
+                                        React.createElement('p', {
+                                            className: 'text-gray-600'
+                                        }, `• Obed: ${formatPrice(selectedPlace.lunchPrice)} €`),
+                                        selectedPlace.dinnerPrice != null &&
+                                        React.createElement('p', {
+                                            className: 'text-gray-600'
+                                        }, `• Večera: ${formatPrice(selectedPlace.dinnerPrice)} €`),
+                                        (selectedPlace.breakfastPrice == null && selectedPlace.lunchPrice == null && selectedPlace.dinnerPrice == null) &&
+                                        React.createElement('p', {
+                                            className: 'text-gray-500 italic'
+                                        }, 'Ceny nie sú nastavené')
+                                    )
+                                ),
+                                selectedPlace.type === 'sportova_hala' && selectedPlace.hallRentalPrices && Object.keys(selectedPlace.hallRentalPrices).length > 0 && (
+                                    React.createElement('div', {
+                                            className: 'mb-3'
+                                        },
+                                        React.createElement('strong', {
+                                            className: 'block text-gray-700 mb-2'
+                                        }, 'Ceny prenájmu haly (€/hodinu):'),
+                                        React.createElement('div', {
+                                                className: 'space-y-1 pl-2'
+                                            },
+                                            Object.entries(selectedPlace.hallRentalPrices)
+                                            .sort(([a], [b]) => a.localeCompare(b))
+                                            .map(([date, price]) =>
+                                                React.createElement('p', {
+                                                        key: date,
+                                                        className: 'text-gray-600 text-sm'
+                                                    },
+                                                    `${formatDateForDisplay(date)}: ${formatPrice(price)} €/hodinu`
+                                                )
+                                            )
+                                        )
+                                    )
+                                ),
+                                React.createElement('p', {
+                                        className: 'text-gray-600 mb-3'
+                                    },
+                                    React.createElement('strong', null, 'Súradnice: '),
+                                    tempLocation ?
+                                    `${tempLocation.lat.toFixed(6)}, ${tempLocation.lng.toFixed(6)} (dočasné)` :
+                                    `${selectedPlace.lat.toFixed(6)}, ${selectedPlace.lng.toFixed(6)}`
+                                ),
+                                selectedPlace.note && React.createElement('div', {
+                                        className: 'mb-3'
+                                    },
+                                    React.createElement('strong', {
+                                        className: 'block text-gray-700 mb-1'
+                                    }, 'Poznámka:'),
+                                    React.createElement('p', {
+                                            className: 'text-gray-600 whitespace-pre-line'
+                                        },
+                                        selectedPlace.note
+                                    )
+                                ),
+                            ),
+                            React.createElement('div', {
+                                    className: 'p-4 border-t border-gray-200 bg-gray-50 space-y-3'
+                                },
+                                React.createElement('button', {
+                                        onClick: () => {
+                                            if (selectedPlace?.lat && selectedPlace?.lng) {
+                                                const url = `https://www.google.com/maps/dir/?api=1&destination=${selectedPlace.lat},${selectedPlace.lng}`;
+                                                window.open(url, '_blank', 'noopener,noreferrer');
+                                            } else {
+                                                window.showGlobalNotification('Poloha miesta nie je dostupná', 'error');
+                                            }
+                                        },
+                                        className: 'w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition flex items-center justify-center gap-2'
+                                    },
+                                    React.createElement('i', {
+                                        className: 'fa-solid fa-directions text-lg'
+                                    }),
+                                    'Navigovať'
+                                ),
+                                React.createElement('button', {
+                                        onClick: () => {
+                                            setIsEditingNameAndType(true);
+                                            setEditName(selectedPlace.name || '');
+                                            setEditType(selectedPlace.type || '');
+                                            setEditCapacity(selectedPlace.capacity != null ? String(selectedPlace.capacity) : '');
+                                            setEditAccommodationType(selectedPlace.accommodationType || '');
+                                            setEditPricePerNight(selectedPlace.pricePerNight != null ? String(selectedPlace.pricePerNight) : '');
+                                            setEditCostPerNight(selectedPlace.costPerNight != null ? String(selectedPlace.costPerNight) : '');
+                                            setEditBreakfastPrice(selectedPlace.breakfastPrice != null ? String(selectedPlace.breakfastPrice) : '');
+                                            setEditLunchPrice(selectedPlace.lunchPrice != null ? String(selectedPlace.lunchPrice) : '');
+                                            setEditDinnerPrice(selectedPlace.dinnerPrice != null ? String(selectedPlace.dinnerPrice) : '');
+                                            setEditNote(selectedPlace.note || '');
+                                            setEditHeaderColor(selectedPlace.headerColor || '#1e40af');
+                                            setEditHeaderTextColor(selectedPlace.headerTextColor || '#000000');
+                                            if (selectedPlace.type === 'sportova_hala') {
+                                                const prices = {};
+                                                tournamentDates.days.forEach(date => {
+                                                    prices[date] = selectedPlace.hallRentalPrices?.[date]?.toString() || '';
+                                                });
+                                                setEditHallRentalPrices(prices);
+                                            } else {
+                                                setEditHallRentalPrices({});
+                                            }
+                                        },
+                                        className: 'w-full py-3 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg transition'
+                                    },
+                                    (() => {
+                                        if (selectedPlace?.type === 'ubytovanie') {
+                                            return isPlaceAssigned ?
+                                                'Upraviť názov/kapacitu/cenu/farbu/poznámku' :
+                                                'Upraviť názov/typ/kapacitu/cenu/farbu/poznámku';
+                                        } else if (selectedPlace?.type === 'stravovanie') {
+                                            return isCateringPlaceAssigned ?
+                                                'Upraviť názov/kapacitu/cenu/farbu/poznámku' :
+                                                'Upraviť názov/typ/kapacitu/cenu/farbu/poznámku';
+                                        } else if (selectedPlace?.type === 'sportova_hala') {
+                                            return isSportHallAssigned ?
+                                                'Upraviť názov, cenu, poznámku' :
+                                                'Upraviť názov/typ/cenu/poznámku';
+                                        } else if (selectedPlace?.type === 'zastavka') {
+                                            return isStopAssigned ?
+                                                'Upraviť poznámku' :
+                                                'Upraviť názov/typ/poznámku';
+                                        } else {
+                                            return 'Upraviť názov/typ/poznámku';
+                                        }
+                                    })()
+                                ),
+                                isEditingLocation ?
+                                React.createElement('div', {
+                                        className: 'flex gap-2'
+                                    },
+                                    React.createElement('button', {
+                                        onClick: handleSaveNewLocation,
+                                        className: 'flex-1 py-3 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg transition'
+                                    }, 'Uložiť novú polohu'),
+                                    React.createElement('button', {
+                                        onClick: handleCancelEditLocation,
+                                        className: 'flex-1 py-3 bg-gray-500 hover:bg-gray-600 text-white font-medium rounded-lg transition'
+                                    }, 'Zrušiť')
+                                ) :
+                                React.createElement('button', {
+                                    onClick: () => {
+                                        setIsEditingLocation(true);
+                                        setTempLocation({
+                                            lat: selectedPlace.lat,
+                                            lng: selectedPlace.lng
+                                        });
+                                        if (leafletMap.current) {
+                                            editMarkerRef.current = L.marker([selectedPlace.lat, selectedPlace.lng], {
+                                                draggable: true,
+                                                icon: L.divIcon({
+                                                    className: 'editing-marker',
+                                                    html: '<div style="background:red;width:20px;height:20px;border-radius:50%;border:3px solid white;"></div>'
+                                                })
+                                            }).addTo(leafletMap.current);
+                                            editMarkerRef.current.on('dragend', e => {
+                                                const pos = e.target.getLatLng();
+                                                setTempLocation({
+                                                    lat: pos.lat,
+                                                    lng: pos.lng
+                                                });
+                                            });
+                                            const clickHandler = e => {
+                                                setTempLocation({
+                                                    lat: e.latlng.lat,
+                                                    lng: e.latlng.lng
+                                                });
+                                                if (editMarkerRef.current) editMarkerRef.current.setLatLng(e.latlng);
+                                            };
+                                            leafletMap.current.on('click', clickHandler);
+                                            editMarkerRef.current._clickHandler = clickHandler;
+                                        }
+                                    },
+                                    className: 'w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg transition'
+                                }, 'Upraviť polohu'),
+                                (() => {
+                                    const isDeleteBlocked =
+                                        (selectedPlace?.type === 'ubytovanie' && isPlaceAssigned) ||
+                                        (selectedPlace?.type === 'sportova_hala' && isSportHallAssigned) ||
+                                        (selectedPlace?.type === 'stravovanie' && isCateringPlaceAssigned) ||
+                                        (selectedPlace?.type === 'zastavka' && isStopAssigned);
+                                    let deleteTitle = 'Odstrániť miesto';
+                                    if (selectedPlace?.type === 'ubytovanie' && isPlaceAssigned) {
+                                        deleteTitle = 'Miesto nie je možné odstrániť (priradené tímy)';
+                                    } else if (selectedPlace?.type === 'sportova_hala' && isSportHallAssigned) {
+                                        deleteTitle = 'Halu nie je možné odstrániť (priradené zápasy)';
+                                    } else if (selectedPlace?.type === 'stravovanie' && isCateringPlaceAssigned) {
+                                        deleteTitle = 'Miesto nie je možné odstrániť (priradené tímy)';
+                                    } else if (selectedPlace?.type === 'zastavka' && isStopAssigned) {
+                                        deleteTitle = 'Zastávku nie je možné odstrániť (priradená v trase autobusu)';
+                                    }
+                                    return React.createElement('button', {
+                                            onClick: isDeleteBlocked ? null : handleDeletePlace,
+                                            disabled: isDeleteBlocked,
+                                            className: `w-full py-3 font-medium rounded-lg transition flex items-center justify-center gap-2
                                  ${isDeleteBlocked
                                      ? 'bg-white text-red-600 border-2 border-red-600 opacity-100 hover:cursor-not-allowed'
                                      : 'bg-red-600 hover:bg-red-700 text-white'
                                  }`,
-                             title: deleteTitle
-                         },
-                             React.createElement('i', { className: 'fa-solid fa-trash-alt mr-2' }),
-                             'Odstrániť miesto'
-                         );
-                     })(),
-                )
-              ),
-            ),
-          ),
-          
-          // Pravá časť - ZOZNAM MIEST (teraz už bez štatistík)
-          React.createElement('div', { className: 'lg:w-1/4' },
-            React.createElement('div', { className: 'bg-gray-50 rounded-xl p-6 shadow-inner h-full flex flex-col' },
-              
-              // ZOZNAM MIEST
-              React.createElement('div', { className: 'flex-1' },
-                React.createElement('h3', { className: 'text-2xl font-bold mb-4 text-gray-800 border-b pb-3' }, 
-                  React.createElement('i', { className: 'fa-solid fa-list mr-3' }),
-                  'Zoznam miest',
-                  React.createElement('span', { className: 'ml-3 text-lg font-normal text-gray-600' }, 
-                    `(${allPlaces.length} ${allPlaces.length === 1 ? 'miesto' : allPlaces.length < 5 ? 'miesta' : 'miest'})`
-                  )
+                                            title: deleteTitle
+                                        },
+                                        React.createElement('i', {
+                                            className: 'fa-solid fa-trash-alt mr-2'
+                                        }),
+                                        'Odstrániť miesto'
+                                    );
+                                })(),
+                            )
+                        ),
+                    ),
                 ),
-                
-                allPlaces.length === 0 ? 
-                  React.createElement('div', { className: 'text-center py-8 text-gray-500' },
-                    React.createElement('i', { className: 'fa-solid fa-map-pin text-4xl mb-3 opacity-50' }),
-                    React.createElement('p', null, 'Žiadne miesta na zobrazenie')
-                  ) :
-                  React.createElement('div', { 
-                    ref: placesListRef,
-                    className: 'overflow-y-auto h-[60vh] md:h-[60vh] min-h-[300px] pr-2'
-                  },
-                    // Filtrovanie miest podľa aktívneho filtra a typu ubytovania
-                    (() => {
-                      let filtered = allPlaces;
-                      
-                      if (activeFilter) {
-                        filtered = filtered.filter(p => p.type === activeFilter);
-                        
-                        // Ak je aktívny filter ubytovanie a máme vybratý konkrétny typ
-                        if (activeFilter === 'ubytovanie' && selectedAccommodationTypeFilter) {
-                          filtered = filtered.filter(p => p.accommodationType === selectedAccommodationTypeFilter);
-                        }
-                      }
-                      
-                      return filtered
-                        .sort((a, b) => a.name.localeCompare(b.name))
-                        .map(place => {
-                          const typeConfig = typeIcons[place.type] || { icon: 'fa-map-pin', color: '#6b7280' };
-                          return React.createElement('div', { 
-                            key: place.id, 
-                            'data-place-id': place.id,
-                            className: `mb-3 rounded-lg border shadow-sm hover:shadow-md transition-all cursor-pointer overflow-hidden ${
+                React.createElement('div', {
+                        className: 'lg:w-1/4'
+                    },
+                    React.createElement('div', {
+                            className: 'bg-gray-50 rounded-xl p-6 shadow-inner h-full flex flex-col'
+                        },
+                        React.createElement('div', {
+                                className: 'flex-1'
+                            },
+                            React.createElement('h3', {
+                                    className: 'text-2xl font-bold mb-4 text-gray-800 border-b pb-3'
+                                },
+                                React.createElement('i', {
+                                    className: 'fa-solid fa-list mr-3'
+                                }),
+                                'Zoznam miest',
+                                React.createElement('span', {
+                                        className: 'ml-3 text-lg font-normal text-gray-600'
+                                    },
+                                    `(${allPlaces.length} ${allPlaces.length === 1 ? 'miesto' : allPlaces.length < 5 ? 'miesta' : 'miest'})`
+                                )
+                            ),
+                            allPlaces.length === 0 ?
+                            React.createElement('div', {
+                                    className: 'text-center py-8 text-gray-500'
+                                },
+                                React.createElement('i', {
+                                    className: 'fa-solid fa-map-pin text-4xl mb-3 opacity-50'
+                                }),
+                                React.createElement('p', null, 'Žiadne miesta na zobrazenie')
+                            ) :
+                            React.createElement('div', {
+                                    ref: placesListRef,
+                                    className: 'overflow-y-auto h-[60vh] md:h-[60vh] min-h-[300px] pr-2'
+                                },
+                                (() => {
+                                    let filtered = allPlaces;
+                                    if (activeFilter) {
+                                        filtered = filtered.filter(p => p.type === activeFilter);
+                                        if (activeFilter === 'ubytovanie' && selectedAccommodationTypeFilter) {
+                                            filtered = filtered.filter(p => p.accommodationType === selectedAccommodationTypeFilter);
+                                        }
+                                    }
+                                    return filtered
+                                        .sort((a, b) => a.name.localeCompare(b.name))
+                                        .map(place => {
+                                            const typeConfig = typeIcons[place.type] || {
+                                                icon: 'fa-map-pin',
+                                                color: '#6b7280'
+                                            };
+                                            return React.createElement('div', {
+                                                    key: place.id,
+                                                    'data-place-id': place.id,
+                                                    className: `mb-3 rounded-lg border shadow-sm hover:shadow-md transition-all cursor-pointer overflow-hidden ${
                               selectedPlace?.id === place.id 
                                 ? 'ring-2 ring-blue-400 border-blue-400' 
                                 : 'border-gray-200'
                             }`,
-                            onClick: () => handlePlaceClick(place)
-                          },
-                            // JEDNOTNÁ HLAVIČKA PRE VŠETKY TYPY MIEST (vrátane ubytovania)
-                            React.createElement('div', { className: 'p-4' },
-                              React.createElement('div', { className: 'flex justify-between items-start' },
-                                React.createElement('div', null,
-                                  React.createElement('div', { className: 'flex items-center mb-2' },
-                                    React.createElement('div', { 
-                                      className: 'w-8 h-8 rounded-full flex items-center justify-center mr-3',
-                                      style: { 
-                                        backgroundColor: (typeIcons[place.type]?.color || '#6b7280') + '20',
-                                        color: typeIcons[place.type]?.color || '#6b7280',
-                                        border: `2px solid ${typeIcons[place.type]?.color || '#6b7280'}`
-                                      }
-                                    },
-                                      React.createElement('i', { className: `fa-solid ${typeIcons[place.type]?.icon || 'fa-map-pin'} text-sm` })
-                                    ),
-                                    React.createElement('div', null,
-                                      React.createElement('h4', { className: 'font-bold text-gray-800' }, place.name),
-                                      React.createElement('span', { 
-                                        className: 'text-xs px-2 py-1 rounded-full font-medium',
-                                        style: { 
-                                          backgroundColor: (typeIcons[place.type]?.color || '#6b7280') + '20',
-                                          color: typeIcons[place.type]?.color || '#6b7280'
-                                        }
-                                      },
-                                        place.type === 'ubytovanie' && place.accommodationType 
-                                          ? `${typeLabels[place.type]} (${place.accommodationType})` 
-                                          : typeLabels[place.type] || place.type
-                                      )
-                                    )
-                                  )
-                                )
-                              )
-                            ),
-                            
-                            // Obsah karty (kapacity, ceny, atď.)
-                            React.createElement('div', { className: 'px-4 pb-4' },
-                              React.createElement('div', { className: "text-sm text-gray-600 space-y-1" },
-                                place.capacity && (place.type === 'ubytovanie' || place.type === 'stravovanie') &&
-                                  React.createElement('div', null,
-                                    React.createElement('span', { className: 'font-medium' }, place.type === 'ubytovanie' ? 'Lôžok: ' : 'Kapacita: '),
-                                    place.capacity
-                                  ),
-                                
-                                place.type === 'ubytovanie' && place.pricePerNight &&
-                                  React.createElement('div', null,
-                                    React.createElement('span', { className: 'font-medium' }, 'Cena pre kluby: '),
-                                    `${formatPrice(place.pricePerNight)} €/os/noc`
-                                  ),
-                                
-                                place.type === 'ubytovanie' && place.costPerNight &&
-                                  React.createElement('div', null,
-                                    React.createElement('span', { className: 'font-medium' }, 'Náklady: '),
-                                    `${formatPrice(place.costPerNight)} €/os/noc`
-                                  ),
-                                
-                                place.type === 'stravovanie' && (
-                                  React.createElement('div', null,
-                                    React.createElement('span', { className: 'font-medium' }, 'Ceny: '),
-                                    (place.breakfastPrice || place.lunchPrice || place.dinnerPrice) ?
-                                      React.createElement('span', null,
-                                        place.breakfastPrice ? `Raňajky: ${formatPrice(place.breakfastPrice)}€ ` : '',
-                                        place.lunchPrice ? `Obed: ${formatPrice(place.lunchPrice)}€ ` : '',
-                                        place.dinnerPrice ? `Večera: ${formatPrice(place.dinnerPrice)}€` : ''
-                                      ) :
-                                      React.createElement('span', { className: 'text-gray-400' }, '–')
-                                  )
-                                )
-                              )
+                                                    onClick: () => handlePlaceClick(place)
+                                                },
+                                                React.createElement('div', {
+                                                        className: 'p-4'
+                                                    },
+                                                    React.createElement('div', {
+                                                            className: 'flex justify-between items-start'
+                                                        },
+                                                        React.createElement('div', null,
+                                                            React.createElement('div', {
+                                                                    className: 'flex items-center mb-2'
+                                                                },
+                                                                React.createElement('div', {
+                                                                        className: 'w-8 h-8 rounded-full flex items-center justify-center mr-3',
+                                                                        style: {
+                                                                            backgroundColor: (typeIcons[place.type]?.color || '#6b7280') + '20',
+                                                                            color: typeIcons[place.type]?.color || '#6b7280',
+                                                                            border: `2px solid ${typeIcons[place.type]?.color || '#6b7280'}`
+                                                                        }
+                                                                    },
+                                                                    React.createElement('i', {
+                                                                        className: `fa-solid ${typeIcons[place.type]?.icon || 'fa-map-pin'} text-sm`
+                                                                    })
+                                                                ),
+                                                                React.createElement('div', null,
+                                                                    React.createElement('h4', {
+                                                                        className: 'font-bold text-gray-800'
+                                                                    }, place.name),
+                                                                    React.createElement('span', {
+                                                                            className: 'text-xs px-2 py-1 rounded-full font-medium',
+                                                                            style: {
+                                                                                backgroundColor: (typeIcons[place.type]?.color || '#6b7280') + '20',
+                                                                                color: typeIcons[place.type]?.color || '#6b7280'
+                                                                            }
+                                                                        },
+                                                                        place.type === 'ubytovanie' && place.accommodationType ?
+                                                                        `${typeLabels[place.type]} (${place.accommodationType})` :
+                                                                        typeLabels[place.type] || place.type
+                                                                    )
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                ),
+                                                React.createElement('div', {
+                                                        className: 'px-4 pb-4'
+                                                    },
+                                                    React.createElement('div', {
+                                                            className: "text-sm text-gray-600 space-y-1"
+                                                        },
+                                                        place.capacity && (place.type === 'ubytovanie' || place.type === 'stravovanie') &&
+                                                        React.createElement('div', null,
+                                                            React.createElement('span', {
+                                                                className: 'font-medium'
+                                                            }, place.type === 'ubytovanie' ? 'Lôžok: ' : 'Kapacita: '),
+                                                            place.capacity
+                                                        ),
+                                                        place.type === 'ubytovanie' && place.pricePerNight &&
+                                                        React.createElement('div', null,
+                                                            React.createElement('span', {
+                                                                className: 'font-medium'
+                                                            }, 'Cena pre kluby: '),
+                                                            `${formatPrice(place.pricePerNight)} €/os/noc`
+                                                        ),
+                                                        place.type === 'ubytovanie' && place.costPerNight &&
+                                                        React.createElement('div', null,
+                                                            React.createElement('span', {
+                                                                className: 'font-medium'
+                                                            }, 'Náklady: '),
+                                                            `${formatPrice(place.costPerNight)} €/os/noc`
+                                                        ),
+                                                        place.type === 'stravovanie' && (
+                                                            React.createElement('div', null,
+                                                                React.createElement('span', {
+                                                                    className: 'font-medium'
+                                                                }, 'Ceny: '),
+                                                                (place.breakfastPrice || place.lunchPrice || place.dinnerPrice) ?
+                                                                React.createElement('span', null,
+                                                                    place.breakfastPrice ? `Raňajky: ${formatPrice(place.breakfastPrice)}€ ` : '',
+                                                                    place.lunchPrice ? `Obed: ${formatPrice(place.lunchPrice)}€ ` : '',
+                                                                    place.dinnerPrice ? `Večera: ${formatPrice(place.dinnerPrice)}€` : ''
+                                                                ) :
+                                                                React.createElement('span', {
+                                                                    className: 'text-gray-400'
+                                                                }, '–')
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            );
+                                        });
+                                })()
                             )
-                          );
-                        });
-                    })()
-                  )
-              )
-            )
-          )
-        ),
-
-        // Edit modál (názov, typ, kapacita, cena, typ ubytovania)
-        isEditingNameAndType && React.createElement(
-          'div',
-          { className: 'fixed inset-0 z-[2100] flex items-center justify-center bg-black/60 backdrop-blur-sm' },
-          React.createElement(
-            'div',
-            { className: 'bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6 transform transition-all duration-300 scale-100 relative' },
-            React.createElement('h3', { className: 'text-xl font-bold mb-5 text-gray-800' }, 'Upraviť údaje miesta'),
-            // Názov
-            React.createElement('div', { className: 'mb-5' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' }, 'Názov miesta'),
-              React.createElement('input', {
-                type: 'text',
-                value: editName,
-                onChange: e => setEditName(e.target.value),
-                disabled: selectedPlace?.type === 'zastavka' && isStopAssigned,
-                className: `w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition ${
+                        )
+                    )
+                )
+            ),
+            isEditingNameAndType && React.createElement(
+                'div', {
+                    className: 'fixed inset-0 z-[2100] flex items-center justify-center bg-black/60 backdrop-blur-sm'
+                },
+                React.createElement(
+                    'div', {
+                        className: 'bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6 transform transition-all duration-300 scale-100 relative'
+                    },
+                    React.createElement('h3', {
+                        className: 'text-xl font-bold mb-5 text-gray-800'
+                    }, 'Upraviť údaje miesta'),
+                    React.createElement('div', {
+                            className: 'mb-5'
+                        },
+                        React.createElement('label', {
+                            className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                        }, 'Názov miesta'),
+                        React.createElement('input', {
+                            type: 'text',
+                            value: editName,
+                            onChange: e => setEditName(e.target.value),
+                            disabled: selectedPlace?.type === 'zastavka' && isStopAssigned,
+                            className: `w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition ${
                   selectedPlace?.type === 'zastavka' && isStopAssigned
                     ? 'bg-gray-100 opacity-70 cursor-not-allowed'
                     : ''
                 }`
-              })
-            ),
-            // Typ
-            React.createElement('div', { className: 'mb-5' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' }, 'Typ miesta'),
-              React.createElement('select', {
-                value: editType,
-                onChange: e => setEditType(e.target.value),
-                disabled:
-                  (selectedPlace?.type === 'ubytovanie' && isPlaceAssigned) ||
-                  (selectedPlace?.type === 'sportova_hala' && isSportHallAssigned) ||
-                  (selectedPlace?.type === 'stravovanie' && isCateringPlaceAssigned) ||
-                  (selectedPlace?.type === 'zastavka' && isStopAssigned),
-                className: `w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition bg-white ${
+                        })
+                    ),
+                    React.createElement('div', {
+                            className: 'mb-5'
+                        },
+                        React.createElement('label', {
+                            className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                        }, 'Typ miesta'),
+                        React.createElement('select', {
+                                value: editType,
+                                onChange: e => setEditType(e.target.value),
+                                disabled: (selectedPlace?.type === 'ubytovanie' && isPlaceAssigned) ||
+                                    (selectedPlace?.type === 'sportova_hala' && isSportHallAssigned) ||
+                                    (selectedPlace?.type === 'stravovanie' && isCateringPlaceAssigned) ||
+                                    (selectedPlace?.type === 'zastavka' && isStopAssigned),
+                                className: `w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition bg-white ${
                   ((selectedPlace?.type === 'ubytovanie' && isPlaceAssigned) ||
                    (selectedPlace?.type === 'sportova_hala' && isSportHallAssigned) ||
                    (selectedPlace?.type === 'stravovanie' && isCateringPlaceAssigned) ||
@@ -2870,571 +2717,803 @@ const MapApp = ({ userProfileData }) => {
                     ? 'cursor-not-allowed bg-gray-100 opacity-70'
                     : ''
                 }`
-              },
-                React.createElement('option', { value: '' }, 'Vyberte typ'),
-                React.createElement('option', { value: 'sportova_hala' }, 'Športová hala'),
-                React.createElement('option', { value: 'ubytovanie' }, 'Ubytovanie'),
-                React.createElement('option', { value: 'stravovanie' }, 'Stravovanie'),
-                React.createElement('option', { value: 'zastavka' }, 'Zastávka')
-              )
-            ),
-            // Typ ubytovania + obsadenosť
-            editType === 'ubytovanie' && React.createElement('div', { className: 'mb-5' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' }, 'Typ ubytovania'),
-              React.createElement('select', {
-                value: editAccommodationType,
-                onChange: e => setEditAccommodationType(e.target.value),
-                disabled: isPlaceAssigned,
-                className: `w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition bg-white ${
+                            },
+                            React.createElement('option', {
+                                value: ''
+                            }, 'Vyberte typ'),
+                            React.createElement('option', {
+                                value: 'sportova_hala'
+                            }, 'Športová hala'),
+                            React.createElement('option', {
+                                value: 'ubytovanie'
+                            }, 'Ubytovanie'),
+                            React.createElement('option', {
+                                value: 'stravovanie'
+                            }, 'Stravovanie'),
+                            React.createElement('option', {
+                                value: 'zastavka'
+                            }, 'Zastávka')
+                        )
+                    ),
+                    editType === 'ubytovanie' && React.createElement('div', {
+                            className: 'mb-5'
+                        },
+                        React.createElement('label', {
+                            className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                        }, 'Typ ubytovania'),
+                        React.createElement('select', {
+                                value: editAccommodationType,
+                                onChange: e => setEditAccommodationType(e.target.value),
+                                disabled: isPlaceAssigned,
+                                className: `w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition bg-white ${
                     isPlaceAssigned ? 'cursor-not-allowed bg-gray-100 opacity-70' : ''
                 }`
-              },
-                React.createElement('option', { value: '' }, 'Vyberte typ ubytovania'),
-                accommodationTypes.map((item, i) => {
-                  const avail = accommodationAvailabilityEdit[item.type] || { isFull: false, free: 0 };
-                  const isDisabled = avail.isFull && item.type !== selectedPlace?.accommodationType;
-                  return React.createElement('option', {
-                    key: i,
-                    value: item.type,
-                    disabled: isDisabled,
-                    className: isDisabled ? 'text-gray-400 cursor-not-allowed' : ''
-                  },
-                    `${item.type} (${item.capacity} lôžok celkom)${isDisabled ? ' (naplnená kapacita)' : ''}`
-                  );
-                })
-              ),
-              editAccommodationType && accommodationAvailabilityEdit[editAccommodationType] && (() => {
-                const avail = accommodationAvailabilityEdit[editAccommodationType];
-                const capNum = parseInt(editCapacity, 10) || 0;
-                const occupiedWithoutThis = avail.total - avail.free;
-                const predictedOccupied = occupiedWithoutThis + capNum;
-                const predictedFree = avail.total - predictedOccupied;
-                const isFull = predictedFree <= 0;
-                return React.createElement('div', { className: 'mt-3 text-sm flex items-center gap-2' },
-                  React.createElement('span', { className: 'font-medium text-gray-700' }, 'Obsadenosť:'),
-                  React.createElement('span', {
-                    className: isFull
-                      ? 'text-red-600 font-semibold'
-                      : 'text-gray-700'
-                  },
-                    `${predictedOccupied} / ${avail.total} lôžok`
-                  ),
-                  React.createElement('span', { className: 'text-gray-500' },
-                    `(voľných: ${predictedFree})`
-                  )
-                );
-              })()
-            ),
-            // Kapacita + chyba
-            (editType === 'ubytovanie' || editType === 'stravovanie') && React.createElement('div', { className: 'mb-5' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' },
-                editType === 'ubytovanie' ? 'Počet lôžok' : 'Kapacita (miesta / porcie)'
-              ),
-              React.createElement('input', {
-                type: 'number',
-                min: '1',
-                value: editCapacity,
-                onChange: e => setEditCapacity(e.target.value),
-                placeholder: editType === 'ubytovanie' ? 'napr. 48' : 'napr. 120',
-                className: 'w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition'
-              }),
-              capacityError && React.createElement('p', { className: 'mt-2 text-sm text-red-600' }, capacityError)
-            ),
-            // Cena pre kluby
-            editType === 'ubytovanie' && React.createElement('div', { className: 'mb-5' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' },
-                'Cena pre kluby os/noc (€)'
-              ),
-              React.createElement('div', { className: 'relative' },
-                React.createElement('input', {
-                  type: 'number',
-                  step: '0.01',
-                  min: '0.01',
-                  value: editPricePerNight,
-                  onChange: e => setEditPricePerNight(e.target.value),
-                  placeholder: 'napr. 25.50',
-                  className: 'w-full px-4 py-3 pl-10 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition'
-                }),
-                React.createElement('span', { className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium' }, '€')
-              ),
-              priceError && React.createElement('p', { className: 'mt-2 text-sm text-red-600' }, priceError)
-            ),
-
-            // Farba pozadia pre ubytovanie a stravovanie
-            (editType === 'ubytovanie' || editType === 'stravovanie') && React.createElement('div', { className: 'mb-5' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' }, 'Farba pozadia štítku'),
-              React.createElement('div', { className: 'flex gap-3 items-center' },
-                React.createElement('input', {
-                  type: 'color',
-                  value: editHeaderColor,
-                  onChange: e => setEditHeaderColor(e.target.value),
-                  className: 'w-16 h-10 rounded border border-gray-300 cursor-pointer'
-                }),
-                React.createElement('input', {
-                  type: 'text',
-                  value: editHeaderColor,
-                  onChange: e => setEditHeaderColor(e.target.value),
-                  placeholder: '#1e40af',
-                  className: 'flex-1 px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition font-mono text-sm'
-                })
-              )
-            ),
-
-            // Farba textu pre ubytovanie a stravovanie
-            (editType === 'ubytovanie' || editType === 'stravovanie') && React.createElement('div', { className: 'mb-5' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' }, 'Farba textu štítku'),
-              React.createElement('div', { className: 'flex gap-3 items-center' },
-                React.createElement('input', {
-                  type: 'color',
-                  value: editHeaderTextColor,
-                  onChange: e => setEditHeaderTextColor(e.target.value),
-                  className: 'w-16 h-10 rounded border border-gray-300 cursor-pointer'
-                }),
-                React.createElement('input', {
-                  type: 'text',
-                  value: editHeaderTextColor,
-                  onChange: e => setEditHeaderTextColor(e.target.value),
-                  placeholder: '#000000',
-                  className: 'flex-1 px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition font-mono text-sm'
-                })
-              ),
-              React.createElement('div', { className: 'mt-3 p-3 rounded-lg', style: { backgroundColor: editHeaderColor, color: editHeaderTextColor } },
-                React.createElement('span', { className: 'text-sm font-medium' }, 'Ukážka: ', editName || '(názov miesta)')
-              )
-            ),
-
-            // NOVÉ: Náklady
-            editType === 'ubytovanie' && React.createElement('div', { className: 'mb-5' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' },
-                'Cena nákladov os/noc (€)'
-              ),
-              React.createElement('div', { className: 'relative' },
-                React.createElement('input', {
-                  type: 'number',
-                  step: '0.01',
-                  min: '0.01',
-                  value: editCostPerNight,
-                  onChange: e => setEditCostPerNight(e.target.value),
-                  placeholder: 'napr. 20.00',
-                  className: 'w-full px-4 py-3 pl-10 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition'
-                }),
-                React.createElement('span', { className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium' }, '€')
-              )
-            ),
-            // NOVÉ: Ceny stravovania
-            editType === 'stravovanie' && React.createElement('div', { className: 'mb-5' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' },
-                'Ceny za jedlá (€)'
-              ),
-              React.createElement('div', { className: 'space-y-3' },
-                React.createElement('div', { className: 'flex items-center gap-2' },
-                  React.createElement('span', { className: 'w-20 text-sm text-gray-600' }, 'Raňajky:'),
-                  React.createElement('div', { className: 'flex-1 relative' },
-                    React.createElement('input', {
-                      type: 'number',
-                      step: '0.01',
-                      min: '0',
-                      value: editBreakfastPrice,
-                      onChange: e => setEditBreakfastPrice(e.target.value),
-                      placeholder: 'napr. 5.50',
-                      className: 'w-full px-4 py-2 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition pl-8'
-                    }),
-                    React.createElement('span', { className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm' }, '€')
-                  )
-                ),
-                React.createElement('div', { className: 'flex items-center gap-2' },
-                  React.createElement('span', { className: 'w-20 text-sm text-gray-600' }, 'Obed:'),
-                  React.createElement('div', { className: 'flex-1 relative' },
-                    React.createElement('input', {
-                      type: 'number',
-                      step: '0.01',
-                      min: '0',
-                      value: editLunchPrice,
-                      onChange: e => setEditLunchPrice(e.target.value),
-                      placeholder: 'napr. 8.90',
-                      className: 'w-full px-4 py-2 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition pl-8'
-                    }),
-                    React.createElement('span', { className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm' }, '€')
-                  )
-                ),
-                React.createElement('div', { className: 'flex items-center gap-2' },
-                  React.createElement('span', { className: 'w-20 text-sm text-gray-600' }, 'Večera:'),
-                  React.createElement('div', { className: 'flex-1 relative' },
-                    React.createElement('input', {
-                      type: 'number',
-                      step: '0.01',
-                      min: '0',
-                      value: editDinnerPrice,
-                      onChange: e => setEditDinnerPrice(e.target.value),
-                      placeholder: 'napr. 7.50',
-                      className: 'w-full px-4 py-2 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition pl-8'
-                    }),
-                    React.createElement('span', { className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm' }, '€')
-                  )
-                )
-              ),
-              mealPriceError && React.createElement('p', { className: 'mt-2 text-sm text-red-600' }, mealPriceError)
-            ),
-            editType === 'sportova_hala' && tournamentDates.days.length > 0 && (
-                React.createElement('div', { className: 'mb-5' },
-                    React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-2' },
-                        'Ceny prenájmu haly (€/hodinu) podľa dní'
+                            },
+                            React.createElement('option', {
+                                value: ''
+                            }, 'Vyberte typ ubytovania'),
+                            accommodationTypes.map((item, i) => {
+                                const avail = accommodationAvailabilityEdit[item.type] || {
+                                    isFull: false,
+                                    free: 0
+                                };
+                                const isDisabled = avail.isFull && item.type !== selectedPlace?.accommodationType;
+                                return React.createElement('option', {
+                                        key: i,
+                                        value: item.type,
+                                        disabled: isDisabled,
+                                        className: isDisabled ? 'text-gray-400 cursor-not-allowed' : ''
+                                    },
+                                    `${item.type} (${item.capacity} lôžok celkom)${isDisabled ? ' (naplnená kapacita)' : ''}`
+                                );
+                            })
+                        ),
+                        editAccommodationType && accommodationAvailabilityEdit[editAccommodationType] && (() => {
+                            const avail = accommodationAvailabilityEdit[editAccommodationType];
+                            const capNum = parseInt(editCapacity, 10) || 0;
+                            const occupiedWithoutThis = avail.total - avail.free;
+                            const predictedOccupied = occupiedWithoutThis + capNum;
+                            const predictedFree = avail.total - predictedOccupied;
+                            const isFull = predictedFree <= 0;
+                            return React.createElement('div', {
+                                    className: 'mt-3 text-sm flex items-center gap-2'
+                                },
+                                React.createElement('span', {
+                                    className: 'font-medium text-gray-700'
+                                }, 'Obsadenosť:'),
+                                React.createElement('span', {
+                                        className: isFull ?
+                                            'text-red-600 font-semibold' :
+                                            'text-gray-700'
+                                    },
+                                    `${predictedOccupied} / ${avail.total} lôžok`
+                                ),
+                                React.createElement('span', {
+                                        className: 'text-gray-500'
+                                    },
+                                    `(voľných: ${predictedFree})`
+                                )
+                            );
+                        })()
                     ),
-                    React.createElement('div', { className: 'space-y-2 max-h-60 overflow-y-auto border border-gray-200 rounded-lg p-3 bg-gray-50' },
-                        tournamentDates.days.map(date => (
-                            React.createElement('div', { key: date, className: 'flex items-center gap-3' },
-                                React.createElement('span', { className: 'w-32 text-sm text-gray-600 font-medium' }, formatDateForDisplay(date)),
-                                React.createElement('div', { className: 'flex-1 relative' },
+                    (editType === 'ubytovanie' || editType === 'stravovanie') && React.createElement('div', {
+                            className: 'mb-5'
+                        },
+                        React.createElement('label', {
+                                className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                            },
+                            editType === 'ubytovanie' ? 'Počet lôžok' : 'Kapacita (miesta / porcie)'
+                        ),
+                        React.createElement('input', {
+                            type: 'number',
+                            min: '1',
+                            value: editCapacity,
+                            onChange: e => setEditCapacity(e.target.value),
+                            placeholder: editType === 'ubytovanie' ? 'napr. 48' : 'napr. 120',
+                            className: 'w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition'
+                        }),
+                        capacityError && React.createElement('p', {
+                            className: 'mt-2 text-sm text-red-600'
+                        }, capacityError)
+                    ),
+                    editType === 'ubytovanie' && React.createElement('div', {
+                            className: 'mb-5'
+                        },
+                        React.createElement('label', {
+                                className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                            },
+                            'Cena pre kluby os/noc (€)'
+                        ),
+                        React.createElement('div', {
+                                className: 'relative'
+                            },
+                            React.createElement('input', {
+                                type: 'number',
+                                step: '0.01',
+                                min: '0.01',
+                                value: editPricePerNight,
+                                onChange: e => setEditPricePerNight(e.target.value),
+                                placeholder: 'napr. 25.50',
+                                className: 'w-full px-4 py-3 pl-10 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition'
+                            }),
+                            React.createElement('span', {
+                                className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium'
+                            }, '€')
+                        ),
+                        priceError && React.createElement('p', {
+                            className: 'mt-2 text-sm text-red-600'
+                        }, priceError)
+                    ),
+                    (editType === 'ubytovanie' || editType === 'stravovanie') && React.createElement('div', {
+                            className: 'mb-5'
+                        },
+                        React.createElement('label', {
+                            className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                        }, 'Farba pozadia štítku'),
+                        React.createElement('div', {
+                                className: 'flex gap-3 items-center'
+                            },
+                            React.createElement('input', {
+                                type: 'color',
+                                value: editHeaderColor,
+                                onChange: e => setEditHeaderColor(e.target.value),
+                                className: 'w-16 h-10 rounded border border-gray-300 cursor-pointer'
+                            }),
+                            React.createElement('input', {
+                                type: 'text',
+                                value: editHeaderColor,
+                                onChange: e => setEditHeaderColor(e.target.value),
+                                placeholder: '#1e40af',
+                                className: 'flex-1 px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition font-mono text-sm'
+                            })
+                        )
+                    ),
+                    (editType === 'ubytovanie' || editType === 'stravovanie') && React.createElement('div', {
+                            className: 'mb-5'
+                        },
+                        React.createElement('label', {
+                            className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                        }, 'Farba textu štítku'),
+                        React.createElement('div', {
+                                className: 'flex gap-3 items-center'
+                            },
+                            React.createElement('input', {
+                                type: 'color',
+                                value: editHeaderTextColor,
+                                onChange: e => setEditHeaderTextColor(e.target.value),
+                                className: 'w-16 h-10 rounded border border-gray-300 cursor-pointer'
+                            }),
+                            React.createElement('input', {
+                                type: 'text',
+                                value: editHeaderTextColor,
+                                onChange: e => setEditHeaderTextColor(e.target.value),
+                                placeholder: '#000000',
+                                className: 'flex-1 px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition font-mono text-sm'
+                            })
+                        ),
+                        React.createElement('div', {
+                                className: 'mt-3 p-3 rounded-lg',
+                                style: {
+                                    backgroundColor: editHeaderColor,
+                                    color: editHeaderTextColor
+                                }
+                            },
+                            React.createElement('span', {
+                                className: 'text-sm font-medium'
+                            }, 'Ukážka: ', editName || '(názov miesta)')
+                        )
+                    ),
+                    editType === 'ubytovanie' && React.createElement('div', {
+                            className: 'mb-5'
+                        },
+                        React.createElement('label', {
+                                className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                            },
+                            'Cena nákladov os/noc (€)'
+                        ),
+                        React.createElement('div', {
+                                className: 'relative'
+                            },
+                            React.createElement('input', {
+                                type: 'number',
+                                step: '0.01',
+                                min: '0.01',
+                                value: editCostPerNight,
+                                onChange: e => setEditCostPerNight(e.target.value),
+                                placeholder: 'napr. 20.00',
+                                className: 'w-full px-4 py-3 pl-10 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition'
+                            }),
+                            React.createElement('span', {
+                                className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium'
+                            }, '€')
+                        )
+                    ),
+                    editType === 'stravovanie' && React.createElement('div', {
+                            className: 'mb-5'
+                        },
+                        React.createElement('label', {
+                                className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                            },
+                            'Ceny za jedlá (€)'
+                        ),
+                        React.createElement('div', {
+                                className: 'space-y-3'
+                            },
+                            React.createElement('div', {
+                                    className: 'flex items-center gap-2'
+                                },
+                                React.createElement('span', {
+                                    className: 'w-20 text-sm text-gray-600'
+                                }, 'Raňajky:'),
+                                React.createElement('div', {
+                                        className: 'flex-1 relative'
+                                    },
                                     React.createElement('input', {
                                         type: 'number',
-                                        step: '1',
+                                        step: '0.01',
                                         min: '0',
-                                        value: editHallRentalPrices[date] || '',
-                                        onChange: e => setEditHallRentalPrices(prev => ({
-                                            ...prev,
-                                            [date]: e.target.value
-                                        })),
-                                        placeholder: 'cena v €/hod',
+                                        value: editBreakfastPrice,
+                                        onChange: e => setEditBreakfastPrice(e.target.value),
+                                        placeholder: 'napr. 5.50',
                                         className: 'w-full px-4 py-2 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition pl-8'
                                     }),
-                                    React.createElement('span', { className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm' }, '€')
+                                    React.createElement('span', {
+                                        className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm'
+                                    }, '€')
+                                )
+                            ),
+                            React.createElement('div', {
+                                    className: 'flex items-center gap-2'
+                                },
+                                React.createElement('span', {
+                                    className: 'w-20 text-sm text-gray-600'
+                                }, 'Obed:'),
+                                React.createElement('div', {
+                                        className: 'flex-1 relative'
+                                    },
+                                    React.createElement('input', {
+                                        type: 'number',
+                                        step: '0.01',
+                                        min: '0',
+                                        value: editLunchPrice,
+                                        onChange: e => setEditLunchPrice(e.target.value),
+                                        placeholder: 'napr. 8.90',
+                                        className: 'w-full px-4 py-2 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition pl-8'
+                                    }),
+                                    React.createElement('span', {
+                                        className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm'
+                                    }, '€')
+                                )
+                            ),
+                            React.createElement('div', {
+                                    className: 'flex items-center gap-2'
+                                },
+                                React.createElement('span', {
+                                    className: 'w-20 text-sm text-gray-600'
+                                }, 'Večera:'),
+                                React.createElement('div', {
+                                        className: 'flex-1 relative'
+                                    },
+                                    React.createElement('input', {
+                                        type: 'number',
+                                        step: '0.01',
+                                        min: '0',
+                                        value: editDinnerPrice,
+                                        onChange: e => setEditDinnerPrice(e.target.value),
+                                        placeholder: 'napr. 7.50',
+                                        className: 'w-full px-4 py-2 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition pl-8'
+                                    }),
+                                    React.createElement('span', {
+                                        className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm'
+                                    }, '€')
                                 )
                             )
-                        ))
+                        ),
+                        mealPriceError && React.createElement('p', {
+                            className: 'mt-2 text-sm text-red-600'
+                        }, mealPriceError)
                     ),
-                    React.createElement('p', { className: 'text-xs text-gray-500 mt-2' },
-                        'Nastavte cenu prenájmu haly za hodinu pre každý deň turnaja.'
+                    editType === 'sportova_hala' && tournamentDates.days.length > 0 && (
+                        React.createElement('div', {
+                                className: 'mb-5'
+                            },
+                            React.createElement('label', {
+                                    className: 'block text-sm font-medium text-gray-700 mb-2'
+                                },
+                                'Ceny prenájmu haly (€/hodinu) podľa dní'
+                            ),
+                            React.createElement('div', {
+                                    className: 'space-y-2 max-h-60 overflow-y-auto border border-gray-200 rounded-lg p-3 bg-gray-50'
+                                },
+                                tournamentDates.days.map(date => (
+                                    React.createElement('div', {
+                                            key: date,
+                                            className: 'flex items-center gap-3'
+                                        },
+                                        React.createElement('span', {
+                                            className: 'w-32 text-sm text-gray-600 font-medium'
+                                        }, formatDateForDisplay(date)),
+                                        React.createElement('div', {
+                                                className: 'flex-1 relative'
+                                            },
+                                            React.createElement('input', {
+                                                type: 'number',
+                                                step: '1',
+                                                min: '0',
+                                                value: editHallRentalPrices[date] || '',
+                                                onChange: e => setEditHallRentalPrices(prev => ({
+                                                    ...prev,
+                                                    [date]: e.target.value
+                                                })),
+                                                placeholder: 'cena v €/hod',
+                                                className: 'w-full px-4 py-2 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition pl-8'
+                                            }),
+                                            React.createElement('span', {
+                                                className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm'
+                                            }, '€')
+                                        )
+                                    )
+                                ))
+                            ),
+                            React.createElement('p', {
+                                    className: 'text-xs text-gray-500 mt-2'
+                                },
+                                'Nastavte cenu prenájmu haly za hodinu pre každý deň turnaja.'
+                            )
+                        )
+                    ),
+                    React.createElement('div', {
+                            className: 'mb-6'
+                        },
+                        React.createElement('label', {
+                            className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                        }, 'Poznámka'),
+                        React.createElement('textarea', {
+                            value: editNote,
+                            onChange: e => setEditNote(e.target.value),
+                            placeholder: 'text poznámky, informácia...',
+                            rows: 3,
+                            className: 'w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition resize-none'
+                        })
+                    ),
+                    React.createElement('div', {
+                            className: 'flex justify-end gap-3 mt-6'
+                        },
+                        React.createElement('button', {
+                            onClick: () => setIsEditingNameAndType(false),
+                            className: 'px-5 py-2.5 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100 transition'
+                        }, 'Zrušiť'),
+                        React.createElement('button', {
+                            onClick: handleSaveNameAndType,
+                            disabled: !editName.trim() ||
+                                !editType ||
+                                !!capacityError ||
+                                !!priceError ||
+                                !!mealPriceError ||
+                                (editType === 'ubytovanie' && !editAccommodationType),
+                            className: 'px-6 py-2.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:bg-white disabled:text-blue-600 disabled:border-2 disabled:border-blue-600 disabled:hover:bg-white disabled:cursor-not-allowed transition font-medium'
+                        }, 'Uložiť zmeny')
                     )
                 )
             ),
-            // Poznámka
-            React.createElement('div', { className: 'mb-6' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' }, 'Poznámka'),
-              React.createElement('textarea', {
-                value: editNote,
-                onChange: e => setEditNote(e.target.value),
-                placeholder: 'text poznámky, informácia...',
-                rows: 3,
-                className: 'w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition resize-none'
-              })
-            ),
-            // Tlačidlá
-            React.createElement('div', { className: 'flex justify-end gap-3 mt-6' },
-              React.createElement('button', {
-                onClick: () => setIsEditingNameAndType(false),
-                className: 'px-5 py-2.5 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100 transition'
-              }, 'Zrušiť'),
-              React.createElement('button', {
-                onClick: handleSaveNameAndType,
-                disabled: !editName.trim() ||
-                         !editType ||
-                         !!capacityError ||
-                         !!priceError ||
-                         !!mealPriceError ||
-                         (editType === 'ubytovanie' && !editAccommodationType),
-                className: 'px-6 py-2.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:bg-white disabled:text-blue-600 disabled:border-2 disabled:border-blue-600 disabled:hover:bg-white disabled:cursor-not-allowed transition font-medium'
-              }, 'Uložiť zmeny')
-            )
-          )
-        ),
-
-        // Pridať nové miesto modál
-        (showModal && !isModalOpening) && React.createElement(
-          'div',
-          { className: 'fixed inset-0 z-[2000] flex items-center justify-center bg-black/60 backdrop-blur-sm' },
-          React.createElement(
-            'div',
-            { className: 'bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6 transform transition-all duration-300 scale-100 relative' },
-            React.createElement('h3', { className: 'text-xl font-bold mb-5 text-gray-800' }, 'Pridať nové miesto'),
-            tempAddPosition && React.createElement('div', { className: 'mb-5 text-sm text-gray-600' },
-              React.createElement('strong', null, 'Vybraná poloha: '),
-              `${tempAddPosition.lat.toFixed(6)}, ${tempAddPosition.lng.toFixed(6)}`
-            ),
-            // Názov
-            React.createElement('div', { className: 'mb-5' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' }, 'Názov miesta'),
-              React.createElement('input', {
-                type: 'text',
-                value: newPlaceName,
-                onChange: e => setNewPlaceName(e.target.value),
-                placeholder: 'napr. Rosinská',
-                className: 'w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition'
-              })
-            ),
-            // Typ
-            React.createElement('div', { className: 'mb-5' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' }, 'Typ miesta'),
-              React.createElement('select', {
-                value: newPlaceType,
-                onChange: e => setNewPlaceType(e.target.value),
-                className: 'w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition bg-white'
-              },
-                React.createElement('option', { value: '' }, 'Vyberte typ'),
-                React.createElement('option', { value: 'sportova_hala' }, 'Športová hala'),
-                React.createElement('option', { value: 'ubytovanie' }, 'Ubytovanie'),
-                React.createElement('option', { value: 'stravovanie' }, 'Stravovanie'),
-                React.createElement('option', { value: 'zastavka' }, 'Zastávka')
-              )
-            ),
-            // Typ ubytovania + obsadenosť
-            newPlaceType === 'ubytovanie' && React.createElement('div', { className: 'mb-5' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' }, 'Typ ubytovania'),
-              React.createElement('select', {
-                value: selectedAccommodationType,
-                onChange: e => setSelectedAccommodationType(e.target.value),
-                className: 'w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition bg-white'
-              },
-                React.createElement('option', { value: '' }, 'Vyberte typ ubytovania'),
-                accommodationTypes.map(item => {
-                  const avail = accommodationAvailabilityAdd[item.type] || { isFull: false, free: 0, total: 0 };
-                  const isDisabled = avail.isFull;
-                  const label = `${item.type} (${item.capacity} lôžok celkom)${isDisabled ? ' (naplnená kapacita)' : ''}`;
-            
-                  return React.createElement('option', {
-                    key: item.type,
-                    value: item.type,
-                    disabled: isDisabled,
-                    className: isDisabled ? 'text-gray-400 cursor-not-allowed' : ''
-                  }, label);
-                })
-              ),
-              selectedAccommodationType && accommodationAvailabilityAdd[selectedAccommodationType] && React.createElement('div', { className: 'mt-3 text-sm flex items-center gap-2' },
-                React.createElement('span', { className: 'font-medium text-gray-700' }, 'Obsadenosť:'),
-                React.createElement('span', {
-                  className: accommodationAvailabilityAdd[selectedAccommodationType].isFull
-                    ? 'text-red-600 font-semibold'
-                    : 'text-gray-700'
+            (showModal && !isModalOpening) && React.createElement(
+                'div', {
+                    className: 'fixed inset-0 z-[2000] flex items-center justify-center bg-black/60 backdrop-blur-sm'
                 },
-                  `${accommodationAvailabilityAdd[selectedAccommodationType].total - accommodationAvailabilityAdd[selectedAccommodationType].free} / ${accommodationAvailabilityAdd[selectedAccommodationType].total} lôžok`
-                ),
-                React.createElement('span', { className: 'text-gray-500' },
-                  `(voľných: ${accommodationAvailabilityAdd[selectedAccommodationType].free})`
-                )
-              )
-            ),
-            nameTypeError && React.createElement(
-                'div',
-                { 
-                    className: 'mt-3 p-3 bg-red-50 border border-red-300 text-red-700 rounded-lg text-sm' 
-                },
-                nameTypeError
-            ),
-            // Kapacita
-            (newPlaceType === 'ubytovanie' || newPlaceType === 'stravovanie') && React.createElement('div', { className: 'mb-5' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' },
-                newPlaceType === 'ubytovanie' ? 'Počet lôžok' : 'Kapacita'
-              ),
-              React.createElement('input', {
-                type: 'number',
-                min: '1',
-                value: newCapacity,
-                onChange: e => setNewCapacity(e.target.value),
-                placeholder: newPlaceType === 'ubytovanie' ? 'napr. 48' : 'napr. 120',
-                className: 'w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition'
-              }),
-              capacityError && React.createElement('p', { className: 'mt-2 text-sm text-red-600' }, capacityError)
-            ),
-            // Cena ubytovania
-            newPlaceType === 'ubytovanie' && React.createElement('div', { className: 'mb-5' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' },
-                'Cena pre kluby os/noc (€)'
-              ),
-              React.createElement('div', { className: 'relative' },
-                React.createElement('input', {
-                  type: 'number',
-                  step: '0.01',
-                  min: '0.01',
-                  value: newPricePerNight,
-                  onChange: e => setNewPricePerNight(e.target.value),
-                  placeholder: 'napr. 25.50',
-                  className: 'w-full px-4 py-3 pl-10 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition'
-                }),
-                React.createElement('span', { className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium' }, '€')
-              ),
-              priceError && React.createElement('p', { className: 'mt-2 text-sm text-red-600' }, priceError)
-            ),
-
-            // NOVÉ: Náklady
-            newPlaceType === 'ubytovanie' && React.createElement('div', { className: 'mb-5' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' },
-                'Cena nákladov os/noc (€)'
-              ),
-              React.createElement('div', { className: 'relative' },
-                React.createElement('input', {
-                  type: 'number',
-                  step: '0.01',
-                  min: '0.01',
-                  value: newCostPerNight,
-                  onChange: e => setNewCostPerNight(e.target.value),
-                  placeholder: 'napr. 20.00',
-                  className: 'w-full px-4 py-3 pl-10 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition'
-                }),
-                React.createElement('span', { className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium' }, '€')
-              )
-            ),
-
-            // FARBY PRE UBYTOVANIE A STRAVOVANIE
-            (newPlaceType === 'ubytovanie' || newPlaceType === 'stravovanie') && React.createElement('div', { className: 'mb-5' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' }, 'Farba pozadia štítku'),
-              React.createElement('div', { className: 'flex gap-3 items-center' },
-                React.createElement('input', {
-                  type: 'color',
-                  value: newHeaderColor,
-                  onChange: e => setNewHeaderColor(e.target.value),
-                  className: 'w-16 h-10 rounded border border-gray-300 cursor-pointer'
-                }),
-                React.createElement('input', {
-                  type: 'text',
-                  value: newHeaderColor,
-                  onChange: e => setNewHeaderColor(e.target.value),
-                  placeholder: '#1e40af',
-                  className: 'flex-1 px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition font-mono text-sm'
-                })
-              )
-            ),
-
-            (newPlaceType === 'ubytovanie' || newPlaceType === 'stravovanie') && React.createElement('div', { className: 'mb-5' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' }, 'Farba textu štítku'),
-              React.createElement('div', { className: 'flex gap-3 items-center' },
-                React.createElement('input', {
-                  type: 'color',
-                  value: newHeaderTextColor,
-                  onChange: e => setNewHeaderTextColor(e.target.value),
-                  className: 'w-16 h-10 rounded border border-gray-300 cursor-pointer'
-                }),
-                React.createElement('input', {
-                  type: 'text',
-                  value: newHeaderTextColor,
-                  onChange: e => setNewHeaderTextColor(e.target.value),
-                  placeholder: '#000000',
-                  className: 'flex-1 px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition font-mono text-sm'
-                })
-              ),
-              React.createElement('div', { className: 'mt-3 p-3 rounded-lg', style: { backgroundColor: newHeaderColor, color: newHeaderTextColor } },
-                React.createElement('span', { className: 'text-sm font-medium' }, 'Ukážka: ', newPlaceName || '(názov miesta)')
-              )
-            ),
-            
-            // NOVÉ: Ceny stravovania
-            newPlaceType === 'stravovanie' && React.createElement('div', { className: 'mb-5' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' },
-                'Ceny za jedlá (€) - voliteľné'
-              ),
-              React.createElement('div', { className: 'space-y-3' },
-                React.createElement('div', { className: 'flex items-center gap-2' },
-                  React.createElement('span', { className: 'w-20 text-sm text-gray-600' }, 'Raňajky:'),
-                  React.createElement('div', { className: 'flex-1 relative' },
-                    React.createElement('input', {
-                      type: 'number',
-                      step: '0.01',
-                      min: '0',
-                      value: newBreakfastPrice,
-                      onChange: e => setNewBreakfastPrice(e.target.value),
-                      placeholder: 'napr. 5.50',
-                      className: 'w-full px-4 py-2 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition pl-8'
-                    }),
-                    React.createElement('span', { className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm' }, '€')
-                  )
-                ),
-                React.createElement('div', { className: 'flex items-center gap-2' },
-                  React.createElement('span', { className: 'w-20 text-sm text-gray-600' }, 'Obed:'),
-                  React.createElement('div', { className: 'flex-1 relative' },
-                    React.createElement('input', {
-                      type: 'number',
-                      step: '0.01',
-                      min: '0',
-                      value: newLunchPrice,
-                      onChange: e => setNewLunchPrice(e.target.value),
-                      placeholder: 'napr. 8.90',
-                      className: 'w-full px-4 py-2 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition pl-8'
-                    }),
-                    React.createElement('span', { className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm' }, '€')
-                  )
-                ),
-                React.createElement('div', { className: 'flex items-center gap-2' },
-                  React.createElement('span', { className: 'w-20 text-sm text-gray-600' }, 'Večera:'),
-                  React.createElement('div', { className: 'flex-1 relative' },
-                    React.createElement('input', {
-                      type: 'number',
-                      step: '0.01',
-                      min: '0',
-                      value: newDinnerPrice,
-                      onChange: e => setNewDinnerPrice(e.target.value),
-                      placeholder: 'napr. 7.50',
-                      className: 'w-full px-4 py-2 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition pl-8'
-                    }),
-                    React.createElement('span', { className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm' }, '€')
-                  )
-                )
-              ),
-              mealPriceError && React.createElement('p', { className: 'mt-2 text-sm text-red-600' }, mealPriceError)
-            ),
-            newPlaceType === 'sportova_hala' && tournamentDates.days.length > 0 && (
-                React.createElement('div', { className: 'mb-5' },
-                    React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-2' },
-                        'Ceny prenájmu haly (€/hodinu) podľa dní'
+                React.createElement(
+                    'div', {
+                        className: 'bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6 transform transition-all duration-300 scale-100 relative'
+                    },
+                    React.createElement('h3', {
+                        className: 'text-xl font-bold mb-5 text-gray-800'
+                    }, 'Pridať nové miesto'),
+                    tempAddPosition && React.createElement('div', {
+                            className: 'mb-5 text-sm text-gray-600'
+                        },
+                        React.createElement('strong', null, 'Vybraná poloha: '),
+                        `${tempAddPosition.lat.toFixed(6)}, ${tempAddPosition.lng.toFixed(6)}`
                     ),
-                    React.createElement('div', { className: 'space-y-2 max-h-60 overflow-y-auto border border-gray-200 rounded-lg p-3 bg-gray-50' },
-                        tournamentDates.days.map(date => (
-                            React.createElement('div', { key: date, className: 'flex items-center gap-3' },
-                                React.createElement('span', { className: 'w-32 text-sm text-gray-600 font-medium' }, formatDateForDisplay(date)),
-                                React.createElement('div', { className: 'flex-1 relative' },
+                    React.createElement('div', {
+                            className: 'mb-5'
+                        },
+                        React.createElement('label', {
+                            className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                        }, 'Názov miesta'),
+                        React.createElement('input', {
+                            type: 'text',
+                            value: newPlaceName,
+                            onChange: e => setNewPlaceName(e.target.value),
+                            placeholder: 'napr. Rosinská',
+                            className: 'w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition'
+                        })
+                    ),
+                    React.createElement('div', {
+                            className: 'mb-5'
+                        },
+                        React.createElement('label', {
+                            className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                        }, 'Typ miesta'),
+                        React.createElement('select', {
+                                value: newPlaceType,
+                                onChange: e => setNewPlaceType(e.target.value),
+                                className: 'w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition bg-white'
+                            },
+                            React.createElement('option', {
+                                value: ''
+                            }, 'Vyberte typ'),
+                            React.createElement('option', {
+                                value: 'sportova_hala'
+                            }, 'Športová hala'),
+                            React.createElement('option', {
+                                value: 'ubytovanie'
+                            }, 'Ubytovanie'),
+                            React.createElement('option', {
+                                value: 'stravovanie'
+                            }, 'Stravovanie'),
+                            React.createElement('option', {
+                                value: 'zastavka'
+                            }, 'Zastávka')
+                        )
+                    ),
+                    newPlaceType === 'ubytovanie' && React.createElement('div', {
+                            className: 'mb-5'
+                        },
+                        React.createElement('label', {
+                            className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                        }, 'Typ ubytovania'),
+                        React.createElement('select', {
+                                value: selectedAccommodationType,
+                                onChange: e => setSelectedAccommodationType(e.target.value),
+                                className: 'w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition bg-white'
+                            },
+                            React.createElement('option', {
+                                value: ''
+                            }, 'Vyberte typ ubytovania'),
+                            accommodationTypes.map(item => {
+                                const avail = accommodationAvailabilityAdd[item.type] || {
+                                    isFull: false,
+                                    free: 0,
+                                    total: 0
+                                };
+                                const isDisabled = avail.isFull;
+                                const label = `${item.type} (${item.capacity} lôžok celkom)${isDisabled ? ' (naplnená kapacita)' : ''}`;
+                                return React.createElement('option', {
+                                    key: item.type,
+                                    value: item.type,
+                                    disabled: isDisabled,
+                                    className: isDisabled ? 'text-gray-400 cursor-not-allowed' : ''
+                                }, label);
+                            })
+                        ),
+                        selectedAccommodationType && accommodationAvailabilityAdd[selectedAccommodationType] && React.createElement('div', {
+                                className: 'mt-3 text-sm flex items-center gap-2'
+                            },
+                            React.createElement('span', {
+                                className: 'font-medium text-gray-700'
+                            }, 'Obsadenosť:'),
+                            React.createElement('span', {
+                                    className: accommodationAvailabilityAdd[selectedAccommodationType].isFull ?
+                                        'text-red-600 font-semibold' :
+                                        'text-gray-700'
+                                },
+                                `${accommodationAvailabilityAdd[selectedAccommodationType].total - accommodationAvailabilityAdd[selectedAccommodationType].free} / ${accommodationAvailabilityAdd[selectedAccommodationType].total} lôžok`
+                            ),
+                            React.createElement('span', {
+                                    className: 'text-gray-500'
+                                },
+                                `(voľných: ${accommodationAvailabilityAdd[selectedAccommodationType].free})`
+                            )
+                        )
+                    ),
+                    nameTypeError && React.createElement(
+                        'div', {
+                            className: 'mt-3 p-3 bg-red-50 border border-red-300 text-red-700 rounded-lg text-sm'
+                        },
+                        nameTypeError
+                    ),
+                    (newPlaceType === 'ubytovanie' || newPlaceType === 'stravovanie') && React.createElement('div', {
+                            className: 'mb-5'
+                        },
+                        React.createElement('label', {
+                                className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                            },
+                            newPlaceType === 'ubytovanie' ? 'Počet lôžok' : 'Kapacita'
+                        ),
+                        React.createElement('input', {
+                            type: 'number',
+                            min: '1',
+                            value: newCapacity,
+                            onChange: e => setNewCapacity(e.target.value),
+                            placeholder: newPlaceType === 'ubytovanie' ? 'napr. 48' : 'napr. 120',
+                            className: 'w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition'
+                        }),
+                        capacityError && React.createElement('p', {
+                            className: 'mt-2 text-sm text-red-600'
+                        }, capacityError)
+                    ),
+                    newPlaceType === 'ubytovanie' && React.createElement('div', {
+                            className: 'mb-5'
+                        },
+                        React.createElement('label', {
+                                className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                            },
+                            'Cena pre kluby os/noc (€)'
+                        ),
+                        React.createElement('div', {
+                                className: 'relative'
+                            },
+                            React.createElement('input', {
+                                type: 'number',
+                                step: '0.01',
+                                min: '0.01',
+                                value: newPricePerNight,
+                                onChange: e => setNewPricePerNight(e.target.value),
+                                placeholder: 'napr. 25.50',
+                                className: 'w-full px-4 py-3 pl-10 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition'
+                            }),
+                            React.createElement('span', {
+                                className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium'
+                            }, '€')
+                        ),
+                        priceError && React.createElement('p', {
+                            className: 'mt-2 text-sm text-red-600'
+                        }, priceError)
+                    ),
+                    newPlaceType === 'ubytovanie' && React.createElement('div', {
+                            className: 'mb-5'
+                        },
+                        React.createElement('label', {
+                                className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                            },
+                            'Cena nákladov os/noc (€)'
+                        ),
+                        React.createElement('div', {
+                                className: 'relative'
+                            },
+                            React.createElement('input', {
+                                type: 'number',
+                                step: '0.01',
+                                min: '0.01',
+                                value: newCostPerNight,
+                                onChange: e => setNewCostPerNight(e.target.value),
+                                placeholder: 'napr. 20.00',
+                                className: 'w-full px-4 py-3 pl-10 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition'
+                            }),
+                            React.createElement('span', {
+                                className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium'
+                            }, '€')
+                        )
+                    ),
+                    (newPlaceType === 'ubytovanie' || newPlaceType === 'stravovanie') && React.createElement('div', {
+                            className: 'mb-5'
+                        },
+                        React.createElement('label', {
+                            className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                        }, 'Farba pozadia štítku'),
+                        React.createElement('div', {
+                                className: 'flex gap-3 items-center'
+                            },
+                            React.createElement('input', {
+                                type: 'color',
+                                value: newHeaderColor,
+                                onChange: e => setNewHeaderColor(e.target.value),
+                                className: 'w-16 h-10 rounded border border-gray-300 cursor-pointer'
+                            }),
+                            React.createElement('input', {
+                                type: 'text',
+                                value: newHeaderColor,
+                                onChange: e => setNewHeaderColor(e.target.value),
+                                placeholder: '#1e40af',
+                                className: 'flex-1 px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition font-mono text-sm'
+                            })
+                        )
+                    ),
+                    (newPlaceType === 'ubytovanie' || newPlaceType === 'stravovanie') && React.createElement('div', {
+                            className: 'mb-5'
+                        },
+                        React.createElement('label', {
+                            className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                        }, 'Farba textu štítku'),
+                        React.createElement('div', {
+                                className: 'flex gap-3 items-center'
+                            },
+                            React.createElement('input', {
+                                type: 'color',
+                                value: newHeaderTextColor,
+                                onChange: e => setNewHeaderTextColor(e.target.value),
+                                className: 'w-16 h-10 rounded border border-gray-300 cursor-pointer'
+                            }),
+                            React.createElement('input', {
+                                type: 'text',
+                                value: newHeaderTextColor,
+                                onChange: e => setNewHeaderTextColor(e.target.value),
+                                placeholder: '#000000',
+                                className: 'flex-1 px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition font-mono text-sm'
+                            })
+                        ),
+                        React.createElement('div', {
+                                className: 'mt-3 p-3 rounded-lg',
+                                style: {
+                                    backgroundColor: newHeaderColor,
+                                    color: newHeaderTextColor
+                                }
+                            },
+                            React.createElement('span', {
+                                className: 'text-sm font-medium'
+                            }, 'Ukážka: ', newPlaceName || '(názov miesta)')
+                        )
+                    ),
+                    newPlaceType === 'stravovanie' && React.createElement('div', {
+                            className: 'mb-5'
+                        },
+                        React.createElement('label', {
+                                className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                            },
+                            'Ceny za jedlá (€) - voliteľné'
+                        ),
+                        React.createElement('div', {
+                                className: 'space-y-3'
+                            },
+                            React.createElement('div', {
+                                    className: 'flex items-center gap-2'
+                                },
+                                React.createElement('span', {
+                                    className: 'w-20 text-sm text-gray-600'
+                                }, 'Raňajky:'),
+                                React.createElement('div', {
+                                        className: 'flex-1 relative'
+                                    },
                                     React.createElement('input', {
                                         type: 'number',
-                                        step: '1',
+                                        step: '0.01',
                                         min: '0',
-                                        value: hallRentalPrices[date] || '',
-                                        onChange: e => setHallRentalPrices(prev => ({
-                                            ...prev,
-                                            [date]: e.target.value
-                                        })),
-                                        placeholder: 'cena v €/hod',
+                                        value: newBreakfastPrice,
+                                        onChange: e => setNewBreakfastPrice(e.target.value),
+                                        placeholder: 'napr. 5.50',
                                         className: 'w-full px-4 py-2 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition pl-8'
                                     }),
-                                    React.createElement('span', { className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm' }, '€')
+                                    React.createElement('span', {
+                                        className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm'
+                                    }, '€')
+                                )
+                            ),
+                            React.createElement('div', {
+                                    className: 'flex items-center gap-2'
+                                },
+                                React.createElement('span', {
+                                    className: 'w-20 text-sm text-gray-600'
+                                }, 'Obed:'),
+                                React.createElement('div', {
+                                        className: 'flex-1 relative'
+                                    },
+                                    React.createElement('input', {
+                                        type: 'number',
+                                        step: '0.01',
+                                        min: '0',
+                                        value: newLunchPrice,
+                                        onChange: e => setNewLunchPrice(e.target.value),
+                                        placeholder: 'napr. 8.90',
+                                        className: 'w-full px-4 py-2 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition pl-8'
+                                    }),
+                                    React.createElement('span', {
+                                        className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm'
+                                    }, '€')
+                                )
+                            ),
+                            React.createElement('div', {
+                                    className: 'flex items-center gap-2'
+                                },
+                                React.createElement('span', {
+                                    className: 'w-20 text-sm text-gray-600'
+                                }, 'Večera:'),
+                                React.createElement('div', {
+                                        className: 'flex-1 relative'
+                                    },
+                                    React.createElement('input', {
+                                        type: 'number',
+                                        step: '0.01',
+                                        min: '0',
+                                        value: newDinnerPrice,
+                                        onChange: e => setNewDinnerPrice(e.target.value),
+                                        placeholder: 'napr. 7.50',
+                                        className: 'w-full px-4 py-2 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition pl-8'
+                                    }),
+                                    React.createElement('span', {
+                                        className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm'
+                                    }, '€')
                                 )
                             )
-                        ))
+                        ),
+                        mealPriceError && React.createElement('p', {
+                            className: 'mt-2 text-sm text-red-600'
+                        }, mealPriceError)
                     ),
-                    React.createElement('p', { className: 'text-xs text-gray-500 mt-2' },
-                        'Nastavte cenu prenájmu haly za hodinu pre každý deň turnaja.'
-                    )
-                )
-            ),
-            // Poznámka
-            React.createElement('div', { className: 'mb-6' },
-              React.createElement('label', { className: 'block text-sm font-medium text-gray-700 mb-1.5' }, 'Poznámka (voliteľné)'),
-              React.createElement('textarea', {
-                value: newPlaceNote,
-                onChange: e => setNewPlaceNote(e.target.value),
-                placeholder: 'text poznámky, informácia...',
-                rows: 3,
-                className: 'w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition resize-none'
-              })
-            ),
-            // Tlačidlá
-            React.createElement('div', { className: 'flex justify-end gap-3 mt-6' },
-              React.createElement('button', {
-                onClick: () => setShowModal(false),
-                className: 'px-5 py-2.5 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100 transition'
-              }, 'Zrušiť'),
-              React.createElement('button', {
-                onClick: handleAddPlace,
-               disabled: 
-                 !newPlaceName.trim() ||
-                 !newPlaceType ||
-                 !!nameTypeError ||
-                 !!capacityError ||
-                 !!priceError ||
-                 !!mealPriceError ||
-                 (newPlaceType === 'ubytovanie' && !selectedAccommodationType) ||
-                 ((newPlaceType === 'ubytovanie' || newPlaceType === 'stravovanie') && 
-                  (!newCapacity.trim() || parseInt(newCapacity, 10) <= 0 || isNaN(parseInt(newCapacity, 10)))) ||
-                 (newPlaceType === 'ubytovanie' && 
-                  ((!newPricePerNight.trim() || parseFloat(newPricePerNight) <= 0 || isNaN(parseFloat(newPricePerNight))) ||
-                   (!newCostPerNight.trim() || parseFloat(newCostPerNight) <= 0 || isNaN(parseFloat(newCostPerNight))))),
-            
-                className: `
+                    newPlaceType === 'sportova_hala' && tournamentDates.days.length > 0 && (
+                        React.createElement('div', {
+                                className: 'mb-5'
+                            },
+                            React.createElement('label', {
+                                    className: 'block text-sm font-medium text-gray-700 mb-2'
+                                },
+                                'Ceny prenájmu haly (€/hodinu) podľa dní'
+                            ),
+                            React.createElement('div', {
+                                    className: 'space-y-2 max-h-60 overflow-y-auto border border-gray-200 rounded-lg p-3 bg-gray-50'
+                                },
+                                tournamentDates.days.map(date => (
+                                    React.createElement('div', {
+                                            key: date,
+                                            className: 'flex items-center gap-3'
+                                        },
+                                        React.createElement('span', {
+                                            className: 'w-32 text-sm text-gray-600 font-medium'
+                                        }, formatDateForDisplay(date)),
+                                        React.createElement('div', {
+                                                className: 'flex-1 relative'
+                                            },
+                                            React.createElement('input', {
+                                                type: 'number',
+                                                step: '1',
+                                                min: '0',
+                                                value: hallRentalPrices[date] || '',
+                                                onChange: e => setHallRentalPrices(prev => ({
+                                                    ...prev,
+                                                    [date]: e.target.value
+                                                })),
+                                                placeholder: 'cena v €/hod',
+                                                className: 'w-full px-4 py-2 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition pl-8'
+                                            }),
+                                            React.createElement('span', {
+                                                className: 'absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm'
+                                            }, '€')
+                                        )
+                                    )
+                                ))
+                            ),
+                            React.createElement('p', {
+                                    className: 'text-xs text-gray-500 mt-2'
+                                },
+                                'Nastavte cenu prenájmu haly za hodinu pre každý deň turnaja.'
+                            )
+                        )
+                    ),
+                    React.createElement('div', {
+                            className: 'mb-6'
+                        },
+                        React.createElement('label', {
+                            className: 'block text-sm font-medium text-gray-700 mb-1.5'
+                        }, 'Poznámka (voliteľné)'),
+                        React.createElement('textarea', {
+                            value: newPlaceNote,
+                            onChange: e => setNewPlaceNote(e.target.value),
+                            placeholder: 'text poznámky, informácia...',
+                            rows: 3,
+                            className: 'w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition resize-none'
+                        })
+                    ),
+                    React.createElement('div', {
+                            className: 'flex justify-end gap-3 mt-6'
+                        },
+                        React.createElement('button', {
+                            onClick: () => setShowModal(false),
+                            className: 'px-5 py-2.5 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100 transition'
+                        }, 'Zrušiť'),
+                        React.createElement('button', {
+                            onClick: handleAddPlace,
+                            disabled:
+                                !newPlaceName.trim() ||
+                                !newPlaceType ||
+                                !!nameTypeError ||
+                                !!capacityError ||
+                                !!priceError ||
+                                !!mealPriceError ||
+                                (newPlaceType === 'ubytovanie' && !selectedAccommodationType) ||
+                                ((newPlaceType === 'ubytovanie' || newPlaceType === 'stravovanie') &&
+                                    (!newCapacity.trim() || parseInt(newCapacity, 10) <= 0 || isNaN(parseInt(newCapacity, 10)))) ||
+                                (newPlaceType === 'ubytovanie' &&
+                                    ((!newPricePerNight.trim() || parseFloat(newPricePerNight) <= 0 || isNaN(parseFloat(newPricePerNight))) ||
+                                        (!newCostPerNight.trim() || parseFloat(newCostPerNight) <= 0 || isNaN(parseFloat(newCostPerNight))))),
+                            className: `
                   px-6 py-2.5 rounded-lg font-medium transition duration-150 border-2
                   ${(!newPlaceName.trim() || 
                      !newPlaceType || 
@@ -3450,62 +3529,67 @@ const MapApp = ({ userProfileData }) => {
                     ? 'bg-white text-blue-600 border-blue-600 cursor-not-allowed opacity-60'
                     : 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700 hover:border-blue-700 active:bg-blue-800 active:border-blue-800'
                   }`
-              }, 'Pridať miesto')
-            )
-          )
-        ),
-        
-        // Potvrdenie vymazania
-        showDeleteConfirm && React.createElement(
-          'div',
-          { className: 'fixed inset-0 z-[2200] flex items-center justify-center bg-black/60 backdrop-blur-sm' },
-          React.createElement(
-            'div',
-            { className: 'bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-8 transform transition-all duration-300 scale-100 relative' },
-            React.createElement('h3', { className: 'text-2xl font-bold mb-6 text-gray-800 text-center' }, 'Odstrániť miesto'),
-            React.createElement('p', { className: 'text-gray-700 mb-8 text-center' },
-              'Naozaj chcete natrvalo odstrániť miesto',
-              React.createElement('br', null),
-              React.createElement('strong', { className: 'text-gray-900 text-xl' }, `${placeToDelete?.name || 'bez názvu'}`),
-              ' ?'
+                        }, 'Pridať miesto')
+                    )
+                )
             ),
-            React.createElement('div', { className: 'flex justify-end gap-4' },
-              React.createElement('button', {
-                onClick: () => {
-                  setShowDeleteConfirm(false);
-                  setPlaceToDelete(null);
+            showDeleteConfirm && React.createElement(
+                'div', {
+                    className: 'fixed inset-0 z-[2200] flex items-center justify-center bg-black/60 backdrop-blur-sm'
                 },
-                className: 'px-6 py-3 bg-gray-200 text-gray-800 rounded-xl hover:bg-gray-300 transition font-medium'
-              }, 'Zrušiť'),
-              React.createElement('button', {
-                onClick: confirmDeletePlace,
-                className: 'px-6 py-3 bg-red-600 text-white rounded-xl hover:bg-red-700 active:bg-red-800 transition font-medium shadow-md'
-              }, 'Odstrániť')
-            )
-          )
-        ),
-
-        // Plávajúce tlačidlo + / ×
-        React.createElement('button', {
-          onClick: isAddingPlace ? cancelAddingPlace : startAddingPlace,
-          className: `fixed bottom-6 right-6 z-[1000] w-14 h-14 rounded-full text-white text-3xl font-bold shadow-lg hover:shadow-xl transition-all duration-300 flex items-center justify-center focus:outline-none focus:ring-4 ${
+                React.createElement(
+                    'div', {
+                        className: 'bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-8 transform transition-all duration-300 scale-100 relative'
+                    },
+                    React.createElement('h3', {
+                        className: 'text-2xl font-bold mb-6 text-gray-800 text-center'
+                    }, 'Odstrániť miesto'),
+                    React.createElement('p', {
+                            className: 'text-gray-700 mb-8 text-center'
+                        },
+                        'Naozaj chcete natrvalo odstrániť miesto',
+                        React.createElement('br', null),
+                        React.createElement('strong', {
+                            className: 'text-gray-900 text-xl'
+                        }, `${placeToDelete?.name || 'bez názvu'}`),
+                        ' ?'
+                    ),
+                    React.createElement('div', {
+                            className: 'flex justify-end gap-4'
+                        },
+                        React.createElement('button', {
+                            onClick: () => {
+                                setShowDeleteConfirm(false);
+                                setPlaceToDelete(null);
+                            },
+                            className: 'px-6 py-3 bg-gray-200 text-gray-800 rounded-xl hover:bg-gray-300 transition font-medium'
+                        }, 'Zrušiť'),
+                        React.createElement('button', {
+                            onClick: confirmDeletePlace,
+                            className: 'px-6 py-3 bg-red-600 text-white rounded-xl hover:bg-red-700 active:bg-red-800 transition font-medium shadow-md'
+                        }, 'Odstrániť')
+                    )
+                )
+            ),
+            React.createElement('button', {
+                    onClick: isAddingPlace ? cancelAddingPlace : startAddingPlace,
+                    className: `fixed bottom-6 right-6 z-[1000] w-14 h-14 rounded-full text-white text-3xl font-bold shadow-lg hover:shadow-xl transition-all duration-300 flex items-center justify-center focus:outline-none focus:ring-4 ${
             isAddingPlace
               ? 'bg-red-600 hover:bg-red-700 focus:ring-red-300 scale-110'
               : 'bg-green-600 hover:bg-green-700 focus:ring-green-300'
           }`
-        },
-          React.createElement('i', { className: isAddingPlace ? 'fa-solid fa-xmark' : 'fa-solid fa-plus' })
+                },
+                React.createElement('i', {
+                    className: isAddingPlace ? 'fa-solid fa-xmark' : 'fa-solid fa-plus'
+                })
+            )
         )
-    )
-  );
+    );
 };
-
 const createPlaceChangeNotification = async (actionType, changesArray, placeData) => {
     if (!window.db || !changesArray?.length) return;
     const currentUserEmail = window.globalUserProfileData?.email || null;
-    
     const placeType = placeData?.type ? typeLabels[placeData.type] || placeData.type : 'neznámy typ';
-    
     try {
         await addDoc(collection(window.db, 'notifications'), {
             userEmail: currentUserEmail || "",
@@ -3519,7 +3603,6 @@ const createPlaceChangeNotification = async (actionType, changesArray, placeData
         });
     } catch (err) {}
 };
-
 let isEmailSyncListenerSetup = false;
 const handleDataUpdateAndRender = (event) => {
     const userProfileData = event.detail;
@@ -3530,13 +3613,14 @@ const handleDataUpdateAndRender = (event) => {
             onAuthStateChanged(window.auth, async user => {
                 if (user) {
                     try {
-                        // E-MAIL SYNCHRONIZUJEME DO usersprivate, NIE DO users
                         const ref = doc(window.db, 'usersprivate', user.uid);
                         const snap = await getDoc(ref);
                         if (snap.exists()) {
                             const oldEmail = snap.data().email;
                             if (user.email !== oldEmail) {
-                                await updateDoc(ref, { email: user.email });
+                                await updateDoc(ref, {
+                                    email: user.email
+                                });
                                 await addDoc(collection(window.db, 'notifications'), {
                                     userEmail: user.email,
                                     changes: `Zmena e-mailu z '${oldEmail || '-'}' na '${user.email}'`,
@@ -3545,8 +3629,11 @@ const handleDataUpdateAndRender = (event) => {
                                 window.showGlobalNotification('E-mail aktualizovaný v usersprivate', 'success');
                             }
                         } else {
-                            // Ak usersprivate dokument neexistuje, vytvoríme ho s e-mailom
-                            await setDoc(ref, { email: user.email }, { merge: true });
+                            await setDoc(ref, {
+                                email: user.email
+                            }, {
+                                merge: true
+                            });
                         }
                     } catch (err) {
                         window.showGlobalNotification('Chyba pri aktualizácii e-mailu', 'error');
@@ -3555,22 +3642,34 @@ const handleDataUpdateAndRender = (event) => {
             });
             isEmailSyncListenerSetup = true;
         }
-        ReactDOM.createRoot(root).render(React.createElement(MapApp, { userProfileData }));
+        ReactDOM.createRoot(root).render(React.createElement(MapApp, {
+            userProfileData
+        }));
     } else {
         ReactDOM.createRoot(root).render(
-            React.createElement('div', { className: 'flex justify-center items-center h-full pt-16' },
-                React.createElement('div', { className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500' })
+            React.createElement('div', {
+                    className: 'flex justify-center items-center h-full pt-16'
+                },
+                React.createElement('div', {
+                    className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500'
+                })
             )
         );
     }
 };
 window.addEventListener('globalDataUpdated', handleDataUpdateAndRender);
 if (window.globalUserProfileData) {
-    handleDataUpdateAndRender({ detail: window.globalUserProfileData });
+    handleDataUpdateAndRender({
+        detail: window.globalUserProfileData
+    });
 } else if (document.getElementById('root')) {
     ReactDOM.createRoot(document.getElementById('root')).render(
-        React.createElement('div', { className: 'flex justify-center items-center h-full pt-16' },
-            React.createElement('div', { className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500' })
+        React.createElement('div', {
+                className: 'flex justify-center items-center h-full pt-16'
+            },
+            React.createElement('div', {
+                className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500'
+            })
         )
     );
 }
