@@ -1,14 +1,30 @@
 // header.js
-import { getAuth, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { getFirestore, doc, onSnapshot, collection, query, updateDoc, arrayUnion, getDoc, getDocs, Timestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { countryDialCodes } from "./countryDialCodes.js";
+import {
+    getAuth,
+    signOut
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import {
+    getFirestore,
+    doc,
+    onSnapshot,
+    collection,
+    query,
+    updateDoc,
+    arrayUnion,
+    getDoc,
+    getDocs,
+    Timestamp
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import {
+    countryDialCodes
+} from "./countryDialCodes.js";
 let registrationCheckIntervalId = null;
 let unsubscribeFromNotifications = null;
 let unsubscribeFromUserSettings = null;
 let unsubscribeFromPagesVisibility = null;
 window.isRegistrationDataLoaded = false;
 window.isCategoriesDataLoaded = false;
-let isFirestoreListenersSetup = false; 
+let isFirestoreListenersSetup = false;
 window.areCategoriesLoaded = false;
 let notificationListenerSetupCount = 0;
 let currentDisplayNotifications = false;
@@ -24,31 +40,30 @@ const isReallyLoggedIn = () => {
     return true;
 };
 window.showGlobalNotification = (message, type = 'success') => {
-  let notificationElement = document.getElementById('global-notification');
-  if (!notificationElement) {
-    notificationElement = document.createElement('div');
-    notificationElement.id = 'global-notification';
-    notificationElement.className = `
+    let notificationElement = document.getElementById('global-notification');
+    if (!notificationElement) {
+        notificationElement = document.createElement('div');
+        notificationElement.id = 'global-notification';
+        notificationElement.className = `
       fixed top-4 left-1/2 transform -translate-x-1/2 z-[100]
       p-4 rounded-lg shadow-lg text-white font-semibold transition-all duration-300 ease-in-out
       flex items-center space-x-2
       opacity-0 pointer-events-none
     `;
-    document.body.appendChild(notificationElement);
-  }
-  notificationElement.classList.remove('bg-red-600', 'bg-[#3A8D41]');  
-  if (type === 'success') {
-    notificationElement.classList.add('bg-[#3A8D41]');
-  } else {
-    notificationElement.classList.add('bg-red-600');
-  }
-  setTimeout(() => {
-      notificationElement.classList.add('opacity-100', 'pointer-events-auto');
-  }, 10);
-
-  setTimeout(() => {
-      notificationElement.classList.remove('opacity-100', 'pointer-events-auto');
-  }, 7500);
+        document.body.appendChild(notificationElement);
+    }
+    notificationElement.classList.remove('bg-red-600', 'bg-[#3A8D41]');
+    if (type === 'success') {
+        notificationElement.classList.add('bg-[#3A8D41]');
+    } else {
+        notificationElement.classList.add('bg-red-600');
+    }
+    setTimeout(() => {
+        notificationElement.classList.add('opacity-100', 'pointer-events-auto');
+    }, 10);
+    setTimeout(() => {
+        notificationElement.classList.remove('opacity-100', 'pointer-events-auto');
+    }, 7500);
 };
 const formatPhoneNumber = (phoneNumber) => {
     const cleaned = phoneNumber.replace(/[^+\d]/g, '');
@@ -79,15 +94,15 @@ const formatPhoneNumber = (phoneNumber) => {
 const formatNotificationMessage = (text) => {
     if (Array.isArray(text)) {
         return text.map(item => formatNotificationMessage(item)).join('<br>');
-    }    
-    const parts = text.split("'");    
+    }
+    const parts = text.split("'");
     if (parts.length < 3) {
         return text;
     }
-    let formattedText = parts[0];    
+    let formattedText = parts[0];
     for (let i = 1; i < parts.length; i++) {
         if (i % 2 === 1) {
-            const pairIndex = Math.floor(i / 2) + 1;            
+            const pairIndex = Math.floor(i / 2) + 1;
             if (pairIndex % 2 === 1) {
                 formattedText += `<em>${parts[i]}</em>`;
             } else {
@@ -96,27 +111,27 @@ const formatNotificationMessage = (text) => {
         } else {
             formattedText += parts[i];
         }
-    }    
+    }
     formattedText = formattedText.replace(/(<em>|\+?[0-9\s]+<\/em>)/g, (match) => {
         if (match.includes('+')) {
             const number = match.replace(/<\/?em>/g, '');
             return `<em>${formatPhoneNumber(number)}</em>`;
         }
         return match;
-    });    
+    });
     formattedText = formattedText.replace(/(<strong>|\+?[0-9\s]+<\/strong>)/g, (match) => {
         if (match.includes('+')) {
             const number = match.replace(/<\/?strong>/g, '');
             return `<strong>${formatPhoneNumber(number)}</strong>`;
         }
         return match;
-    });    
+    });
     return formattedText;
 };
 const showDatabaseNotification = (message, type = 'info') => {
     if (Array.isArray(message)) {
         message = message.join('<br>');
-    }    
+    }
     let notificationContainer = document.getElementById('notification-container');
     if (!notificationContainer) {
         notificationContainer = document.createElement('div');
@@ -126,16 +141,16 @@ const showDatabaseNotification = (message, type = 'info') => {
             flex flex-col space-y-2
         `;
         document.body.appendChild(notificationContainer);
-    }    
+    }
     const notificationId = `db-notification-${Date.now()}`;
-    const notificationElement = document.createElement('div');    
+    const notificationElement = document.createElement('div');
     notificationElement.id = notificationId;
     notificationElement.className = `
         bg-gray-800 text-white p-4 pr-10 rounded-lg shadow-lg
         transform translate-x-full transition-all duration-500 ease-out
         flex flex-col items-start space-y-1
     `;
-    const icon = type === 'success' ? '✅' : type === 'error' ? '❌' : '🔔';    
+    const icon = type === 'success' ? '✅' : type === 'error' ? '❌' : '🔔';
     const formattedMessage = formatNotificationMessage(message);
     notificationElement.innerHTML = `
         <div class="flex items-start space-x-2 w-full">
@@ -162,8 +177,7 @@ const handleLogout = async () => {
                 await updateDoc(doc(window.db, 'users', user.uid), {
                     lastLogoutAt: Timestamp.now()
                 });
-            } catch (e) {
-            }
+            } catch (e) {}
         }
         await new Promise(resolve => setTimeout(resolve, 300));
         await signOut(auth);
@@ -182,7 +196,6 @@ const handleLogout = async () => {
         shownNotificationIds.clear();
         currentUserId = null;
         currentDisplayNotifications = false;
-
         window.location.href = 'login';
     } catch (error) {
         window.showGlobalNotification('Chyba pri odhlásení. Skúste to znova.', 'error');
@@ -313,20 +326,20 @@ const openLoginModal = () => {
 };
 window.openLoginModal = openLoginModal;
 const getHeaderColorByRole = (role) => {
-  switch (role) {
-    case 'admin':
-      return '#47b3ff';
-    case 'hall':
-      return '#b06835';
-    case 'club':
-      return '#9333EA';
-    case 'referee':
-      return '#007800';
-    case 'volunteer':
-      return '#FFAC1C';
-    default:
-      return '#1D4ED8';
-  }
+    switch (role) {
+        case 'admin':
+            return '#47b3ff';
+        case 'hall':
+            return '#b06835';
+        case 'club':
+            return '#9333EA';
+        case 'referee':
+            return '#007800';
+        case 'volunteer':
+            return '#FFAC1C';
+        default:
+            return '#1D4ED8';
+    }
 }
 const getHeaderHoverTextColorByRole = (role) => {
     const headerColor = getHeaderColorByRole(role);
@@ -347,45 +360,43 @@ const getHeaderHoverTextColorByRole = (role) => {
 const setupUserSettingsListener = (userId) => {
     if (!window.db || !userId) {
         return null;
-    }    
+    }
     if (unsubscribeFromUserSettings) {
         unsubscribeFromUserSettings();
         unsubscribeFromUserSettings = null;
     }
-    const userDocRef = doc(window.db, 'users', userId);    
+    const userDocRef = doc(window.db, 'users', userId);
     return onSnapshot(userDocRef, (docSnap) => {
         if (docSnap.exists()) {
-            const userData = docSnap.data();            
+            const userData = docSnap.data();
             if (userData.hasOwnProperty('displayNotifications')) {
-                currentDisplayNotifications = userData.displayNotifications;                
+                currentDisplayNotifications = userData.displayNotifications;
             } else {
-                currentDisplayNotifications = false;                
-            }            
+                currentDisplayNotifications = false;
+            }
             if (window.globalUserProfileData) {
                 window.globalUserProfileData.displayNotifications = currentDisplayNotifications;
             }
-        } 
-    }, (error) => {
-    });
+        }
+    }, (error) => {});
 };
 const loadInitialDisplayNotifications = async (userId) => {
     if (currentUserId === userId && currentDisplayNotifications !== false) {
         return currentDisplayNotifications;
-    }    
+    }
     if (!window.db || !userId) {
         return false;
-    }    
-    try {
-        const userDocRef = doc(window.db, 'users', userId);        
-        const userSnap = await getDoc(userDocRef);        
-        if (userSnap.exists()) {
-            const userData = userSnap.data();            
-            const initialValue = userData.displayNotifications || false;            
-            currentDisplayNotifications = initialValue;            
-            return initialValue;
-        } 
-    } catch (e) {
     }
+    try {
+        const userDocRef = doc(window.db, 'users', userId);
+        const userSnap = await getDoc(userDocRef);
+        if (userSnap.exists()) {
+            const userData = userSnap.data();
+            const initialValue = userData.displayNotifications || false;
+            currentDisplayNotifications = initialValue;
+            return initialValue;
+        }
+    } catch (e) {}
     return false;
 };
 const loadPagesVisibility = async () => {
@@ -394,8 +405,8 @@ const loadPagesVisibility = async () => {
     }
     try {
         const pagesRef = collection(window.db, 'pages');
-        const pagesSnapshot = await getDocs(pagesRef);        
-        pagesVisibility = {};        
+        const pagesSnapshot = await getDocs(pagesRef);
+        pagesVisibility = {};
         if (!pagesSnapshot.empty) {
             pagesSnapshot.forEach(doc => {
                 const data = doc.data();
@@ -406,8 +417,7 @@ const loadPagesVisibility = async () => {
             });
         }
         updateNavigationLinks();
-    } catch (error) {
-    }
+    } catch (error) {}
 };
 const setupPagesVisibilityListener = () => {
     if (!window.db) {
@@ -417,47 +427,46 @@ const setupPagesVisibilityListener = () => {
         unsubscribeFromPagesVisibility();
         unsubscribeFromPagesVisibility = null;
     }
-    const pagesRef = collection(window.db, 'pages');    
+    const pagesRef = collection(window.db, 'pages');
     unsubscribeFromPagesVisibility = onSnapshot(pagesRef, (snapshot) => {
-        pagesVisibility = {};        
+        pagesVisibility = {};
         snapshot.forEach(doc => {
             const data = doc.data();
             pagesVisibility[doc.id] = {
                 visible: data.visible !== undefined ? data.visible : false,
                 label: data.label || doc.id
             };
-        });        
+        });
         updateNavigationLinks();
-    }, (error) => {
-    });
+    }, (error) => {});
 };
 const updateNavigationLinks = () => {
     if (Object.keys(pagesVisibility).length === 0) {
         return;
-    }    
-    const publicNavLinks = document.querySelectorAll('[data-page]');    
+    }
+    const publicNavLinks = document.querySelectorAll('[data-page]');
     publicNavLinks.forEach(link => {
         const pageId = link.getAttribute('data-page');
-        const pageConfig = pagesVisibility[pageId];        
-        let isVisible = pageConfig && pageConfig.visible === true;        
+        const pageConfig = pagesVisibility[pageId];
+        let isVisible = pageConfig && pageConfig.visible === true;
         if (pageId === 'tables') {
             const matchesConfig = pagesVisibility['matches'];
             isVisible = matchesConfig && matchesConfig.visible === true;
-        }        
+        }
         if (pageId === 'teams') {
             const teamsInGroupsConfig = pagesVisibility['teams-in-groups'];
             isVisible = teamsInGroupsConfig && teamsInGroupsConfig.visible === true;
-        }        
+        }
         if (pageId === 'statistics') {
             const rostersConfig = pagesVisibility['rosters'];
             isVisible = rostersConfig && rostersConfig.visible === true;
-        }        
+        }
         if (pageId === 'catering') {
             isVisible = pageConfig && pageConfig.visible === true;
         }
         if (pageId === 'transport') {
             isVisible = pageConfig && pageConfig.visible === true;
-        }      
+        }
         if (isVisible) {
             link.classList.remove('hidden');
             link.style.display = '';
@@ -484,12 +493,12 @@ const initializeNavigationVisibility = () => {
         const pageId = link.getAttribute('data-page');
         link.classList.add('hidden');
         link.style.display = 'none';
-    });    
+    });
     const homeLink = document.getElementById('home-link');
     if (homeLink) {
         homeLink.classList.remove('hidden');
         homeLink.style.display = '';
-    }    
+    }
     const registerLink = document.getElementById('register-link');
     if (registerLink) {
         registerLink.classList.add('hidden');
@@ -501,11 +510,11 @@ const checkCurrentPageAccess = () => {
         return true;
     }
     const currentPath = window.location.pathname;
-    const currentPage = currentPath.split('/').pop().replace('', '');    
+    const currentPage = currentPath.split('/').pop().replace('', '');
     const allowedPages = ['', 'index', 'login', 'admin-register'];
     if (allowedPages.includes(currentPage)) {
         return true;
-    }    
+    }
     let pageId = currentPage;
     if (currentPage === 'statistics') {
         const rostersConfig = pagesVisibility['rosters'];
@@ -539,32 +548,32 @@ const checkCurrentPageAccess = () => {
             return true;
         }
         return false;
-    }    
-    const pageConfig = pagesVisibility[pageId];    
+    }
+    const pageConfig = pagesVisibility[pageId];
     if (!pageConfig) {
         return true;
-    }    
+    }
     if (pageConfig.visible === false) {
         window.location.href = 'index';
         return false;
-    }    
+    }
     return true;
 };
 const getHoverColorByRole = (role) => {
-  switch (role) {
-    case 'admin':
-      return '#e3f2fd';
-    case 'hall':
-      return '#fef3e2';
-    case 'club':
-      return '#f3e5f5';
-    case 'referee':
-      return '#e8f5e9';
-    case 'volunteer':
-      return '#fff3e0';
-    default:
-      return '#e3f2fd';
-  }
+    switch (role) {
+        case 'admin':
+            return '#e3f2fd';
+        case 'hall':
+            return '#fef3e2';
+        case 'club':
+            return '#f3e5f5';
+        case 'referee':
+            return '#e8f5e9';
+        case 'volunteer':
+            return '#fff3e0';
+        default:
+            return '#e3f2fd';
+    }
 };
 const updateHeaderRegistrationText = (isRegistrationOpen) => {
     const registrationHeaderLink = document.getElementById('registration-header-link');
@@ -575,7 +584,7 @@ const updateHeaderRegistrationText = (isRegistrationOpen) => {
         registrationHeaderLink.classList.add('hidden');
         return;
     }
-    const isLoggedIn = isReallyLoggedIn();    
+    const isLoggedIn = isReallyLoggedIn();
     if (isLoggedIn) {
         registrationHeaderLink.classList.add('hidden');
         return;
@@ -600,12 +609,12 @@ const isRegistrationOpen = () => {
     const registrationEnd = registrationDates.registrationEndDate.toDate();
     return now >= registrationStart && now <= registrationEnd;
 };
-const updateHeaderLinks = (userProfileData) => {    
+const updateHeaderLinks = (userProfileData) => {
     const authLink = document.getElementById('auth-link');
     const profileLink = document.getElementById('profile-link');
     const logoutButton = document.getElementById('logout-button');
     const headerElement = document.querySelector('header');
-    const navLinks = document.querySelectorAll('header a, header button');    
+    const navLinks = document.querySelectorAll('header a, header button');
     if (!authLink || !profileLink || !logoutButton || !headerElement) {
         return;
     }
@@ -613,19 +622,19 @@ const updateHeaderLinks = (userProfileData) => {
     checkCurrentPageAccess();
     updateHeaderRegistrationText(isRegistrationOpen());
     if (window.location.pathname.includes('register') || window.location.pathname.includes('logged-in-registration')) {
-        headerElement.style.backgroundColor = '#1D4ED8'; 
-        headerElement.classList.remove('invisible'); 
+        headerElement.style.backgroundColor = '#1D4ED8';
+        headerElement.classList.remove('invisible');
         authLink.classList.remove('hidden');
         profileLink.classList.add('hidden');
         logoutButton.classList.add('hidden');
         const registerLink = document.getElementById('register-link');
         if (registerLink) {
             registerLink.classList.add('hidden');
-        }        
+        }
         const registrationHeaderText = document.getElementById('registration-header-text');
         if (registrationHeaderText) {
             registrationHeaderText.classList.add('hidden');
-        }        
+        }
         const hoverTextColor = getHeaderHoverTextColorByRole(null);
         navLinks.forEach(link => {
             link.removeEventListener('mouseenter', link._mouseEnterHandler);
@@ -641,90 +650,89 @@ const updateHeaderLinks = (userProfileData) => {
         });
         return;
     }
-    if (window.isGlobalAuthReady && window.isRegistrationDataLoaded && window.isCategoriesDataLoaded) {        
-        const isLoggedIn = isReallyLoggedIn();        
-        if (isLoggedIn) {            
+    if (window.isGlobalAuthReady && window.isRegistrationDataLoaded && window.isCategoriesDataLoaded) {
+        const isLoggedIn = isReallyLoggedIn();
+        if (isLoggedIn) {
             authLink.classList.add('hidden');
             profileLink.classList.remove('hidden');
             logoutButton.classList.remove('hidden');
-            headerElement.style.backgroundColor = getHeaderColorByRole(userProfileData.role);            
+            headerElement.style.backgroundColor = getHeaderColorByRole(userProfileData.role);
             const hoverTextColor = getHeaderHoverTextColorByRole(userProfileData.role);
             navLinks.forEach(link => {
                 link.removeEventListener('mouseenter', link._mouseEnterHandler);
-                link.removeEventListener('mouseleave', link._mouseLeaveHandler);                
+                link.removeEventListener('mouseleave', link._mouseLeaveHandler);
                 link._mouseEnterHandler = function() {
                     this.style.color = hoverTextColor;
                 };
                 link._mouseLeaveHandler = function() {
                     this.style.color = '';
-                };                
+                };
                 link.addEventListener('mouseenter', link._mouseEnterHandler);
                 link.addEventListener('mouseleave', link._mouseLeaveHandler);
-            });            
-            if (userProfileData.id && currentUserId !== userProfileData.id) {                
-                currentUserId = userProfileData.id;                
-                loadInitialDisplayNotifications(userProfileData.id).then(() => {                    
+            });
+            if (userProfileData.id && currentUserId !== userProfileData.id) {
+                currentUserId = userProfileData.id;
+                loadInitialDisplayNotifications(userProfileData.id).then(() => {
                     if (unsubscribeFromUserSettings) {
                         unsubscribeFromUserSettings();
                         unsubscribeFromUserSettings = null;
-                    }                    
-                    unsubscribeFromUserSettings = setupUserSettingsListener(userProfileData.id);                    
+                    }
+                    unsubscribeFromUserSettings = setupUserSettingsListener(userProfileData.id);
                     if (unsubscribeFromNotifications) {
                         unsubscribeFromNotifications();
                         unsubscribeFromNotifications = null;
-                    }                    
-                    shownNotificationIds.clear();                    
+                    }
+                    shownNotificationIds.clear();
                     if (userProfileData.role === 'admin') {
                         setupNotificationListenerForAdmin(userProfileData);
                     }
-                }).catch(error => {
-                });
-            } 
-        } else {            
+                }).catch(error => {});
+            }
+        } else {
             authLink.classList.remove('hidden');
             profileLink.classList.add('hidden');
             logoutButton.classList.add('hidden');
-            headerElement.style.backgroundColor = getHeaderColorByRole(null);            
+            headerElement.style.backgroundColor = getHeaderColorByRole(null);
             const hoverTextColor = getHeaderHoverTextColorByRole(null);
             navLinks.forEach(link => {
                 link.removeEventListener('mouseenter', link._mouseEnterHandler);
-                link.removeEventListener('mouseleave', link._mouseLeaveHandler);                
+                link.removeEventListener('mouseleave', link._mouseLeaveHandler);
                 link._mouseEnterHandler = function() {
                     this.style.color = hoverTextColor;
                 };
                 link._mouseLeaveHandler = function() {
                     this.style.color = '';
-                };                
+                };
                 link.addEventListener('mouseenter', link._mouseEnterHandler);
                 link.addEventListener('mouseleave', link._mouseLeaveHandler);
-            });            
+            });
             if (unsubscribeFromNotifications) {
                 unsubscribeFromNotifications();
                 unsubscribeFromNotifications = null;
-            }            
+            }
             if (unsubscribeFromUserSettings) {
                 unsubscribeFromUserSettings();
                 unsubscribeFromUserSettings = null;
-            }            
+            }
             shownNotificationIds.clear();
             currentUserId = null;
             currentDisplayNotifications = false;
         }
-        updateRegistrationLinkVisibility(userProfileData);        
-        updateHeaderRegistrationText(isRegistrationOpen());        
+        updateRegistrationLinkVisibility(userProfileData);
+        updateHeaderRegistrationText(isRegistrationOpen());
         headerElement.classList.remove('invisible');
     }
 };
 const initializeNavHoverStyles = () => {
     const navLinks = document.querySelectorAll('header a, header button');
-    const defaultHoverTextColor = getHeaderHoverTextColorByRole(null);    
+    const defaultHoverTextColor = getHeaderHoverTextColorByRole(null);
     navLinks.forEach(link => {
         link._mouseEnterHandler = function() {
             this.style.color = defaultHoverTextColor;
         };
         link._mouseLeaveHandler = function() {
             this.style.color = '';
-        };        
+        };
         link.addEventListener('mouseenter', link._mouseEnterHandler);
         link.addEventListener('mouseleave', link._mouseLeaveHandler);
     });
@@ -744,30 +752,32 @@ const updateRegistrationLinkVisibility = (userProfileData) => {
 const setupNotificationListenerForAdmin = (userProfileData) => {
     if (unsubscribeFromNotifications) {
         return;
-    }    
+    }
     if (!userProfileData || userProfileData.role !== 'admin') {
         return;
-    }    
+    }
     if (window.isAnonymousUser === true) {
         return;
-    }    
-    notificationListenerSetupCount++;    
+    }
+    notificationListenerSetupCount++;
     if (!window.db) {
         return;
-    }    
-    const notificationsCollectionRef = collection(window.db, "notifications");    
-    unsubscribeFromNotifications = onSnapshot(notificationsCollectionRef, async (snapshot) => {        
+    }
+    const notificationsCollectionRef = collection(window.db, "notifications");
+    unsubscribeFromNotifications = onSnapshot(notificationsCollectionRef, async (snapshot) => {
         const auth = getAuth();
         const userId = auth.currentUser ? auth.currentUser.uid : null;
         if (!userId) {
             return;
         }
-        
         if (window.isAnonymousUser === true) {
             return;
-        }        
+        }
         let unreadCount = 0;
-        const allNotifications = snapshot.docs.map(doc => ({ id: doc.id, data: doc.data() }));
+        const allNotifications = snapshot.docs.map(doc => ({
+            id: doc.id,
+            data: doc.data()
+        }));
         allNotifications.forEach(notification => {
             const seenBy = notification.data.seenBy || [];
             if (!seenBy.includes(userId)) {
@@ -776,8 +786,10 @@ const setupNotificationListenerForAdmin = (userProfileData) => {
         });
         if (window.globalUserProfileData) {
             window.globalUserProfileData.unreadNotificationCount = unreadCount;
-            window.dispatchEvent(new CustomEvent('globalDataUpdated', { detail: window.globalUserProfileData }));
-        }        
+            window.dispatchEvent(new CustomEvent('globalDataUpdated', {
+                detail: window.globalUserProfileData
+            }));
+        }
         if (!currentDisplayNotifications) {
             return;
         }
@@ -785,7 +797,7 @@ const setupNotificationListenerForAdmin = (userProfileData) => {
             let message = '';
             if (unreadCount >= 5) {
                 message = `Máte ${unreadCount} nových neprečítaných upozornení.`;
-            } else { 
+            } else {
                 message = `Máte ${unreadCount} nové neprečítané upozornenia.`;
             }
             showDatabaseNotification(message, 'info');
@@ -794,13 +806,13 @@ const setupNotificationListenerForAdmin = (userProfileData) => {
             if (change.type === "added") {
                 if (!currentDisplayNotifications) {
                     return;
-                }                
+                }
                 const newNotification = change.doc.data();
-                const notificationId = change.doc.id;                
-                const seenBy = newNotification.seenBy || [];                
-                if (!seenBy.includes(userId) && !shownNotificationIds.has(notificationId)) {                    
-                    shownNotificationIds.add(notificationId);                    
-                    let changesMessage = '';                    
+                const notificationId = change.doc.id;
+                const seenBy = newNotification.seenBy || [];
+                if (!seenBy.includes(userId) && !shownNotificationIds.has(notificationId)) {
+                    shownNotificationIds.add(notificationId);
+                    let changesMessage = '';
                     if (newNotification.changes) {
                         if (Array.isArray(newNotification.changes)) {
                             changesMessage = newNotification.changes;
@@ -813,7 +825,7 @@ const setupNotificationListenerForAdmin = (userProfileData) => {
                         changesMessage = newNotification.content;
                     } else {
                         changesMessage = 'Nová notifikácia';
-                    }                    
+                    }
                     if (newNotification.userEmail) {
                         if (Array.isArray(changesMessage)) {
                             changesMessage = `Používateľ ${newNotification.userEmail}:<br>${changesMessage.join('<br>')}`;
@@ -822,24 +834,22 @@ const setupNotificationListenerForAdmin = (userProfileData) => {
                         }
                     } else if (Array.isArray(changesMessage)) {
                         changesMessage = changesMessage.join('<br>');
-                    }                    
+                    }
                     showDatabaseNotification(changesMessage, newNotification.type || 'info');
                     const notificationDocRef = doc(window.db, "notifications", notificationId);
                     try {
                         await updateDoc(notificationDocRef, {
                             seenBy: arrayUnion(userId)
                         });
-                    } catch (e) {
-                    }
+                    } catch (e) {}
                 }
             }
         });
-    }, (error) => {
-    });
+    }, (error) => {});
 };
-const setupFirestoreListeners = () => {    
+const setupFirestoreListeners = () => {
     if (!window.db) {
-        return; 
+        return;
     }
     if (isFirestoreListenersSetup) {
         return;
@@ -861,7 +871,7 @@ const setupFirestoreListeners = () => {
         }, (error) => {
             window.isRegistrationDataLoaded = true;
             updateHeaderLinks(window.globalUserProfileData);
-        });        
+        });
         const categoriesDocRef = doc(window.db, "settings", "categories");
         onSnapshot(categoriesDocRef, (docSnap) => {
             if (docSnap.exists()) {
@@ -874,7 +884,7 @@ const setupFirestoreListeners = () => {
             }
             window.isCategoriesDataLoaded = true;
             window.areCategoriesLoaded = true;
-            window.dispatchEvent(new CustomEvent('categoriesLoaded'));            
+            window.dispatchEvent(new CustomEvent('categoriesLoaded'));
             updateHeaderRegistrationText(isRegistrationOpen());
             updateRegistrationLinkVisibility(window.globalUserProfileData);
             updateHeaderLinks(window.globalUserProfileData);
@@ -884,7 +894,7 @@ const setupFirestoreListeners = () => {
             window.dispatchEvent(new CustomEvent('categoriesLoaded'));
             updateHeaderLinks(window.globalUserProfileData);
         });
-        setupPagesVisibilityListener();        
+        setupPagesVisibilityListener();
         loadPagesVisibility();
         if (registrationCheckIntervalId) {
             clearInterval(registrationCheckIntervalId);
@@ -898,7 +908,7 @@ const setupFirestoreListeners = () => {
         window.addEventListener('beforeunload', () => {
             if (registrationCheckIntervalId) {
                 clearInterval(registrationCheckIntervalId);
-            }            
+            }
             if (unsubscribeFromNotifications) {
                 unsubscribeFromNotifications();
             }
@@ -910,15 +920,14 @@ const setupFirestoreListeners = () => {
             }
         });
         isFirestoreListenersSetup = true;
-    } catch (error) {
-    }
+    } catch (error) {}
 };
-window.loadHeaderAndScripts = async () => {    
+window.loadHeaderAndScripts = async () => {
     try {
-        const headerPlaceholder = document.getElementById('header-placeholder');        
-        const response = await fetch('header');        
+        const headerPlaceholder = document.getElementById('header-placeholder');
+        const response = await fetch('header');
         if (!response.ok) throw new Error('Chyba pri načítaní header');
-        const headerHtml = await response.text();        
+        const headerHtml = await response.text();
         if (headerPlaceholder) {
             headerPlaceholder.innerHTML = headerHtml;
         }
@@ -930,7 +939,7 @@ window.loadHeaderAndScripts = async () => {
                 openLoginModal();
             });
         }
-        initializeNavigationVisibility();        
+        initializeNavigationVisibility();
         initializeNavHoverStyles();
         const registrationHeaderText = document.getElementById('registration-header-text');
         if (registrationHeaderText) {
@@ -939,18 +948,17 @@ window.loadHeaderAndScripts = async () => {
         const logoutButton = document.getElementById('logout-button');
         if (logoutButton) {
             logoutButton.addEventListener('click', handleLogout);
-        }        
+        }
         window.addEventListener('globalDataUpdated', (event) => {
-            window.isGlobalAuthReady = true; 
+            window.isGlobalAuthReady = true;
             setupFirestoreListeners();
             updateHeaderLinks(event.detail);
-        });        
+        });
         if (window.isGlobalAuthReady) {
-             setupFirestoreListeners();
-             updateHeaderLinks(window.globalUserProfileData);
+            setupFirestoreListeners();
+            updateHeaderLinks(window.globalUserProfileData);
         }
-    } catch (error) {
-    }
+    } catch (error) {}
 };
 if (document.readyState === 'loading') {
     window.addEventListener('DOMContentLoaded', window.loadHeaderAndScripts);
