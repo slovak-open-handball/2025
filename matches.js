@@ -55,7 +55,6 @@ const useDbEffect = (effectFn, deps = []) => {
                     unsubscribe = result;
                 }
             } catch (e) {
-                console.error('useDbEffect error:', e);
             }
         };
         setup();
@@ -241,7 +240,6 @@ const loadTeamMembers = async (teamName, categoryName, onUpdate, onMappedName) =
     try {
         await waitForDb();
     } catch (e) {
-        console.error('loadTeamMembers: DB not ready', e);
         if (onUpdate) onUpdate([]);
         if (onMappedName) onMappedName(teamName);
         return () => {};
@@ -1264,7 +1262,7 @@ const MatchTimer = React.forwardRef(({
                     startedAt: null,
                     pausedAt: Timestamp.now(),
                     updatedAt: Timestamp.now()
-                }).catch(console.error);
+                }).catch(() => {});
             }
             if (onTimeUpdate) onTimeUpdate({
                 totalSeconds: clamped,
@@ -1688,7 +1686,6 @@ const MatchDetailView = ({
             });
             return teamMatches;
         } catch (err) {
-            console.error('Chyba pri načítaní zápasov tímu:', err);
             return [];
         }
     };
@@ -1824,7 +1821,6 @@ const MatchDetailView = ({
             const awayTeamMatches = await loadTeamMatches(awayTeamDisplay, categoryNameForMatch);
             await calculateBlueCardSuspensionsRealTime(homeTeamMatches, awayTeamMatches, homeTeamDisplay, awayTeamDisplay);
         } catch (err) {
-            console.error('Chyba pri výpočte vylúčení:', err);
         }
     };
     const getCategoryDisplayName = () => {
@@ -2213,7 +2209,6 @@ const MatchDetailView = ({
                     }
                 }
             } catch (err) {
-                console.error('loadMemberDetails error:', err);
             }
             return {
                 name: 'Neznámy hráč',
