@@ -235,6 +235,8 @@ function PagesSettings({ db, showNotification, sendAdminNotification }) {
                       'a',
                       {
                         href: link,
+                        target: '_blank',
+                        rel: 'noopener noreferrer',
                         className: 'font-medium text-gray-800 hover:text-gray-600'
                       },
                       page.label
