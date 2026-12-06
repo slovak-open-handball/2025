@@ -1,13 +1,35 @@
-// Importy pre Firebase funkcie
-import { doc, getDoc, setDoc, onSnapshot, updateDoc, addDoc, collection, Timestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { countryDialCodes } from "./countryDialCodes.js";
-import { ChangeProfileModal } from "./logged-in-my-data-change-profile-modal.js";
-import { ChangeBillingModal } from "./logged-in-my-data-change-billing-modal.js";
-import { ChangeVolunteerModal } from "./logged-in-my-data-change-volunteer-modal.js";
-
-const { useState, useEffect, useRef, useSyncExternalStore } = React;
-
+// logged-in-my-data.js
+import {
+    doc,
+    getDoc,
+    setDoc,
+    onSnapshot,
+    updateDoc,
+    addDoc,
+    collection,
+    Timestamp
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import {
+    onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import {
+    countryDialCodes
+} from "./countryDialCodes.js";
+import {
+    ChangeProfileModal
+} from "./logged-in-my-data-change-profile-modal.js";
+import {
+    ChangeBillingModal
+} from "./logged-in-my-data-change-billing-modal.js";
+import {
+    ChangeVolunteerModal
+} from "./logged-in-my-data-change-volunteer-modal.js";
+const {
+    useState,
+    useEffect,
+    useRef,
+    useSyncExternalStore
+} = React;
 window.showGlobalNotification = (message, type = 'success') => {
     let notificationElement = document.getElementById('global-notification');
     if (!notificationElement) {
@@ -40,7 +62,6 @@ window.showGlobalNotification = (message, type = 'success') => {
         notificationElement.className = `${baseClasses} ${typeClasses} opacity-0 scale-95`;
     }, 5000);
 };
-
 const formatPhoneNumber = (phoneNumber) => {
     if (!phoneNumber) return '-';
     const cleanNumber = phoneNumber.replace(/\s/g, '');
@@ -67,8 +88,6 @@ const formatPhoneNumber = (phoneNumber) => {
         return dialCode;
     }
 };
-
-// Pridaná pomocná funkcia pre formátovanie PSČ
 const formatPostalCodeForDisplay = (postalCode) => {
     if (!postalCode) return '-';
     const cleaned = String(postalCode).replace(/\s/g, '');
@@ -77,8 +96,14 @@ const formatPostalCodeForDisplay = (postalCode) => {
     }
     return cleaned || '-';
 };
-
-const ProfileSection = ({ userProfileData, onOpenProfileModal, onOpenBillingModal, onOpenVolunteerModal, canEdit, isPasswordChangeOnlyMode }) => {
+const ProfileSection = ({
+    userProfileData,
+    onOpenProfileModal,
+    onOpenBillingModal,
+    onOpenVolunteerModal,
+    canEdit,
+    isPasswordChangeOnlyMode
+}) => {
     const getRoleColor = (role) => {
         switch (role) {
             case 'admin':
@@ -118,11 +143,9 @@ const ProfileSection = ({ userProfileData, onOpenProfileModal, onOpenBillingModa
     const nameLabel = userProfileData?.role === 'club' ? 'Meno a priezvisko kontaktnej osoby' : 'Meno a priezvisko';
     const emailLabel = userProfileData?.role === 'club' ? 'E-mailová adresa kontaktnej osoby' : 'E-mailová adresa';
     const phoneLabel = userProfileData?.role === 'club' ? 'Telefónne číslo kontaktnej osoby' : 'Telefónne číslo';
-    const showProfilePencil = canEdit || (userProfileData.role === 'club' && isPasswordChangeOnlyMode);    
+    const showProfilePencil = canEdit || (userProfileData.role === 'club' && isPasswordChangeOnlyMode);
     const showBillingPencil = canEdit;
     const showVolunteerPencil = canEdit;
-
-    // Funkcia na formátovanie dátumu
     const formatDate = (dateString) => {
         if (!dateString) return '-';
         try {
@@ -132,125 +155,197 @@ const ProfileSection = ({ userProfileData, onOpenProfileModal, onOpenBillingModa
             return dateString;
         }
     };
-
-    // Funkcia na získanie textu pohlavia
     const getGenderText = (gender) => {
         if (gender === 'male') return 'Muž';
         if (gender === 'female') return 'Žena';
         return gender || '-';
     };
-
-    // Profilový box (spoločný pre všetkých)
     const profileContent = React.createElement(
-        'div',
-        { className: `w-full max-w-2xl bg-white rounded-xl shadow-xl p-8 transform transition-all duration-500 hover:scale-[1.01]` },
+        'div', {
+            className: `w-full max-w-2xl bg-white rounded-xl shadow-xl p-8 transform transition-all duration-500 hover:scale-[1.01]`
+        },
         React.createElement(
-            'div',
-            { className: `flex items-center justify-between mb-6 p-4 -mx-8 -mt-8 rounded-t-xl text-white`, style: { backgroundColor: roleColor } },
-            React.createElement('h2', { className: 'text-3xl font-bold tracking-tight' }, profileCardTitle),
+            'div', {
+                className: `flex items-center justify-between mb-6 p-4 -mx-8 -mt-8 rounded-t-xl text-white`,
+                style: {
+                    backgroundColor: roleColor
+                }
+            },
+            React.createElement('h2', {
+                className: 'text-3xl font-bold tracking-tight'
+            }, profileCardTitle),
             showProfilePencil && React.createElement(
-                'button',
-                {
+                'button', {
                     onClick: onOpenProfileModal,
                     className: 'flex items-center space-x-2 px-4 py-2 rounded-full bg-white text-gray-800 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-white hover:bg-gray-100',
                     'aria-label': 'Upraviť profil',
-                    style: { color: roleColor }
+                    style: {
+                        color: roleColor
+                    }
                 },
                 React.createElement(
-                    'svg',
-                    { className: 'w-6 h-6', fill: 'none', stroke: 'currentColor', viewBox: '0 0 24 24', xmlns: 'http://www.w3.org/2000/svg' },
-                    React.createElement('path', { strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', d: 'M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z' })
+                    'svg', {
+                        className: 'w-6 h-6',
+                        fill: 'none',
+                        stroke: 'currentColor',
+                        viewBox: '0 0 24 24',
+                        xmlns: 'http://www.w3.org/2000/svg'
+                    },
+                    React.createElement('path', {
+                        strokeLinecap: 'round',
+                        strokeLinejoin: 'round',
+                        strokeWidth: '2',
+                        d: 'M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z'
+                    })
                 ),
-                React.createElement('span', { className: 'font-medium' }, 'Upraviť')
+                React.createElement('span', {
+                    className: 'font-medium'
+                }, 'Upraviť')
             )
         ),
         React.createElement(
-            'div',
-            { className: 'space-y-6 text-lg' },
+            'div', {
+                className: 'space-y-6 text-lg'
+            },
             React.createElement('div', null,
-                React.createElement('div', { className: 'font-bold text-gray-700 text-sm' }, nameLabel),
-                React.createElement('div', { className: 'font-normal' }, `${userProfileData.firstName} ${userProfileData.lastName}`)
+                React.createElement('div', {
+                    className: 'font-bold text-gray-700 text-sm'
+                }, nameLabel),
+                React.createElement('div', {
+                    className: 'font-normal'
+                }, `${userProfileData.firstName} ${userProfileData.lastName}`)
             ),
             React.createElement('div', null,
-                React.createElement('div', { className: 'font-bold text-gray-700 text-sm' }, emailLabel),
-                React.createElement('div', { className: 'font-normal' }, userProfileData.email)
+                React.createElement('div', {
+                    className: 'font-bold text-gray-700 text-sm'
+                }, emailLabel),
+                React.createElement('div', {
+                    className: 'font-normal'
+                }, userProfileData.email)
             ),
-            userProfileData.role !== 'admin' && userProfileData.role !== 'hall' && 
+            userProfileData.role !== 'admin' && userProfileData.role !== 'hall' &&
             React.createElement('div', null,
-                React.createElement('div', { className: 'font-bold text-gray-700 text-sm' }, phoneLabel),
-                React.createElement('div', { className: 'font-normal' }, 
+                React.createElement('div', {
+                    className: 'font-bold text-gray-700 text-sm'
+                }, phoneLabel),
+                React.createElement('div', {
+                        className: 'font-normal'
+                    },
                     formatPhoneNumber(userProfileData.contactPhoneNumber)
                 )
             ),
             userProfileData.club && userProfileData.club !== '' &&
             React.createElement('div', null,
-                React.createElement('div', { className: 'font-bold text-gray-700 text-sm' }, 'Klub'),
-                React.createElement('div', { className: 'font-normal' }, userProfileData.club)
+                React.createElement('div', {
+                    className: 'font-bold text-gray-700 text-sm'
+                }, 'Klub'),
+                React.createElement('div', {
+                    className: 'font-normal'
+                }, userProfileData.club)
             )
         )
     );
-
-    // Box pre dobrovoľnícke údaje (len pre rolu volunteer) - ZOBRAZUJE DÁTA Z usersprivate
     let volunteerContent = null;
     if (userProfileData?.role === 'volunteer') {
-        // Získame adresu z privateData (userProfileData.address)
         const address = userProfileData.address || {};
-        // Získame dátum narodenia z privateData (userProfileData.birthDate)
         const birthDate = userProfileData.birthDate || '';
-        
         volunteerContent = React.createElement(
-            'div',
-            { className: 'w-full max-w-2xl bg-white rounded-xl shadow-xl p-8 transform transition-all duration-500 hover:scale-[1.01]' },
+            'div', {
+                className: 'w-full max-w-2xl bg-white rounded-xl shadow-xl p-8 transform transition-all duration-500 hover:scale-[1.01]'
+            },
             React.createElement(
-                'div',
-                { className: 'flex items-center justify-between mb-6 p-4 -mx-8 -mt-8 rounded-t-xl text-white', style: { backgroundColor: roleColor } },
-                React.createElement('h2', { className: 'text-3xl font-bold tracking-tight' }, 'Osobné údaje'),
+                'div', {
+                    className: 'flex items-center justify-between mb-6 p-4 -mx-8 -mt-8 rounded-t-xl text-white',
+                    style: {
+                        backgroundColor: roleColor
+                    }
+                },
+                React.createElement('h2', {
+                    className: 'text-3xl font-bold tracking-tight'
+                }, 'Osobné údaje'),
                 showVolunteerPencil && React.createElement(
-                    'button',
-                    {
+                    'button', {
                         onClick: onOpenVolunteerModal,
                         className: 'flex items-center space-x-2 px-4 py-2 rounded-full bg-white text-gray-800 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-white hover:bg-gray-100',
                         'aria-label': 'Upraviť osobné údaje',
-                        style: { color: roleColor }
+                        style: {
+                            color: roleColor
+                        }
                     },
                     React.createElement(
-                        'svg',
-                        { className: 'w-6 h-6', fill: 'none', stroke: 'currentColor', viewBox: '0 0 24 24', xmlns: 'http://www.w3.org/2000/svg' },
-                        React.createElement('path', { strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', d: 'M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z' })
+                        'svg', {
+                            className: 'w-6 h-6',
+                            fill: 'none',
+                            stroke: 'currentColor',
+                            viewBox: '0 0 24 24',
+                            xmlns: 'http://www.w3.org/2000/svg'
+                        },
+                        React.createElement('path', {
+                            strokeLinecap: 'round',
+                            strokeLinejoin: 'round',
+                            strokeWidth: '2',
+                            d: 'M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z'
+                        })
                     ),
-                    React.createElement('span', { className: 'font-medium' }, 'Upraviť')
+                    React.createElement('span', {
+                        className: 'font-medium'
+                    }, 'Upraviť')
                 )
             ),
             React.createElement(
-                'div',
-                { className: 'space-y-6 text-gray-700 text-lg' },
-                // ADRESA Z usersprivate
+                'div', {
+                    className: 'space-y-6 text-gray-700 text-lg'
+                },
                 React.createElement('div', null,
-                    React.createElement('div', { className: 'font-bold text-gray-700 text-sm' }, 'Adresa trvalého bydliska'),
-                    React.createElement('div', { className: 'font-normal' },
+                    React.createElement('div', {
+                        className: 'font-bold text-gray-700 text-sm'
+                    }, 'Adresa trvalého bydliska'),
+                    React.createElement('div', {
+                            className: 'font-normal'
+                        },
                         `${address.street || '-'} ${address.houseNumber || '-'}, ${formatPostalCodeForDisplay(address.postalCode)} ${address.city || '-'}, ${address.country || '-'}`
                     )
                 ),
-                React.createElement('div', { className: 'grid grid-cols-2 gap-4' },
+                React.createElement('div', {
+                        className: 'grid grid-cols-2 gap-4'
+                    },
                     React.createElement('div', null,
-                        React.createElement('div', { className: 'font-bold text-gray-700 text-sm' }, 'Pohlavie'),
-                        React.createElement('div', { className: 'font-normal' }, getGenderText(userProfileData.gender))
+                        React.createElement('div', {
+                            className: 'font-bold text-gray-700 text-sm'
+                        }, 'Pohlavie'),
+                        React.createElement('div', {
+                            className: 'font-normal'
+                        }, getGenderText(userProfileData.gender))
                     ),
                     React.createElement('div', null,
-                        React.createElement('div', { className: 'font-bold text-gray-700 text-sm' }, 'Dátum narodenia'),
-                        // DÁTUM NARODENIA Z usersprivate
-                        React.createElement('div', { className: 'font-normal' }, formatDate(birthDate))
+                        React.createElement('div', {
+                            className: 'font-bold text-gray-700 text-sm'
+                        }, 'Dátum narodenia'),
+                        React.createElement('div', {
+                            className: 'font-normal'
+                        }, formatDate(birthDate))
                     )
                 ),
                 userProfileData.tshirtSize && React.createElement('div', null,
-                    React.createElement('div', { className: 'font-bold text-gray-700 text-sm' }, 'Veľkosť trička'),
-                    React.createElement('div', { className: 'font-normal' }, userProfileData.tshirtSize)
+                    React.createElement('div', {
+                        className: 'font-bold text-gray-700 text-sm'
+                    }, 'Veľkosť trička'),
+                    React.createElement('div', {
+                        className: 'font-normal'
+                    }, userProfileData.tshirtSize)
                 ),
                 userProfileData.volunteerRoles && userProfileData.volunteerRoles.length > 0 && React.createElement('div', null,
-                    React.createElement('div', { className: 'font-bold text-gray-700 text-sm' }, 'Dobrovoľnícke roly'),
-                    React.createElement('div', { className: 'font-normal flex flex-wrap gap-2 mt-1' },
-                        userProfileData.volunteerRoles.map((role, idx) => 
-                            React.createElement('span', { key: idx, className: 'bg-gray-100 px-3 py-1 rounded-full text-sm' }, role)
+                    React.createElement('div', {
+                        className: 'font-bold text-gray-700 text-sm'
+                    }, 'Dobrovoľnícke roly'),
+                    React.createElement('div', {
+                            className: 'font-normal flex flex-wrap gap-2 mt-1'
+                        },
+                        userProfileData.volunteerRoles.map((role, idx) =>
+                            React.createElement('span', {
+                                key: idx,
+                                className: 'bg-gray-100 px-3 py-1 rounded-full text-sm'
+                            }, role)
                         )
                     )
                 ),
@@ -259,92 +354,139 @@ const ProfileSection = ({ userProfileData, onOpenProfileModal, onOpenBillingModa
                         const dateA = new Date(a);
                         const dateB = new Date(b);
                         return dateA - dateB;
-                    });                    
+                    });
                     return React.createElement('div', null,
-                        React.createElement('div', { className: 'font-bold text-gray-700 text-sm' }, 'Dostupnosť - vybrané dátumy'),
-                        React.createElement('div', { className: 'font-normal flex flex-wrap gap-2 mt-1' },
-                            sortedDates.map((date, idx) => 
-                                React.createElement('span', { key: idx, className: 'bg-gray-100 px-3 py-1 rounded-full text-sm' }, formatDate(date))
+                        React.createElement('div', {
+                            className: 'font-bold text-gray-700 text-sm'
+                        }, 'Dostupnosť - vybrané dátumy'),
+                        React.createElement('div', {
+                                className: 'font-normal flex flex-wrap gap-2 mt-1'
+                            },
+                            sortedDates.map((date, idx) =>
+                                React.createElement('span', {
+                                    key: idx,
+                                    className: 'bg-gray-100 px-3 py-1 rounded-full text-sm'
+                                }, formatDate(date))
                             )
                         )
                     );
                 })(),
                 userProfileData.note && React.createElement('div', null,
-                    React.createElement('div', { className: 'font-bold text-gray-700 text-sm' }, 'Poznámka'),
-                    React.createElement('div', { className: 'font-normal italic' }, userProfileData.note)
+                    React.createElement('div', {
+                        className: 'font-bold text-gray-700 text-sm'
+                    }, 'Poznámka'),
+                    React.createElement('div', {
+                        className: 'font-normal italic'
+                    }, userProfileData.note)
                 )
             )
         );
     }
-
-    // Upravená časť ProfileSection - zobrazenie fakturačných údajov z usersprivate
     let billingContent = null;
     if (userProfileData.role !== 'admin' && userProfileData.role !== 'hall' && userProfileData.role !== 'referee' && userProfileData.role !== 'volunteer') {
         const address = userProfileData.address || {};
-        
         billingContent = React.createElement(
-            'div',
-            { className: 'w-full max-w-2xl bg-white rounded-xl shadow-xl p-8 transform transition-all duration-500 hover:scale-[1.01]' },
+            'div', {
+                className: 'w-full max-w-2xl bg-white rounded-xl shadow-xl p-8 transform transition-all duration-500 hover:scale-[1.01]'
+            },
             React.createElement(
-                'div',
-                { className: 'flex items-center justify-between mb-6 p-4 -mx-8 -mt-8 rounded-t-xl text-white', style: { backgroundColor: roleColor } },
-                React.createElement('h2', { className: 'text-3xl font-bold tracking-tight' }, 'Fakturačné údaje'),
+                'div', {
+                    className: 'flex items-center justify-between mb-6 p-4 -mx-8 -mt-8 rounded-t-xl text-white',
+                    style: {
+                        backgroundColor: roleColor
+                    }
+                },
+                React.createElement('h2', {
+                    className: 'text-3xl font-bold tracking-tight'
+                }, 'Fakturačné údaje'),
                 showBillingPencil && React.createElement(
-                    'button',
-                    {
+                    'button', {
                         onClick: onOpenBillingModal,
                         className: 'flex items-center space-x-2 px-4 py-2 rounded-full bg-white text-gray-800 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-white hover:bg-gray-100',
                         'aria-label': 'Upraviť fakturačné údaje',
-                        style: { color: roleColor }
+                        style: {
+                            color: roleColor
+                        }
                     },
                     React.createElement(
-                        'svg',
-                        { className: 'w-6 h-6', fill: 'none', stroke: 'currentColor', viewBox: '0 0 24 24', xmlns: 'http://www.w3.org/2000/svg' },
-                        React.createElement('path', { strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', d: 'M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z' })
+                        'svg', {
+                            className: 'w-6 h-6',
+                            fill: 'none',
+                            stroke: 'currentColor',
+                            viewBox: '0 0 24 24',
+                            xmlns: 'http://www.w3.org/2000/svg'
+                        },
+                        React.createElement('path', {
+                            strokeLinecap: 'round',
+                            strokeLinejoin: 'round',
+                            strokeWidth: '2',
+                            d: 'M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z'
+                        })
                     ),
-                    React.createElement('span', { className: 'font-medium' }, 'Upraviť')
+                    React.createElement('span', {
+                        className: 'font-medium'
+                    }, 'Upraviť')
                 )
             ),
             React.createElement(
-                'div',
-                { className: 'space-y-6 text-gray-700 text-lg' },
+                'div', {
+                    className: 'space-y-6 text-gray-700 text-lg'
+                },
                 React.createElement('div', null,
-                    React.createElement('div', { className: 'font-bold text-gray-700 text-sm' }, 'Oficiálny názov klubu'),
-                    React.createElement('div', { className: 'font-normal' }, userProfileData.billing?.clubName || '-')
+                    React.createElement('div', {
+                        className: 'font-bold text-gray-700 text-sm'
+                    }, 'Oficiálny názov klubu'),
+                    React.createElement('div', {
+                        className: 'font-normal'
+                    }, userProfileData.billing?.clubName || '-')
                 ),
                 React.createElement('div', null,
-                    React.createElement('div', { className: 'font-bold text-gray-700 text-sm' }, 'Adresa'),
-                    React.createElement('div', { className: 'font-normal' },
+                    React.createElement('div', {
+                        className: 'font-bold text-gray-700 text-sm'
+                    }, 'Adresa'),
+                    React.createElement('div', {
+                            className: 'font-normal'
+                        },
                         `${address.street || '-'} ${address.houseNumber || '-'}, ${formatPostalCodeForDisplay(address.postalCode)} ${address.city || '-'}, ${address.country || '-'}`
                     )
                 ),
                 React.createElement('div', null,
-                    React.createElement('div', { className: 'font-bold text-gray-700 text-sm' }, 'IČO'),
-                    React.createElement('div', { className: 'font-normal' }, userProfileData.billing?.ico || '-')
+                    React.createElement('div', {
+                        className: 'font-bold text-gray-700 text-sm'
+                    }, 'IČO'),
+                    React.createElement('div', {
+                        className: 'font-normal'
+                    }, userProfileData.billing?.ico || '-')
                 ),
                 React.createElement('div', null,
-                    React.createElement('div', { className: 'font-bold text-gray-700 text-sm' }, 'DIČ'),
-                    React.createElement('div', { className: 'font-normal' }, userProfileData.billing?.dic || '-')
+                    React.createElement('div', {
+                        className: 'font-bold text-gray-700 text-sm'
+                    }, 'DIČ'),
+                    React.createElement('div', {
+                        className: 'font-normal'
+                    }, userProfileData.billing?.dic || '-')
                 ),
                 React.createElement('div', null,
-                    React.createElement('div', { className: 'font-bold text-gray-700 text-sm' }, 'IČ DPH'),
-                    React.createElement('div', { className: 'font-normal' }, userProfileData.billing?.icDph || '-')
+                    React.createElement('div', {
+                        className: 'font-bold text-gray-700 text-sm'
+                    }, 'IČ DPH'),
+                    React.createElement('div', {
+                        className: 'font-normal'
+                    }, userProfileData.billing?.icDph || '-')
                 )
             )
         );
     }
-
     const boxes = [profileContent];
     if (volunteerContent) boxes.push(volunteerContent);
     if (billingContent) boxes.push(billingContent);
-
     return React.createElement(
-        'div',
-        { className: 'flex flex-col items-center gap-8' },
+        'div', {
+            className: 'flex flex-col items-center gap-8'
+        },
         boxes
     );
 };
-
 const globalDataStore = (() => {
     let internalSnapshot = {};
     let listeners = new Set();
@@ -360,7 +502,7 @@ const globalDataStore = (() => {
         let changed = false;
         if (JSON.stringify(newGlobalState) !== JSON.stringify(internalSnapshot)) {
             changed = true;
-        }        
+        }
         if (changed) {
             internalSnapshot = newGlobalState;
             listeners.forEach(listener => listener());
@@ -378,14 +520,14 @@ const globalDataStore = (() => {
             window.removeEventListener('categoriesLoaded', emitChange);
         };
     };
-
-    return { getSnapshot: getSnapshotForReact, subscribe: subscribeForReact };
+    return {
+        getSnapshot: getSnapshotForReact,
+        subscribe: subscribeForReact
+    };
 })();
-
-// ============================================================
-// HLAVNÁ KOMPONENTA MyDataApp S REAL-TIME LISTENEROM PRE OBE KOLEKCIE
-// ============================================================
-const MyDataApp = ({ userProfileData: initialUserProfileData }) => {
+const MyDataApp = ({
+    userProfileData: initialUserProfileData
+}) => {
     const [showProfileModal, setShowProfileModal] = useState(false);
     const [showBillingModal, setShowBillingModal] = useState(false);
     const [showVolunteerModal, setShowVolunteerModal] = useState(false);
@@ -395,14 +537,11 @@ const MyDataApp = ({ userProfileData: initialUserProfileData }) => {
     const [userProfileData, setUserProfileData] = useState(initialUserProfileData);
     const userIdRef = useRef(null);
     const [privateData, setPrivateData] = useState({});
-    
-    const { 
-        isGlobalAuthReady, 
-        isRegistrationDataLoaded, 
-        isCategoriesDataLoaded, 
+    const {
+        isGlobalAuthReady,
+        isRegistrationDataLoaded,
+        isCategoriesDataLoaded,
     } = useSyncExternalStore(globalDataStore.subscribe, globalDataStore.getSnapshot);
-    
-    // Načítanie settings registration
     useEffect(() => {
         if (!window.db) {
             return;
@@ -420,68 +559,47 @@ const MyDataApp = ({ userProfileData: initialUserProfileData }) => {
         });
         return () => unsubscribe();
     }, [window.db]);
-    
-    // ============================================================
-    // REAL-TIME LISTENER PRE SLEDOVANIE ZMIEN V users KOLEKCII
-    // ============================================================
     useEffect(() => {
         if (!window.db || !userProfileData?.id) {
             return;
         }
-        
         const userId = userProfileData.id;
         userIdRef.current = userId;
         const userDocRef = doc(window.db, 'users', userId);
-                
         const unsubscribeUsers = onSnapshot(userDocRef, async (docSnap) => {
             if (docSnap.exists()) {
                 const updatedUserData = docSnap.data();
-        
-                // E-mail z users NEPOUŽÍVAME – berieme ho z usersprivate
                 delete updatedUserData.email;
-        
                 setUserProfileData(prevData => {
                     const mergedData = {
                         ...prevData,
                         ...updatedUserData,
                         id: userId,
                         uid: userId,
-                        // E-mail nechávame z private dát
                         email: prevData?.email || '',
                         address: prevData?.address || {},
                         billingAddress: prevData?.billingAddress || {},
                         birthDate: prevData?.birthDate || '',
                         persons: prevData?.persons || {},
                     };
-                    
                     return mergedData;
                 });
             }
-        }, (error) => {
-        });
-
-        
+        }, (error) => {});
         return () => {
             unsubscribeUsers();
         };
     }, [userProfileData?.id]);
-    
-    // ============================================================
-    // REAL-TIME LISTENER PRE SLEDOVANIE ZMIEN V usersprivate KOLEKCII
-    // ============================================================
     useEffect(() => {
         if (!window.db || !userProfileData?.id) {
             return;
         }
-        
         const userId = userProfileData.id;
         const privateDocRef = doc(window.db, 'usersprivate', userId);
-        
         const unsubscribePrivate = onSnapshot(privateDocRef, async (docSnap) => {
             if (docSnap.exists()) {
                 const privateDataFromFirestore = docSnap.data();
                 setPrivateData(privateDataFromFirestore);
-        
                 setUserProfileData(prevData => {
                     const mergedData = {
                         ...prevData,
@@ -497,18 +615,14 @@ const MyDataApp = ({ userProfileData: initialUserProfileData }) => {
                         postalCode: privateDataFromFirestore.address?.postalCode || prevData?.postalCode || '',
                         country: privateDataFromFirestore.address?.country || prevData?.country || '',
                     };
-                    
                     return mergedData;
                 });
             }
-        }, (error) => {
-        });
-        
+        }, (error) => {});
         return () => {
             unsubscribePrivate();
         };
     }, [userProfileData?.id]);
-    
     useEffect(() => {
         if (userProfileData) {
             setShowProfileModal(false);
@@ -516,76 +630,51 @@ const MyDataApp = ({ userProfileData: initialUserProfileData }) => {
             setShowVolunteerModal(false);
         }
     }, [userProfileData]);
-    
-    // HLAVNÝ EFFECT PRE KONTROLU DEADLINE - používa userProfileData priamo
     useEffect(() => {
         let timer;
-        
-        const updateCanEditStatus = () => {            
-            // NASTAVÍME PREDVOLENÉ HODNOTY
+        const updateCanEditStatus = () => {
             setCanEdit(false);
             setIsPasswordChangeOnlyMode(false);
-            
-            // KONTROLA: Či máme userProfileData
             if (!userProfileData) {
                 return;
             }
-            
-            // ADMIN - vždy môže editovať
             const isAdmin = userProfileData.role === 'admin';
             if (isAdmin) {
                 setCanEdit(true);
                 return;
             }
-            
-            // SPRÁVNA KONVERZIA DÁTUMU - najprv skúsime z userProfileData
             let deadlineDate = null;
-            
-            // 1. SKÚSIME ZÍSKAŤ DÁTUM Z userProfileData (individuálny deadline)
             if (userProfileData?.dataEditDeadline) {
                 if (typeof userProfileData.dataEditDeadline.toDate === 'function') {
                     deadlineDate = userProfileData.dataEditDeadline.toDate();
-                } 
-                else if (userProfileData.dataEditDeadline instanceof Date) {
+                } else if (userProfileData.dataEditDeadline instanceof Date) {
                     deadlineDate = userProfileData.dataEditDeadline;
-                } 
-                else if (userProfileData.dataEditDeadline.seconds !== undefined) {
+                } else if (userProfileData.dataEditDeadline.seconds !== undefined) {
                     deadlineDate = new Date(userProfileData.dataEditDeadline.seconds * 1000);
-                } 
-                else {
+                } else {
                     deadlineDate = new Date(userProfileData.dataEditDeadline);
                 }
             }
-            
-            // 2. AK NEMÁME INDIVIDUÁLNY DEADLINE, POUŽIJEME GLOBÁLNY ZO SETTINGS
             if (!deadlineDate && settingsRegistrationDates?.dataEditDeadline) {
                 if (typeof settingsRegistrationDates.dataEditDeadline.toDate === 'function') {
                     deadlineDate = settingsRegistrationDates.dataEditDeadline.toDate();
-                } 
-                else if (settingsRegistrationDates.dataEditDeadline instanceof Date) {
+                } else if (settingsRegistrationDates.dataEditDeadline instanceof Date) {
                     deadlineDate = settingsRegistrationDates.dataEditDeadline;
-                } 
-                else if (settingsRegistrationDates.dataEditDeadline.seconds !== undefined) {
+                } else if (settingsRegistrationDates.dataEditDeadline.seconds !== undefined) {
                     deadlineDate = new Date(settingsRegistrationDates.dataEditDeadline.seconds * 1000);
-                } 
-                else {
+                } else {
                     deadlineDate = new Date(settingsRegistrationDates.dataEditDeadline);
                 }
             }
-            
-            // 3. AK NEMÁME ŽIADNY DEADLINE, NEPOVOLÍME EDITÁCIU
             if (!deadlineDate) {
                 setCanEdit(false);
                 setIsPasswordChangeOnlyMode(false);
                 return;
             }
-            
             const deadlineMillis = deadlineDate.getTime();
             const nowMillis = Date.now();
-            
             if (nowMillis <= deadlineMillis) {
                 setCanEdit(true);
-                // Nastavíme timer na automatické vypnutie po uplynutí deadline
                 if (timer) clearTimeout(timer);
                 if (deadlineMillis - nowMillis > 0) {
                     timer = setTimeout(() => {
@@ -606,17 +695,13 @@ const MyDataApp = ({ userProfileData: initialUserProfileData }) => {
                 }
             }
         };
-        
-        // Spustíme kontrolu vždy, keď sa zmení userProfileData alebo settingsRegistrationDates
         updateCanEditStatus();
-        
         return () => {
             if (timer) {
                 clearTimeout(timer);
             }
         };
     }, [userProfileData, settingsRegistrationDates]);
-    
     const getRoleColor = (role) => {
         switch (role) {
             case 'admin':
@@ -634,13 +719,12 @@ const MyDataApp = ({ userProfileData: initialUserProfileData }) => {
         }
     };
     const roleColor = getRoleColor(userProfileData?.role) || '#1D4ED8';
-    
     return React.createElement(
-        'div',
-        { className: 'flex-grow' },
+        'div', {
+            className: 'flex-grow'
+        },
         React.createElement(
-            ProfileSection,
-            {
+            ProfileSection, {
                 userProfileData: userProfileData,
                 onOpenProfileModal: () => setShowProfileModal(true),
                 onOpenBillingModal: () => setShowBillingModal(true),
@@ -650,8 +734,7 @@ const MyDataApp = ({ userProfileData: initialUserProfileData }) => {
             }
         ),
         React.createElement(
-            ChangeProfileModal,
-            {
+            ChangeProfileModal, {
                 show: showProfileModal,
                 onClose: () => setShowProfileModal(false),
                 userProfileData: userProfileData,
@@ -661,8 +744,7 @@ const MyDataApp = ({ userProfileData: initialUserProfileData }) => {
             }
         ),
         React.createElement(
-            ChangeBillingModal,
-            {
+            ChangeBillingModal, {
                 show: showBillingModal,
                 onClose: () => setShowBillingModal(false),
                 userProfileData: userProfileData,
@@ -671,8 +753,7 @@ const MyDataApp = ({ userProfileData: initialUserProfileData }) => {
             }
         ),
         React.createElement(
-            ChangeVolunteerModal,
-            {
+            ChangeVolunteerModal, {
                 show: showVolunteerModal,
                 onClose: () => setShowVolunteerModal(false),
                 userProfileData: userProfileData,
@@ -682,23 +763,16 @@ const MyDataApp = ({ userProfileData: initialUserProfileData }) => {
         )
     );
 };
-
 let isEmailSyncListenerSetup = false;
 let isDbInitialized = false;
 let pendingUserProfileData = null;
-
-// ============================================================
-// UPRAVENÁ FUNKCIA loadUserPrivateData - načíta aj deadline dáta
-// ============================================================
 const loadUserPrivateData = async (userId) => {
     if (!window.db) {
         return {};
     }
-    
     if (!userId) {
         return {};
     }
-    
     try {
         const privateDocRef = doc(window.db, 'usersprivate', userId);
         const privateDocSnap = await getDoc(privateDocRef);
@@ -711,21 +785,17 @@ const loadUserPrivateData = async (userId) => {
         return {};
     }
 };
-
 const renderMyDataApp = (userProfileData) => {
     const rootElement = document.getElementById('root');
     if (rootElement && typeof ReactDOM !== 'undefined' && typeof React !== 'undefined') {
         try {
             const root = ReactDOM.createRoot(rootElement);
-            root.render(React.createElement(MyDataApp, { userProfileData }));
-        } catch (error) {
-        }
+            root.render(React.createElement(MyDataApp, {
+                userProfileData
+            }));
+        } catch (error) {}
     }
 };
-
-// ============================================================
-// UPRAVENÁ FUNKCIA processUserData - zabezpečí načítanie z usersprivate
-// ============================================================
 const processUserData = async (userProfileData) => {
     if (!userProfileData) {
         const rootElement = document.getElementById('root');
@@ -733,44 +803,36 @@ const processUserData = async (userProfileData) => {
             const root = ReactDOM.createRoot(rootElement);
             root.render(
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-center items-center h-full pt-16' },
-                    React.createElement('div', { className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500' })
+                    'div', {
+                        className: 'flex justify-center items-center h-full pt-16'
+                    },
+                    React.createElement('div', {
+                        className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500'
+                    })
                 )
             );
         }
         return;
     }
-    
     const userId = userProfileData.id || userProfileData.uid;
-    
     if (!userId) {
         renderMyDataApp(userProfileData);
         return;
     }
-    
-    // Načítame dáta z usersprivate
     let privateData = {};
     if (window.db) {
         try {
             privateData = await loadUserPrivateData(userId);
-        } catch (error) {
-        }
+        } catch (error) {}
     } else {
         pendingUserProfileData = userProfileData;
         return;
     }
-    
-    // ============================================================
-    // DÔLEŽITÉ: Získame aktuálne dáta z users pre deadline
-    // ============================================================
     try {
         const userDocRef = doc(window.db, 'users', userId);
         const userDocSnap = await getDoc(userDocRef);
         if (userDocSnap.exists()) {
             const userData = userDocSnap.data();
-            
-            // Ak má používateľ dataEditDeadline, použijeme ho
             if (userData.dataEditDeadline) {
                 userProfileData.dataEditDeadline = userData.dataEditDeadline;
             }
@@ -778,78 +840,63 @@ const processUserData = async (userProfileData) => {
                 userProfileData.rosterEditDeadline = userData.rosterEditDeadline;
             }
         }
-    } catch (error) {
-    }
-    
-    // Zlúčime dáta z users a usersprivate
+    } catch (error) {}
     const mergedData = {
         ...userProfileData,
         uid: userId,
         email: privateData.email || userProfileData.email || '',
         contactPhoneNumber: privateData.contactPhoneNumber || userProfileData.contactPhoneNumber || '',
-        // Adresa pre dobrovoľníka z usersprivate
         address: privateData.address || {},
-        // Adresa pre fakturáciu z usersprivate (alebo rovnaká)
         billingAddress: privateData.billingAddress || privateData.address || {},
-        // Dátum narodenia z usersprivate
         birthDate: privateData.birthDate || userProfileData.birthDate || '',
-        // Ostatné private dáta
         persons: privateData.persons || {},
-        // Priame polia pre jednoduchší prístup
         street: privateData.address?.street || userProfileData.street || '',
         houseNumber: privateData.address?.houseNumber || userProfileData.houseNumber || '',
         city: privateData.address?.city || userProfileData.city || '',
         postalCode: privateData.address?.postalCode || userProfileData.postalCode || '',
         country: privateData.address?.country || userProfileData.country || '',
     };
-    
     renderMyDataApp(mergedData);
-    
-    // Nastavíme listener pre email synchronizáciu
-    if (window.auth && window.db && !isEmailSyncListenerSetup) {            
+    if (window.auth && window.db && !isEmailSyncListenerSetup) {
         onAuthStateChanged(window.auth, async (user) => {
             if (user) {
                 try {
-                    // E-MAIL SYNCHRONIZUJEME DO usersprivate, NIE DO users
                     const userPrivateRef = doc(window.db, 'usersprivate', user.uid);
                     const privateSnap = await getDoc(userPrivateRef);
-                    
                     if (privateSnap.exists()) {
                         const privateFirestoreEmail = privateSnap.data().email;
                         if (user.email !== privateFirestoreEmail) {
                             await updateDoc(userPrivateRef, {
                                 email: user.email
                             });
-                    
                             const notificationsCollectionRef = collection(window.db, 'notifications');
                             await addDoc(notificationsCollectionRef, {
                                 userEmail: user.email,
                                 changes: `Zmena e-mailovej adresy z '${privateFirestoreEmail || '-'}' na '${user.email}'.`,
                                 timestamp: new Date(),
                             });
-                    
                             window.showGlobalNotification('E-mailová adresa bola aktualizovaná.', 'success');
                         }
                     } else {
-                        // Ak usersprivate dokument neexistuje, vytvoríme ho s e-mailom
-                        await setDoc(userPrivateRef, { email: user.email }, { merge: true });
+                        await setDoc(userPrivateRef, {
+                            email: user.email
+                        }, {
+                            merge: true
+                        });
                     }
                 } catch (error) {
                     window.showGlobalNotification('Nastala chyba pri synchronizácii e-mailovej adresy.', 'error');
                 }
             }
         });
-        isEmailSyncListenerSetup = true; 
+        isEmailSyncListenerSetup = true;
     }
 };
-
 const handleDataUpdateAndRender = async (event) => {
     const userProfileData = event.detail;
-    
     if (userProfileData) {
         window.globalUserProfileData = userProfileData;
     }
-    
     if (isDbInitialized && window.db) {
         await processUserData(userProfileData);
     } else if (userProfileData) {
@@ -860,20 +907,20 @@ const handleDataUpdateAndRender = async (event) => {
             const root = ReactDOM.createRoot(rootElement);
             root.render(
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-center items-center h-full pt-16' },
-                    React.createElement('div', { className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500' })
+                    'div', {
+                        className: 'flex justify-center items-center h-full pt-16'
+                    },
+                    React.createElement('div', {
+                        className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500'
+                    })
                 )
             );
         }
     }
 };
-
 window.addEventListener('globalDataUpdated', handleDataUpdateAndRender);
-
 window.addEventListener('dbInitialized', async () => {
     isDbInitialized = true;
-    
     if (pendingUserProfileData) {
         const dataToProcess = pendingUserProfileData;
         pendingUserProfileData = null;
@@ -886,19 +933,20 @@ window.addEventListener('dbInitialized', async () => {
             const root = ReactDOM.createRoot(rootElement);
             root.render(
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-center items-center h-full pt-16' },
-                    React.createElement('div', { className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500' })
+                    'div', {
+                        className: 'flex justify-center items-center h-full pt-16'
+                    },
+                    React.createElement('div', {
+                        className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500'
+                    })
                 )
             );
         }
     }
 });
-
 if (window.db) {
     isDbInitialized = true;
 }
-
 if (window.globalUserProfileData) {
     if (isDbInitialized) {
         processUserData(window.globalUserProfileData);
@@ -909,9 +957,12 @@ if (window.globalUserProfileData) {
             const root = ReactDOM.createRoot(rootElement);
             root.render(
                 React.createElement(
-                    'div',
-                    { className: 'flex justify-center items-center h-full pt-16' },
-                    React.createElement('div', { className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500' })
+                    'div', {
+                        className: 'flex justify-center items-center h-full pt-16'
+                    },
+                    React.createElement('div', {
+                        className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500'
+                    })
                 )
             );
         }
@@ -922,9 +973,12 @@ if (window.globalUserProfileData) {
         const root = ReactDOM.createRoot(rootElement);
         root.render(
             React.createElement(
-                'div',
-                { className: 'flex justify-center items-center h-full pt-16' },
-                React.createElement('div', { className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500' })
+                'div', {
+                    className: 'flex justify-center items-center h-full pt-16'
+                },
+                React.createElement('div', {
+                    className: 'animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500'
+                })
             )
         );
     }
