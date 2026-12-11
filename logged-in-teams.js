@@ -1,0 +1,4461 @@
+// logged-in-teams.js
+import React from "https://esm.sh/react@18.2.0";
+import ReactDOM from "https://esm.sh/react-dom@18.2.0";
+import {
+    doc,
+    getDoc,
+    onSnapshot,
+    updateDoc,
+    collection,
+    query,
+    getDocs,
+    setDoc,
+    addDoc,
+    serverTimestamp,
+    where
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import {
+    onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+const {
+    useState,
+    useEffect,
+    useRef
+} = React;
+const listeners = new Set();
+const NotificationPortal = () => {
+    const [notification, setNotification] = React.useState(null);
+    useEffect(() => {
+        let timer;
+        const unsubscribe = subscribe((notif) => {
+            setNotification(notif);
+            clearTimeout(timer);
+            timer = setTimeout(() => setNotification(null), 5000);
+        });
+        return () => {
+            unsubscribe();
+            clearTimeout(timer);
+        };
+    }, []);
+    if (!notification) return null;
+    const typeClasses = {
+        success: 'bg-green-600',
+        error: 'bg-red-600',
+        info: 'bg-blue-600',
+        default: 'bg-gray-700'
+    } [notification.type || 'default'];
+    return ReactDOM.createPortal(
+        React.createElement(
+            'div', {
+                key: notification.id,
+                className: `fixed top-4 left-1/2 -translate-x-1/2 px-6 py-3 rounded-lg shadow-2xl text-white text-center z-[9999] transition-all duration-400 ease-in-out opacity-100 scale-100 translate-y-0 ${typeClasses}`
+            },
+            notification.message
+        ),
+        document.body
+    );
+};
+export const subscribe = (cb) => {
+    listeners.add(cb);
+    return () => listeners.delete(cb);
+};
+const slovakCollator = new Intl.Collator('sk', {
+    sensitivity: 'base',
+    ignorePunctuation: true,
+    numeric: false
+});
+const removeSuffix = (teamName) => {
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÄČĎÉÍĽĹŇÓÔŘŠŤÚÝŽ';
+    const lettersLower = letters.toLowerCase();
+    const allLetters = letters + lettersLower;
+    if (teamName.length >= 2) {
+        const lastChar = teamName[teamName.length - 1];
+        const secondLastChar = teamName[teamName.length - 2];
+        if (secondLastChar === ' ' && allLetters.includes(lastChar)) {
+            return teamName.slice(0, -2).trim();
+        }
+    }
+    return teamName;
+};
+const getLastLetterFromTeamName = (teamName) => {
+    if (!teamName) return null;
+    const trimmed = String(teamName).trim();
+    if (trimmed.length === 0) return null;
+    const lastChar = trimmed[trimmed.length - 1];
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÄČĎÉÍĽĹŇÓÔŘŠŤÚÝŽabcdefghijklmnopqrstuvwxyzáäčďéíĺľňóôřšťúýž';
+    return letters.includes(lastChar) ? lastChar.toUpperCase() : null;
+};
+const findGroupsByLastLetter = (teamName, categoryId, groupsData) => {
+    const lastLetter = getLastLetterFromTeamName(teamName);
+    if (!lastLetter) return [];
+    if (!groupsData || !categoryId) return [];
+    const categoryGroups = groupsData[categoryId] || [];
+    return categoryGroups.filter(g => {
+        if (!g || !g.name) return false;
+        return g.name.trim().slice(-1).toUpperCase() === lastLetter;
+    });
+};
+const isGroupFullyCompleted = (groupName, categoryName, allMatchesList) => {
+    if (!groupName || !categoryName || !Array.isArray(allMatchesList) || allMatchesList.length === 0) {
+        return true;
+    }
+    const groupLastLetter = String(groupName).trim().slice(-1).toUpperCase();
+    if (!groupLastLetter) return true;
+    const cleanCat = String(categoryName).replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+    const cleanCatLower = cleanCat.toLowerCase();
+    const groupMatches = allMatchesList.filter(m => {
+        if (!m || m.isPlacementMatch) return false;
+        const mCat = String(m.categoryName || m.category || '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+        if (mCat !== cleanCatLower) return false;
+        const mGroup = String(m.groupName || '').trim();
+        if (!mGroup) return false;
+        const mGroupLastLetter = mGroup.slice(-1).toUpperCase();
+        return mGroupLastLetter === groupLastLetter;
+    });
+    if (groupMatches.length === 0) return true;
+    const completedCount = groupMatches.filter(m => m.status === 'completed').length;
+    return completedCount === groupMatches.length;
+};
+const getUnfinishedPriorityGroupsForDayMeal = async (
+    dayKey,
+    mealType,
+    cateringAssignments,
+    categoriesData,
+    groupsData,
+    allMatchesList,
+    userTeams
+) => {
+    const result = [];
+    if (!Array.isArray(cateringAssignments) || cateringAssignments.length === 0) return result;
+    if (!categoriesData || !groupsData) return result;
+    const ssForDayMeal = cateringAssignments.filter(a =>
+        a &&
+        a.isSuperstructure === true &&
+        a.dayKey === dayKey &&
+        a.mealType === mealType
+    );
+    if (ssForDayMeal.length === 0) return result;
+    const seen = new Set();
+    for (const ss of ssForDayMeal) {
+        const ssCategory = String(ss.category || ss.categoryName || '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+        const rawPriorityTeamName = String(ss.teamName || '').trim();
+        if (!rawPriorityTeamName) continue;
+        let priorityTeamName = rawPriorityTeamName;
+        if (window.teamNames && typeof window.teamNames === 'object') {
+            const candidate = window.teamNames[rawPriorityTeamName];
+            if (candidate && String(candidate).trim() !== '') {
+                priorityTeamName = String(candidate).trim();
+            }
+        }
+        if (
+            priorityTeamName === rawPriorityTeamName &&
+            window.matchTracker &&
+            typeof window.matchTracker.getTeamNameByDisplayId === 'function'
+        ) {
+            try {
+                const mapped = await window.matchTracker.getTeamNameByDisplayId(rawPriorityTeamName);
+                if (
+                    mapped &&
+                    mapped !== null &&
+                    mapped !== undefined &&
+                    String(mapped).trim() !== '' &&
+                    String(mapped).trim() !== 'null' &&
+                    String(mapped).trim() !== 'undefined' &&
+                    String(mapped).trim() !== rawPriorityTeamName
+                ) {
+                    priorityTeamName = String(mapped).trim();
+                }
+            } catch (e) {}
+        }
+        const priorityCategoryId = Object.keys(categoriesData).find(
+            id => categoriesData[id] === ssCategory
+        );
+        if (!priorityCategoryId) continue;
+        let priorityGroupNames = [];
+        if (ss.groupName && String(ss.groupName).trim() !== '') {
+            priorityGroupNames = [String(ss.groupName).trim()];
+        } else {
+            const groups = findGroupsByLastLetter(rawPriorityTeamName, priorityCategoryId, groupsData);
+            priorityGroupNames = (groups || []).map(g => String(g.name || '').trim());
+        }
+        priorityGroupNames = priorityGroupNames.filter(Boolean);
+        if (priorityGroupNames.length === 0) continue;
+        for (const groupNameToCheck of priorityGroupNames) {
+            const isCompleted = isGroupFullyCompleted(groupNameToCheck, ssCategory, allMatchesList);
+            if (!isCompleted) {
+                if (ss.isPriority !== true) {
+                    continue;
+                }
+                const key = `${ssCategory}||${groupNameToCheck}`;
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    result.push({
+                        categoryName: ssCategory,
+                        groupName: groupNameToCheck
+                    });
+                }
+            }
+        }
+    }
+    return result;
+};
+const debugMatches = async () => {
+    if (!window.db) {
+        return;
+    }
+    try {
+        const matchesRef = collection(window.db, 'matches');
+        const querySnapshot = await getDocs(matchesRef);
+        if (querySnapshot.size === 0) {
+            return;
+        }
+        querySnapshot.forEach((doc, index) => {
+            const match = doc.data();
+            let homeTeamDisplay = match.homeTeamIdentifier || 'N/A';
+            let awayTeamDisplay = match.awayTeamIdentifier || 'N/A';
+            if (window.teamManager && typeof window.teamManager.getTeamNameByDisplayIdSync === 'function') {
+                try {
+                    if (match.homeTeamIdentifier) {
+                        const convertedHome = window.teamManager.getTeamNameByDisplayIdSync(match.homeTeamIdentifier);
+                        if (convertedHome && convertedHome !== match.homeTeamIdentifier) {
+                            homeTeamDisplay = `${match.homeTeamIdentifier} -> ${convertedHome}`;
+                        } else {
+                            homeTeamDisplay = match.homeTeamIdentifier;
+                        }
+                    }
+                } catch (err) {}
+                try {
+                    if (match.awayTeamIdentifier) {
+                        const convertedAway = window.teamManager.getTeamNameByDisplayIdSync(match.awayTeamIdentifier);
+                        if (convertedAway && convertedAway !== match.awayTeamIdentifier) {
+                            awayTeamDisplay = `${match.awayTeamIdentifier} -> ${convertedAway}`;
+                        } else {
+                            awayTeamDisplay = match.awayTeamIdentifier;
+                        }
+                    }
+                } catch (err) {}
+            }
+        });
+        let found = false;
+        const searchTeamName = window.debugSearchTeamName || '';
+        if (searchTeamName) {
+            querySnapshot.forEach((doc) => {
+                const match = doc.data();
+                let homeConverted = match.homeTeamIdentifier;
+                let awayConverted = match.awayTeamIdentifier;
+                if (window.teamManager && typeof window.teamManager.getTeamNameByDisplayIdSync === 'function') {
+                    try {
+                        if (match.homeTeamIdentifier) {
+                            const converted = window.teamManager.getTeamNameByDisplayIdSync(match.homeTeamIdentifier);
+                            if (converted) homeConverted = converted;
+                        }
+                    } catch (e) {}
+                    try {
+                        if (match.awayTeamIdentifier) {
+                            const converted = window.teamManager.getTeamNameByDisplayIdSync(match.awayTeamIdentifier);
+                            if (converted) awayConverted = converted;
+                        }
+                    } catch (e) {}
+                }
+                if (homeConverted === searchTeamName || awayConverted === searchTeamName) {
+                    found = true;
+                }
+            });
+            if (!found) {
+                querySnapshot.forEach((doc) => {
+                    const match = doc.data();
+                    let homeConverted = match.homeTeamIdentifier || '';
+                    let awayConverted = match.awayTeamIdentifier || '';
+                    if (window.teamManager && typeof window.teamManager.getTeamNameByDisplayIdSync === 'function') {
+                        try {
+                            if (match.homeTeamIdentifier) {
+                                const converted = window.teamManager.getTeamNameByDisplayIdSync(match.homeTeamIdentifier);
+                                if (converted) homeConverted = converted;
+                            }
+                        } catch (e) {}
+                        try {
+                            if (match.awayTeamIdentifier) {
+                                const converted = window.teamManager.getTeamNameByDisplayIdSync(match.awayTeamIdentifier);
+                                if (converted) awayConverted = converted;
+                            }
+                        } catch (e) {}
+                    }
+                    if (homeConverted.includes(searchTeamName) || awayConverted.includes(searchTeamName)) {}
+                });
+            }
+        }
+    } catch (error) {}
+};
+setTimeout(() => {
+    debugMatches();
+}, 5000);
+window.debugMatches = debugMatches;
+const debugMatchEvents = async () => {
+    if (!window.db) {
+        return;
+    }
+    try {
+        const eventsRef = collection(window.db, 'matchEvents');
+        const querySnapshot = await getDocs(eventsRef);
+        if (querySnapshot.size === 0) {
+            return;
+        }
+        const eventTypes = {};
+        const eventSubtypes = {};
+        const teamTypes = {};
+        querySnapshot.forEach((doc) => {
+            const event = doc.data();
+            const type = event.eventType || 'unknown';
+            eventTypes[type] = (eventTypes[type] || 0) + 1;
+            if (event.eventSubtype) {
+                const subtype = event.eventSubtype;
+                eventSubtypes[subtype] = (eventSubtypes[subtype] || 0) + 1;
+            }
+            if (event.team) {
+                const team = event.team;
+                teamTypes[team] = (teamTypes[team] || 0) + 1;
+            }
+        });
+    } catch (error) {}
+};
+setTimeout(() => {
+    debugMatchEvents();
+}, 5000);
+window.debugMatchEvents = debugMatchEvents;
+let appRoot = null;
+const renderApp = (userProfileData) => {
+    const rootElement = document.getElementById('root');
+    if (!rootElement || typeof ReactDOM === 'undefined' || typeof React === 'undefined') return;
+    if (!appRoot) appRoot = ReactDOM.createRoot(rootElement);
+    appRoot.render(React.createElement(TeamsOverviewApp, {
+        userProfileData: userProfileData || null
+    }));
+};
+const forceUpdateUI = () => renderApp(window.globalUserProfileData || null);
+window.forceUpdateUI = forceUpdateUI;
+const formatMatchDateTime = (timestamp) => {
+    if (!timestamp) return null;
+    try {
+        const date = timestamp.toDate();
+        const hours = date.getHours().toString().padStart(2, '0');
+        const minutes = date.getMinutes().toString().padStart(2, '0');
+        return {
+            time: `${hours}:${minutes}`,
+            dateObj: date
+        };
+    } catch (e) {
+        return null;
+    }
+};
+const formatDateHeader = (date) => {
+    const days = ['Nedeľa', 'Pondelok', 'Utorok', 'Streda', 'Štvrtok', 'Piatok', 'Sobota'];
+    const dayName = days[date.getDay()];
+    const day = date.getDate().toString().padStart(2, '0');
+    const month = (date.getMonth() + 1).toString().padStart(2, '0');
+    const year = date.getFullYear();
+    return `${dayName} ${day}. ${month}. ${year}`;
+};
+const getDisplayTeamName = (teamIdentifier) => {
+    if (!teamIdentifier) return '???';
+    if (window.teamManager && typeof window.teamManager.getTeamNameByDisplayIdSync === 'function') {
+        const teamName = window.teamManager.getTeamNameByDisplayIdSync(teamIdentifier);
+        if (teamName && teamName !== teamIdentifier) return teamName;
+    }
+    return teamIdentifier;
+};
+const getCategoryDrawColor = (categoryId) => {
+    if (!window.categoryDrawColors || !categoryId) return '#3B82F6';
+    const color = window.categoryDrawColors[categoryId];
+    if (color && color !== '#3B82F6') return color;
+    return '#3B82F6';
+};
+const getLighterColor = (color) => {
+    const hex = color.replace('#', '');
+    const r = parseInt(hex.substring(0, 2), 16);
+    const g = parseInt(hex.substring(2, 4), 16);
+    const b = parseInt(hex.substring(4, 6), 16);
+    const lighterR = Math.min(255, Math.floor(r + (255 - r) * 0.8));
+    const lighterG = Math.min(255, Math.floor(g + (255 - g) * 0.8));
+    const lighterB = Math.min(255, Math.floor(b + (255 - b) * 0.8));
+    return `#${lighterR.toString(16).padStart(2, '0')}${lighterG.toString(16).padStart(2, '0')}${lighterB.toString(16).padStart(2, '0')}`;
+};
+const getMatchColors = (match) => {
+    if (match.isPlacementMatch) return {
+        backgroundColor: '#F3E8FF',
+        textColor: '#6B21A5'
+    };
+    if (match.matchType === 'Playoff' || match.matchType === 'Semifinále' ||
+        match.matchType === 'Finále' || match.matchType === 'Štvrťfinále' ||
+        (match.matchType && match.matchType.includes('finále')) ||
+        match.matchType === 'o 3. miesto') {
+        return {
+            backgroundColor: '#F3E8FF',
+            textColor: '#6B21A5'
+        };
+    }
+    return {
+        backgroundColor: '#DCFCE7',
+        textColor: '#166534'
+    };
+};
+const getGroupTypeColors = (groupName, categoryId, groupsData) => {
+    let result = {
+        backgroundColor: '#DCFCE7',
+        textColor: '#166534'
+    };
+    if (!groupsData || !categoryId) return result;
+    const categoryGroups = groupsData[categoryId] || [];
+    const foundGroup = categoryGroups.find(g => g.name === groupName);
+    if (foundGroup) {
+        if (foundGroup.type === 'nadstavbová skupina') {
+            result = {
+                backgroundColor: '#DBEAFE',
+                textColor: '#1E40AF'
+            };
+        } else if (foundGroup.type === 'základná skupina') {
+            result = {
+                backgroundColor: '#DCFCE7',
+                textColor: '#166534'
+            };
+        }
+    }
+    return result;
+};
+const getTransportTypeLabel = (type) => {
+    if (!type) return 'Presun';
+    const map = {
+        'inbound': 'Príchod',
+        'outbound': 'Odchod',
+        'transfer': 'Presun',
+        'bus': 'Bus',
+        'walk': 'Peši',
+    };
+    return map[type] || type;
+};
+const getTransportTypeColor = (type) => {
+    const map = {
+        'walk': {
+            backgroundColor: '#FEF3C7',
+            textColor: '#D97706'
+        },
+        'bus': {
+            backgroundColor: '#DBEAFE',
+            textColor: '#2563EB'
+        },
+    };
+    return map[type] || {
+        backgroundColor: '#E5E7EB',
+        textColor: '#374151'
+    };
+};
+const formatTransportDateTime = (timestamp) => {
+    if (!timestamp) return null;
+    try {
+        const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+        if (isNaN(date.getTime())) return null;
+        const hours = date.getHours().toString().padStart(2, '0');
+        const minutes = date.getMinutes().toString().padStart(2, '0');
+        return {
+            time: `${hours}:${minutes}`,
+            dateObj: date
+        };
+    } catch (e) {
+        return null;
+    }
+};
+const lastRenderedEventsCache = {};
+const TeamEventsList = ({
+    teamName,
+    categoryName,
+    categoryId,
+    filter,
+    refreshKey,
+    isMatchesVisible,
+    isCateringVisible,
+    isLoadingEvents,
+    setIsLoadingEvents
+}) => {
+    const [matches, setMatches] = useState([]);
+    const [matchesLoading, setMatchesLoading] = useState(true);
+    const [teamNames, setTeamNames] = useState({});
+    const [matchStatuses, setMatchStatuses] = useState({});
+    const [hallNames, setHallNames] = useState({});
+    const [groupsData, setGroupsData] = useState({});
+    const [matchScoresFromEvents, setMatchScoresFromEvents] = useState({});
+    const [matchScoresFromDb, setMatchScoresFromDb] = useState({});
+    const [categoriesData, setCategoriesData] = useState({});
+    const [allMatchesList, setAllMatchesList] = useState([]);
+    const prevStatusesRef = useRef({});
+    const [cateringSettingsLoading, setCateringSettingsLoading] = useState(true);
+    const [tournamentDaysLoading, setTournamentDaysLoading] = useState(true);
+    const [packagesLoading, setPackagesLoading] = useState(true);
+    const [cateringAssignmentsLoading, setCateringAssignmentsLoading] = useState(true);
+    const [userTeamsLoading, setUserTeamsLoading] = useState(true);
+    const [cateringTimes, setCateringTimes] = useState({});
+    const [unitMinutes, setUnitMinutes] = useState('');
+    const [tournamentDays, setTournamentDays] = useState([]);
+    const [cateringAssignments, setCateringAssignments] = useState([]);
+    const [packagesList, setPackagesList] = useState([]);
+    const [userTeams, setUserTeams] = useState([]);
+    const [teamNameMap, setTeamNameMap] = useState({});
+    const teamNamesRef = useRef({});
+    const [transports, setTransports] = useState([]);
+    const [transportsLoading, setTransportsLoading] = useState(true);
+    const [showTransportPage, setShowTransportPage] = useState(false)
+    useEffect(() => {
+        teamNamesRef.current = teamNames;
+    }, [teamNames]);
+    useEffect(() => {
+        if (!window.db || !teamName || !categoryName) return;
+        if (allMatchesList.length === 0) return;
+        const runMatchRemap = async () => {
+            try {
+                const currentNames = teamNamesRef.current || {};
+                let changed = false;
+                const updated = {
+                    ...currentNames
+                };
+                for (const match of allMatchesList) {
+                    const identifiers = [match.homeTeamIdentifier, match.awayTeamIdentifier].filter(Boolean);
+                    for (const identifier of identifiers) {
+                        const currentDisplay = updated[identifier] || getDisplayTeamName(identifier) || identifier;
+                        if (!currentDisplay) continue;
+                        if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
+                            try {
+                                const converted = await window.matchTracker.getTeamNameByDisplayId(currentDisplay);
+                                if (converted && converted !== currentDisplay && converted !== updated[identifier]) {
+                                    updated[identifier] = converted;
+                                    changed = true;
+                                }
+                            } catch (e) {}
+                        }
+                    }
+                }
+                if (changed) {
+                    setTeamNames(updated);
+                    const filtered = filterMatches(allMatchesList, updated);
+                    setMatches(filtered);
+                }
+            } catch (e) {}
+        };
+        runMatchRemap();
+        const intervalId = setInterval(runMatchRemap, 800);
+        return () => clearInterval(intervalId);
+    }, [allMatchesList, teamName, categoryName]);
+    const cateringAssignmentsRef = useRef([]);
+    useEffect(() => {
+        cateringAssignmentsRef.current = cateringAssignments;
+    }, [cateringAssignments]);
+    const cleanCategory = (cat) => String(cat || '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+    const formatTimeOnly = (ts) => {
+        if (ts == null || !isFinite(ts)) return '';
+        const d = new Date(ts);
+        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    };
+    const timeToMinutes = (t) => {
+        if (!t || typeof t !== 'string') return null;
+        const parts = t.split(':');
+        if (parts.length < 2) return null;
+        const h = parseInt(parts[0], 10);
+        const m = parseInt(parts[1], 10);
+        if (isNaN(h) || isNaN(m)) return null;
+        return h * 60 + m;
+    };
+    const minutesToTime = (mins) => {
+        const h = Math.floor(mins / 60);
+        const m = mins % 60;
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    };
+    const hasValidMealRange = (mealTimes, unitMinutes) => {
+        if (!mealTimes) return false;
+        const fromMin = timeToMinutes(mealTimes.from);
+        const toMin = timeToMinutes(mealTimes.to);
+        const unit = parseInt(unitMinutes, 10);
+        if (fromMin == null || toMin == null) return false;
+        if (isNaN(unit) || unit <= 0) return false;
+        if (toMin - fromMin < unit) return false;
+        return true;
+    };
+    const buildMealSlots = (from, to, unitMinutes) => {
+        const fromMin = timeToMinutes(from);
+        const toMin = timeToMinutes(to);
+        const unit = parseInt(unitMinutes, 10);
+        if (fromMin == null || toMin == null) return [];
+        if (isNaN(unit) || unit <= 0) return [];
+        const total = toMin - fromMin;
+        if (total <= 0) return [];
+        const count = Math.floor(total / unit);
+        if (count <= 0) return [];
+        const slots = [];
+        for (let i = 0; i < count; i++) {
+            const slotFrom = fromMin + i * unit;
+            const slotTo = slotFrom + unit;
+            slots.push({
+                from: minutesToTime(slotFrom),
+                to: minutesToTime(slotTo),
+                label: minutesToTime(slotFrom)
+            });
+        }
+        return slots;
+    };
+    const buildTournamentDays = (arrivalDate, tournamentEnd) => {
+        if (!arrivalDate || !tournamentEnd) return [];
+        const start = new Date(arrivalDate);
+        const end = new Date(tournamentEnd);
+        if (isNaN(start.getTime()) || isNaN(end.getTime())) return [];
+        start.setHours(0, 0, 0, 0);
+        end.setHours(0, 0, 0, 0);
+        if (start > end) return [];
+        const days = [];
+        const current = new Date(start);
+        while (current <= end) {
+            const y = current.getFullYear();
+            const m = String(current.getMonth() + 1).padStart(2, '0');
+            const d = String(current.getDate()).padStart(2, '0');
+            const key = `${y}-${m}-${d}`;
+            days.push({
+                date: new Date(current),
+                key,
+                label: current.toLocaleDateString('sk-SK', {
+                    weekday: 'short',
+                    day: 'numeric',
+                    month: 'numeric'
+                }),
+                fullLabel: current.toLocaleDateString('sk-SK', {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric'
+                }),
+                fullLabelNumeric: `${d}. ${m}. ${y}`,
+            });
+            current.setDate(current.getDate() + 1);
+        }
+        return days;
+    };
+    const getMappedNameForTeam = async (categoryName, teamName) => {
+        if (!teamName) return teamName;
+        const candidates = [];
+        if (categoryName && !teamName.includes(categoryName)) {
+            candidates.push(`${categoryName} ${teamName}`);
+        }
+        candidates.push(teamName);
+        const isValidMappedValue = (val, input) => {
+            if (val === null || val === undefined) return false;
+            const s = String(val).trim();
+            if (!s) return false;
+            if (s === 'null' || s === 'undefined') return false;
+            if (s === String(input)) return false;
+            return true;
+        };
+        if (window.teamNames && typeof window.teamNames === 'object') {
+            for (const key of candidates) {
+                const val = window.teamNames[key];
+                if (isValidMappedValue(val, key)) return val;
+            }
+        }
+        if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
+            for (const key of candidates) {
+                try {
+                    const mapped = await window.matchTracker.getTeamNameByDisplayId(key);
+                    if (isValidMappedValue(mapped, key)) return mapped;
+                } catch (e) {}
+            }
+        }
+        return teamName;
+    };
+    useEffect(() => {
+        setMatchesLoading(true);
+        setCateringSettingsLoading(true);
+        setTournamentDaysLoading(true);
+        setPackagesLoading(true);
+        setCateringAssignmentsLoading(true);
+        setUserTeamsLoading(true);
+        setMatches([]);
+        setAllMatchesList([]);
+        setMatchScoresFromEvents({});
+        setMatchScoresFromDb({});
+        setUserTeams([]);
+        setCateringAssignments([]);
+        setPackagesList([]);
+        setCateringTimes({});
+        setTournamentDays([]);
+        setTransports([]);
+        setTransportsLoading(true);
+        prevStatusesRef.current = {};
+    }, [teamName, categoryName]);
+    useEffect(() => {
+        if (!window.db || !teamName || !categoryName) return;
+        if (refreshKey === undefined || refreshKey === 0) return;
+        const refreshMatches = async () => {
+            try {
+                const matchesRef = collection(window.db, 'matches');
+                const querySnapshot = await getDocs(matchesRef);
+                const allMatches = [];
+                const statuses = {};
+                const scores = {};
+                querySnapshot.forEach((doc) => {
+                    const match = {
+                        id: doc.id,
+                        ...doc.data()
+                    };
+                    allMatches.push(match);
+                    statuses[doc.id] = match.status || 'scheduled';
+                    if (match.homeScore !== undefined && match.awayScore !== undefined) {
+                        scores[doc.id] = {
+                            home: match.homeScore,
+                            away: match.awayScore
+                        };
+                    }
+                });
+                allMatches.sort((a, b) => {
+                    if (!a.scheduledTime) return 1;
+                    if (!b.scheduledTime) return -1;
+                    try {
+                        return a.scheduledTime.toDate().getTime() - b.scheduledTime.toDate().getTime();
+                    } catch (e) {
+                        return 0;
+                    }
+                });
+                setMatchStatuses(statuses);
+                setMatchScoresFromDb(scores);
+                await loadHallNames(allMatches);
+                let convertedNames = await convertTeamNames(allMatches);
+                convertedNames = await refreshTeamNamesIfNeeded(allMatches, convertedNames);
+                setTeamNames(convertedNames);
+                setAllMatchesList(allMatches);
+                const filtered = filterMatches(allMatches, convertedNames);
+                setMatches(filtered);
+                setMatchesLoading(false);
+            } catch (err) {
+                setMatchesLoading(false);
+            }
+        };
+        refreshMatches();
+    }, [refreshKey]);
+    useEffect(() => {
+        const loadGroups = async () => {
+            if (!window.db) return;
+            try {
+                const groupsRef = doc(window.db, 'settings', 'groups');
+                const groupsSnap = await getDoc(groupsRef);
+                if (groupsSnap.exists()) {
+                    const data = groupsSnap.data();
+                    setGroupsData(data);
+                    window.groupsData = data;
+                }
+            } catch (err) {}
+        };
+        loadGroups();
+    }, []);
+    useEffect(() => {
+        const loadCategories = async () => {
+            if (!window.db) return;
+            try {
+                const settingsRef = doc(window.db, 'settings', 'categories');
+                const settingsSnap = await getDoc(settingsRef);
+                if (settingsSnap.exists()) {
+                    const data = settingsSnap.data();
+                    const categories = {};
+                    Object.entries(data).forEach(([catId, catData]) => {
+                        if (catData.name) categories[catId] = catData.name;
+                    });
+                    setCategoriesData(categories);
+                    window.categoriesData = categories;
+                }
+            } catch (err) {}
+        };
+        loadCategories();
+    }, []);
+    const loadHallNames = async (matchesList) => {
+        const hallIds = new Set();
+        matchesList.forEach(match => {
+            if (match.hallId) hallIds.add(match.hallId);
+        });
+        const names = {};
+        for (const hallId of hallIds) {
+            try {
+                const hallRef = doc(window.db, 'places', hallId);
+                const hallSnap = await getDoc(hallRef);
+                names[hallId] = hallSnap.exists() ? hallSnap.data().name : 'Športová hala';
+            } catch (err) {
+                names[hallId] = 'Športová hala';
+            }
+        }
+        setHallNames(names);
+    };
+    const convertTeamNames = async (matchesList) => {
+        const names = {
+            ...teamNames
+        };
+        let needsUpdate = false;
+        let attempts = 0;
+        while (!window.matchTracker && attempts < 10) {
+            await new Promise(resolve => setTimeout(resolve, 200));
+            attempts++;
+        }
+        const teamIdentifiers = new Set();
+        matchesList.forEach(match => {
+            if (match.homeTeamIdentifier) teamIdentifiers.add(match.homeTeamIdentifier);
+            if (match.awayTeamIdentifier) teamIdentifiers.add(match.awayTeamIdentifier);
+        });
+        if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
+            for (const identifier of teamIdentifiers) {
+                const currentDisplayName = names[identifier] || getDisplayTeamName(identifier);
+                if (currentDisplayName) {
+                    try {
+                        const convertedName = await window.matchTracker.getTeamNameByDisplayId(currentDisplayName);
+                        if (convertedName && convertedName !== currentDisplayName && convertedName !== names[identifier]) {
+                            names[identifier] = convertedName;
+                            needsUpdate = true;
+                        } else if (!names[identifier]) {
+                            names[identifier] = currentDisplayName;
+                        }
+                    } catch (err) {
+                        if (!names[identifier]) {
+                            names[identifier] = currentDisplayName;
+                        }
+                    }
+                } else if (!names[identifier]) {
+                    names[identifier] = identifier;
+                }
+            }
+        } else {
+            for (const identifier of teamIdentifiers) {
+                if (!names[identifier]) {
+                    names[identifier] = getDisplayTeamName(identifier) || identifier;
+                }
+            }
+        }
+        if (needsUpdate) {
+            setTeamNames(names);
+        }
+        return names;
+    };
+    const refreshTeamNamesIfNeeded = async (matchesList, currentNames) => {
+        if (!window.matchTracker || typeof window.matchTracker.getTeamNameByDisplayId !== 'function') {
+            return currentNames;
+        }
+        const updatedNames = {
+            ...currentNames
+        };
+        let changed = false;
+        for (const match of matchesList) {
+            const homeDisplay = match._homeDisplay || updatedNames[match.homeTeamIdentifier] || getDisplayTeamName(match.homeTeamIdentifier) || match.homeTeamIdentifier;
+            const awayDisplay = match._awayDisplay || updatedNames[match.awayTeamIdentifier] || getDisplayTeamName(match.awayTeamIdentifier) || match.awayTeamIdentifier;
+            if (homeDisplay && categoryName && homeDisplay.includes(categoryName)) {
+                try {
+                    const converted = await window.matchTracker.getTeamNameByDisplayId(homeDisplay);
+                    if (converted && converted !== homeDisplay && converted !== updatedNames[match.homeTeamIdentifier]) {
+                        updatedNames[match.homeTeamIdentifier] = converted;
+                        changed = true;
+                    }
+                } catch (e) {}
+            }
+            if (awayDisplay && categoryName && awayDisplay.includes(categoryName)) {
+                try {
+                    const converted = await window.matchTracker.getTeamNameByDisplayId(awayDisplay);
+                    if (converted && converted !== awayDisplay && converted !== updatedNames[match.awayTeamIdentifier]) {
+                        updatedNames[match.awayTeamIdentifier] = converted;
+                        changed = true;
+                    }
+                } catch (e) {}
+            }
+        }
+        return changed ? updatedNames : currentNames;
+    };
+    const filterMatches = (allMatches, names) => {
+        const filtered = [];
+        const cleanTeamName = removeSuffix(String(teamName).trim());
+        allMatches.forEach(match => {
+            const homeName = names[match.homeTeamIdentifier] || getDisplayTeamName(match.homeTeamIdentifier) || match.homeTeamIdentifier;
+            const awayName = names[match.awayTeamIdentifier] || getDisplayTeamName(match.awayTeamIdentifier) || match.awayTeamIdentifier;
+            let matchCategory = match.categoryName;
+            if (!matchCategory && match.categoryId && categoriesData[match.categoryId]) {
+                matchCategory = categoriesData[match.categoryId];
+            }
+            if ((homeName === teamName || awayName === teamName) && matchCategory === categoryName) {
+                filtered.push({
+                    ...match,
+                    _homeDisplay: homeName,
+                    _awayDisplay: awayName
+                });
+            }
+        });
+        return filtered;
+    };
+    useEffect(() => {
+        if (!window.db || !teamName || !categoryName) {
+            setMatchesLoading(false);
+            return;
+        }
+        const matchesRef = collection(window.db, 'matches');
+        let unsubscribe = null;
+        const processSnapshot = async (snapshot) => {
+            const allMatches = [];
+            const statuses = {};
+            const scores = {};
+            snapshot.forEach((doc) => {
+                const match = {
+                    id: doc.id,
+                    ...doc.data()
+                };
+                allMatches.push(match);
+                statuses[doc.id] = match.status || 'scheduled';
+                if (match.homeScore !== undefined && match.awayScore !== undefined) {
+                    scores[doc.id] = {
+                        home: match.homeScore,
+                        away: match.awayScore
+                    };
+                }
+            });
+            allMatches.sort((a, b) => {
+                if (!a.scheduledTime) return 1;
+                if (!b.scheduledTime) return -1;
+                try {
+                    return a.scheduledTime.toDate().getTime() - b.scheduledTime.toDate().getTime();
+                } catch (e) {
+                    return 0;
+                }
+            });
+            const prevStatuses = prevStatusesRef.current;
+            let anyCompleted = false;
+            for (const [id, status] of Object.entries(statuses)) {
+                if (status === 'completed' && prevStatuses[id] !== 'completed') {
+                    anyCompleted = true;
+                    break;
+                }
+            }
+            prevStatusesRef.current = {
+                ...statuses
+            };
+            setMatchStatuses(statuses);
+            setMatchScoresFromDb(scores);
+            await loadHallNames(allMatches);
+            let convertedNames = await convertTeamNames(allMatches);
+            if (anyCompleted) {
+                convertedNames = await refreshTeamNamesIfNeeded(allMatches, convertedNames);
+            }
+            setTeamNames(convertedNames);
+            setAllMatchesList(allMatches);
+            const filtered = filterMatches(allMatches, convertedNames);
+            setMatches(filtered);
+            setMatchesLoading(false);
+        };
+        const loadMatchesData = async () => {
+            try {
+                const querySnapshot = await getDocs(matchesRef);
+                await processSnapshot(querySnapshot);
+            } catch (err) {
+                setMatchesLoading(false);
+            }
+        };
+        loadMatchesData();
+        unsubscribe = onSnapshot(matchesRef, async (snapshot) => {
+            const allMatches = [];
+            const statuses = {};
+            const scores = {};
+            snapshot.forEach((doc) => {
+                const match = {
+                    id: doc.id,
+                    ...doc.data()
+                };
+                allMatches.push(match);
+                statuses[doc.id] = match.status || 'scheduled';
+                if (match.homeScore !== undefined && match.awayScore !== undefined) {
+                    scores[doc.id] = {
+                        home: match.homeScore,
+                        away: match.awayScore
+                    };
+                }
+            });
+            allMatches.sort((a, b) => {
+                if (!a.scheduledTime) return 1;
+                if (!b.scheduledTime) return -1;
+                try {
+                    return a.scheduledTime.toDate().getTime() - b.scheduledTime.toDate().getTime();
+                } catch (e) {
+                    return 0;
+                }
+            });
+            const prevStatuses = prevStatusesRef.current;
+            let anyCompleted = false;
+            for (const [id, status] of Object.entries(statuses)) {
+                if (status === 'completed' && prevStatuses[id] !== 'completed') {
+                    anyCompleted = true;
+                    break;
+                }
+            }
+            prevStatusesRef.current = {
+                ...statuses
+            };
+            setMatchStatuses(statuses);
+            setMatchScoresFromDb(scores);
+            await loadHallNames(allMatches);
+            let convertedNames = await convertTeamNames(allMatches);
+            if (anyCompleted) {
+                convertedNames = await refreshTeamNamesIfNeeded(allMatches, convertedNames);
+            }
+            setTeamNames(convertedNames);
+            setAllMatchesList(allMatches);
+            const filtered = filterMatches(allMatches, convertedNames);
+            setMatches(filtered);
+            setMatchesLoading(false);
+        }, (error) => {
+            setMatchesLoading(false);
+        });
+        return () => {
+            if (unsubscribe) unsubscribe();
+        };
+    }, [teamName, categoryName, categoriesData, refreshKey]);
+    useEffect(() => {
+        if (!window.db || allMatchesList.length === 0) return;
+        const eventsRef = collection(window.db, 'matchEvents');
+        const unsubscribe = onSnapshot(eventsRef, (snapshot) => {
+            const goalsByMatch = {};
+            snapshot.forEach(doc => {
+                const event = doc.data();
+                if (event.eventType === 'goal') {
+                    if (!goalsByMatch[event.matchId]) {
+                        goalsByMatch[event.matchId] = {
+                            home: 0,
+                            away: 0
+                        };
+                    }
+                    if (event.team === 'home') goalsByMatch[event.matchId].home++;
+                    else if (event.team === 'away') goalsByMatch[event.matchId].away++;
+                }
+            });
+            setMatchScoresFromEvents(goalsByMatch);
+        });
+        return () => unsubscribe();
+    }, [allMatchesList]);
+    useEffect(() => {
+        if (!window.db) {
+            setTournamentDaysLoading(false);
+            return;
+        }
+        const settingsDocRef = doc(window.db, 'settings', 'registration');
+        const unsub = onSnapshot(settingsDocRef, (snap) => {
+            if (snap.exists()) {
+                const data = snap.data();
+                const arrivalDate = data.arrivalDate ? data.arrivalDate.toDate() : null;
+                const tournamentEnd = data.tournamentEnd ? data.tournamentEnd.toDate() : null;
+                setTournamentDays(buildTournamentDays(arrivalDate, tournamentEnd));
+            } else {
+                setTournamentDays([]);
+            }
+            setTournamentDaysLoading(false);
+        }, () => {
+            setTournamentDaysLoading(false);
+        });
+        return () => unsub();
+    }, []);
+    useEffect(() => {
+        if (!window.db) {
+            setCateringSettingsLoading(false);
+            return;
+        }
+        const unsub = onSnapshot(doc(window.db, 'settings', 'catering'), (snap) => {
+            if (snap.exists()) {
+                const data = snap.data() || {};
+                setCateringTimes(data.times || {});
+                setUnitMinutes(data.unitMinutes != null ? String(data.unitMinutes) : '');
+            } else {
+                setCateringTimes({});
+                setUnitMinutes('');
+            }
+            setCateringSettingsLoading(false);
+        }, () => {
+            setCateringSettingsLoading(false);
+        });
+        return () => unsub();
+    }, []);
+    useEffect(() => {
+        if (!window.db) {
+            setShowTransportPage(false);
+            return;
+        }
+        const unsub = onSnapshot(doc(window.db, 'pages', 'transport'), (snap) => {
+            if (snap.exists()) {
+                const data = snap.data() || {};
+                setShowTransportPage(data.visible === true);
+            } else {
+                setShowTransportPage(false);
+            }
+        }, () => {
+            setShowTransportPage(false);
+        });
+        return () => unsub();
+    }, []);
+    useEffect(() => {
+        if (!window.db) {
+            setPackagesLoading(false);
+            return;
+        }
+        const unsub = onSnapshot(collection(window.db, 'settings', 'packages', 'list'), (snap) => {
+            const items = [];
+            snap.forEach((d) => {
+                const data = d.data() || {};
+                items.push({
+                    id: d.id,
+                    name: data.name || '',
+                    price: data.price || 0,
+                    meals: data.meals || {},
+                    accommodationTypes: data.accommodationTypes || [],
+                });
+            });
+            setPackagesList(items);
+            setPackagesLoading(false);
+        }, () => {
+            setPackagesLoading(false);
+        });
+        return () => unsub();
+    }, []);
+    useEffect(() => {
+        if (!window.db) {
+            setCateringAssignmentsLoading(false);
+            return;
+        }
+        const unsub = onSnapshot(collection(window.db, 'catering'), (snap) => {
+            const items = [];
+            snap.forEach((d) => items.push({
+                id: d.id,
+                ...d.data()
+            }));
+            setCateringAssignments(items);
+            setCateringAssignmentsLoading(false);
+        }, () => {
+            setCateringAssignmentsLoading(false);
+        });
+        return () => unsub();
+    }, []);
+    useEffect(() => {
+        if (!window.db) {
+            setUserTeamsLoading(false);
+            return;
+        }
+        const unsub = onSnapshot(collection(window.db, 'users'), async () => {
+            try {
+                const usersRef = collection(window.db, 'users');
+                const snap = await getDocs(usersRef);
+                const teams = [];
+                snap.forEach((userDoc) => {
+                    const userData = userDoc.data() || {};
+                    const userTeamsData = userData.teams;
+                    if (!userTeamsData || typeof userTeamsData !== 'object') return;
+                    Object.entries(userTeamsData).forEach(([categoryName, teamArray]) => {
+                        if (!Array.isArray(teamArray)) return;
+                        teamArray.forEach((team, teamIndex) => {
+                            if (!team?.teamName) return;
+                            const playersCount = Array.isArray(team.playerDetails) ? team.playerDetails.length : 0;
+                            const menTeamMembersCount = Array.isArray(team.menTeamMemberDetails) ? team.menTeamMemberDetails.length : 0;
+                            const womenTeamMembersCount = Array.isArray(team.womenTeamMemberDetails) ? team.womenTeamMemberDetails.length : 0;
+                            const menDriversCount = Array.isArray(team.driverDetailsMale) ? team.driverDetailsMale.length : 0;
+                            const womenDriversCount = Array.isArray(team.driverDetailsFemale) ? team.driverDetailsFemale.length : 0;
+                            const cleanCat = cleanCategory(categoryName);
+                            teams.push({
+                                uid: userDoc.id,
+                                teamIndex: teamIndex,
+                                id: team.id || `${userDoc.id}-${cleanCat}-${teamIndex}`,
+                                teamName: team.teamName,
+                                category: cleanCat,
+                                playersCount,
+                                othersCount: menTeamMembersCount + womenTeamMembersCount + menDriversCount + womenDriversCount,
+                                rawTeamData: team,
+                                accommodationName: team.accommodation?.name || null,
+                                packageName: team.packageDetails?.name || null,
+                            });
+                        });
+                    });
+                });
+                setUserTeams(teams);
+            } catch (err) {}
+            setUserTeamsLoading(false);
+        }, () => {
+            setUserTeamsLoading(false);
+        });
+        return () => unsub();
+    }, []);
+    const triggerTeamNameRemap = async () => {
+        const assignments = cateringAssignmentsRef.current || [];
+        const pairsMap = new Map();
+        assignments.forEach((a) => {
+            if (a.isSuperstructure !== true) return;
+            const cat = cleanCategory(a.category || a.categoryName || '');
+            const tn = String(a.teamName || '').trim();
+            if (!cat || !tn) return;
+            const key = `${cat}||${tn}`;
+            if (!pairsMap.has(key)) pairsMap.set(key, {
+                category: cat,
+                teamName: tn
+            });
+        });
+        if (pairsMap.size === 0) return;
+        const newMap = {};
+        for (const [key, pair] of pairsMap.entries()) {
+            try {
+                const mapped = await getMappedNameForTeam(pair.category, pair.teamName);
+                newMap[key] = mapped && String(mapped).trim() !== '' ? String(mapped).trim() : pair.teamName;
+            } catch (e) {
+                newMap[key] = pair.teamName;
+            }
+        }
+        if (Object.keys(newMap).length > 0) {
+            setTeamNameMap((prev) => {
+                let changed = false;
+                for (const k of Object.keys(newMap)) {
+                    if (prev[k] !== newMap[k]) {
+                        changed = true;
+                        break;
+                    }
+                }
+                if (!changed) return prev;
+                return {
+                    ...prev,
+                    ...newMap
+                };
+            });
+        }
+    };
+    useEffect(() => {
+        const runRemap = () => {
+            triggerTeamNameRemap();
+        };
+        runRemap();
+        const intervalId = setInterval(runRemap, 800);
+        return () => clearInterval(intervalId);
+    }, []);
+    useEffect(() => {
+        if (!isLoadingEvents) return;
+        const allLoaded = !matchesLoading &&
+            !cateringSettingsLoading &&
+            !tournamentDaysLoading &&
+            !packagesLoading &&
+            !cateringAssignmentsLoading &&
+            !userTeamsLoading &&
+            !transportsLoading;
+        if (allLoaded) {
+            setIsLoadingEvents(false);
+        }
+    }, [matchesLoading, cateringSettingsLoading, tournamentDaysLoading, packagesLoading, cateringAssignmentsLoading, userTeamsLoading, transportsLoading, isLoadingEvents, setIsLoadingEvents]);
+    const assignmentsBySlot = React.useMemo(() => {
+        const map = new Map();
+        (cateringAssignments || []).forEach((a) => {
+            if (a.isSuperstructure === true) return;
+            const cat = cleanCategory(a.category || a.categoryName || '');
+            const key = `${a.teamUid}|${a.teamIndex}|${cat}|${a.dayKey}|${a.mealType}|${a.slotFrom}`;
+            if (!map.has(key)) map.set(key, a);
+        });
+        return map;
+    }, [cateringAssignments]);
+    const daySlots = React.useMemo(() => {
+        const result = {};
+        (tournamentDays || []).forEach((day) => {
+            const t = cateringTimes[day.key] || {};
+            const lunchTimes = t.lunch || null;
+            const dinnerTimes = t.dinner || null;
+            result[day.key] = {
+                lunch: hasValidMealRange(lunchTimes, unitMinutes) ? buildMealSlots(lunchTimes.from, lunchTimes.to, unitMinutes) : [],
+                dinner: hasValidMealRange(dinnerTimes, unitMinutes) ? buildMealSlots(dinnerTimes.from, dinnerTimes.to, unitMinutes) : [],
+            };
+        });
+        return result;
+    }, [tournamentDays, cateringTimes, unitMinutes]);
+    const findCateringAssignment = (team, dayKey, mealType, slotFrom) => {
+        const cat = cleanCategory(team.category);
+        const key = `${team.uid}|${team.teamIndex}|${cat}|${dayKey}|${mealType}|${slotFrom}`;
+        return assignmentsBySlot.get(key) || null;
+    };
+    const findSuperstructureAssignmentForCell = async (team, dayKey, mealType, slotFrom) => {
+        const teamCat = cleanCategory(team.category);
+        const teamNameClean = String(team.teamName || '').trim();
+        const candidates = cateringAssignments.filter((a) => {
+            if (
+                a.isSuperstructure !== true ||
+                cleanCategory(a.clickedTeamCategory || a.category || '') !== teamCat ||
+                a.dayKey !== dayKey ||
+                a.mealType !== mealType ||
+                a.slotFrom !== slotFrom
+            ) {
+                return false;
+            }
+            const rawPriorityName = String(a.teamName || '').trim();
+            return !!rawPriorityName;
+        });
+        if (candidates.length === 0) return null;
+        for (const a of candidates) {
+            const rawPriorityName = String(a.teamName || '').trim();
+            if (rawPriorityName === teamNameClean) return a;
+            let mappedPriorityName = rawPriorityName;
+            if (window.teamNames && typeof window.teamNames === 'object') {
+                const candidate = window.teamNames[rawPriorityName];
+                if (candidate && String(candidate).trim() !== '') {
+                    mappedPriorityName = String(candidate).trim();
+                }
+            }
+            if (mappedPriorityName === teamNameClean) return a;
+            const catForMap = cleanCategory(a.category || a.categoryName || '');
+            const key = `${catForMap}||${rawPriorityName}`;
+            const valFromMap = teamNameMap[key];
+            if (valFromMap && String(valFromMap).trim() !== '' && String(valFromMap).trim() !== 'null' && String(valFromMap).trim() !== 'undefined') {
+                if (String(valFromMap).trim() === teamNameClean) return a;
+            }
+            if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
+                try {
+                    const mapped = await window.matchTracker.getTeamNameByDisplayId(rawPriorityName);
+                    if (
+                        mapped &&
+                        mapped !== null &&
+                        mapped !== undefined &&
+                        String(mapped).trim() !== '' &&
+                        String(mapped).trim() !== 'null' &&
+                        String(mapped).trim() !== 'undefined' &&
+                        String(mapped).trim() !== rawPriorityName &&
+                        String(mapped).trim() === teamNameClean
+                    ) {
+                        return a;
+                    }
+                } catch (e) {}
+            }
+        }
+        return null;
+    };
+    const isTeamPrioritizedForDayMeal = async (team, dayKey, mealType) => {
+        if (!team || !dayKey || !mealType) return false;
+        const teamCat = cleanCategory(team.category);
+        const teamNameClean = String(team.teamName || '').trim();
+        for (const a of cateringAssignments) {
+            if (
+                a.isSuperstructure !== true ||
+                a.dayKey !== dayKey ||
+                a.mealType !== mealType ||
+                cleanCategory(a.clickedTeamCategory || a.category || '') !== teamCat
+            ) {
+                continue;
+            }
+            const rawPriorityName = String(a.teamName || '').trim();
+            if (!rawPriorityName) continue;
+            if (rawPriorityName === teamNameClean) return true;
+            let mappedPriorityName = rawPriorityName;
+            if (window.teamNames && typeof window.teamNames === 'object') {
+                const candidate = window.teamNames[rawPriorityName];
+                if (candidate && String(candidate).trim() !== '') {
+                    mappedPriorityName = String(candidate).trim();
+                }
+            }
+            if (mappedPriorityName === teamNameClean) return true;
+            const catForMap = cleanCategory(a.category || a.categoryName || '');
+            const key = `${catForMap}||${rawPriorityName}`;
+            const valFromMap = teamNameMap[key];
+            if (valFromMap && String(valFromMap).trim() !== '' && String(valFromMap).trim() !== 'null' && String(valFromMap).trim() !== 'undefined') {
+                if (String(valFromMap).trim() === teamNameClean) return true;
+            }
+            if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
+                try {
+                    const mapped = await window.matchTracker.getTeamNameByDisplayId(rawPriorityName);
+                    if (
+                        mapped &&
+                        mapped !== null &&
+                        mapped !== undefined &&
+                        String(mapped).trim() !== '' &&
+                        String(mapped).trim() !== 'null' &&
+                        String(mapped).trim() !== 'undefined' &&
+                        String(mapped).trim() !== rawPriorityName &&
+                        String(mapped).trim() === teamNameClean
+                    ) {
+                        return true;
+                    }
+                } catch (e) {}
+            }
+        }
+        return false;
+    };
+    const getMappedTeamName = (category, teamName) => {
+        if (!teamName) return teamName;
+        const key = `${category}||${teamName}`;
+        const val = teamNameMap[key];
+        if (val === null || val === undefined) return teamName;
+        const s = String(val).trim();
+        if (!s || s === 'null' || s === 'undefined') return teamName;
+        return s;
+    };
+    const findSsTeamInUserTeamsByName = (ssCategory, searchName) => {
+        if (!ssCategory || !searchName) return null;
+        const catClean = cleanCategory(ssCategory);
+        const searchClean = String(searchName).trim();
+        let found = userTeams.find(t =>
+            cleanCategory(t.category) === catClean &&
+            String(t.teamName).trim() === searchClean
+        );
+        if (found) return found;
+        if (searchClean.startsWith(catClean + ' ')) {
+            const stripped = searchClean.substring(catClean.length + 1).trim();
+            found = userTeams.find(t =>
+                cleanCategory(t.category) === catClean &&
+                String(t.teamName).trim() === stripped
+            );
+            if (found) return found;
+        }
+        found = userTeams.find(t => String(t.teamName).trim() === searchClean);
+        if (found) return found;
+        return null;
+    };
+    const teamHasMealInPackage = (team, dayKey, mealType) => {
+        if (!team) return false;
+        if (!team.packageName) return true;
+        const pkg = packagesList.find(p => p.name === team.packageName);
+        if (!pkg) return true;
+        const mealsForDay = pkg.meals?.[dayKey];
+        if (!mealsForDay) return false;
+        const val = mealsForDay[mealType];
+        return val === 1 || val === true;
+    };
+    const [cateringRows, setCateringRows] = React.useState([]);
+    React.useEffect(() => {
+        let cancelled = false;
+        const computeCateringRows = async () => {
+            if (!teamName || !categoryName) {
+                if (!cancelled) setCateringRows([]);
+                return;
+            }
+            if (userTeams.length === 0) {
+                if (!cancelled) setCateringRows([]);
+                return;
+            }
+            const cleanCat = cleanCategory(categoryName);
+            const cleanTeam = String(teamName).trim();
+            const filteredTeams = cleanCat ?
+                userTeams.filter((t) => cleanCategory(t.category) === cleanCat) :
+                userTeams;
+            const rows = [];
+            const blockedGroupDayMealKeys = new Set();
+            for (const day of (tournamentDays || [])) {
+                for (const mealType of ['lunch', 'dinner']) {
+                    const blockedGroups = await getUnfinishedPriorityGroupsForDayMeal(
+                        day.key,
+                        mealType,
+                        cateringAssignments,
+                        categoriesData,
+                        groupsData,
+                        allMatchesList,
+                        userTeams
+                    );
+                    blockedGroups.forEach(({
+                        categoryName: cn,
+                        groupName
+                    }) => {
+                        blockedGroupDayMealKeys.add(`${day.key}|${mealType}|${cn}|${groupName}`);
+                    });
+                }
+            }
+            if (cancelled) return;
+            for (const team of filteredTeams) {
+                for (const day of (tournamentDays || [])) {
+                    for (const mealType of ['lunch', 'dinner']) {
+                        const teamCategoryClean = cleanCategory(team.category);
+                        const teamNameClean = String(team.teamName || '').trim();
+                        const slots = daySlots[day.key]?.[mealType] || [];
+                        if (slots.length === 0) continue;
+                        const teamCatId = Object.keys(categoriesData || {}).find(
+                            id => categoriesData[id] === teamCategoryClean
+                        );
+                        if (teamCatId && groupsData) {
+                            let teamGroupNames = [];
+                            if (team.groupName) {
+                                teamGroupNames = [String(team.groupName).trim()];
+                            } else {
+                                const teamGroups = findGroupsByLastLetter(teamNameClean, teamCatId, groupsData);
+                                teamGroupNames = (teamGroups || []).map(g => String(g.name || '').trim());
+                            }
+                            teamGroupNames = teamGroupNames.filter(Boolean);
+                            if (teamGroupNames.length > 0) {
+                                const isBlocked = teamGroupNames.some(gName =>
+                                    blockedGroupDayMealKeys.has(`${day.key}|${mealType}|${teamCategoryClean}|${gName}`)
+                                );
+                                if (isBlocked) {
+                                    continue;
+                                }
+                            }
+                        }
+                        for (const slot of slots) {
+                            const existing = findCateringAssignment(team, day.key, mealType, slot.from);
+                            const ss = await findSuperstructureAssignmentForCell(team, day.key, mealType, slot.from);
+                            if (existing) {
+                                if (!teamHasMealInPackage(team, day.key, mealType)) continue;
+                                const isPrioritized = await isTeamPrioritizedForDayMeal(team, day.key, mealType);
+                                if (isPrioritized) {
+                                    const teamCatId = Object.keys(categoriesData || {}).find(
+                                        id => categoriesData[id] === teamCategoryClean
+                                    );
+                                    if (teamCatId && groupsData) {
+                                        let teamGroupNames = [];
+                                        if (team.groupName) {
+                                            teamGroupNames = [String(team.groupName).trim()];
+                                        } else {
+                                            const teamGroups = findGroupsByLastLetter(teamNameClean, teamCatId, groupsData);
+                                            teamGroupNames = (teamGroups || []).map(g => String(g.name || '').trim());
+                                        }
+                                        teamGroupNames = teamGroupNames.filter(Boolean);
+                                        if (teamGroupNames.length > 0) {
+                                            const blockedKeys = teamGroupNames.map(gName =>
+                                                `${day.key}|${mealType}|${teamCategoryClean}|${gName}`
+                                            );
+                                            const isBlocked = blockedKeys.some(k => blockedGroupDayMealKeys.has(k));
+                                            if (isBlocked) {
+                                                continue;
+                                            }
+                                        }
+                                    }
+                                }
+                                rows.push({
+                                    key: `cat-${team.id}-${day.key}-${mealType}-${slot.from}-cl`,
+                                    category: team.category,
+                                    teamName: team.teamName,
+                                    dayKey: day.key,
+                                    dayLabel: day.fullLabelNumeric,
+                                    daySort: day.date.getTime(),
+                                    dateObj: day.date,
+                                    mealType,
+                                    mealTypeLabel: mealType === 'lunch' ? 'Obed' : 'Večera',
+                                    slotFrom: slot.from,
+                                    slotTo: slot.to,
+                                    placeName: existing.placeName || '',
+                                    type: 'classic',
+                                    isPriority: false,
+                                    kind: 'catering',
+                                });
+                                continue;
+                            }
+                            if (ss) {
+                                const ssCategory = cleanCategory(ss.category || ss.categoryName || '');
+                                const ssOriginalTeamName = String(ss.teamName || '').trim();
+                                let ssMappedName = getMappedTeamName(ssCategory, ssOriginalTeamName);
+                                if (
+                                    ssMappedName === null ||
+                                    ssMappedName === undefined ||
+                                    String(ssMappedName).trim() === '' ||
+                                    String(ssMappedName).trim() === 'null' ||
+                                    String(ssMappedName).trim() === 'undefined'
+                                ) {
+                                    ssMappedName = ssOriginalTeamName;
+                                }
+                                if (
+                                    window.matchTracker &&
+                                    typeof window.matchTracker.getTeamNameByDisplayId === 'function'
+                                ) {
+                                    try {
+                                        const mapped = await window.matchTracker.getTeamNameByDisplayId(ssOriginalTeamName);
+                                        if (
+                                            mapped &&
+                                            mapped !== null &&
+                                            mapped !== undefined &&
+                                            String(mapped).trim() !== '' &&
+                                            String(mapped).trim() !== 'null' &&
+                                            String(mapped).trim() !== 'undefined' &&
+                                            String(mapped).trim() !== ssOriginalTeamName
+                                        ) {
+                                            ssMappedName = String(mapped).trim();
+                                        }
+                                    } catch (e) {}
+                                }
+                                const wasMapped = String(ssMappedName).trim() !== ssOriginalTeamName;
+                                if (wasMapped) {
+                                    const ssTeam = findSsTeamInUserTeamsByName(ssCategory, ssMappedName);
+                                    if (!ssTeam) {
+                                        continue;
+                                    }
+                                    if (!teamHasMealInPackage(ssTeam, day.key, mealType)) {
+                                        continue;
+                                    }
+                                } else {
+                                    const ssTeam = findSsTeamInUserTeamsByName(ssCategory, ssOriginalTeamName);
+                                    if (ssTeam) {
+                                        if (!teamHasMealInPackage(ssTeam, day.key, mealType)) {
+                                            continue;
+                                        }
+                                    }
+                                }
+                                const priorityCatId = Object.keys(categoriesData || {}).find(
+                                    id => categoriesData[id] === ssCategory
+                                );
+                                if (priorityCatId && groupsData) {
+                                    let priorityGroupNames = [];
+                                    if (ss.groupName && String(ss.groupName).trim() !== '') {
+                                        priorityGroupNames = [String(ss.groupName).trim()];
+                                    } else {
+                                        const groups = findGroupsByLastLetter(ssOriginalTeamName, priorityCatId, groupsData);
+                                        priorityGroupNames = (groups || []).map(g => String(g.name || '').trim());
+                                    }
+                                    priorityGroupNames = priorityGroupNames.filter(Boolean);
+                                    if (priorityGroupNames.length > 0) {
+                                        const isBlocked = priorityGroupNames.some(gName =>
+                                            blockedGroupDayMealKeys.has(`${day.key}|${mealType}|${ssCategory}|${gName}`)
+                                        );
+                                        if (isBlocked) {
+                                            continue;
+                                        }
+                                    }
+                                }
+                                rows.push({
+                                    key: `cat-${team.id}-${day.key}-${mealType}-${slot.from}-ss-${ss.id}`,
+                                    category: team.category,
+                                    teamName: ssMappedName,
+                                    originalTeamName: ssOriginalTeamName,
+                                    dayKey: day.key,
+                                    dayLabel: day.fullLabelNumeric,
+                                    daySort: day.date.getTime(),
+                                    dateObj: day.date,
+                                    mealType,
+                                    mealTypeLabel: mealType === 'lunch' ? 'Obed' : 'Večera',
+                                    slotFrom: ss.slotFrom,
+                                    slotTo: slot.to,
+                                    placeName: ss.placeName || '',
+                                    type: 'superstructure',
+                                    isPriority: ss.isPriority === true,
+                                    kind: 'catering',
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            if (cancelled) return;
+            const dedupMap = new Map();
+            rows.forEach((row) => {
+                const key = `${cleanCategory(row.category)}||${String(row.teamName).trim()}||${row.dayKey}||${row.mealType}`;
+                const existing = dedupMap.get(key);
+                if (!existing) {
+                    dedupMap.set(key, row);
+                    return;
+                }
+                if (existing.isPriority === true && row.isPriority !== true) return;
+                if (row.isPriority === true && existing.isPriority !== true) {
+                    dedupMap.set(key, row);
+                    return;
+                }
+            });
+            let dedupedRows = Array.from(dedupMap.values());
+            dedupedRows = dedupedRows.filter((row) => {
+                const rowTeam = String(row.teamName || '').trim();
+                const rowOriginalTeam = String(row.originalTeamName || '').trim();
+                const rowCat = cleanCategory(row.category);
+                if (rowTeam === cleanTeam && rowCat === cleanCat) return true;
+                if (cleanTeam.startsWith(cleanCat + ' ')) {
+                    const stripped = cleanTeam.substring(cleanCat.length + 1).trim();
+                    if (rowTeam === stripped && rowCat === cleanCat) return true;
+                }
+                if (rowOriginalTeam && rowCat === cleanCat) {
+                    if (rowOriginalTeam === cleanTeam) return true;
+                    if (cleanTeam.startsWith(cleanCat + ' ')) {
+                        const stripped = cleanTeam.substring(cleanCat.length + 1).trim();
+                        if (rowOriginalTeam === stripped) return true;
+                    }
+                }
+                return false;
+            });
+            if (!cancelled) setCateringRows(dedupedRows);
+        };
+        computeCateringRows();
+        return () => {
+            cancelled = true;
+        };
+    }, [teamName, categoryName, tournamentDays, cateringTimes, unitMinutes, cateringAssignments, packagesList, userTeams, teamNameMap, assignmentsBySlot, daySlots, groupsData, allMatchesList, categoriesData]);
+    useEffect(() => {
+        if (!window.db || !teamName || !categoryName) {
+            setTransports([]);
+            setTransportsLoading(false);
+            return;
+        }
+        let unsubscribe = null;
+        let cancelled = false;
+        let timeoutId = null;
+        let runId = 0;
+        let dataReady = null;
+        const refCache = (window.__transportRefCache = window.__transportRefCache || {});
+        const cleanCat = cleanCategory(categoryName);
+        const cleanTeam = String(teamName).trim();
+        const normalizePlaceName = (name) => {
+            if (!name) return '';
+            return String(name).trim()
+                .replace(/^zastávka\s+/i, '')
+                .replace(/^zastavka\s+/i, '')
+                .replace(/^ubytovanie\s+/i, '')
+                .replace(/^ubytovňa\s+/i, '')
+                .replace(/^ubytovna\s+/i, '')
+                .replace(/^miesto\s+zrazu\s+/i, '')
+                .replace(/^miesta\s+zrazu\s+/i, '')
+                .trim();
+        };
+        const normPlace = (s) => normalizePlaceName(String(s || ''));
+        const formatDateDDMMYYYY = (ts) => {
+            if (!ts) return null;
+            let d;
+            if (typeof ts.toDate === 'function') d = ts.toDate();
+            else if (ts instanceof Date) d = ts;
+            else d = new Date(ts);
+            if (isNaN(d.getTime())) return null;
+            return `${String(d.getDate()).padStart(2, '0')}. ${String(d.getMonth() + 1).padStart(2, '0')}. ${d.getFullYear()}`;
+        };
+        const parseWhenRangeToTs = (when) => {
+            if (!when) return null;
+            const s = String(when);
+            const regex = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/g;
+            const found = [];
+            let m;
+            while ((m = regex.exec(s)) !== null) {
+                const ts = new Date(
+                    Number(m[3]), Number(m[2]) - 1, Number(m[1]),
+                    m[4] != null ? Number(m[4]) : 0,
+                    m[5] != null ? Number(m[5]) : 0,
+                    0, 0
+                ).getTime();
+                if (isFinite(ts)) found.push(ts);
+            }
+            if (!found.length) return null;
+            return {
+                startTs: found[0],
+                endTs: found.length > 1 ? found[1] : found[0]
+            };
+        };
+        const KIND_PRIORITY = {
+            match: 0,
+            transfer: 1,
+            catering: 2
+        };
+        const getDayKeyFromTs = (ts) => {
+            if (ts == null || !isFinite(ts)) return '';
+            const d = new Date(ts);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        };
+        const extractDayKeyFromLabel = (label) => {
+            const m = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(String(label || ''));
+            if (!m) return '';
+            return `${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+        };
+        let placesMap = refCache.placesMap || {};
+        let busesMap = refCache.busesMap || {};
+        let categoryMatchDurationsById = refCache.durationsById || {};
+        let categoryMatchDurationsByName = refCache.durationsByName || {};
+        let arrivalTimestamp = refCache.arrivalTimestamp ?? null;
+        let firstTournamentDayKey = refCache.firstTournamentDayKey ?? null;
+        let lastTournamentDayKey = refCache.lastTournamentDayKey ?? null;
+        let teamAccommodation = '';
+        const computeMatchDurationMs = (cat) => {
+            if (!cat) return null;
+            const periods = Number(cat.periods ?? 2);
+            const periodDuration = Number(cat.periodDuration ?? 20);
+            const breakDuration = Number(cat.breakDuration ?? 2);
+            const totalMinutes = periods * periodDuration + (periods - 1) * breakDuration;
+            if (!isFinite(totalMinutes) || totalMinutes <= 0) return null;
+            return totalMinutes * 60 * 1000;
+        };
+        const loadMatchDurations = async () => {
+            try {
+                const catSnap = await getDoc(doc(window.db, 'settings', 'categories'));
+                if (!catSnap.exists()) return;
+                const data = catSnap.data() || {};
+                const byId = {};
+                const byName = {};
+                Object.entries(data).forEach(([catId, catData]) => {
+                    if (!catData) return;
+                    const ms = computeMatchDurationMs(catData);
+                    if (ms == null) return;
+                    byId[catId] = ms;
+                    if (catData.name) byName[String(catData.name).trim()] = ms;
+                });
+                categoryMatchDurationsById = byId;
+                categoryMatchDurationsByName = byName;
+                refCache.durationsById = byId;
+                refCache.durationsByName = byName;
+            } catch (e) {
+            }
+        };
+        const loadRegistration = async () => {
+            try {
+                const snap = await getDoc(doc(window.db, 'settings', 'registration'));
+                if (!snap.exists()) return;
+                const data = snap.data() || {};
+                const toDate = (ts) => {
+                    if (!ts) return null;
+                    if (typeof ts.toDate === 'function') return ts.toDate();
+                    if (ts instanceof Date) return ts;
+                    const d = new Date(ts);
+                    return isNaN(d.getTime()) ? null : d;
+                };
+                const dk = (d) => (d && !isNaN(d.getTime())) ? getDayKeyFromTs(d.getTime()) : null;
+                const arr = toDate(data.arrivalDate);
+                arrivalTimestamp = arr && !isNaN(arr.getTime()) ? arr.getTime() : null;
+                firstTournamentDayKey = dk(toDate(data.tournamentStart));
+                lastTournamentDayKey = dk(toDate(data.tournamentEnd));
+                refCache.arrivalTimestamp = arrivalTimestamp;
+                refCache.firstTournamentDayKey = firstTournamentDayKey;
+                refCache.lastTournamentDayKey = lastTournamentDayKey;
+            } catch (e) {
+            }
+        };
+        const loadPlacesAndBuses = async () => {
+            try {
+                const placesSnap = await getDocs(collection(window.db, 'places'));
+                const mapP = {};
+                placesSnap.forEach((d) => {
+                    const data = d.data() || {};
+                    mapP[d.id] = data.name || '';
+                });
+                placesMap = mapP;
+                refCache.placesMap = mapP;
+            } catch (e) {
+            }
+            try {
+                const busesSnap = await getDocs(collection(window.db, 'transport'));
+                const mapB = {};
+                busesSnap.forEach((d) => {
+                    const data = d.data() || {};
+                    if (data.type === 'bus') {
+                        const num = Number(data.number);
+                        mapB[d.id] = data.name || (isFinite(num) ? `Bus ${num}` : 'Bus');
+                    }
+                });
+                busesMap = mapB;
+                if (Object.keys(mapB).length > 0) refCache.busesMap = mapB;
+            } catch (e) {
+            }
+        };
+        const resolvePlaceNameById = (placeId) => {
+            if (!placeId) return '';
+            return placesMap[String(placeId)] || String(placeId);
+        };
+        const resolvePlaceIdByName = (placeName) => {
+            if (!placeName) return null;
+            const raw = String(placeName).trim();
+            if (placesMap[raw]) return raw;
+            const norm = normalizePlaceName(raw);
+            const found = Object.entries(placesMap).find(([, name]) => normalizePlaceName(name) === norm);
+            return found ? found[0] : null;
+        };
+        const resolveTeamNameForDisplay = async (identifier) => {
+            if (!identifier) return identifier;
+            const original = String(identifier).trim();
+            let intermediate = original;
+            try {
+                if (window.teamManager && typeof window.teamManager.getTeamNameByDisplayIdSync === 'function') {
+                    const syncRes = window.teamManager.getTeamNameByDisplayIdSync(original);
+                    if (syncRes && String(syncRes).trim() !== '' && String(syncRes).trim() !== 'null') {
+                        intermediate = String(syncRes).trim();
+                    }
+                }
+            } catch (e) {}
+            try {
+                if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
+                    const asyncRes = await window.matchTracker.getTeamNameByDisplayId(intermediate);
+                    if (
+                        asyncRes &&
+                        String(asyncRes).trim() !== '' &&
+                        String(asyncRes).trim() !== 'null' &&
+                        String(asyncRes).trim() !== intermediate
+                    ) {
+                        return String(asyncRes).trim();
+                    }
+                }
+            } catch (e) {}
+            return intermediate;
+        };
+        const loadTeamAccommodation = async (cat, teamNameRaw) => {
+            const catClean = cleanCategory(cat);
+            const teamClean = String(teamNameRaw || '').trim();
+            try {
+                const usersSnap = await getDocs(collection(window.db, 'users'));
+                for (const userDoc of usersSnap.docs) {
+                    const ud = userDoc.data() || {};
+                    const teamsObj = ud.teams;
+                    if (!teamsObj || typeof teamsObj !== 'object') continue;
+                    for (const [categoryKey, arr] of Object.entries(teamsObj)) {
+                        if (cleanCategory(categoryKey) !== catClean) continue;
+                        if (!Array.isArray(arr)) continue;
+                        for (const t of arr) {
+                            const tName = String(t.teamName || '').trim();
+                            if (tName !== teamClean && tName !== removeSuffix(teamClean)) continue;
+                            const accomType = String(t.accommodation?.type || '').trim();
+                            const accomName = String(t.accommodation?.name || '').trim();
+                            const hasAccom = accomType !== '' && accomType.toLowerCase() !== 'bez ubytovania';
+                            if (hasAccom && accomName) return accomName;
+                            return '';
+                        }
+                    }
+                }
+            } catch (e) {
+            }
+            return '';
+        };
+        const getWalkingSegmentDisplayRange = (parent, segmentIndex) => {
+            if (!parent || !Array.isArray(parent.segments)) return null;
+            const segments = parent.segments;
+            const currentSegment = segments[segmentIndex];
+            if (!currentSegment || currentSegment.isWalking !== true) return null;
+            const parentRange = parseWhenRangeToTs(parent.when);
+            let previousBusIndex = -1;
+            let previousBusEndTs = null;
+            for (let i = segmentIndex - 1; i >= 0; i--) {
+                const segment = segments[i];
+                if (!segment || segment.isWalking === true) continue;
+                if (segment.endTs != null) {
+                    previousBusIndex = i;
+                    previousBusEndTs = segment.endTs;
+                    break;
+                }
+                if (segment.startTs != null) {
+                    previousBusIndex = i;
+                    previousBusEndTs = segment.startTs;
+                    break;
+                }
+            }
+            let nextBusIndex = segments.length;
+            let nextBusStartTs = null;
+            for (let i = segmentIndex + 1; i < segments.length; i++) {
+                const segment = segments[i];
+                if (!segment || segment.isWalking === true) continue;
+                if (segment.startTs != null) {
+                    nextBusIndex = i;
+                    nextBusStartTs = segment.startTs;
+                    break;
+                }
+                if (segment.endTs != null) {
+                    nextBusIndex = i;
+                    nextBusStartTs = segment.endTs;
+                    break;
+                }
+            }
+            const intervalStartTs = previousBusEndTs != null ? previousBusEndTs : (parentRange?.startTs ?? null);
+            const intervalEndTs = nextBusStartTs != null ? nextBusStartTs : (parentRange?.endTs ?? null);
+            if (intervalStartTs == null || intervalEndTs == null || intervalEndTs <= intervalStartTs) return null;
+            const walkingIndexes = [];
+            for (let i = previousBusIndex + 1; i < nextBusIndex; i++) {
+                if (segments[i] && segments[i].isWalking === true) walkingIndexes.push(i);
+            }
+            const walkingCount = walkingIndexes.length || 1;
+            const walkingPosition = Math.max(0, walkingIndexes.indexOf(segmentIndex));
+            const partDuration = (intervalEndTs - intervalStartTs) / walkingCount;
+            const displayStartTs = intervalStartTs + walkingPosition * partDuration;
+            const displayEndTs = walkingPosition === walkingCount - 1 ?
+                intervalEndTs :
+                displayStartTs + partDuration;
+            return {
+                startTs: displayStartTs,
+                endTs: displayEndTs
+            };
+        };
+        const getUnassignedSegmentDisplayRange = (parent, segmentIndex, routeIds, parentSegments) => {
+            if (!parent) return null;
+            const parentRange = parseWhenRangeToTs(parent.when);
+            if (!parentRange || parentRange.startTs == null || parentRange.endTs == null) return null;
+            if (parentRange.endTs <= parentRange.startTs) return null;
+            const unassignedIndexes = [];
+            for (let i = 0; i < routeIds.length - 1; i++) {
+                const fromId = routeIds[i];
+                const toId = routeIds[i + 1];
+                if (fromId === toId) continue;
+                const seg = parentSegments.find((s) => s && s.fromId === fromId && s.toId === toId) || null;
+                const isWalking = !!(seg && seg.isWalking === true);
+                const hasTimes = !!(seg && seg.startTs != null && seg.endTs != null && seg.endTs > seg.startTs);
+                if (!isWalking && !hasTimes) unassignedIndexes.push(i);
+            }
+            if (unassignedIndexes.length === 0) return null;
+            const position = unassignedIndexes.indexOf(segmentIndex);
+            if (position === -1) return null;
+            const count = unassignedIndexes.length;
+            const isOnlySegment = (routeIds.length - 1) === 1;
+            if (count === 1 && isOnlySegment) {
+                return {
+                    startTs: parentRange.startTs,
+                    endTs: parentRange.endTs
+                };
+            }
+            const partDuration = (parentRange.endTs - parentRange.startTs) / count;
+            const displayStartTs = parentRange.startTs + position * partDuration;
+            return {
+                startTs: displayStartTs,
+                endTs: displayStartTs + partDuration
+            };
+        };
+        const applyImpliedWalkingTimesFromEvents = (events) => {
+            if (!Array.isArray(events) || events.length < 2) return events;
+            const getEventStartEndTs = (ev) => {
+                if (!ev) return null;
+                if (ev.kind === 'match') {
+                    const s = ev.startTs != null && isFinite(ev.startTs) ?
+                        ev.startTs :
+                        (ev.ts != null && isFinite(ev.ts) ? ev.ts : null);
+                    if (s == null) return null;
+                    const e = ev.endTs != null && isFinite(ev.endTs) && ev.endTs > s ? ev.endTs : s;
+                    return {
+                        startTs: s,
+                        endTs: e
+                    };
+                }
+                if (ev.kind === 'catering') {
+                    const m = /(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})/.exec(String(ev.label || ''));
+                    const baseTs = ev.ts != null && isFinite(ev.ts) ? ev.ts : null;
+                    if (m && baseTs != null) {
+                        const d = new Date(baseTs);
+                        const startTs = new Date(d.getFullYear(), d.getMonth(), d.getDate(), Number(m[1]), Number(m[2]), 0, 0).getTime();
+                        const endTs = new Date(d.getFullYear(), d.getMonth(), d.getDate(), Number(m[3]), Number(m[4]), 0, 0).getTime();
+                        return {
+                            startTs,
+                            endTs
+                        };
+                    }
+                    return baseTs != null ? {
+                        startTs: baseTs,
+                        endTs: baseTs
+                    } : null;
+                }
+                if (ev.kind === 'transfer') {
+                    const legs = Array.isArray(ev.legs) ? ev.legs : [];
+                    let s = null,
+                        e = null;
+                    for (const leg of legs) {
+                        if (leg.startTs != null && isFinite(leg.startTs)) s = s == null ? leg.startTs : Math.min(s, leg.startTs);
+                        if (leg.endTs != null && isFinite(leg.endTs)) e = e == null ? leg.endTs : Math.max(e, leg.endTs);
+                    }
+                    if (s == null && ev.startTs != null && isFinite(ev.startTs)) s = ev.startTs;
+                    if (s == null && ev.ts != null && isFinite(ev.ts)) s = ev.ts;
+                    if (e == null && ev.endTs != null && isFinite(ev.endTs)) e = ev.endTs;
+                    if (e == null) e = s;
+                    if (s == null && e == null) return null;
+                    return {
+                        startTs: s ?? e,
+                        endTs: e ?? s
+                    };
+                }
+                return null;
+            };
+            const getEventPlaces = (ev) => {
+                if (!ev) return {
+                    from: null,
+                    to: null
+                };
+                if (ev.kind === 'match') {
+                    const parts = String(ev.label || '').split('|').map((p) => p.trim());
+                    const place = parts[1] || null;
+                    return {
+                        from: place,
+                        to: place
+                    };
+                }
+                if (ev.kind === 'catering') {
+                    const parts = String(ev.label || '').split('|').map((p) => p.trim());
+                    const place = parts[2] || null;
+                    return {
+                        from: place,
+                        to: place
+                    };
+                }
+                if (ev.kind === 'transfer') {
+                    const legs = ev.legs || [];
+                    const from = legs[0]?.fromName || ev.fromName || null;
+                    const to = legs[legs.length - 1]?.toName || ev.toName || null;
+                    return {
+                        from,
+                        to
+                    };
+                }
+                return {
+                    from: null,
+                    to: null
+                };
+            };
+            const isWalkingTransferWithoutTime = (ev) => {
+                if (!ev || ev.kind !== 'transfer') return false;
+                const legs = ev.legs || [];
+                if (legs.length === 0) return Boolean(ev.isWalking) && !ev.startTs && !ev.endTs;
+                const allWalking = legs.every((l) => l.isWalking === true);
+                const hasAnyTime = legs.some((l) => l.startTs != null && l.endTs != null && l.endTs > l.startTs);
+                return allWalking && !hasAnyTime;
+            };
+            const getEffectiveDayKey = (ev) => {
+                if (ev.dayKey) return String(ev.dayKey);
+                const range = getEventStartEndTs(ev);
+                if (range?.startTs != null && isFinite(range.startTs)) return getDayKeyFromTs(range.startTs);
+                const fromLabel = extractDayKeyFromLabel(ev.label);
+                if (fromLabel) return fromLabel;
+                if (ev.when) {
+                    const fromWhen = extractDayKeyFromLabel(ev.when);
+                    if (fromWhen) return fromWhen;
+                }
+                return '';
+            };
+            const isFirstTournamentDay = (dk) => {
+                if (firstTournamentDayKey && dk) return dk === firstTournamentDayKey;
+                if (arrivalTimestamp && dk) return dk === getDayKeyFromTs(arrivalTimestamp);
+                return false;
+            };
+            const getArrivalStartTsForDay = (dk, fallbackEndTs) => {
+                if (!arrivalTimestamp || !isFinite(arrivalTimestamp) || !isFirstTournamentDay(dk)) return null;
+                const arrDate = new Date(arrivalTimestamp);
+                const baseDate = fallbackEndTs ? new Date(fallbackEndTs) : arrDate;
+                return new Date(
+                    baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(),
+                    arrDate.getHours(), arrDate.getMinutes(), 0, 0
+                ).getTime();
+            };
+            const buildUpdatedWalkingTransfer = (ev, startTs, endTs, dayKeyStr) => {
+                const {
+                    from: walkFrom,
+                    to: walkTo
+                } = getEventPlaces(ev);
+                const startTimeStr = formatTimeOnly(startTs);
+                const endTimeStr = formatTimeOnly(endTs);
+                const timeRangeStr = `${startTimeStr} – ${endTimeStr}`;
+                const dateStr = formatDateDDMMYYYY(startTs) || '';
+                const catStr = ev.category || '-';
+                const updatedLegs = (ev.legs && ev.legs.length > 0) ?
+                    ev.legs.map((l) => ({
+                        ...l,
+                        startTs,
+                        endTs,
+                        startTime: startTimeStr,
+                        endTime: endTimeStr,
+                        timeLabel: timeRangeStr,
+                        hasTimes: true,
+                    })) :
+                    [{
+                        fromName: walkFrom,
+                        toName: walkTo,
+                        isWalking: true,
+                        busName: null,
+                        startTs,
+                        endTs,
+                        startTime: startTimeStr,
+                        endTime: endTimeStr,
+                        timeLabel: timeRangeStr,
+                        hasTimes: true,
+                    }];
+                return {
+                    ...ev,
+                    ts: startTs,
+                    startTs,
+                    endTs,
+                    sortTs: startTs,
+                    dayKey: dayKeyStr || ev.dayKey || null,
+                    timeLabel: timeRangeStr,
+                    hasRealTimes: true,
+                    isWalking: true,
+                    busName: null,
+                    title: `${walkFrom} → ${walkTo}`,
+                    fromName: walkFrom,
+                    toName: walkTo,
+                    legs: updatedLegs,
+                    label: `🚌 PRESUN PEŠI ${dateStr ? `${dateStr} ` : ''}${timeRangeStr} | ${walkFrom} → ${walkTo} | ${catStr}`,
+                };
+            };
+            const sorted = events.slice().sort((a, b) => {
+                const aTs = a.ts != null && isFinite(a.ts) ? a.ts : Number.POSITIVE_INFINITY;
+                const bTs = b.ts != null && isFinite(b.ts) ? b.ts : Number.POSITIVE_INFINITY;
+                if (aTs !== bTs) return aTs - bTs;
+                return (KIND_PRIORITY[a.kind] ?? 9) - (KIND_PRIORITY[b.kind] ?? 9);
+            });
+            const accommodationName = teamAccommodation || 'bez ubytovania';
+            const isWithoutAccommodation = !accommodationName || accommodationName === 'bez ubytovania';
+            const usedWalkingIndexes = new Set();
+            const assignments = new Map();
+            if (isWithoutAccommodation) {
+                const timedByDay = new Map();
+                sorted.forEach((ev, idx) => {
+                    if (isWalkingTransferWithoutTime(ev)) return;
+                    const range = getEventStartEndTs(ev);
+                    if (!range || range.startTs == null || range.endTs == null) return;
+                    const dk = getEffectiveDayKey(ev) || getDayKeyFromTs(range.startTs);
+                    if (!dk) return;
+                    if (!timedByDay.has(dk)) timedByDay.set(dk, []);
+                    timedByDay.get(dk).push({
+                        ev,
+                        idx,
+                        range,
+                        places: getEventPlaces(ev)
+                    });
+                });
+                timedByDay.forEach((dayTimed, dk) => {
+                    dayTimed.sort((a, b) => a.range.startTs - b.range.startTs || a.range.endTs - b.range.endTs);
+                    const firstItem = dayTimed[0];
+                    const lastItem = dayTimed[dayTimed.length - 1];
+                    if (firstItem) {
+                        const firstPlace = normPlace(firstItem.places.from || firstItem.places.to);
+                        const startWalkIdx = sorted.findIndex((cand, k) => {
+                            if (usedWalkingIndexes.has(k) || !isWalkingTransferWithoutTime(cand)) return false;
+                            const candDk = getEffectiveDayKey(cand);
+                            if (candDk && candDk !== dk) return false;
+                            const {
+                                from: wFrom,
+                                to: wTo
+                            } = getEventPlaces(cand);
+                            const nFrom = normPlace(wFrom);
+                            const nTo = normPlace(wTo);
+                            if (!nFrom || !nTo || nFrom === nTo) return false;
+                            return Boolean(nFrom) && nTo === firstPlace;
+                        });
+                        if (startWalkIdx !== -1) {
+                            const endTs = firstItem.range.startTs;
+                            const arrivalStartTs = getArrivalStartTsForDay(dk, endTs);
+                            const dObj = new Date(endTs);
+                            const startTs = arrivalStartTs != null && arrivalStartTs < endTs ?
+                                arrivalStartTs :
+                                new Date(dObj.getFullYear(), dObj.getMonth(), dObj.getDate(), 0, 0, 0, 0).getTime();
+                            if (endTs > startTs) {
+                                usedWalkingIndexes.add(startWalkIdx);
+                                assignments.set(startWalkIdx, {
+                                    startTs,
+                                    endTs,
+                                    dayKey: dk
+                                });
+                            }
+                        }
+                    }
+                    if (lastItem) {
+                        const lastPlace = normPlace(lastItem.places.to || lastItem.places.from);
+                        const endWalkIdx = sorted.findIndex((cand, k) => {
+                            if (usedWalkingIndexes.has(k) || !isWalkingTransferWithoutTime(cand)) return false;
+                            const candDk = getEffectiveDayKey(cand);
+                            if (candDk && candDk !== dk) return false;
+                            const {
+                                from: wFrom,
+                                to: wTo
+                            } = getEventPlaces(cand);
+                            const nFrom = normPlace(wFrom);
+                            const nTo = normPlace(wTo);
+                            if (!nFrom || !nTo || nFrom === nTo) return false;
+                            return nFrom === lastPlace && Boolean(nTo);
+                        });
+                        if (endWalkIdx !== -1) {
+                            const startTs = lastItem.range.endTs;
+                            const dObj = new Date(startTs);
+                            const endOfDayTs = new Date(dObj.getFullYear(), dObj.getMonth(), dObj.getDate(), 23, 59, 0, 0).getTime();
+                            if (endOfDayTs > startTs) {
+                                usedWalkingIndexes.add(endWalkIdx);
+                                assignments.set(endWalkIdx, {
+                                    startTs,
+                                    endTs: endOfDayTs,
+                                    dayKey: dk
+                                });
+                            }
+                        }
+                    }
+                });
+            }
+            for (let i = 0; i < sorted.length; i++) {
+                const first = sorted[i];
+                if (isWalkingTransferWithoutTime(first)) continue;
+                const firstRange = getEventStartEndTs(first);
+                if (!firstRange || firstRange.endTs == null) continue;
+                const firstPlaces = getEventPlaces(first);
+                const firstPlace = normPlace(firstPlaces.to || firstPlaces.from);
+                if (!firstPlace) continue;
+                let hasLaterEventOnSamePlace = false;
+                for (let k = i + 1; k < sorted.length; k++) {
+                    const later = sorted[k];
+                    if (isWalkingTransferWithoutTime(later)) continue;
+                    const laterRange = getEventStartEndTs(later);
+                    if (!laterRange || laterRange.startTs == null) continue;
+                    const laterPlaces = getEventPlaces(later);
+                    const laterPlace = normPlace(laterPlaces.from || laterPlaces.to);
+                    if (laterPlace === firstPlace && laterRange.endTs > firstRange.endTs) {
+                        hasLaterEventOnSamePlace = true;
+                        break;
+                    }
+                    if (laterPlace && laterPlace !== firstPlace) break;
+                }
+                if (hasLaterEventOnSamePlace) continue;
+                for (let j = i + 1; j < sorted.length; j++) {
+                    const second = sorted[j];
+                    if (isWalkingTransferWithoutTime(second)) continue;
+                    const secondRange = getEventStartEndTs(second);
+                    if (!secondRange || secondRange.startTs == null) continue;
+                    if (!(secondRange.startTs > firstRange.endTs)) continue;
+                    const secondPlaces = getEventPlaces(second);
+                    const secondPlace = normPlace(secondPlaces.from || secondPlaces.to);
+                    if (!secondPlace || firstPlace === secondPlace) continue;
+                    const gapDayKey = getEffectiveDayKey(first) || getEffectiveDayKey(second) || getDayKeyFromTs(firstRange.endTs);
+                    const accommodationNorm = isWithoutAccommodation ? '' : normPlace(accommodationName);
+                    const walkIdx = sorted.findIndex((cand, k) => {
+                        if (usedWalkingIndexes.has(k)) return false;
+                        if (!isWalkingTransferWithoutTime(cand)) return false;
+                        const {
+                            from: wFrom,
+                            to: wTo
+                        } = getEventPlaces(cand);
+                        const nFrom = normPlace(wFrom);
+                        const nTo = normPlace(wTo);
+                        if (!nFrom || !nTo || nFrom === nTo) return false;
+                        if (nTo !== secondPlace) return false;
+                        if (!isWithoutAccommodation) {
+                            if (!accommodationNorm || nFrom !== accommodationNorm) return false;
+                        } else {
+                            if (nFrom !== firstPlace) return false;
+                        }
+                        return true;
+                    });
+                    if (walkIdx !== -1) {
+                        usedWalkingIndexes.add(walkIdx);
+                        assignments.set(walkIdx, {
+                            startTs: firstRange.endTs,
+                            endTs: secondRange.startTs,
+                            dayKey: gapDayKey,
+                        });
+                    }
+                    break;
+                }
+            }
+            return sorted
+                .map((ev, origIdx) => {
+                    const assigned = assignments.get(origIdx);
+                    if (!assigned) return ev;
+                    return buildUpdatedWalkingTransfer(ev, assigned.startTs, assigned.endTs, assigned.dayKey);
+                })
+                .sort((a, b) => {
+                    const aTs = a.ts != null && isFinite(a.ts) ? a.ts : Number.POSITIVE_INFINITY;
+                    const bTs = b.ts != null && isFinite(b.ts) ? b.ts : Number.POSITIVE_INFINITY;
+                    if (aTs !== bTs) return aTs - bTs;
+                    return (KIND_PRIORITY[a.kind] ?? 9) - (KIND_PRIORITY[b.kind] ?? 9);
+                });
+        };
+        const filterLastDayTransfersBeforeFirstAnchor = (anchorsList, transfersList) => {
+            const hasAccom = teamAccommodation && teamAccommodation !== 'bez ubytovania';
+            const normAccom = hasAccom ? normPlace(teamAccommodation) : '';
+            const getEvDayKey = (ev) => {
+                if (ev?.dayKey) return String(ev.dayKey);
+                const ts = ev?.ts ?? ev?.sortTs ?? ev?.startTs;
+                if (ts != null && isFinite(ts)) return getDayKeyFromTs(ts);
+                return extractDayKeyFromLabel(ev?.label);
+            };
+            const getEvStartTs = (ev) => {
+                const ts = ev?.ts ?? ev?.sortTs ?? ev?.startTs;
+                return ts != null && isFinite(ts) ? ts : Number.POSITIVE_INFINITY;
+            };
+            const allEvs = [...anchorsList, ...transfersList];
+            const lastDayKey = lastTournamentDayKey ||
+                allEvs.reduce((maxDk, ev) => {
+                    const dk = getEvDayKey(ev);
+                    return dk && (!maxDk || dk > maxDk) ? dk : maxDk;
+                }, '');
+            const firstAnchorInLastDay = lastDayKey ?
+                anchorsList
+                .filter((ev) => getEvDayKey(ev) === lastDayKey && isFinite(getEvStartTs(ev)))
+                .sort((a, b) => getEvStartTs(a) - getEvStartTs(b))[0] || null :
+                null;
+            if (!hasAccom || !lastDayKey || !firstAnchorInLastDay) return transfersList;
+            const firstAnchorTs = getEvStartTs(firstAnchorInLastDay);
+            return transfersList.filter((ev) => {
+                if (getEvDayKey(ev) !== lastDayKey) return true;
+                if (!(getEvStartTs(ev) < firstAnchorTs)) return true;
+                const fromPlace = ev.legs?.[0]?.fromName || ev.fromName || '';
+                return normPlace(fromPlace) === normAccom;
+            });
+        };
+        const buildTransferEvent = (parent) => {
+            const stopsIds = Array.isArray(parent.intermediateStopIds) ? parent.intermediateStopIds.filter(Boolean) : [];
+            const parentSegments = Array.isArray(parent.segments) ? parent.segments : [];
+            const parentWhenRange = parseWhenRangeToTs(parent.when);
+            const routeIdsRaw = [parent.fromId, ...stopsIds, parent.toId].filter(Boolean);
+            const routeIds = [];
+            routeIdsRaw.forEach((id) => {
+                if (routeIds.length === 0 || routeIds[routeIds.length - 1] !== id) routeIds.push(id);
+            });
+            if (routeIds.length < 2) return null;
+            const legs = [];
+            let startTs = null,
+                endTs = null;
+            let hasRealTimes = false;
+            let busName = null;
+            for (let i = 0; i < routeIds.length - 1; i++) {
+                const fromId = routeIds[i];
+                const toId = routeIds[i + 1];
+                if (fromId === toId) continue;
+                const seg = parentSegments.find((s) => s && s.fromId === fromId && s.toId === toId) || null;
+                const legWalking = !!(seg && seg.isWalking === true);
+                const legHasTimes = !!(seg && seg.startTs != null && seg.endTs != null && seg.endTs > seg.startTs);
+                let legStartTs = null,
+                    legEndTs = null;
+                if (legWalking) {
+                    const walkingRange = getWalkingSegmentDisplayRange(parent, i);
+                    if (walkingRange) {
+                        legStartTs = walkingRange.startTs;
+                        legEndTs = walkingRange.endTs;
+                    } else if (seg?.startTs != null) {
+                        legStartTs = seg.startTs;
+                        legEndTs = seg.endTs != null ? seg.endTs : seg.startTs + 60 * 1000;
+                    }
+                } else if (legHasTimes) {
+                    legStartTs = seg.startTs;
+                    legEndTs = seg.endTs;
+                } else {
+                    const unassignedRange = getUnassignedSegmentDisplayRange(parent, i, routeIds, parentSegments);
+                    if (unassignedRange) {
+                        legStartTs = unassignedRange.startTs;
+                        legEndTs = unassignedRange.endTs;
+                    }
+                }
+                const legBusId = seg?.busId ? String(seg.busId) : null;
+                const legBusName = legBusId ? (busesMap[legBusId] || `Bus ${legBusId}`) : null;
+                if (legStartTs != null && (startTs == null || legStartTs < startTs)) startTs = legStartTs;
+                if (legEndTs != null && (endTs == null || legEndTs > endTs)) endTs = legEndTs;
+                if (legHasTimes) hasRealTimes = true;
+                if (!busName && legBusId) busName = legBusName;
+                legs.push({
+                    fromName: resolvePlaceNameById(fromId),
+                    toName: resolvePlaceNameById(toId),
+                    isWalking: legWalking,
+                    busName: legBusName,
+                    startTime: legStartTs != null ? formatTimeOnly(legStartTs) : '',
+                    endTime: legEndTs != null ? formatTimeOnly(legEndTs) : '',
+                    startTs: legStartTs,
+                    endTs: legEndTs,
+                    hasTimes: legHasTimes,
+                });
+            }
+            if (legs.length === 0) return null;
+            const overallIsWalking = legs.every((l) => l.isWalking);
+            if (overallIsWalking && startTs != null && endTs == null) endTs = startTs + 60 * 1000;
+            let dayKey = parent.dayKey || null;
+            if (!dayKey && startTs != null) dayKey = getDayKeyFromTs(startTs);
+            if (!dayKey && parentWhenRange) dayKey = getDayKeyFromTs(parentWhenRange.startTs);
+            const fromName = resolvePlaceNameById(routeIds[0]);
+            const toName = resolvePlaceNameById(routeIds[routeIds.length - 1]);
+            const sortTs = startTs != null ? startTs : (parentWhenRange?.startTs ?? Number.POSITIVE_INFINITY);
+            return {
+                kind: 'transfer',
+                key: parent.key,
+                dayKey,
+                sortTs,
+                ts: sortTs,
+                startTs,
+                endTs,
+                category: cleanCat,
+                teamName: cleanTeam,
+                fromName,
+                toName,
+                busName,
+                isWalking: overallIsWalking,
+                hasRealTimes,
+                title: `${fromName} → ${toName}`,
+                label: `🚌 PRESUN ${formatDateDDMMYYYY(sortTs) || ''} ${formatTimeOnly(sortTs)} | ${fromName} → ${toName} | ${cleanCat}`,
+                legs,
+            };
+        };
+        const buildParentTransfers = (transfersObj) => {
+            return Object.entries(transfersObj || {}).map(([key, v]) => {
+                if (!v) return null;
+                return {
+                    key,
+                    _parentKey: v._parentKey,
+                    category: v.category || '',
+                    categoryId: v.categoryId || null,
+                    teamName: v.teamName || null,
+                    when: v.when || '',
+                    fromId: v.fromId || resolvePlaceIdByName(v.fromLocation),
+                    toId: v.toId || resolvePlaceIdByName(v.toLocation),
+                    dayKey: v.dayKey || null,
+                    isWalking: v.isWalking === true,
+                    intermediateStopIds: Array.isArray(v.intermediateStopIds) ?
+                        v.intermediateStopIds :
+                        (Array.isArray(v.intermediateStops) ?
+                            v.intermediateStops.map(resolvePlaceIdByName).filter(Boolean) :
+                            []),
+                    segments: (v.segments || []).map((s) => ({
+                        ...s,
+                        fromId: s.fromId || resolvePlaceIdByName(s.from),
+                        toId: s.toId || resolvePlaceIdByName(s.to),
+                    })),
+                };
+            }).filter(Boolean);
+        };
+        const processTransfers = async (transfersObj) => {
+            if (cancelled) return;
+            const myRun = ++runId;
+            if (dataReady) await dataReady;
+            if (cancelled || myRun !== runId) return;
+            teamAccommodation = await loadTeamAccommodation(categoryName, teamName);
+            if (cancelled || myRun !== runId) return;
+            const hasAccom = teamAccommodation && teamAccommodation !== 'bez ubytovania';
+            const allMatches = (matches || []).map((m) => {
+                let dateObj = null;
+                try {
+                    if (m.scheduledTime) dateObj = m.scheduledTime.toDate();
+                } catch (e) {}
+                if (!dateObj) return null;
+                const place = hallNames[m.hallId] || m.hallName || '-';
+                const startTs = dateObj.getTime();
+                let durationMs = null;
+                if (m.categoryId && categoryMatchDurationsById[m.categoryId] != null) {
+                    durationMs = categoryMatchDurationsById[m.categoryId];
+                } else {
+                    const catName = String(m.categoryName || m.category || '').trim();
+                    if (catName && categoryMatchDurationsByName[catName] != null) {
+                        durationMs = categoryMatchDurationsByName[catName];
+                    }
+                }
+                const endTs = durationMs != null ? startTs + durationMs : startTs + 60 * 60 * 1000;
+                return {
+                    kind: 'match',
+                    teamName: cleanTeam,
+                    category: cleanCat,
+                    ts: startTs,
+                    endTs,
+                    dayKey: getDayKeyFromTs(startTs),
+                    label: `🏐 ZÁPAS ${formatDateDDMMYYYY(dateObj)} ${formatTimeOnly(startTs)} | ${place} | ${cleanCat}`,
+                    match: m,
+                    place,
+                };
+            }).filter(Boolean);
+            const allCatering = (cateringRows || []).map((row) => {
+                if (!row.dateObj || !row.placeName) return null;
+                const [hh, mm] = String(row.slotFrom || '0:0').split(':').map((x) => parseInt(x, 10));
+                const [eh, em] = String(row.slotTo || '0:0').split(':').map((x) => parseInt(x, 10));
+                const base = new Date(row.dateObj);
+                const start = new Date(base.getFullYear(), base.getMonth(), base.getDate(), hh || 0, mm || 0).getTime();
+                const end = new Date(base.getFullYear(), base.getMonth(), base.getDate(), eh || 0, em || 0).getTime();
+                return {
+                    kind: 'catering',
+                    teamName: cleanTeam,
+                    category: cleanCat,
+                    ts: start,
+                    endTs: end > start ? end : start,
+                    dayKey: getDayKeyFromTs(start),
+                    label: `🍽️ STRAVOVANIE ${formatDateDDMMYYYY(start)} ${formatTimeOnly(start)} – ${formatTimeOnly(end)} | ${row.mealTypeLabel} | ${row.placeName} | ${cleanCat}`,
+                    row,
+                    place: row.placeName,
+                };
+            }).filter(Boolean);
+            const anchors = [...allMatches, ...allCatering];
+            const rawTransferEvents = [];
+            for (const parent of buildParentTransfers(transfersObj)) {
+                if (parent._parentKey && parent._parentKey !== parent.key) continue;
+                if (cleanCategory(parent.category) !== cleanCat) continue;
+                const rawTeamName = String(parent.teamName || '').trim();
+                if (!rawTeamName) continue;
+                const direct = rawTeamName === cleanTeam || rawTeamName === removeSuffix(cleanTeam);
+                if (!direct) {
+                    const mapped = await resolveTeamNameForDisplay(rawTeamName);
+                    if (cancelled || myRun !== runId) return;
+                    if (String(mapped || '').trim() !== cleanTeam) continue;
+                }
+                const ev = buildTransferEvent(parent);
+                if (ev) rawTransferEvents.push(ev);
+            }
+            const getPlaceFromAnchor = (ev) => {
+                const parts = String(ev?.label || '').split('|').map((s) => s.trim());
+                if (ev.kind === 'match') return parts[1] || null;
+                if (ev.kind === 'catering') return parts[2] || null;
+                return null;
+            };
+            const isTransferRelevantForFirstEvent = (legs, accommodationName, firstEventPlaceName) => {
+                if (!Array.isArray(legs) || legs.length === 0) return false;
+                const firstFrom = legs[0]?.fromName;
+                const lastTo = legs[legs.length - 1]?.toName;
+                if (!firstFrom || !lastTo) return false;
+                const startOk = accommodationName ?
+                    normPlace(firstFrom) === normPlace(accommodationName) :
+                    true;
+                const endOk = firstEventPlaceName ?
+                    normPlace(lastTo) === normPlace(firstEventPlaceName) :
+                    true;
+                return startOk && endOk;
+            };
+            const byDay = new Map();
+            for (const ev of rawTransferEvents) {
+                const dk = ev.dayKey || '';
+                if (!byDay.has(dk)) byDay.set(dk, []);
+                byDay.get(dk).push(ev);
+            }
+            const filteredTransfers = [];
+            for (const [dk, events] of byDay.entries()) {
+                const firstEvent = anchors
+                    .filter((a) => a.ts != null && isFinite(a.ts) && getDayKeyFromTs(a.ts) === dk)
+                    .sort((a, b) => a.ts - b.ts)[0] || null;
+                const firstEventPlace = firstEvent ? getPlaceFromAnchor(firstEvent) : null;
+                if (!firstEvent && !hasAccom) {
+                    filteredTransfers.push(...events);
+                    continue;
+                }
+                const firstEventTs = firstEvent?.ts ?? Number.POSITIVE_INFINITY;
+                const beforeFirst = [];
+                const afterFirst = [];
+                for (const ev of events) {
+                    if (ev.sortTs < firstEventTs) beforeFirst.push(ev);
+                    else afterFirst.push(ev);
+                }
+                if (beforeFirst.length <= 1) {
+                    filteredTransfers.push(...events);
+                    continue;
+                }
+                const matching = beforeFirst.filter((ev) =>
+                    isTransferRelevantForFirstEvent(ev.legs, hasAccom ? teamAccommodation : null, firstEventPlace)
+                );
+                if (matching.length > 0) {
+                    matching.sort((a, b) => a.sortTs - b.sortTs);
+                    filteredTransfers.push(matching[0], ...afterFirst);
+                } else {
+                    filteredTransfers.push(...events);
+                }
+            }
+            const resolved = applyImpliedWalkingTimesFromEvents([...anchors, ...filteredTransfers]);
+            const updatedTransfers = resolved
+                .filter((ev) => ev.kind === 'transfer')
+                .map((ev) => ({
+                    ...ev,
+                    ts: ev.sortTs != null && isFinite(ev.sortTs) ? ev.sortTs : (ev.ts ?? Number.POSITIVE_INFINITY),
+                }));
+            const finalTransfers = filterLastDayTransfersBeforeFirstAnchor(anchors, updatedTransfers);
+            const anchorsSorted = anchors
+                .filter((a) => a.ts != null && isFinite(a.ts))
+                .slice()
+                .sort((a, b) => a.ts - b.ts);
+            const getAnchorPlace = (a) => {
+                const parts = String(a?.label || '').split('|').map((s) => s.trim());
+                if (a.kind === 'match') return parts[1] || null;
+                if (a.kind === 'catering') return parts[2] || null;
+                return null;
+            };
+            const getEvStart = (ev) =>
+                ev.startTs != null && isFinite(ev.startTs) ? ev.startTs : ev.sortTs;
+            const getEvEnd = (ev) => {
+                const s = getEvStart(ev);
+                return ev.endTs != null && isFinite(ev.endTs) ? ev.endTs : s;
+            };
+            const transfersBetweenAnchorsOk = [];
+            const sortedFinalTransfers = finalTransfers.slice().sort((a, b) => {
+                const as = getEvStart(a),
+                    bs = getEvStart(b);
+                return (as ?? Infinity) - (bs ?? Infinity);
+            });
+            for (const ev of sortedFinalTransfers) {
+                const evStart = getEvStart(ev);
+                if (evStart == null || !isFinite(evStart)) {
+                    transfersBetweenAnchorsOk.push(ev);
+                    continue;
+                }
+                const evDay = ev.dayKey || getDayKeyFromTs(evStart);
+                let prevEnd = -Infinity;
+                let prevPlaces = [];
+                for (const a of anchorsSorted) {
+                    if (getDayKeyFromTs(a.ts) !== evDay) continue;
+                    const aEnd = a.endTs != null && isFinite(a.endTs) ? a.endTs : a.ts;
+                    if (aEnd > evStart + 60 * 1000) continue;
+                    if (aEnd > prevEnd) {
+                        prevEnd = aEnd;
+                        prevPlaces = [normPlace(getAnchorPlace(a))];
+                    } else if (aEnd === prevEnd) {
+                        prevPlaces.push(normPlace(getAnchorPlace(a)));
+                    }
+                }
+                if (prevEnd === -Infinity) {
+                    transfersBetweenAnchorsOk.push(ev);
+                    continue;
+                }
+                const evEndTs = getEvEnd(ev);
+                const hasNextAnchor = anchorsSorted.some(
+                    (a) => getDayKeyFromTs(a.ts) === evDay && a.ts >= evEndTs - 60 * 1000
+                );
+                if (!hasNextAnchor) {
+                    transfersBetweenAnchorsOk.push(ev);
+                    continue;
+                }
+                const allowedFrom = new Set(prevPlaces.filter(Boolean));
+                for (const k of transfersBetweenAnchorsOk) {
+                    const kDay = k.dayKey || getDayKeyFromTs(getEvStart(k));
+                    if (kDay !== evDay) continue;
+                    const kStart = getEvStart(k);
+                    const kEnd = getEvEnd(k);
+                    if (kStart == null || kEnd == null) continue;
+                    if (kStart >= prevEnd - 60 * 1000 && kEnd <= evStart + 60 * 1000) {
+                        const kLegs = k.legs || [];
+                        const kTo = normPlace(kLegs[kLegs.length - 1]?.toName || k.toName);
+                        if (kTo) allowedFrom.add(kTo);
+                    }
+                }
+                if (allowedFrom.size === 0) {
+                    transfersBetweenAnchorsOk.push(ev);
+                    continue;
+                }
+                const legs = ev.legs || [];
+                const from = normPlace(legs[0]?.fromName || ev.fromName);
+                if (allowedFrom.has(from)) {
+                    transfersBetweenAnchorsOk.push(ev);
+                }
+            }
+            transfersBetweenAnchorsOk.sort((a, b) => {
+                if (a.sortTs !== b.sortTs) return a.sortTs - b.sortTs;
+                return String(a.title).localeCompare(String(b.title), 'sk');
+            });
+            const getTransferStartTs = (ev) =>
+                ev.startTs != null && isFinite(ev.startTs) ? ev.startTs : ev.sortTs;
+            const getTransferEndTs = (ev) =>
+                ev.endTs != null && isFinite(ev.endTs) ? ev.endTs : getTransferStartTs(ev);
+            const isEndOfDayTs = (ts) => {
+                if (ts == null || !isFinite(ts)) return false;
+                const d = new Date(ts);
+                return d.getHours() === 23 && d.getMinutes() === 59;
+            };
+            const hasBusLeg = (ev) => (ev.legs || []).some((l) => l && l.isWalking !== true);
+            const getFirstBusLegStartTs = (ev) => {
+                let min = null;
+                for (const l of (ev.legs || [])) {
+                    if (!l || l.isWalking === true) continue;
+                    if (l.startTs != null && isFinite(l.startTs)) {
+                        min = min == null ? l.startTs : Math.min(min, l.startTs);
+                    }
+                }
+                return min;
+            };
+            for (let i = 0; i < transfersBetweenAnchorsOk.length; i++) {
+                const walk = transfersBetweenAnchorsOk[i];
+                if (!walk || walk.isWalking !== true) continue;
+                const walkStart = getTransferStartTs(walk);
+                const walkEnd = getTransferEndTs(walk);
+                if (walkStart == null || !isFinite(walkStart)) continue;
+                if (!isEndOfDayTs(walkEnd)) continue;
+                const walkDay = walk.dayKey || getDayKeyFromTs(walkStart);
+                let newEndTs = null;
+                for (let j = 0; j < transfersBetweenAnchorsOk.length; j++) {
+                    if (j === i) continue;
+                    const other = transfersBetweenAnchorsOk[j];
+                    if (!other || other.isWalking === true || !hasBusLeg(other)) continue;
+                    const otherDay = other.dayKey || getDayKeyFromTs(getTransferStartTs(other));
+                    if (otherDay !== walkDay) continue;
+                    const busStart = getFirstBusLegStartTs(other) ?? getTransferStartTs(other);
+                    if (busStart == null || !isFinite(busStart)) continue;
+                    if (busStart > walkStart && busStart < walkEnd) {
+                        if (newEndTs == null || busStart < newEndTs) newEndTs = busStart;
+                    }
+                }
+                if (newEndTs == null) continue;
+                const newEndTime = formatTimeOnly(newEndTs);
+                const newStartTime = formatTimeOnly(walkStart);
+                const newRange = `${newStartTime} – ${newEndTime}`;
+                transfersBetweenAnchorsOk[i] = {
+                    ...walk,
+                    endTs: newEndTs,
+                    timeLabel: newRange,
+                    legs: (walk.legs || []).map((l) => ({
+                        ...l,
+                        endTs: newEndTs,
+                        endTime: newEndTime,
+                        timeLabel: newRange,
+                    })),
+                };
+            }
+            const items = [];
+            for (const ev of transfersBetweenAnchorsOk) {
+                const legs = ev.legs || [];
+                let fallbackTs = ev.sortTs != null && isFinite(ev.sortTs) ? ev.sortTs : null;
+                if (fallbackTs == null && ev.dayKey) {
+                    const [y, mo, d] = String(ev.dayKey).split('-').map(Number);
+                    if (y && mo && d) fallbackTs = new Date(y, mo - 1, d, 0, 0, 0, 0).getTime();
+                }
+                legs.forEach((leg, legIdx) => {
+                    const baseTs = leg.startTs != null && isFinite(leg.startTs) ? leg.startTs : fallbackTs;
+                    if (baseTs == null) return;
+                    const dateObj = new Date(baseTs);
+                    const timeLabel = leg.startTs != null && isFinite(leg.startTs) ? formatTimeOnly(leg.startTs) : '';
+                    const timeRange = (leg.startTs != null && leg.endTs != null) ?
+                        `${formatTimeOnly(leg.startTs)}–${formatTimeOnly(leg.endTs)}` :
+                        timeLabel;
+                    items.push({
+                        id: `${ev.key}-leg${legIdx}`,
+                        key: `${ev.key}-leg${legIdx}`,
+                        parentKey: ev.key,
+                        category: ev.category,
+                        teamName: ev.teamName,
+                        dayKey: ev.dayKey,
+                        _dateObj: dateObj,
+                        _timeLabel: timeLabel,
+                        _startTs: leg.startTs,
+                        _endTs: leg.endTs,
+                        _legIdx: legIdx,
+                        _timeRangeLabel: timeRange,
+                        fromPlace: leg.fromName,
+                        toPlace: leg.toName,
+                        type: leg.isWalking ? 'walk' : 'bus',
+                        vehicleNumber: leg.busName || '',
+                        _leg: leg,
+                        _typeLabel: leg.isWalking ? 'Peši' : (leg.busName || 'Bus'),
+                    });
+                });
+            }
+            if (cancelled || myRun !== runId) return;
+            setTransports(items);
+            setTransportsLoading(false);
+        };
+        dataReady = Promise.all([loadPlacesAndBuses(), loadMatchDurations(), loadRegistration()]);
+        try {
+            const ttRef = doc(window.db, 'settings', 'transportTravelTimes');
+            unsubscribe = onSnapshot(ttRef, (snap) => {
+                if (!snap.exists()) {
+                    setTransports([]);
+                    setTransportsLoading(false);
+                    return;
+                }
+                const data = snap.data() || {};
+                processTransfers(data.transfers || {});
+            }, (err) => {
+                setTransportsLoading(false);
+            });
+        } catch (e) {
+            setTransportsLoading(false);
+        }
+        timeoutId = setTimeout(() => {
+            if (!cancelled) setTransportsLoading(false);
+        }, 5000);
+        return () => {
+            cancelled = true;
+            if (unsubscribe) {
+                try {
+                    unsubscribe();
+                } catch (e) {}
+            }
+            if (timeoutId) clearTimeout(timeoutId);
+        };
+    }, [teamName, categoryName, matches, cateringRows, hallNames]);
+    const mergedRows = React.useMemo(() => {
+        const rows = [];
+        const shouldShowMatches = isMatchesVisible && (filter === null || filter === 'matches');
+        if (shouldShowMatches) {
+            matches.forEach((match) => {
+                let dateObj = null;
+                try {
+                    if (match.scheduledTime) dateObj = match.scheduledTime.toDate();
+                } catch (e) {}
+                if (!dateObj) return;
+                const dateTime = formatMatchDateTime(match.scheduledTime);
+                rows.push({
+                    kind: 'match',
+                    key: `match-${match.id}`,
+                    dateObj,
+                    timeMinutes: dateObj.getHours() * 60 + dateObj.getMinutes(),
+                    timeLabel: dateTime?.time || '--:--',
+                    match,
+                });
+            });
+        }
+        const shouldShowCatering = isCateringVisible && (filter === null || filter === 'catering');
+        if (shouldShowCatering) {
+            cateringRows.forEach((row) => {
+                rows.push({
+                    kind: 'catering',
+                    key: row.key,
+                    dateObj: row.dateObj,
+                    timeMinutes: (() => {
+                        const t = timeToMinutes(row.slotFrom);
+                        return t == null ? 0 : t;
+                    })(),
+                    timeLabel: row.slotFrom,
+                    row,
+                });
+            });
+        }
+        const shouldshowTransportPage =
+            showTransportPage === true &&
+            (filter === null || filter === 'transports') &&
+            transports.length > 0;
+        if (shouldshowTransportPage) {
+            transports.forEach((t) => {
+                if (!t._dateObj) return;
+                rows.push({
+                    kind: 'transport',
+                    key: `transport-${t.id}`,
+                    dateObj: t._dateObj,
+                    timeMinutes: t._dateObj.getHours() * 60 + t._dateObj.getMinutes(),
+                    timeLabel: t._timeLabel,
+                    transport: t,
+                });
+            });
+        }
+        rows.sort((a, b) => {
+            const da = a.dateObj ? new Date(a.dateObj.getFullYear(), a.dateObj.getMonth(), a.dateObj.getDate()).getTime() : 0;
+            const db = b.dateObj ? new Date(b.dateObj.getFullYear(), b.dateObj.getMonth(), b.dateObj.getDate()).getTime() : 0;
+            if (da !== db) return da - db;
+            return a.timeMinutes - b.timeMinutes;
+        });
+        return rows;
+    }, [matches, cateringRows, transports, filter, isMatchesVisible, isCateringVisible, showTransportPage]);
+    const displayDays = React.useMemo(() => {
+        const groups = {};
+        mergedRows.forEach((row) => {
+            if (!row.dateObj) return;
+            const dateKey = row.dateObj.toDateString();
+            if (!groups[dateKey]) {
+                groups[dateKey] = {
+                    date: row.dateObj,
+                    rows: []
+                };
+            }
+            groups[dateKey].rows.push(row);
+        });
+        return Object.values(groups).sort((a, b) => a.date - b.date);
+    }, [mergedRows]);
+    const loading = matchesLoading;
+    const allLoaded = !matchesLoading &&
+        !cateringSettingsLoading &&
+        !tournamentDaysLoading &&
+        !packagesLoading &&
+        !cateringAssignmentsLoading &&
+        !userTeamsLoading &&
+        !transportsLoading;
+    const cacheKey = `${teamName}|${categoryName}|${filter || ''}`;
+    if (isLoadingEvents || !allLoaded) {
+        if (lastRenderedEventsCache[cacheKey]) {
+            return lastRenderedEventsCache[cacheKey];
+        }
+        return React.createElement(
+            'div', {
+                className: 'mt-4 bg-white rounded-xl shadow-xl p-6'
+            },
+            React.createElement(
+                'div', {
+                    className: 'text-center text-gray-500 py-4'
+                },
+                React.createElement('div', {
+                    className: 'animate-spin rounded-full h-6 w-6 border-b-2 border-gray-400 mx-auto'
+                }),
+                React.createElement('p', {
+                    className: 'text-sm mt-2'
+                }, 'Načítavam udalosti tímu...')
+            )
+        );
+    }
+    if (mergedRows.length === 0) {
+        return React.createElement(
+            'div', {
+                className: 'mt-4 bg-white rounded-xl shadow-xl p-6'
+            },
+            React.createElement('h3', {
+                className: 'text-lg font-semibold text-gray-700 mb-2'
+            }, 'Udalosti tímu'),
+            React.createElement('p', {
+                className: 'text-gray-500 text-sm'
+            }, 'Pre tento tím neboli nájdené žiadne udalosti.')
+        );
+    }
+    const createMatchHash = (homeTeamId, awayTeamId) => {
+        const encodedHome = encodeURIComponent(homeTeamId.replace(/ /g, '-'));
+        const encodedAway = encodeURIComponent(awayTeamId.replace(/ /g, '-'));
+        return `matches#match/${encodedHome}/${encodedAway}`;
+    };
+    const renderMatchRow = (entry, dayIndex, rowIndex) => {
+        const match = entry.match;
+        const dateTime = formatMatchDateTime(match.scheduledTime);
+        const eventsScore = matchScoresFromEvents[match.id];
+        const dbScore = matchScoresFromDb[match.id];
+        const matchStatus = matchStatuses[match.id] || match.status || 'scheduled';
+        const isMatchInProgress = matchStatus === 'in-progress' || matchStatus === 'paused';
+        const isMatchCompleted = matchStatus === 'completed';
+        const hasDbScore = dbScore && (dbScore.home !== undefined && dbScore.home !== null);
+        let displayHomeScore = null,
+            displayAwayScore = null,
+            showScore = false;
+        if (isMatchCompleted && hasDbScore) {
+            displayHomeScore = dbScore.home;
+            displayAwayScore = dbScore.away;
+            showScore = true;
+        } else if (isMatchInProgress) {
+            if (eventsScore && (eventsScore.home > 0 || eventsScore.away > 0)) {
+                displayHomeScore = eventsScore.home;
+                displayAwayScore = eventsScore.away;
+            } else {
+                displayHomeScore = 0;
+                displayAwayScore = 0;
+            }
+            showScore = true;
+        } else if (hasDbScore) {
+            displayHomeScore = dbScore.home;
+            displayAwayScore = dbScore.away;
+            showScore = true;
+        }
+        const homeTeamDisplay = teamNames[match.homeTeamIdentifier] || match._homeDisplay || getDisplayTeamName(match.homeTeamIdentifier) || match.homeTeamIdentifier;
+        const awayTeamDisplay = teamNames[match.awayTeamIdentifier] || match._awayDisplay || getDisplayTeamName(match.awayTeamIdentifier) || match.awayTeamIdentifier;
+        const matchHallName = hallNames[match.hallId] || 'Športová hala';
+        const matchColors = getMatchColors(match);
+        const infoTags = [];
+        if (match.matchType && !match.isPlacementMatch && match.matchType !== 'o 3. miesto') {
+            infoTags.push(
+                React.createElement('span', {
+                    key: 'type',
+                    className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                    style: {
+                        backgroundColor: matchColors.backgroundColor,
+                        color: matchColors.textColor,
+                        fontWeight: '500'
+                    }
+                }, match.matchType)
+            );
+        }
+        if (match.isPlacementMatch || match.matchType === 'o 3. miesto') {
+            infoTags.push(
+                React.createElement('span', {
+                    key: 'placement',
+                    className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                    style: {
+                        backgroundColor: '#F3E8FF',
+                        color: '#6B21A5',
+                        fontWeight: '500'
+                    }
+                }, match.isPlacementMatch ? `o ${match.placementRank}. miesto` : 'o 3. miesto')
+            );
+        }
+        if (match.groupName && !match.isPlacementMatch && match.matchType !== 'Zápas o 3. miesto') {
+            const groupColors = getGroupTypeColors(match.groupName, match.categoryId, groupsData);
+            infoTags.push(
+                React.createElement('span', {
+                    key: 'group',
+                    className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                    style: {
+                        backgroundColor: groupColors.backgroundColor,
+                        color: groupColors.textColor,
+                        fontWeight: '500'
+                    }
+                }, match.groupName)
+            );
+        }
+        return React.createElement(
+            'tr', {
+                key: entry.key,
+                className: 'hover:bg-gray-50 transition-colors'
+            },
+            React.createElement(
+                'td', {
+                    className: 'px-4 py-3 whitespace-nowrap'
+                },
+                React.createElement('span', {
+                    className: 'font-mono font-medium text-gray-700 text-sm'
+                }, dateTime?.time || '--:--')
+            ),
+            React.createElement(
+                'td', {
+                    className: 'px-4 py-3 whitespace-nowrap text-right'
+                },
+                React.createElement('span', {
+                    className: 'font-medium text-gray-800 text-sm'
+                }, homeTeamDisplay)
+            ),
+            React.createElement(
+                'td', {
+                    className: 'px-4 py-3 whitespace-nowrap text-center'
+                },
+                showScore ?
+                React.createElement(
+                    'div', {
+                        className: 'flex items-center justify-center gap-1'
+                    },
+                    React.createElement('span', {
+                        className: 'font-bold text-gray-800'
+                    }, displayHomeScore),
+                    React.createElement('span', {
+                        className: 'text-gray-400'
+                    }, ':'),
+                    React.createElement('span', {
+                        className: 'font-bold text-gray-800'
+                    }, displayAwayScore)
+                ) :
+                React.createElement('span', {
+                    className: 'text-gray-400 font-medium text-sm'
+                }, 'VS')
+            ),
+            React.createElement(
+                'td', {
+                    className: 'px-4 py-3 whitespace-nowrap text-left'
+                },
+                React.createElement('span', {
+                    className: 'font-medium text-gray-800 text-sm'
+                }, awayTeamDisplay)
+            ),
+            hasTransportRows ?
+            React.createElement('td', {
+                className: 'px-2 py-3'
+            }, null) :
+            null,
+            React.createElement(
+                'td', {
+                    className: 'px-4 py-3 whitespace-nowrap text-left'
+                },
+                React.createElement(
+                    'div', {
+                        className: 'flex items-center gap-1'
+                    },
+                    React.createElement('i', {
+                        className: 'fa-solid fa-location-dot text-blue-400 text-xs'
+                    }),
+                    React.createElement('span', {
+                        className: 'text-gray-600 text-sm max-w-32'
+                    }, matchHallName)
+                )
+            ),
+            React.createElement(
+                'td', {
+                    className: 'px-4 py-3'
+                },
+                React.createElement('div', {
+                    className: 'flex flex-wrap gap-1'
+                }, infoTags)
+            ),
+            React.createElement(
+                'td', {
+                    className: 'px-4 py-3 whitespace-nowrap text-center'
+                },
+                React.createElement(
+                    'a', {
+                        href: createMatchHash(match.homeTeamIdentifier, match.awayTeamIdentifier),
+                        className: (() => {
+                            const isActive = matchStatus === 'in-progress' || matchStatus === 'paused';
+                            return isActive ?
+                                'bg-yellow-100 hover:bg-yellow-200 text-yellow-800 text-xs px-3 py-1 rounded-full transition-colors inline-block' :
+                                'bg-gray-200 hover:bg-gray-300 text-gray-900 text-xs px-3 py-1 rounded-full transition-colors inline-block';
+                        })(),
+                        style: {
+                            fontWeight: '500',
+                            textDecoration: 'none'
+                        }
+                    },
+                    'Detail'
+                )
+            )
+        );
+    };
+    const renderCateringRow = (entry, dayIndex, rowIndex) => {
+        const row = entry.row;
+        const isCateringOnly = (filter === 'catering');
+        const cells = [];
+        cells.push(
+            React.createElement(
+                'td', {
+                    key: 'time',
+                    className: 'px-4 py-3 whitespace-nowrap'
+                },
+                React.createElement('span', {
+                    className: 'font-mono font-medium text-gray-700 text-sm'
+                }, row.slotFrom)
+            )
+        );
+        if (isCateringOnly) {
+            cells.push(
+                React.createElement(
+                    'td', {
+                        key: 'mealType',
+                        className: 'px-4 py-3 whitespace-nowrap text-center',
+                        colSpan: 3
+                    },
+                    React.createElement(
+                        'span', {
+                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                            style: {
+                                backgroundColor: '#E5E7EB',
+                                color: '#374151',
+                                fontWeight: '500'
+                            }
+                        },
+                        row.mealTypeLabel
+                    )
+                )
+            );
+        } else {
+            cells.push(
+                React.createElement(
+                    'td', {
+                        key: 'mealType',
+                        className: 'px-4 py-3 whitespace-nowrap text-center',
+                        colSpan: 3
+                    },
+                    React.createElement(
+                        'span', {
+                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                            style: {
+                                backgroundColor: '#E5E7EB',
+                                color: '#374151',
+                                fontWeight: '500'
+                            }
+                        },
+                        row.mealTypeLabel
+                    )
+                )
+            );
+        }
+        if (hasTransportRows) {
+            cells.push(React.createElement('td', {
+                key: 'direction',
+                className: 'px-2 py-3'
+            }, null));
+        }
+        cells.push(
+            React.createElement(
+                'td', {
+                    key: 'place',
+                    className: 'px-4 py-3 whitespace-nowrap text-left'
+                },
+                React.createElement(
+                    'div', {
+                        className: 'flex items-center gap-1'
+                    },
+                    React.createElement('i', {
+                        className: 'fa-solid fa-location-dot text-blue-400 text-xs'
+                    }),
+                    React.createElement('span', {
+                        className: 'text-gray-600 text-sm max-w-32'
+                    }, row.placeName || '–')
+                )
+            )
+        );
+        if (!isCateringOnly) {
+            cells.push(React.createElement('td', {
+                key: 'info',
+                className: 'px-4 py-3'
+            }, null));
+            cells.push(React.createElement('td', {
+                key: 'detail',
+                className: 'px-4 py-3 whitespace-nowrap text-center'
+            }, null));
+        }
+        return React.createElement(
+            'tr', {
+                key: entry.key,
+                className: 'hover:bg-gray-50 transition-colors'
+            },
+            cells
+        );
+    };
+    const renderTransportRow = (entry, dayIndex, rowIndex) => {
+        const t = entry.transport;
+        const leg = t._leg || {};
+        const isCateringOnly = (filter === 'catering');
+        const typeLabel = t._typeLabel ||
+            (leg.isWalking ?
+                'Peši' :
+                (leg.busName || 'Bus'));
+        const typeColors = getTransportTypeColor(leg.isWalking ? 'walk' : 'bus');
+        const fromPlace = leg.fromName || t.fromPlace || '–';
+        const toPlace = leg.toName || t.toPlace || '–';
+        const startTime = leg.startTs != null && isFinite(leg.startTs) ?
+            formatTimeOnly(leg.startTs) :
+            (t._timeLabel || '--:--');
+        const endTime = leg.endTs != null && isFinite(leg.endTs) ?
+            formatTimeOnly(leg.endTs) :
+            '--:--';
+        const renderLegRow = (rowKind, timeStr, placeStr) => {
+            const cells = [];
+            cells.push(
+                React.createElement(
+                    'td', {
+                        key: 'time',
+                        className: 'px-4 py-2 whitespace-nowrap'
+                    },
+                    React.createElement(
+                        'span', {
+                            className: 'font-mono font-medium text-gray-700 text-sm'
+                        },
+                        timeStr
+                    )
+                )
+            );
+            cells.push(
+                React.createElement(
+                    'td', {
+                        key: 'type',
+                        className: 'px-4 py-2 whitespace-nowrap text-center',
+                        colSpan: 3
+                    },
+                    rowKind === 'from' ?
+                    React.createElement(
+                        'span', {
+                            className: 'inline-block text-xs px-2 py-0.5 rounded-full whitespace-nowrap',
+                            style: {
+                                backgroundColor: typeColors.backgroundColor,
+                                color: typeColors.textColor,
+                                fontWeight: '500',
+                            },
+                        },
+                        typeLabel
+                    ) :
+                    null
+                )
+            );
+            cells.push(
+                React.createElement(
+                    'td', {
+                        key: 'direction',
+                        className: 'px-2 py-2 whitespace-nowrap text-right'
+                    },
+                    React.createElement(
+                        'span', {
+                            className: 'text-gray-500 text-sm font-medium'
+                        },
+                        rowKind === 'from' ? 'Odkiaľ:' : 'Kam:'
+                    )
+                )
+            );
+            cells.push(
+                React.createElement(
+                    'td', {
+                        key: 'place',
+                        className: 'px-4 py-2 whitespace-nowrap text-left'
+                    },
+                    React.createElement(
+                        'div', {
+                            className: 'flex items-center gap-1'
+                        },
+                        React.createElement('i', {
+                            className: 'fa-solid fa-location-dot text-blue-400 text-xs',
+                        }),
+                        React.createElement(
+                            'span', {
+                                className: 'text-gray-600 text-sm max-w-48'
+                            },
+                            placeStr
+                        )
+                    )
+                )
+            );
+            if (!isCateringOnly) {
+                const isWalkingRow = leg.isWalking === true || t.type === 'walk';
+                if (isWalkingRow) {
+                    if (rowKind === 'from') {
+                        cells.push(
+                            React.createElement(
+                                'td', {
+                                    key: 'info',
+                                    className: 'px-4 py-2 align-middle',
+                                    rowSpan: 2
+                                },
+                                React.createElement(
+                                    'span', {
+                                        className: 'text-gray-600 text-sm'
+                                    },
+                                    'Disponibilný čas na presun peši'
+                                )
+                            )
+                        );
+                    }
+                } else {
+                    cells.push(
+                        React.createElement(
+                            'td', {
+                                key: 'info',
+                                className: 'px-4 py-2'
+                            },
+                            null
+                        )
+                    );
+                }
+                cells.push(
+                    React.createElement(
+                        'td', {
+                            key: 'detail',
+                            className: 'px-4 py-2 whitespace-nowrap text-center'
+                        },
+                        null
+                    )
+                );
+            }
+            const isSecondRow = rowKind === 'to';
+            const rowClass = isSecondRow ?
+                'transition-colors !border-t-0' :
+                'transition-colors';
+            const setPairHover = (event, isHovered) => {
+                const currentRow = event.currentTarget;
+                const pairRow = isSecondRow ?
+                    currentRow.previousElementSibling :
+                    currentRow.nextElementSibling;
+                currentRow.classList.toggle('bg-gray-50', isHovered);
+                if (pairRow) pairRow.classList.toggle('bg-gray-50', isHovered);
+            };
+            return React.createElement(
+                'tr', {
+                    key: `${entry.key}-${rowKind}`,
+                    className: rowClass,
+                    onMouseEnter: (e) => setPairHover(e, true),
+                    onMouseLeave: (e) => setPairHover(e, false),
+                },
+                cells
+            );
+        };
+        return React.createElement(
+            React.Fragment, {
+                key: entry.key
+            },
+            renderLegRow('from', startTime, fromPlace),
+            renderLegRow('to', endTime, toPlace)
+        );
+    };
+    const isCateringOnly = (filter === 'catering');
+    const isTransportOnly = mergedRows.length > 0 && mergedRows.every((r) => r.kind === 'transport');
+    const hasTransportRows = mergedRows.some((r) => r.kind === 'transport');
+    const dayHeaderColSpan = (isCateringOnly ? 5 : 7) + (hasTransportRows ? 1 : 0);
+    const finalContent = React.createElement(
+        'div', {
+            className: 'mt-4 bg-white rounded-xl shadow-xl p-6 overflow-hidden'
+        },
+        React.createElement(
+            'h3', {
+                className: 'text-lg font-semibold text-gray-700 mb-4'
+            },
+            `Udalosti tímu: ${teamName}`
+        ),
+        React.createElement(
+            'div', {
+                className: 'overflow-x-auto'
+            },
+            React.createElement(
+                'table', {
+                    className: 'min-w-full divide-y divide-gray-200'
+                },
+                React.createElement(
+                    'thead', {
+                        className: 'bg-gray-50'
+                    },
+                    React.createElement(
+                        'tr',
+                        null,
+                        React.createElement('th', {
+                            className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-24'
+                        }, 'Čas'),
+                        isCateringOnly ? (
+                            React.createElement('th', {
+                                className: 'px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider',
+                                colSpan: 3
+                            }, 'Typ stravovania')
+                        ) : isTransportOnly ? (
+                            React.createElement('th', {
+                                className: 'px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider',
+                                colSpan: 3
+                            }, 'Typ presunu')
+                        ) : (
+                            React.createElement(React.Fragment, null,
+                                React.createElement('th', {
+                                    className: 'px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider'
+                                }, 'Domáci'),
+                                React.createElement('th', {
+                                    className: 'px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider w-20'
+                                }, 'VS'),
+                                React.createElement('th', {
+                                    className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'
+                                }, 'Hostia')
+                            )
+                        ),
+                        hasTransportRows ?
+                        React.createElement('th', {
+                            className: 'px-2 py-3 w-20'
+                        }, '') :
+                        null,
+                        React.createElement('th', {
+                            className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-32'
+                        }, 'Miesto'),
+                        isCateringOnly ? null : React.createElement('th', {
+                            className: 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-48'
+                        }, 'Info'),
+                        isCateringOnly ? null : React.createElement('th', {
+                            className: 'px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider w-20'
+                        }, '')
+                    )
+                ),
+                React.createElement(
+                    'tbody', {
+                        className: 'divide-y divide-gray-100'
+                    },
+                    displayDays.map((dayGroup, dayIndex) => {
+                        const rows = [];
+                        rows.push(
+                            React.createElement(
+                                'tr', {
+                                    key: `day-${dayIndex}`,
+                                    className: 'bg-blue-50'
+                                },
+                                React.createElement(
+                                    'td', {
+                                        colSpan: dayHeaderColSpan,
+                                        className: 'px-4 py-3 text-left'
+                                    },
+                                    React.createElement(
+                                        'div', {
+                                            className: 'flex items-center gap-2'
+                                        },
+                                        React.createElement('i', {
+                                            className: 'fa-regular fa-calendar text-blue-500'
+                                        }),
+                                        React.createElement('span', {
+                                            className: 'font-semibold text-gray-800'
+                                        }, formatDateHeader(dayGroup.date))
+                                    )
+                                )
+                            )
+                        );
+                        dayGroup.rows.forEach((entry, rowIndex) => {
+                            if (entry.kind === 'match') {
+                                rows.push(renderMatchRow(entry, dayIndex, rowIndex));
+                            } else if (entry.kind === 'transport') {
+                                rows.push(renderTransportRow(entry, dayIndex, rowIndex));
+                            } else {
+                                rows.push(renderCateringRow(entry, dayIndex, rowIndex));
+                            }
+                        });
+                        return rows;
+                    }).flat()
+                )
+            )
+        ),
+        React.createElement(
+            'div', {
+                className: 'mt-3 pt-2 border-t border-gray-200 text-xs text-gray-400'
+            },
+            `Počet udalostí: ${mergedRows.length}`
+        )
+    );
+    lastRenderedEventsCache[cacheKey] = finalContent;
+    return finalContent;
+};
+const renderTeamDetails = () => {
+    if (!selectedTeamDetails) return null;
+    const categoryFromUrl = getCategoryFromUrl();
+    const hasCategoryInUrl = !!categoryFromUrl;
+    const sortedOccurrences = [...selectedTeamDetails.occurrences].sort((a, b) => {
+        const categoryCompare = slovakCollator.compare(a.category, b.category);
+        if (categoryCompare !== 0) return categoryCompare;
+        return slovakCollator.compare(a.teamName, b.teamName);
+    });
+    let categoryId = null;
+    const currentCategoryName = selectedTeamDetails.category || categoryFromUrl;
+    if (currentCategoryName) {
+        const foundId = Object.keys(categoryIdToNameMap).find(id => categoryIdToNameMap[id] === currentCategoryName);
+        if (foundId) categoryId = foundId;
+    }
+    const isAnyButtonSelected = hasCategoryInUrl &&
+        selectedTeamDetails.category !== null &&
+        selectedTeamDetails.category !== undefined;
+    return React.createElement(
+        'div', {
+            className: 'w-full'
+        },
+        React.createElement(
+            'div', {
+                className: 'mb-6'
+            },
+            React.createElement(
+                'div', {
+                    className: 'flex justify-between items-center'
+                },
+                React.createElement(
+                    'div',
+                    null,
+                    React.createElement(
+                        'button', {
+                            onClick: closeTeamDetails,
+                            className: 'px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors flex items-center gap-2'
+                        },
+                        '← Späť na prehľad'
+                    ),
+                    React.createElement(
+                        'h2', {
+                            className: 'text-2xl font-bold text-gray-800 mt-4'
+                        },
+                        `Tím: ${selectedTeamDetails.teamName}`
+                    )
+                )
+            )
+        ),
+        React.createElement(
+            'div', {
+                className: 'bg-white rounded-xl shadow-xl p-6'
+            },
+            React.createElement(
+                'h3', {
+                    className: 'text-lg font-semibold text-gray-700 mb-4'
+                },
+                'Tím v kategóriách:'
+            ),
+            React.createElement(
+                'div', {
+                    className: 'flex flex-wrap gap-3 mt-2'
+                },
+                sortedOccurrences.map((occ, index) => {
+                    let isSelected = false;
+                    if (hasCategoryInUrl) {
+                        if (selectedTeamDetails.category === null) {
+                            isSelected = occ.teamName === selectedTeamDetails.teamName;
+                        } else {
+                            isSelected = occ.category === selectedTeamDetails.category &&
+                                occ.teamName === selectedTeamDetails.teamName;
+                        }
+                    }
+                    const buttonLabel = `${occ.category} | ${occ.teamName}`;
+                    return React.createElement(
+                        'button', {
+                            key: index,
+                            className: `px-4 py-2 rounded-lg transition-colors text-sm font-medium ${
+                                hasCategoryInUrl && isSelected 
+                                    ? 'bg-blue-500 text-white hover:bg-blue-600' 
+                                    : 'bg-gray-300 text-gray-700 hover:bg-gray-400'
+                            }`,
+                            onClick: () => handleTeamOccurrenceClick(occ)
+                        },
+                        buttonLabel
+                    );
+                })
+            ),
+            React.createElement(
+                'div', {
+                    className: 'mt-6 pt-4 border-t border-gray-200 text-sm text-gray-500'
+                },
+                `Celkový počet tímov: ${selectedTeamDetails.occurrences.length}`
+            )
+        ),
+        (isAnyButtonSelected && (isCateringVisible || isMatchesVisible)) ? React.createElement(TeamEventsList, {
+            teamName: selectedTeamDetails.teamName,
+            categoryName: selectedTeamDetails.category || categoryFromUrl || '',
+            categoryId: categoryId,
+            filter: teamEventsFilter,
+            refreshKey: matchesRefreshKey,
+            isMatchesVisible: isMatchesVisible,
+            isCateringVisible: isCateringVisible,
+            isLoadingEvents: isLoadingEvents,
+            setIsLoadingEvents: setIsLoadingEvents
+        }) : null,
+        renderTeamRoster()
+    );
+};
+const TeamsOverviewApp = (props) => {
+    const userProfileData = props.userProfileData || window.globalUserProfileData || null;
+    const [categoryIdToNameMap, setCategoryIdToNameMap] = useState({});
+    const [uiNotification, setUiNotification] = useState(null);
+    const [selectedKey, setSelectedKey] = useState(null);
+    const [teamRoster, setTeamRoster] = useState([]);
+    const [rosterTeamName, setRosterTeamName] = useState('');
+    const [rosterCategoryName, setRosterCategoryName] = useState('');
+    const [membersStats, setMembersStats] = useState({});
+    const [matchesRefreshKey, setMatchesRefreshKey] = useState(0);
+    const [teamEventsFilter, setTeamEventsFilter] = useState(null);
+    const [isLoadingEvents, setIsLoadingEvents] = useState(false);
+    const [showTransportPage, setshowTransportPage] = useState(false);
+    const [isRostersVisible, setIsRostersVisible] = useState(
+        !!(window.pagesVisibility && window.pagesVisibility['rosters'] && window.pagesVisibility['rosters'].visible === true)
+    );
+    const [isCateringVisible, setIsCateringVisible] = useState(
+        !!(window.pagesVisibility && window.pagesVisibility['catering'] && window.pagesVisibility['catering'].visible === true)
+    );
+    const [isMatchesVisible, setIsMatchesVisible] = useState(
+        !!(window.pagesVisibility && window.pagesVisibility['matches'] && window.pagesVisibility['matches'].visible === true)
+    );
+    const encodeHashPart = (value) => {
+        const normalized = String(value).replace(/\s+/g, ' ').trim();
+        let enc = normalized.replace(/ - /g, '___TRIPLE_DASH___');
+        enc = enc.replace(/ /g, '-');
+        enc = enc.replace(/___TRIPLE_DASH___/g, '---');
+        return encodeURIComponent(enc);
+    };
+    const decodeHashPart = (value) => {
+        let decoded = decodeURIComponent(value);
+        decoded = decoded.replace(/---/g, '___TRIPLE_DASH___');
+        decoded = decoded.replace(/-/g, ' ');
+        decoded = decoded.replace(/___TRIPLE_DASH___/g, ' - ');
+        return decoded.replace(/\s+/g, ' ').trim();
+    };
+    const parseUrlHash = () => {
+        const result = {
+            teamName: null,
+            categoryName: null
+        };
+        const hash = window.location.hash;
+        if (!hash || !hash.startsWith('#')) return result;
+        hash.substring(1).split('&').forEach((param) => {
+            const [key, value] = param.split('=');
+            if (!value) return;
+            if (key === 'team') result.teamName = decodeHashPart(value);
+            else if (key === 'category') result.categoryName = decodeHashPart(value);
+        });
+        return result;
+    };
+    const updateUrlHash = (teamName, categoryName) => {
+        const parts = [];
+        if (categoryName) parts.push(`category=${encodeHashPart(categoryName)}`);
+        if (teamName) parts.push(`team=${encodeHashPart(teamName)}`);
+        const newHash = parts.length ? `#${parts.join('&')}` : '';
+        if (window.location.hash !== newHash) {
+            window.history.replaceState(null, '', newHash || (window.location.pathname + window.location.search));
+        }
+    };
+    const myTeams = React.useMemo(() => {
+        const result = [];
+        const teamsObj = userProfileData && userProfileData.teams;
+        if (!teamsObj || typeof teamsObj !== 'object') return result;
+        Object.entries(teamsObj).forEach(([categoryKey, teamArray]) => {
+            if (!Array.isArray(teamArray)) return;
+            const category = String(categoryKey).replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+            teamArray.forEach((team, teamIndex) => {
+                if (!team || !team.teamName) return;
+                result.push({
+                    uid: userProfileData.id,
+                    id: team.id || `${userProfileData.id}-${category}-${teamIndex}`,
+                    category,
+                    teamName: team.teamName,
+                    teamIndex,
+                    groupName: team.groupName || null,
+                    order: team.order ?? null,
+                    rawTeam: team
+                });
+            });
+        });
+        return result.sort((a, b) => {
+            const c = slovakCollator.compare(a.category, b.category);
+            return c !== 0 ? c : slovakCollator.compare(a.teamName, b.teamName);
+        });
+    }, [userProfileData]);
+    const selectedTeam = React.useMemo(() => {
+        if (myTeams.length === 0) return null;
+        const byKey = selectedKey ? myTeams.find((t) => t.id === selectedKey) : null;
+        if (byKey) return byKey;
+        const {
+            teamName,
+            categoryName
+        } = parseUrlHash();
+        if (teamName) {
+            const byUrl = myTeams.find(
+                (t) => t.teamName === teamName && (!categoryName || t.category === categoryName)
+            );
+            if (byUrl) return byUrl;
+        }
+        return myTeams[0];
+    }, [myTeams, selectedKey]);
+    const selectedTeamId = selectedTeam ? selectedTeam.id : null;
+    const selectedTeamDetails = React.useMemo(() => {
+        if (!selectedTeam) return null;
+        return {
+            id: selectedTeam.id,
+            teamName: selectedTeam.teamName,
+            category: selectedTeam.category,
+            occurrences: myTeams
+        };
+    }, [selectedTeam, myTeams]);
+    useEffect(() => {
+        if (!window.db) return;
+        const unsub = onSnapshot(doc(window.db, 'pages', 'transport'), (snap) => {
+            setshowTransportPage(snap.exists() && snap.data().visible === true);
+        });
+        return () => unsub();
+    }, []);
+    useEffect(() => {
+        if (!window.db) return;
+        const unsubscribe = onSnapshot(collection(window.db, 'pages'), (snapshot) => {
+            let rostersVisible = false,
+                matchesVisible = false,
+                cateringVisible = false;
+            snapshot.forEach((d) => {
+                if (d.id === 'rosters') rostersVisible = d.data().visible === true;
+                if (d.id === 'matches') matchesVisible = d.data().visible === true;
+                if (d.id === 'catering') cateringVisible = d.data().visible === true;
+            });
+            if (!window.pagesVisibility) window.pagesVisibility = {};
+            window.pagesVisibility['rosters'] = {
+                visible: rostersVisible
+            };
+            window.pagesVisibility['matches'] = {
+                visible: matchesVisible
+            };
+            window.pagesVisibility['catering'] = {
+                visible: cateringVisible
+            };
+            setIsRostersVisible(rostersVisible);
+            setIsMatchesVisible(matchesVisible);
+            setIsCateringVisible(cateringVisible);
+        }, () => {});
+        return () => unsubscribe();
+    }, []);
+    useEffect(() => {
+        if (!window.db) return;
+        const unsub = onSnapshot(doc(window.db, 'settings', 'categories'), (docSnap) => {
+            const map = {};
+            if (docSnap.exists()) {
+                Object.entries(docSnap.data()).forEach(([id, obj]) => {
+                    if (obj && obj.name) map[id] = obj.name;
+                });
+            }
+            setCategoryIdToNameMap(map);
+        });
+        return () => unsub();
+    }, []);
+    const completedStatusRef = useRef(null);
+    useEffect(() => {
+        if (!window.db) return;
+        let debounceTimer = null;
+        const unsubscribe = onSnapshot(collection(window.db, 'matches'), (snapshot) => {
+            const current = {};
+            snapshot.forEach((d) => {
+                current[d.id] = d.data().status === 'completed';
+            });
+            const prev = completedStatusRef.current;
+            completedStatusRef.current = current;
+            if (prev === null) return;
+            const changed = Object.keys(current).some((id) => (prev[id] || false) !== current[id]);
+            if (!changed) return;
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => setMatchesRefreshKey((k) => k + 1), 300);
+        }, () => {});
+        return () => {
+            clearTimeout(debounceTimer);
+            unsubscribe();
+        };
+    }, []);
+    const buildRoster = (team, categoryName) => {
+        const members = [];
+        const add = (arr, type, dbArrayName, withJersey) => {
+            (Array.isArray(arr) ? arr : []).forEach((p, idx) => {
+                members.push({
+                    type,
+                    firstName: p.firstName || '',
+                    lastName: p.lastName || '',
+                    jerseyNumber: withJersey ? (p.jerseyNumber || '') : '',
+                    registrationNumber: p.registrationNumber || '',
+                    userId: userProfileData ? userProfileData.id : null,
+                    originalIndex: idx,
+                    dbArrayName,
+                    teamName: team.teamName,
+                    categoryName
+                });
+            });
+        };
+        add(team.menTeamMemberDetails, 'Člen RT (muž)', 'menTeamMemberDetails', false);
+        add(team.womenTeamMemberDetails, 'Člen RT (žena)', 'womenTeamMemberDetails', false);
+        add(team.playerDetails, 'Hráč', 'playerDetails', true);
+        return members;
+    };
+    useEffect(() => {
+        if (!selectedTeam) {
+            setTeamRoster([]);
+            setRosterTeamName('');
+            setRosterCategoryName('');
+            setMembersStats({});
+            return;
+        }
+        setTeamRoster(buildRoster(selectedTeam.rawTeam, selectedTeam.category));
+        setRosterTeamName(selectedTeam.teamName);
+        setRosterCategoryName(selectedTeam.category);
+    }, [selectedTeamId, userProfileData]);
+    useEffect(() => {
+        if (!selectedTeamId) return;
+        setIsLoadingEvents(true);
+        if (window.__eventsLoadingTimeout) clearTimeout(window.__eventsLoadingTimeout);
+        window.__eventsLoadingTimeout = setTimeout(() => {
+            setIsLoadingEvents(false);
+            window.__eventsLoadingTimeout = null;
+        }, 5000);
+        return () => {
+            if (window.__eventsLoadingTimeout) {
+                clearTimeout(window.__eventsLoadingTimeout);
+                window.__eventsLoadingTimeout = null;
+            }
+        };
+    }, [selectedTeamId]);
+    useEffect(() => {
+        const handleHashChange = () => {
+            const {
+                teamName,
+                categoryName
+            } = parseUrlHash();
+            if (!teamName) return;
+            const found = myTeams.find(
+                (t) => t.teamName === teamName && (!categoryName || t.category === categoryName)
+            );
+            if (found) setSelectedKey(found.id);
+        };
+        window.addEventListener('hashchange', handleHashChange);
+        return () => window.removeEventListener('hashchange', handleHashChange);
+    }, [myTeams]);
+    useEffect(() => {
+        let timer;
+        const unsubscribe = subscribe((notification) => {
+            setUiNotification(notification);
+            clearTimeout(timer);
+            timer = setTimeout(() => setUiNotification(null), 5000);
+        });
+        return () => {
+            unsubscribe();
+            clearTimeout(timer);
+        };
+    }, []);
+    useEffect(() => {
+        if (!teamRoster || teamRoster.length === 0 || !window.db) {
+            setMembersStats({});
+            return;
+        }
+        const currentTeamName = rosterTeamName || selectedTeamDetails?.teamName || '';
+        const currentCategoryName = rosterCategoryName || selectedTeamDetails?.category || '';
+        if (!currentTeamName || !currentCategoryName) {
+            setMembersStats({});
+            return;
+        }
+        let cancelled = false;
+        let eventsUnsubscribe = null;
+        let unsubscribeMatches = null;
+        let matchTeamMap = {};
+        let matchIds = new Set();
+        let isFirstLoad = true;
+        const emptyStat = (member) => ({
+            goals: 0,
+            convertedPenalties: 0,
+            missedPenalties: 0,
+            yellowCards: 0,
+            redCards: 0,
+            blueCards: 0,
+            exclusions: 0,
+            dbArrayName: member.dbArrayName,
+            dbIndex: member.originalIndex,
+            name: `${member.firstName} ${member.lastName}`.trim(),
+            jerseyNumber: member.jerseyNumber || '',
+            memberType: member.type
+        });
+        const buildEmptyStats = () => {
+            const stats = {};
+            teamRoster.forEach((member) => {
+                stats[`${member.type}_${member.originalIndex}`] = emptyStat(member);
+            });
+            return stats;
+        };
+        const calculateStatsFromEvents = (eventsSnapshot) => {
+            const stats = buildEmptyStats();
+            eventsSnapshot.forEach((d) => {
+                const eventData = d.data();
+                if (eventData.categoryName && eventData.categoryName !== currentCategoryName) return;
+                const matchInfo = matchTeamMap[eventData.matchId];
+                if (!matchInfo) return;
+                const isOurTeam =
+                    (eventData.team === 'home' && matchInfo.homeTeam === currentTeamName) ||
+                    (eventData.team === 'away' && matchInfo.awayTeam === currentTeamName);
+                if (!isOurTeam) return;
+                let foundKey = null;
+                for (const [memberKey, stat] of Object.entries(stats)) {
+                    if (stat.dbArrayName === eventData.memberTypeKey && stat.dbIndex === eventData.memberIndex) {
+                        foundKey = memberKey;
+                        break;
+                    }
+                }
+                if (!foundKey) return;
+                const stat = stats[foundKey];
+                switch (eventData.eventType) {
+                    case 'goal':
+                        stat.goals++;
+                        if (eventData.eventSubtype === 'converted_penalty') stat.convertedPenalties++;
+                        break;
+                    case 'penalty':
+                        stat.missedPenalties++;
+                        break;
+                    case 'card':
+                        if (eventData.eventSubtype === 'yellow') stat.yellowCards++;
+                        else if (eventData.eventSubtype === 'red') stat.redCards++;
+                        else if (eventData.eventSubtype === 'blue') stat.blueCards++;
+                        break;
+                    case 'exclusion':
+                        stat.exclusions++;
+                        break;
+                }
+            });
+            return stats;
+        };
+        const setupEventsListener = (matchIdsArray) => {
+            if (eventsUnsubscribe) {
+                try {
+                    eventsUnsubscribe();
+                } catch (e) {}
+                eventsUnsubscribe = null;
+            }
+            if (matchIdsArray.length === 0) {
+                setMembersStats(buildEmptyStats());
+                return;
+            }
+            const chunkSize = 10;
+            const chunks = [];
+            for (let i = 0; i < matchIdsArray.length; i += chunkSize) {
+                chunks.push(matchIdsArray.slice(i, i + chunkSize));
+            }
+            const statsPerChunk = new Array(chunks.length).fill(null);
+            const listeners = [];
+            const mergeAndPublish = () => {
+                if (cancelled) return;
+                if (statsPerChunk.some((s) => s === null)) return;
+                const merged = buildEmptyStats();
+                statsPerChunk.forEach((chunkStats) => {
+                    Object.entries(chunkStats).forEach(([key, s]) => {
+                        const m = merged[key];
+                        if (!m) return;
+                        m.goals += s.goals;
+                        m.convertedPenalties += s.convertedPenalties;
+                        m.missedPenalties += s.missedPenalties;
+                        m.yellowCards += s.yellowCards;
+                        m.redCards += s.redCards;
+                        m.blueCards += s.blueCards;
+                        m.exclusions += s.exclusions;
+                    });
+                });
+                setMembersStats(merged);
+            };
+            chunks.forEach((chunk, index) => {
+                const eventsQuery = query(collection(window.db, 'matchEvents'), where('matchId', 'in', chunk));
+                const listener = onSnapshot(eventsQuery, (eventsSnapshot) => {
+                    statsPerChunk[index] = calculateStatsFromEvents(eventsSnapshot);
+                    mergeAndPublish();
+                }, () => {
+                    statsPerChunk[index] = buildEmptyStats();
+                    mergeAndPublish();
+                });
+                listeners.push(listener);
+            });
+            eventsUnsubscribe = () => {
+                listeners.forEach((l) => {
+                    try {
+                        l();
+                    } catch (e) {}
+                });
+            };
+        };
+        const convertIdentifier = (identifier) => {
+            if (!identifier) return identifier;
+            if (window.teamManager && typeof window.teamManager.getTeamNameByDisplayIdSync === 'function') {
+                try {
+                    const converted = window.teamManager.getTeamNameByDisplayIdSync(identifier);
+                    if (converted && converted !== identifier) return converted;
+                } catch (err) {}
+            }
+            return identifier;
+        };
+        const mapMatchTeamName = async (matchTeamName) => {
+            if (!matchTeamName) return matchTeamName;
+            if (String(matchTeamName).includes(currentCategoryName)) {
+                if (window.matchTracker && typeof window.matchTracker.getTeamNameByDisplayId === 'function') {
+                    try {
+                        const mapped = await window.matchTracker.getTeamNameByDisplayId(matchTeamName);
+                        if (mapped) return mapped;
+                    } catch (err) {}
+                }
+            }
+            return matchTeamName;
+        };
+        const processMatches = async (matchesSnapshot) => {
+            const newMatchIds = new Set();
+            const newMatchTeamMap = {};
+            const rawMatches = [];
+            matchesSnapshot.forEach((d) => rawMatches.push({
+                id: d.id,
+                data: d.data()
+            }));
+            for (const {
+                    id: matchId,
+                    data: matchData
+                }
+                of rawMatches) {
+                let home = convertIdentifier(matchData.homeTeamIdentifier);
+                let away = convertIdentifier(matchData.awayTeamIdentifier);
+                home = await mapMatchTeamName(home);
+                away = await mapMatchTeamName(away);
+                newMatchTeamMap[matchId] = {
+                    homeTeam: home,
+                    awayTeam: away
+                };
+                if (home === currentTeamName || away === currentTeamName) {
+                    newMatchIds.add(matchId);
+                }
+            }
+            if (cancelled) return;
+            matchTeamMap = newMatchTeamMap;
+            const newArr = Array.from(newMatchIds);
+            const oldArr = Array.from(matchIds);
+            const changed = newArr.length !== oldArr.length || newArr.some((id) => !oldArr.includes(id));
+            if (changed || isFirstLoad) {
+                matchIds = newMatchIds;
+                isFirstLoad = false;
+                setupEventsListener(newArr);
+            }
+        };
+        unsubscribeMatches = onSnapshot(query(collection(window.db, 'matches')), (matchesSnapshot) => {
+            processMatches(matchesSnapshot).catch(() => {});
+        }, () => {});
+        return () => {
+            cancelled = true;
+            if (unsubscribeMatches) {
+                try {
+                    unsubscribeMatches();
+                } catch (e) {}
+            }
+            if (eventsUnsubscribe) {
+                try {
+                    eventsUnsubscribe();
+                } catch (e) {}
+            }
+        };
+    }, [teamRoster, rosterTeamName, rosterCategoryName]);
+    const handleTeamOccurrenceClick = (occ) => {
+        setTeamEventsFilter(null);
+        setSelectedKey(occ.id);
+        updateUrlHash(occ.teamName, occ.category);
+    };
+    const renderTeamRoster = () => {
+        if (!isRostersVisible) return null;
+        if (!selectedTeamDetails) return null;
+        const displayTeamName = rosterTeamName || selectedTeamDetails.teamName || '';
+        const displayCategoryName = rosterCategoryName || selectedTeamDetails.category || '';
+        if (!teamRoster || teamRoster.length === 0) {
+            return React.createElement(
+                'div', {
+                    className: 'mt-4 bg-white rounded-xl shadow-xl p-6'
+                },
+                React.createElement('h3', {
+                    className: 'text-lg font-semibold text-gray-700 mb-2'
+                }, `Súpiska tímu: ${displayTeamName}`),
+                React.createElement('p', {
+                    className: 'text-gray-500'
+                }, 'Tento tím momentálne nemá žiadnych hráčov v súpiske.')
+            );
+        }
+        const players = teamRoster.filter((m) => m.type === 'Hráč').sort((a, b) => {
+            const aNum = parseInt(a.jerseyNumber) || 999;
+            const bNum = parseInt(b.jerseyNumber) || 999;
+            return aNum - bNum;
+        });
+        const rtMembers = teamRoster.filter((m) => m.type !== 'Hráč');
+        const sortedRoster = [...players, ...rtMembers];
+        const getMemberStats = (member) => {
+            const stats = membersStats[`${member.type}_${member.originalIndex}`];
+            return stats || {
+                goals: 0,
+                convertedPenalties: 0,
+                missedPenalties: 0,
+                yellowCards: 0,
+                redCards: 0,
+                blueCards: 0,
+                exclusions: 0
+            };
+        };
+        const headerCell = (icon, label, width) =>
+            React.createElement(
+                'th', {
+                    className: 'px-2 py-2 text-center text-xs font-medium text-gray-500',
+                    style: {
+                        width
+                    }
+                },
+                React.createElement(
+                    'div', {
+                        className: 'flex flex-col items-center'
+                    },
+                    React.createElement('i', {
+                        className: `${icon} text-sm`
+                    }),
+                    React.createElement('span', {
+                        className: 'text-xs mt-0.5'
+                    }, label)
+                )
+            );
+        return React.createElement(
+            'div', {
+                className: 'mt-4 bg-white rounded-xl shadow-xl p-6 overflow-hidden'
+            },
+            React.createElement(
+                'div', {
+                    className: 'flex justify-between items-center mb-4'
+                },
+                React.createElement('h3', {
+                    className: 'text-lg font-semibold text-gray-700'
+                }, `Súpiska tímu: ${displayTeamName}`),
+                React.createElement('span', {
+                    className: 'text-sm text-gray-500'
+                }, `Kategória: ${displayCategoryName}`)
+            ),
+            React.createElement(
+                'div', {
+                    className: 'overflow-x-auto'
+                },
+                React.createElement(
+                    'table', {
+                        className: 'w-full border-collapse text-sm'
+                    },
+                    React.createElement(
+                        'thead', {
+                            className: 'bg-gray-100 sticky top-0'
+                        },
+                        React.createElement(
+                            'tr', {
+                                className: 'border-b border-gray-200'
+                            },
+                            React.createElement('th', {
+                                className: 'px-2 py-2 text-left text-xs font-medium text-gray-500',
+                                style: {
+                                    width: '30px'
+                                }
+                            }, ''),
+                            React.createElement('th', {
+                                className: 'px-2 py-2 text-left text-xs font-medium text-gray-500',
+                                style: {
+                                    width: '40px'
+                                }
+                            }, 'Č.'),
+                            React.createElement('th', {
+                                className: 'px-2 py-2 text-left text-xs font-medium text-gray-500'
+                            }, 'Meno a priezvisko'),
+                            headerCell('fa-solid fa-futbol text-green-600', 'Gól', '45px'),
+                            headerCell('fa-solid fa-futbol text-teal-500', '7m', '55px'),
+                            headerCell('fa-solid fa-square text-yellow-500', 'ŽK', '45px'),
+                            headerCell('fa-solid fa-square text-red-600', 'ČK', '45px'),
+                            headerCell('fa-solid fa-square text-blue-500', 'MK', '45px'),
+                            headerCell('fa-solid fa-clock text-orange-500', 'Vylúč.', '55px')
+                        )
+                    ),
+                    React.createElement(
+                        'tbody', {
+                            className: 'divide-y divide-gray-100'
+                        },
+                        sortedRoster.map((member, index) => {
+                            const fullName = `${member.firstName || ''} ${member.lastName || ''}`.trim() || 'Neznámy';
+                            const stats = getMemberStats(member);
+                            const totalPenalties = stats.convertedPenalties + stats.missedPenalties;
+                            const penaltiesDisplay = totalPenalties > 0 ? `${stats.convertedPenalties}/${totalPenalties}` : '';
+                            const memberIcon = member.type === 'Hráč' ?
+                                React.createElement('i', {
+                                    className: 'fa-solid fa-user text-gray-500 text-sm'
+                                }) :
+                                (member.type === 'Člen RT (muž)' ?
+                                    React.createElement('i', {
+                                        className: 'fa-solid fa-user-tie text-blue-500 text-sm'
+                                    }) :
+                                    (member.type === 'Člen RT (žena)' ?
+                                        React.createElement('i', {
+                                            className: 'fa-solid fa-user-tie text-red-500 text-sm'
+                                        }) :
+                                        React.createElement('i', {
+                                            className: 'fa-solid fa-user text-gray-400 text-sm'
+                                        })));
+                            const rowClass = index % 2 === 0 ? 'bg-white hover:bg-gray-50' : 'bg-gray-50 hover:bg-gray-100';
+                            return React.createElement(
+                                'tr', {
+                                    key: `${member.type}_${member.originalIndex}`,
+                                    className: `${rowClass} transition-colors cursor-default`
+                                },
+                                React.createElement('td', {
+                                    className: 'px-2 py-2 text-center'
+                                }, memberIcon),
+                                React.createElement('td', {
+                                    className: 'px-2 py-2 font-mono font-medium text-gray-700 text-center'
+                                }, member.jerseyNumber || ''),
+                                React.createElement('td', {
+                                    className: 'px-2 py-2 text-gray-800'
+                                }, fullName),
+                                React.createElement('td', {
+                                    className: 'px-2 py-2 text-center font-bold text-green-600'
+                                }, stats.goals > 0 ? stats.goals : ''),
+                                React.createElement('td', {
+                                    className: 'px-2 py-2 text-center font-medium text-teal-600'
+                                }, penaltiesDisplay),
+                                React.createElement('td', {
+                                    className: 'px-2 py-2 text-center font-bold text-yellow-600'
+                                }, stats.yellowCards > 0 ? stats.yellowCards : ''),
+                                React.createElement('td', {
+                                    className: 'px-2 py-2 text-center font-bold text-red-600'
+                                }, stats.redCards > 0 ? stats.redCards : ''),
+                                React.createElement('td', {
+                                    className: 'px-2 py-2 text-center font-bold text-blue-600'
+                                }, stats.blueCards > 0 ? stats.blueCards : ''),
+                                React.createElement('td', {
+                                    className: 'px-2 py-2 text-center font-bold text-orange-600'
+                                }, stats.exclusions > 0 ? stats.exclusions : '')
+                            );
+                        })
+                    )
+                )
+            ),
+            React.createElement(
+                'div', {
+                    className: 'mt-4 pt-3 border-t border-gray-200 text-xs text-gray-400'
+                },
+                `Počet členov: ${teamRoster.length}`
+            )
+        );
+    };
+    const renderTeamDetails = () => {
+        if (!selectedTeamDetails) return null;
+        const categoryId = Object.keys(categoryIdToNameMap).find(
+            (id) => categoryIdToNameMap[id] === selectedTeamDetails.category
+        ) || null;
+        const anyEventsPageVisible = isCateringVisible || isMatchesVisible || showTransportPage;
+        const filterButton = (label, value) =>
+            React.createElement(
+                'button', {
+                    onClick: () => setTeamEventsFilter((prev) => (prev === value ? null : value)),
+                    className: `px-5 py-2 rounded-lg transition-colors text-sm font-medium ${
+                        teamEventsFilter === value
+                            ? 'bg-blue-500 text-white hover:bg-blue-600'
+                            : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                    }`
+                },
+                label
+            );
+        return React.createElement(
+            'div', {
+                className: 'w-full'
+            },
+            React.createElement(
+                'div', {
+                    className: 'bg-white rounded-xl shadow-xl p-6'
+                },
+                React.createElement('h3', {
+                    className: 'text-lg font-semibold text-gray-700 mb-4'
+                }, 'Tím v kategóriách:'),
+                React.createElement(
+                    'div', {
+                        className: 'flex flex-wrap gap-3 mt-2'
+                    },
+                    myTeams.map((occ) =>
+                        React.createElement(
+                            'button', {
+                                key: occ.id,
+                                className: `px-4 py-2 rounded-lg transition-colors text-sm font-medium ${
+                                    occ.id === selectedTeamId
+                                        ? 'bg-blue-500 text-white hover:bg-blue-600'
+                                        : 'bg-gray-300 text-gray-700 hover:bg-gray-400'
+                                }`,
+                                onClick: () => handleTeamOccurrenceClick(occ)
+                            },
+                            `${occ.category} | ${occ.teamName}`
+                        )
+                    )
+                ),
+                React.createElement(
+                    'div', {
+                        className: 'mt-6 pt-4 border-t border-gray-200 text-sm text-gray-500'
+                    },
+                    `Celkový počet tímov: ${myTeams.length}`
+                )
+            ),
+            anyEventsPageVisible ?
+            React.createElement(
+                'div', {
+                    className: 'bg-white rounded-xl shadow-xl p-4 mt-4'
+                },
+                React.createElement(
+                    'div', {
+                        className: 'flex flex-wrap gap-3'
+                    },
+                    isMatchesVisible ? filterButton('Zápasy', 'matches') : null,
+                    isCateringVisible ? filterButton('Stravovanie', 'catering') : null,
+                    showTransportPage ? filterButton('Doprava', 'transports') : null
+                ),
+                React.createElement(
+                    'div', {
+                        className: 'mt-3 text-xs text-gray-500'
+                    },
+                    teamEventsFilter === 'matches' ? 'Zobrazené: iba zápasy' :
+                    teamEventsFilter === 'catering' ? 'Zobrazené: iba stravovanie' :
+                    teamEventsFilter === 'transports' ? 'Zobrazené: iba doprava' :
+                    'Zobrazené: všetky udalosti (chronologicky)'
+                )
+            ) :
+            null,
+            anyEventsPageVisible ?
+            React.createElement(TeamEventsList, {
+                key: `${selectedTeamDetails.teamName}|${selectedTeamDetails.category}|${matchesRefreshKey}`,
+                teamName: selectedTeamDetails.teamName,
+                categoryName: selectedTeamDetails.category,
+                categoryId: categoryId,
+                filter: teamEventsFilter,
+                refreshKey: matchesRefreshKey,
+                isMatchesVisible: isMatchesVisible,
+                isCateringVisible: isCateringVisible,
+                isLoadingEvents: isLoadingEvents,
+                setIsLoadingEvents: setIsLoadingEvents
+            }) :
+            null,
+            renderTeamRoster()
+        );
+    };
+    const renderMainContent = () => {
+        if (!userProfileData) {
+            return React.createElement(
+                'div', {
+                    className: 'text-center text-gray-500 py-16'
+                },
+                React.createElement('div', {
+                    className: 'animate-spin rounded-full h-10 w-10 border-b-2 border-blue-500 mx-auto'
+                }),
+                React.createElement('p', {
+                    className: 'text-sm mt-3'
+                }, 'Načítavam...')
+            );
+        }
+        if (myTeams.length === 0) {
+            return React.createElement(
+                'div', {
+                    className: 'bg-white rounded-xl shadow-xl p-6 text-center text-gray-500'
+                },
+                'Nemáte priradené žiadne tímy.'
+            );
+        }
+        return renderTeamDetails();
+    };
+    return React.createElement(
+        'div', {
+            className: 'flex flex-col w-full p-4 relative text-[87.5%]'
+        },
+        React.createElement(NotificationPortal, null),
+        React.createElement(
+            'div', {
+                className: 'mb-6'
+            },
+            React.createElement(
+                'h1', {
+                    className: 'text-3xl font-bold text-gray-800 text-center'
+                },
+                selectedTeamDetails ? `Tím: ${selectedTeamDetails.teamName}` : 'Moje tímy'
+            ),
+            React.createElement(
+                'p', {
+                    className: 'text-center text-gray-500 mt-1'
+                },
+                'Udalosti a súpiska vašich tímov'
+            )
+        ),
+        renderMainContent()
+    );
+};
+let isEmailSyncListenerSetup = false;
+const handleDataUpdateAndRender = (event) => {
+    const userProfileData = event?.detail || null;
+    const rootElement = document.getElementById('root');
+    if (!rootElement || typeof ReactDOM === 'undefined' || typeof React === 'undefined') {
+        return;
+    }
+    try {
+        renderApp(userProfileData);
+        if (window.auth && window.db && !isEmailSyncListenerSetup && userProfileData) {
+            onAuthStateChanged(window.auth, async (user) => {
+                if (user) {
+                    try {
+                        const userProfileRef = doc(window.db, 'users', user.uid);
+                        const docSnap = await getDoc(userProfileRef);
+                        if (docSnap.exists()) {
+                            const firestoreEmail = docSnap.data().email;
+                            if (user.email !== firestoreEmail) {
+                                await updateDoc(userProfileRef, {
+                                    email: user.email
+                                });
+                                const notificationsCollectionRef = collection(window.db, 'notifications');
+                                await addDoc(notificationsCollectionRef, {
+                                    userEmail: user.email,
+                                    changes: `zmena: e-mailovej adresy z '${firestoreEmail}' na '${user.email}'.`,
+                                    timestamp: new Date(),
+                                });
+                            }
+                        }
+                    } catch (error) {}
+                }
+            });
+            isEmailSyncListenerSetup = true;
+        }
+    } catch (error) {
+        rootElement.innerHTML = `
+            <div class="text-center py-16">
+                <p class="text-red-600 text-lg">Chyba pri načítaní aplikácie</p>
+                <p class="text-gray-500 text-sm">${error.message}</p>
+            </div>
+        `;
+    }
+};
+window.addEventListener('globalDataUpdated', handleDataUpdateAndRender);
+renderApp(window.globalUserProfileData || null);

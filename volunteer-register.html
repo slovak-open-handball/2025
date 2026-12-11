@@ -1,0 +1,58 @@
+<!-- volunteer-register.html -->
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SOH 2025 - Registrácia dobrovoľníka</title>
+    <link rel="icon" href="favicon.ico" type="image/x-icon">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding-top: 64px;
+            background-color: #f3f4f6;
+            min-height: 100vh;
+            box-sizing: border-box;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col">
+    <div id="header-placeholder"></div>
+    <main class="flex-grow flex items-center justify-center p-4">
+        <div class="bg-white p-8 rounded-lg shadow-lg w-full max-w-lg space-y-6">
+            <div id="root"></div>
+        </div>
+    </main>    
+    <div id="global-notification"></div>
+    <script src="clear-console.js"></script>
+    <script type="module" src="authentication.js"></script>
+    <script type="module" src="header.js"></script>
+    <script type="module" src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script type="module" src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script type="module" src="volunteer-register.js"></script>    
+    <script type="module">
+        document.body.onload = function() {
+            const renderApp = () => {
+                if (typeof React === 'undefined' || typeof ReactDOM === 'undefined') {
+                    document.getElementById('root').innerHTML = '<div style="color: red; text-align: center; padding: 20px;">Chyba pri načítaní aplikácie. Skúste to prosím znova.</div>';
+                    return;
+                }
+                if (typeof App === 'undefined') {
+                    document.getElementById('root').innerHTML = '<div style="color: red; text-align: center; padding: 20px;">Chyba pri načítaní komponentu aplikácie.</div>';
+                    return;
+                }
+                if (!window.isGlobalAuthReady) {
+                    setTimeout(renderApp, 100);
+                    return;
+                }
+                const root = ReactDOM.createRoot(document.getElementById('root'));
+                root.render(React.createElement(App, null));
+            };
+            renderApp();
+        };
+    </script>
+</body>
+</html>
