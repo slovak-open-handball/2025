@@ -1395,15 +1395,6 @@ const AddTeamsGroupApp = (props) => {
       backgroundColor: getLighterColor(categoryColor),
       color: "#000000",
     };
-    const currentGroup =
-      !isWithoutGroup && targetGroupId
-        ? allGroupsByCategoryId[targetCategoryId]?.find(
-            (g) => g.name === targetGroupId,
-          )
-        : null;
-    const groupInfoText = currentGroup
-      ? `${currentGroup.name} (${currentGroup.type})`
-      : "";
     const getCleanDisplayName = (team) => {
       if (team.isSuperstructureTeam) {
         if (showCategoryPrefix) {
@@ -1616,13 +1607,10 @@ const AddTeamsGroupApp = (props) => {
                 React.createElement(
                   "span",
                   {
-                    className: `flex-grow ${additionalClasses}`,
+                    className: `flex-grow ${textColor} ${additionalClasses}`,
                     title: title,
                   },
-                  groupInfoText
-                    ? React.createElement("div", { className: "text-xs" }, groupInfoText)
-                    : null,
-                  React.createElement("div", null, `${pos}. ${mappedDisplayName}`),
+                  `${pos}. ${mappedDisplayName}`,
                 ),
               ),
             ),
@@ -1680,10 +1668,7 @@ const AddTeamsGroupApp = (props) => {
                   className: `flex-grow ${additionalClasses}`,
                   title: title,
                 },
-                groupInfoText
-                  ? React.createElement("div", { className: "text-xs" }, groupInfoText)
-                  : null,
-                React.createElement("div", null, `${team.order}. ${mappedDisplayName} (vyššie ako aktuálne maximum)`),
+                `${team.order}. ${mappedDisplayName} (vyššie ako aktuálne maximum)`,
               ),
             ),
           ),
@@ -1834,6 +1819,18 @@ const AddTeamsGroupApp = (props) => {
                       React.createElement(
                         "div",
                         {
+                          className: "mb-1 rounded-lg px-2 py-1 text-center font-semibold text-sm",
+                          style: {
+                            backgroundColor: getCategoryDrawColor(categoryId),
+                            color: "#000000",
+                          },
+                        },
+                        `${group.name} (${group.type})`,
+                      ),
+
+                      React.createElement(
+                        "div",
+                        {
                           className: "mt-2 space-y-1 overflow-hidden",
                         },
                         renderTeamList(teamsInGroup, group.name, categoryId),
@@ -1901,6 +1898,18 @@ const AddTeamsGroupApp = (props) => {
                         className:
                           "flex flex-col rounded-xl shadow-xl p-6 bg-blue-100",
                       },
+                      React.createElement(
+                        "div",
+                        {
+                          className: "mb-1 rounded-lg px-2 py-1 text-center font-semibold text-sm",
+                          style: {
+                            backgroundColor: getCategoryDrawColor(categoryId),
+                            color: "#000000",
+                          },
+                        },
+                        `${group.name} (${group.type})`,
+                      ),
+
                       React.createElement(
                         "div",
                         {
@@ -2105,6 +2114,18 @@ const AddTeamsGroupApp = (props) => {
                       React.createElement(
                         "div",
                         {
+                          className: "mb-1 rounded-lg px-2 py-1 text-center font-semibold text-sm",
+                          style: {
+                            backgroundColor: getCategoryDrawColor(selectedCategoryId),
+                            color: "#000000",
+                          },
+                        },
+                        `${group.name} (${group.type})`,
+                      ),
+
+                      React.createElement(
+                        "div",
+                        {
                           className: "mt-2 space-y-1 overflow-hidden",
                         },
                         renderTeamList(
@@ -2178,6 +2199,18 @@ const AddTeamsGroupApp = (props) => {
                         className:
                           "flex flex-col rounded-xl shadow-xl p-6 bg-blue-100",
                       },
+                      React.createElement(
+                        "div",
+                        {
+                          className: "mb-1 rounded-lg px-2 py-1 text-center font-semibold text-sm",
+                          style: {
+                            backgroundColor: getCategoryDrawColor(selectedCategoryId),
+                            color: "#000000",
+                          },
+                        },
+                        `${group.name} (${group.type})`,
+                      ),
+
                       React.createElement(
                         "div",
                         {
