@@ -3830,7 +3830,7 @@ const AddTeamsGroupApp = (props) => {
                 "div",
                 {
                   className:
-                    "flex flex-wrap gap-6 pb-4 zoom-groups-container",
+                    "flex flex-wrap justify-center gap-6 pb-4 zoom-groups-container",
                   style: {
                     overflow: "visible",
                     width: "100%",
@@ -3912,7 +3912,7 @@ const AddTeamsGroupApp = (props) => {
                 "div",
                 {
                   className:
-                    "flex flex-wrap gap-6 pb-4 zoom-groups-container",
+                    "flex flex-wrap justify-center gap-6 pb-4 zoom-groups-container",
                   style: {
                     overflow: "visible",
                     width: "100%",
@@ -4123,7 +4123,7 @@ const AddTeamsGroupApp = (props) => {
               React.createElement(
                 "div",
                 {
-                  className: `flex mb-8 pb-4 zoom-groups-container ${!hasTeamsWithoutGroup ? "justify-center" : ""}`,
+                  className: `flex mb-8 pb-4 zoom-groups-container justify-center`,
                   style: {
                     flexWrap: "wrap",
                     gap: "1.5rem",
@@ -4207,7 +4207,7 @@ const AddTeamsGroupApp = (props) => {
               React.createElement(
                 "div",
                 {
-                  className: `flex pb-4 zoom-groups-container ${!hasTeamsWithoutGroup ? "justify-center" : ""}`,
+                  className: `flex pb-4 zoom-groups-container justify-center`,
                   style: {
                     flexWrap: "wrap",
                     gap: "1.5rem",
