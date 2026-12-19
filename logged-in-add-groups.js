@@ -1134,6 +1134,9 @@ const AddGroupsApp = ({ userProfileData }) => {
               key: category.id,
               className:
                 "w-1/5 bg-white rounded-lg shadow-md p-4 flex flex-col items-center text-center",
+              style: {
+                minWidth: "250px",
+              },
             },
             React.createElement(
               "h3",
