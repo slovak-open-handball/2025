@@ -1775,13 +1775,6 @@ const AddTeamsGroupApp = (props) => {
             key: index,
             className: `${!selectedCategoryId ? "" : "bg-white rounded-xl shadow-xl"} p-6 mb-6 w-full`,
           },
-          React.createElement(
-            "h3",
-            {
-              className: "text-3xl font-bold mb-6 text-center text-gray-800",
-            },
-            categoryName,
-          ),
           sortedBasicGroups.length > 0 &&
             React.createElement(
               "div",
@@ -1843,23 +1836,51 @@ const AddTeamsGroupApp = (props) => {
                           "flex flex-col rounded-xl shadow-xl p-6 bg-green-100",
                       },
                       React.createElement(
-                        "div",
+                        "table",
                         {
-                          className: "mb-1 rounded-lg px-2 py-1 text-center",
+                          className: "w-full mb-1 rounded-lg overflow-hidden",
                           style: {
                             backgroundColor: getCategoryDrawColor(categoryId),
                             color: "#000000",
                           },
                         },
                         React.createElement(
-                          "div",
-                          { className: "text-lg font-semibold" },
-                          group.name,
-                        ),
-                        React.createElement(
-                          "div",
-                          { className: "text-xs" },
-                          group.type,
+                          "tbody",
+                          null,
+                          React.createElement(
+                            "tr",
+                            null,
+                            React.createElement(
+                              "td",
+                              {
+                                rowSpan: 2,
+                                className: "px-1.5 py-1 text-center font-semibold",
+                                style: {
+                                  verticalAlign: "middle",
+                                  borderRight: "1px solid rgba(0,0,0,0.2)",
+                                },
+                              },
+                              categoryName,
+                            ),
+                            React.createElement(
+                              "td",
+                              {
+                                className: "px-1.5 pt-1 text-center text-lg font-semibold",
+                              },
+                              group.name,
+                            ),
+                          ),
+                          React.createElement(
+                            "tr",
+                            null,
+                            React.createElement(
+                              "td",
+                              {
+                                className: "px-1.5 pb-1 text-center text-xs",
+                              },
+                              group.type,
+                            ),
+                          ),
                         ),
                       ),
 
@@ -1934,23 +1955,51 @@ const AddTeamsGroupApp = (props) => {
                           "flex flex-col rounded-xl shadow-xl p-6 bg-blue-100",
                       },
                       React.createElement(
-                        "div",
+                        "table",
                         {
-                          className: "mb-1 rounded-lg px-2 py-1 text-center",
+                          className: "w-full mb-1 rounded-lg overflow-hidden",
                           style: {
                             backgroundColor: getCategoryDrawColor(categoryId),
                             color: "#000000",
                           },
                         },
                         React.createElement(
-                          "div",
-                          { className: "text-lg font-semibold" },
-                          group.name,
-                        ),
-                        React.createElement(
-                          "div",
-                          { className: "text-xs" },
-                          group.type,
+                          "tbody",
+                          null,
+                          React.createElement(
+                            "tr",
+                            null,
+                            React.createElement(
+                              "td",
+                              {
+                                rowSpan: 2,
+                                className: "px-1.5 py-1 text-center font-semibold",
+                                style: {
+                                  verticalAlign: "middle",
+                                  borderRight: "1px solid rgba(0,0,0,0.2)",
+                                },
+                              },
+                              categoryName,
+                            ),
+                            React.createElement(
+                              "td",
+                              {
+                                className: "px-1.5 pt-1 text-center text-lg font-semibold",
+                              },
+                              group.name,
+                            ),
+                          ),
+                          React.createElement(
+                            "tr",
+                            null,
+                            React.createElement(
+                              "td",
+                              {
+                                className: "px-1.5 pb-1 text-center text-xs",
+                              },
+                              group.type,
+                            ),
+                          ),
                         ),
                       ),
 
@@ -2168,23 +2217,51 @@ const AddTeamsGroupApp = (props) => {
                           "flex flex-col rounded-xl shadow-xl p-6 bg-green-100",
                       },
                       React.createElement(
-                        "div",
+                        "table",
                         {
-                          className: "mb-1 rounded-lg px-2 py-1 text-center",
+                          className: "w-full mb-1 rounded-lg overflow-hidden",
                           style: {
                             backgroundColor: getCategoryDrawColor(selectedCategoryId),
                             color: "#000000",
                           },
                         },
                         React.createElement(
-                          "div",
-                          { className: "text-lg font-semibold" },
-                          group.name,
-                        ),
-                        React.createElement(
-                          "div",
-                          { className: "text-xs" },
-                          group.type,
+                          "tbody",
+                          null,
+                          React.createElement(
+                            "tr",
+                            null,
+                            React.createElement(
+                              "td",
+                              {
+                                rowSpan: 2,
+                                className: "px-1.5 py-1 text-center font-semibold",
+                                style: {
+                                  verticalAlign: "middle",
+                                  borderRight: "1px solid rgba(0,0,0,0.2)",
+                                },
+                              },
+                              categoryName,
+                            ),
+                            React.createElement(
+                              "td",
+                              {
+                                className: "px-1.5 pt-1 text-center text-lg font-semibold",
+                              },
+                              group.name,
+                            ),
+                          ),
+                          React.createElement(
+                            "tr",
+                            null,
+                            React.createElement(
+                              "td",
+                              {
+                                className: "px-1.5 pb-1 text-center text-xs",
+                              },
+                              group.type,
+                            ),
+                          ),
                         ),
                       ),
 
@@ -2265,23 +2342,51 @@ const AddTeamsGroupApp = (props) => {
                           "flex flex-col rounded-xl shadow-xl p-6 bg-blue-100",
                       },
                       React.createElement(
-                        "div",
+                        "table",
                         {
-                          className: "mb-1 rounded-lg px-2 py-1 text-center",
+                          className: "w-full mb-1 rounded-lg overflow-hidden",
                           style: {
                             backgroundColor: getCategoryDrawColor(selectedCategoryId),
                             color: "#000000",
                           },
                         },
                         React.createElement(
-                          "div",
-                          { className: "text-lg font-semibold" },
-                          group.name,
-                        ),
-                        React.createElement(
-                          "div",
-                          { className: "text-xs" },
-                          group.type,
+                          "tbody",
+                          null,
+                          React.createElement(
+                            "tr",
+                            null,
+                            React.createElement(
+                              "td",
+                              {
+                                rowSpan: 2,
+                                className: "px-1.5 py-1 text-center font-semibold",
+                                style: {
+                                  verticalAlign: "middle",
+                                  borderRight: "1px solid rgba(0,0,0,0.2)",
+                                },
+                              },
+                              categoryName,
+                            ),
+                            React.createElement(
+                              "td",
+                              {
+                                className: "px-1.5 pt-1 text-center text-lg font-semibold",
+                              },
+                              group.name,
+                            ),
+                          ),
+                          React.createElement(
+                            "tr",
+                            null,
+                            React.createElement(
+                              "td",
+                              {
+                                className: "px-1.5 pb-1 text-center text-xs",
+                              },
+                              group.type,
+                            ),
+                          ),
                         ),
                       ),
 
