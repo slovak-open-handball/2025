@@ -548,6 +548,7 @@ const AddTeamsGroupApp = (props) => {
   const [allGroupsByCategoryId, setAllGroupsByCategoryId] = useState({});
   const [categoryIdToNameMap, setCategoryIdToNameMap] = useState({});
   const [selectedCategoryId, setSelectedCategoryId] = useState("");
+  const [categoryGroupTypeFilter, setCategoryGroupTypeFilter] = useState("all");
   const [selectedGroupName, setSelectedGroupName] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [teamToEdit, setTeamToEdit] = useState(null);
@@ -4029,12 +4030,14 @@ const AddTeamsGroupApp = (props) => {
     const superstructureGroups = groups.filter(
       (g) => g.type === "nadstavbová skupina",
     );
-    const sortedBasicGroups = [...basicGroups].sort((a, b) =>
-      a.name.localeCompare(b.name),
-    );
-    const sortedSuperstructureGroups = [...superstructureGroups].sort((a, b) =>
-      a.name.localeCompare(b.name),
-    );
+    const showBasicGroups = categoryGroupTypeFilter !== "superstructure";
+    const showSuperstructureGroups = categoryGroupTypeFilter !== "basic";
+    const sortedBasicGroups = showBasicGroups
+      ? [...basicGroups].sort((a, b) => a.name.localeCompare(b.name))
+      : [];
+    const sortedSuperstructureGroups = showSuperstructureGroups
+      ? [...superstructureGroups].sort((a, b) => a.name.localeCompare(b.name))
+      : [];
     const teamsWithoutGroupForCategory = selectedCategoryId
       ? allTeams
           .filter((t) => t.category === categoryName && !t.groupName)
@@ -4135,6 +4138,28 @@ const AddTeamsGroupApp = (props) => {
           {
             className: `flex-grow min-w-0 flex flex-col ${!hasTeamsWithoutGroup ? "items-center" : ""}`,
           },
+          React.createElement(
+            "div",
+            {
+              className: "flex justify-center gap-2 mb-4 flex-wrap w-full",
+            },
+            [
+              { value: "all", label: "Všetky skupiny" },
+              { value: "basic", label: "Iba základné" },
+              { value: "superstructure", label: "Iba nadstavbové" },
+            ].map((option) =>
+              React.createElement(
+                "button",
+                {
+                  key: option.value,
+                  type: "button",
+                  onClick: () => setCategoryGroupTypeFilter(option.value),
+                  className: `px-4 py-2 rounded-lg border text-sm font-medium transition-colors ${categoryGroupTypeFilter === option.value ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-100"}`,
+                },
+                option.label,
+              ),
+            ),
+          ),
           sortedBasicGroups.length > 0 &&
             React.createElement(
               React.Fragment,
@@ -4328,7 +4353,11 @@ const AddTeamsGroupApp = (props) => {
                 {
                   className: "text-center text-gray-500 py-8",
                 },
-                "Žiadne skupiny v tejto kategórii.",
+                categoryGroupTypeFilter === "basic"
+                  ? "V tejto kategórii nie sú základné skupiny."
+                  : categoryGroupTypeFilter === "superstructure"
+                    ? "V tejto kategórii nie sú nadstavbové skupiny."
+                    : "Žiadne skupiny v tejto kategórii.",
               ),
             ),
         ),
