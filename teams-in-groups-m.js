@@ -80,6 +80,20 @@ const AddTeamsGroupApp = (props) => {
   const [selectedCategoryId, setSelectedCategoryId] = useState("");
   const [categoryGroupTypeFilter, setCategoryGroupTypeFilter] = useState("all");
   const [selectedTeamName, setSelectedTeamName] = useState("");
+  const selectableTeamNames = allTeams
+    .filter((t) => t.teamName && !(t.category && t.teamName.includes(t.category)))
+    .map((t) => t.teamName);
+  const uniqueSelectableTeamNames = [...new Set(selectableTeamNames)];
+  const normalizeTeamName = (name) => {
+    const match = name.match(/^(.*\S)\s+.$/);
+    if (match && uniqueSelectableTeamNames.includes(match[1])) {
+      return match[1];
+    }
+    return name;
+  };
+  const teamSelectOptions = [
+    ...new Set(selectableTeamNames.map((name) => normalizeTeamName(name))),
+  ].sort((a, b) => a.localeCompare(b));
   const [selectedGroupName, setSelectedGroupName] = useState("");
   const [uiNotification, setUiNotification] = useState(null);
   const [teamToEdit, setTeamToEdit] = useState(null);
@@ -1613,7 +1627,7 @@ const AddTeamsGroupApp = (props) => {
                 React.createElement(
                   "span",
                   {
-                    className: `flex-grow ${textColor} ${additionalClasses} ${team.teamName === selectedTeamName ? "font-bold" : ""}`,
+                    className: `flex-grow ${textColor} ${additionalClasses} ${normalizeTeamName(team.teamName) === selectedTeamName ? "font-bold" : ""}`,
                     title: title,
                   },
                   `${pos}. ${mappedDisplayName}`,
@@ -1671,7 +1685,7 @@ const AddTeamsGroupApp = (props) => {
               React.createElement(
                 "span",
                 {
-                  className: `flex-grow ${additionalClasses} ${team.teamName === selectedTeamName ? "font-bold" : ""}`,
+                  className: `flex-grow ${additionalClasses} ${normalizeTeamName(team.teamName) === selectedTeamName ? "font-bold" : ""}`,
                   title: title,
                 },
                 `${team.order}. ${mappedDisplayName} (vyššie ako aktuálne maximum)`,
@@ -1720,7 +1734,7 @@ const AddTeamsGroupApp = (props) => {
               (t) =>
                 t.category === categoryName &&
                 t.groupName === g.name &&
-                t.teamName === selectedTeamName,
+                normalizeTeamName(t.teamName) === selectedTeamName,
             ),
         );
         const teamsInThisCategory = allTeams.filter(
@@ -1982,7 +1996,7 @@ const AddTeamsGroupApp = (props) => {
           (t) =>
             t.category === categoryName &&
             t.groupName === g.name &&
-            t.teamName === selectedTeamName,
+            normalizeTeamName(t.teamName) === selectedTeamName,
         ),
       );
     }
@@ -2510,15 +2524,9 @@ const AddTeamsGroupApp = (props) => {
           onChange: (e) => setSelectedTeamName(e.target.value),
         },
         React.createElement("option", { value: "" }, "Všetci tímy"),
-        [...allTeams]
-          .sort((a, b) => a.teamName.localeCompare(b.teamName))
-          .map((team, index) =>
-            React.createElement(
-              "option",
-              { key: index, value: team.teamName },
-              `${team.teamName} (${team.category})`,
-            ),
-          ),
+        teamSelectOptions.map((name, index) =>
+          React.createElement("option", { key: index, value: name }, name),
+        ),
       ),
     ),
     selectedCategoryId
