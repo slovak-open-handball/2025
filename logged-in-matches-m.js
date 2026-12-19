@@ -10601,7 +10601,7 @@ const AddMatchesApp = ({ userProfileData }) => {
                                               .padStart(2, "0");
                                             return `${hours}:${mins}`;
                                           };
-                                          const MIN_BLOCK_DURATION = 5;
+                                          const MIN_BLOCK_DURATION = 1;
                                           if (gapMinutes <= 0) return [];
                                           let blockIndex = 0;
                                           let totalBlocksDuration = 0;
@@ -10650,10 +10650,10 @@ const AddMatchesApp = ({ userProfileData }) => {
                                               blockDuration;
                                             remainingMinutes -= blockDuration;
                                             if (remainingMinutes > 0) {
-                                              const breakToSubtract = Math.min(
-                                                matchBreak,
-                                                remainingMinutes,
-                                              );
+                                              const breakToSubtract =
+                                                remainingMinutes > matchBreak
+                                                  ? matchBreak
+                                                  : 0;
                                               remainingMinutes -=
                                                 breakToSubtract;
                                               currentStartMinutes +=
