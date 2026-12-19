@@ -1843,7 +1843,7 @@ const AddTeamsGroupApp = (props) => {
                       "div",
                       {
                         className:
-                          "flex flex-col rounded-xl shadow-xl p-6 bg-green-100",
+                          "flex flex-col rounded-xl shadow-xl p-6 h-full bg-green-100",
                       },
                       React.createElement(
                         "table",
@@ -1963,7 +1963,7 @@ const AddTeamsGroupApp = (props) => {
                       "div",
                       {
                         className:
-                          "flex flex-col rounded-xl shadow-xl p-6 bg-blue-100",
+                          "flex flex-col rounded-xl shadow-xl p-6 h-full bg-blue-100",
                       },
                       React.createElement(
                         "table",
@@ -2234,7 +2234,7 @@ const AddTeamsGroupApp = (props) => {
                       "div",
                       {
                         className:
-                          "flex flex-col rounded-xl shadow-xl p-6 bg-green-100",
+                          "flex flex-col rounded-xl shadow-xl p-6 h-full bg-green-100",
                       },
                       React.createElement(
                         "table",
@@ -2360,7 +2360,7 @@ const AddTeamsGroupApp = (props) => {
                       "div",
                       {
                         className:
-                          "flex flex-col rounded-xl shadow-xl p-6 bg-blue-100",
+                          "flex flex-col rounded-xl shadow-xl p-6 h-full bg-blue-100",
                       },
                       React.createElement(
                         "table",
@@ -2511,7 +2511,7 @@ const AddTeamsGroupApp = (props) => {
                     max-width: 380px !important;
                 }
                 .zoom-group-box > div {
-                    flex: 0 0 auto !important;
+                    flex: 1 !important;
                     display: flex !important;
                     flex-direction: column !important;
                 }
