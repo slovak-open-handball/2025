@@ -27,6 +27,12 @@ faCSS.href =
 document.head.appendChild(faCSS);
 const DEFAULT_CENTER = [49.19534, 18.786106];
 const DEFAULT_ZOOM = 13;
+const breakAtMiddleSlash = (text) => {
+  const parts = String(text).split("/");
+  if (parts.length < 2) return text;
+  const leftCount = Math.ceil(parts.length / 2);
+  return `${parts.slice(0, leftCount).join("/")}/\n${parts.slice(leftCount).join("/")}`;
+};
 const typeIcons = {
   sportova_hala: {
     icon: "fa-futbol",
@@ -2918,7 +2924,7 @@ const MapApp = ({ userProfileData }) => {
                         "w-full py-3 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg transition",
                       style: { whiteSpace: "pre-line" },
                     },
-                    (() => {
+                    breakAtMiddleSlash((() => {
                       if (selectedPlace?.type === "ubytovanie") {
                         return isPlaceAssigned
                           ? "Upraviť názov/kapacitu/cenu/farbu/poznámku"
@@ -2938,7 +2944,7 @@ const MapApp = ({ userProfileData }) => {
                       } else {
                         return "Upraviť názov/typ/poznámku";
                       }
-                    })().replaceAll("/", "/\n"),
+                    })()),
                   ),
                   isEditingLocation
                     ? React.createElement(
