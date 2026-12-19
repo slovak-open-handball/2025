@@ -4608,7 +4608,7 @@ const AddTeamsGroupApp = (props) => {
         {
           className: "block text-center text-lg font-semibold mb-2",
         },
-        "Vyberte kategóriu:",
+        "Vyberte kategóriu",
       ),
       React.createElement(
         "select",
@@ -4645,7 +4645,7 @@ const AddTeamsGroupApp = (props) => {
         {
           className: "block text-center text-lg font-semibold mb-2",
         },
-        "Vyberte skupinu (voliteľné):",
+        "Vyberte skupinu",
       ),
       React.createElement(
         "select",
