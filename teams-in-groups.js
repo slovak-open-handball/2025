@@ -83,13 +83,9 @@ const AddTeamsGroupApp = (props) => {
   const selectableTeamNames = allTeams
     .filter((t) => t.teamName && !(t.category && t.teamName.includes(t.category)))
     .map((t) => t.teamName);
-  const uniqueSelectableTeamNames = [...new Set(selectableTeamNames)];
   const normalizeTeamName = (name) => {
     const match = name.match(/^(.*\S)\s+.$/);
-    if (match && uniqueSelectableTeamNames.includes(match[1])) {
-      return match[1];
-    }
-    return name;
+    return match ? match[1] : name;
   };
   const teamSelectOptions = [
     ...new Set(selectableTeamNames.map((name) => normalizeTeamName(name))),
