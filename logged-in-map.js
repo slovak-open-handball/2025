@@ -1434,6 +1434,7 @@ const MapApp = ({ userProfileData }) => {
           selectedPlace.lunchPrice != null ? selectedPlace.lunchPrice : null,
         dinnerPrice:
           selectedPlace.dinnerPrice != null ? selectedPlace.dinnerPrice : null,
+        hallRentalPrices: selectedPlace.hallRentalPrices || null,
         note: selectedPlace.note || null,
         headerColor: selectedPlace.headerColor || "#1e40af",
         headerTextColor: selectedPlace.headerTextColor || "#000000",
@@ -1540,18 +1541,43 @@ const MapApp = ({ userProfileData }) => {
         const newNote = updates.note ? `${updates.note}` : "–";
         changesList.push(`Zmena poznámky z '${oldNote}' na '${newNote}'`);
       }
-      if (original.headerColor !== updates.headerColor) {
+      if (
+        updates.headerColor !== undefined &&
+        original.headerColor !== updates.headerColor
+      ) {
         const oldColor = original.headerColor || "#1e40af";
         const newColor = updates.headerColor || "#1e40af";
         changesList.push(
           `Zmena farby pozadia z '${oldColor}' na '${newColor}'`,
         );
       }
-      if (original.headerTextColor !== updates.headerTextColor) {
+      if (
+        updates.headerTextColor !== undefined &&
+        original.headerTextColor !== updates.headerTextColor
+      ) {
         const oldColor = original.headerTextColor || "#000000";
         const newColor = updates.headerTextColor || "#000000";
         changesList.push(`Zmena farby textu z '${oldColor}' na '${newColor}'`);
       }
+      const originalHallPrices = original.hallRentalPrices || {};
+      const newHallPrices = updates.hallRentalPrices || {};
+      const hallPriceDates = new Set([
+        ...Object.keys(originalHallPrices),
+        ...Object.keys(newHallPrices),
+      ]);
+      hallPriceDates.forEach((date) => {
+        const oldPrice = originalHallPrices[date] ?? null;
+        const newPrice = newHallPrices[date] ?? null;
+        if (oldPrice !== newPrice) {
+          const oldPriceStr =
+            oldPrice != null ? `${formatPrice(oldPrice)}€` : "–";
+          const newPriceStr =
+            newPrice != null ? `${formatPrice(newPrice)}€` : "–";
+          changesList.push(
+            `Zmena ceny prenájmu haly (${formatDateForDisplay(date)}) z '${oldPriceStr}' na '${newPriceStr}'`,
+          );
+        }
+      });
       if (changesList.length > 1) {
         await createPlaceChangeNotification(
           "place_field_updated",
