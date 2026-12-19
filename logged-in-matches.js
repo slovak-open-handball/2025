@@ -6102,6 +6102,9 @@ const AddMatchesApp = ({ userProfileData }) => {
     isPinned ||
     (isFilterActive && !hasVisibleHalls) ||
     isFiltersPanelHovered;
+  const filtersPanelOffset = isFiltersPanelVisible
+    ? filtersPanelHeight + 20
+    : 0;
   useEffect(() => {
     const panel = filtersPanelRef.current;
     if (!panel) return;
@@ -9318,6 +9321,9 @@ const AddMatchesApp = ({ userProfileData }) => {
         React.createElement(
           "div",
           {
+            style: {
+              paddingTop: filtersPanelOffset,
+            },
             className: "flex flex-col lg:flex-row gap-6 mt-4 min-h-[700px]",
           },
           filteredUnassignedMatches.length > 0 &&
@@ -9804,12 +9810,6 @@ const AddMatchesApp = ({ userProfileData }) => {
             {
               className: "flex-1 flex flex-col",
             },
-            React.createElement("div", {
-              style: {
-                height: isFiltersPanelVisible ? filtersPanelHeight + 20 : 0,
-                flexShrink: 0,
-              },
-            }),
             React.createElement(
               "h3",
               {
