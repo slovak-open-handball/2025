@@ -2579,7 +2579,7 @@ const AddTeamsGroupApp = (props) => {
         React.createElement(
           "label",
           { className: "block text-center text-lg font-semibold mb-2" },
-          "Vyberte skupinu (voliteľné):",
+          "Vyberte skupinu:",
         ),
         React.createElement(
           "select",
@@ -2635,7 +2635,7 @@ const AddTeamsGroupApp = (props) => {
             value: selectedTeamName,
             onChange: (e) => setSelectedTeamName(e.target.value),
           },
-          React.createElement("option", { value: "" }, "Všetci tímy"),
+          React.createElement("option", { value: "" }, "Všetky tímy"),
           teamSelectOptions.map((name, index) =>
             React.createElement("option", { key: index, value: name }, name),
           ),
