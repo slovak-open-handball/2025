@@ -602,15 +602,7 @@ function initTeamHoverListeners() {
     removeAllHoverListeners();
     return;
   }
-  currentHoverElement = null;
-  if (pendingTooltipRequest) {
-    clearTimeout(pendingTooltipRequest);
-    pendingTooltipRequest = null;
-  }
-  const oldSpans = document.querySelectorAll("[data-hover-listener-added]");
-  oldSpans.forEach((span) => {
-    span.removeAttribute("data-hover-listener-added");
-  });
+  removeAllHoverListeners();
   const selectors = [
     "li span.font-medium",
     "li span.flex-grow",
