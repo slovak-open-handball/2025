@@ -196,7 +196,7 @@ function ConfirmationModal({
               "flex-1 bg-red-500 hover:bg-red-600 text-white py-2 px-3 rounded-lg text-sm transition-colors duration-200",
             disabled: loading,
           },
-          loading ? "Potvrdzujem..." : "Potvrdiť",
+          loading ? "Potvrdzujem..." : "Áno",
         ),
       ),
     ),
@@ -953,7 +953,7 @@ function NotificationsApp() {
     React.createElement(ConfirmationModal, {
       show: showDeleteAllForeverModal,
       message:
-        "Naozaj chcete NATRVALO vymazať VŠETKY upozornenia z databázy? Táto akcia je nezvratná a upozornenia zmiznú pre všetkých používateľov.",
+        "Naozaj chcete NATRVALO vymazať VŠETKY upozornenia z databázy? Táto akcia je nenávratná a upozornenia zmiznú pre všetkých používateľov.",
       onConfirm: confirmDeleteAllForever,
       onCancel: () => setShowDeleteAllForeverModal(false),
       loading: loading,
