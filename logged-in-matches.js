@@ -6094,6 +6094,31 @@ const AddMatchesApp = ({ userProfileData }) => {
   const [isPinned, setIsPinned] = useState(
     () => localStorage.getItem("filtersPanelPinned") === "true",
   );
+  const [leftMenuWidth, setLeftMenuWidth] = useState(0);
+  useEffect(() => {
+    const spacer = document.getElementById("left-menu-spacer");
+    if (!spacer) return;
+    const updateWidth = () => setLeftMenuWidth(spacer.offsetWidth);
+    updateWidth();
+    let observer;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(updateWidth);
+      observer.observe(spacer);
+    } else {
+      observer = new MutationObserver(updateWidth);
+      observer.observe(spacer, {
+        attributes: true,
+        attributeFilter: ["class", "style"],
+      });
+      spacer.addEventListener("transitionend", updateWidth);
+    }
+    window.addEventListener("resize", updateWidth);
+    return () => {
+      if (observer) observer.disconnect();
+      spacer.removeEventListener("transitionend", updateWidth);
+      window.removeEventListener("resize", updateWidth);
+    };
+  }, []);
   const MultiSelectDropdown = ({
     options,
     selectedValues,
@@ -8801,6 +8826,7 @@ const AddMatchesApp = ({ userProfileData }) => {
       {
         className: "fixed top-12 left-0 right-0 z-50 flex justify-center pt-2",
         style: {
+          left: leftMenuWidth,
           pointerEvents: "none",
         },
       },
