@@ -1,0 +1,24 @@
+{
+  "name": "github__slovak-open-handball__2025",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "build:css": "tailwindcss -i ./input.css -o ./tailwind.css --minify"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/slovak-open-handball/2025.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/slovak-open-handball/2025/issues"
+  },
+  "homepage": "https://github.com/slovak-open-handball/2025#readme",
+  "devDependencies": {
+    "tailwindcss": "^3.4.19"
+  }
+}

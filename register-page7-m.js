@@ -1,0 +1,998 @@
+import {
+  doc,
+  onSnapshot,
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+function EmailConfirmationModal({
+  show,
+  onClose,
+  onConfirm,
+  userEmail,
+  loading,
+}) {
+  if (!show) return null;
+  const getModalButtonClasses = (originalBgColorClass, disabledState) => {
+    const baseClasses = "py-0.5 px-2 rounded-lg transition-colors duration-200";
+    const colorMatch = originalBgColorClass.match(/bg-(.+)-(\d+)/);
+    if (originalBgColorClass === "bg-gray-300") {
+      if (disabledState) {
+        return `${baseClasses} bg-white border border-gray-300 text-black opacity-50 cursor-not-allowed hover:cursor-not-allowed`;
+      } else {
+        return `${baseClasses} bg-gray-300 hover:bg-gray-400 text-black`;
+      }
+    }
+    if (disabledState && colorMatch) {
+      const colorName = colorMatch[1];
+      const colorShade = colorMatch[2];
+      return `${baseClasses} bg-white border border-${colorName}-${colorShade} text-${colorName}-${colorShade} opacity-50 cursor-not-allowed hover:cursor-not-allowed`;
+    } else {
+      if (originalBgColorClass.includes("bg-gray-")) {
+        return `${baseClasses} ${originalBgColorClass} ${originalBgColorClass.replace("bg-", "hover:bg-")} text-gray-800`;
+      } else {
+        return `${baseClasses} ${originalBgColorClass} ${originalBgColorClass.replace("bg-", "hover:bg-")} text-white`;
+      }
+    }
+  };
+  return React.createElement(
+    "div",
+    {
+      className:
+        "fixed inset-0 bg-gray-600 bg-opacity-50 flex justify-center items-center z-50",
+    },
+    React.createElement(
+      "div",
+      {
+        className: "bg-white p-2 rounded-lg shadow-xl max-w-sm w-full",
+      },
+      React.createElement(
+        "h2",
+        {
+          className: "text-lg font-bold mb-4 text-center",
+        },
+        "Potvrdenie e-mailovej adresy",
+      ),
+      React.createElement(
+        "p",
+        {
+          className: "mb-4 text-center",
+        },
+        `Pre dokončenie registrácie potvrďte, že zadaná e-mailová adresa je správna:`,
+      ),
+      React.createElement(
+        "p",
+        {
+          className: "mb-2 text-center font-bold text-blue-700 break-words",
+        },
+        userEmail,
+      ),
+      React.createElement(
+        "p",
+        {
+          className: "mb-6 text-center text-gray-600 text-[10px]",
+        },
+        "Na túto zadanú e-mailovú adresu bude odoslané potvrdenie o zaregistrovaní vášho klubu na turnaj.",
+      ),
+      React.createElement(
+        "div",
+        {
+          className: "flex justify-center space-x-4",
+        },
+        React.createElement(
+          "button",
+          {
+            onClick: onClose,
+            className: getModalButtonClasses("bg-gray-300", loading),
+            disabled: loading,
+          },
+          "Späť na úpravu",
+        ),
+        React.createElement(
+          "button",
+          {
+            onClick: onConfirm,
+            className: getModalButtonClasses("bg-green-500", loading),
+            disabled: loading,
+          },
+          loading
+            ? React.createElement(
+                "div",
+                {
+                  className: "flex items-center justify-center",
+                },
+                React.createElement(
+                  "svg",
+                  {
+                    className: "animate-spin -ml-1 mr-3 h-5 w-5 text-blue-500",
+                    xmlns: "http://www.w3.org/2000/svg",
+                    fill: "none",
+                    viewBox: "0 0 24 24",
+                  },
+                  React.createElement("circle", {
+                    className: "opacity-25",
+                    cx: "12",
+                    cy: "12",
+                    r: "10",
+                    stroke: "currentColor",
+                    strokeWidth: "4",
+                  }),
+                  React.createElement("path", {
+                    className: "opacity-75",
+                    fill: "currentColor",
+                    d: "M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z",
+                  }),
+                ),
+                "Potvrdzujem...",
+              )
+            : "Potvrdiť registráciu",
+        ),
+      ),
+    ),
+  );
+}
+export function Page7Form({
+  formData,
+  handlePrev,
+  handleSubmit,
+  loading,
+  teamsDataFromPage4,
+  NotificationModal,
+  notificationMessage,
+  closeNotification,
+  notificationType,
+  selectedCountryDialCode,
+  globalNote,
+}) {
+  const [isConsentChecked, setIsConsentChecked] = React.useState(false);
+  const [isReglementChecked, setIsReglementChecked] = React.useState(false);
+  const [isRulesChecked, setIsRulesChecked] = React.useState(false);
+  const [isArrivalChecked, setIsArrivalChecked] = React.useState(false);
+  const [showEmailConfirmationModal, setShowEmailConfirmationModal] =
+    React.useState(false);
+  const [arrivalDateTime, setArrivalDateTime] = React.useState(null);
+  const [loadingArrivalDate, setLoadingArrivalDate] = React.useState(true);
+  const [tournamentRulesUrl, setTournamentRulesUrl] = React.useState("");
+  const [tournamentReglementUrl, setTournamentReglementUrl] =
+    React.useState("");
+  const [isFirebaseappChecked, setIsFirebaseappChecked] = React.useState(false);
+  React.useEffect(() => {
+    const checkDbAndLoad = () => {
+      if (!window.db) {
+        setTimeout(checkDbAndLoad, 100);
+        return;
+      }
+      const settingsDocRef = doc(window.db, "settings", "registration");
+      const unsubscribe = onSnapshot(
+        settingsDocRef,
+        (docSnapshot) => {
+          if (docSnapshot.exists()) {
+            const data = docSnapshot.data();
+            if (data.arrivalDate) {
+              if (data.arrivalDate.toDate) {
+                const date = data.arrivalDate.toDate();
+                setArrivalDateTime(date);
+              } else if (data.arrivalDate instanceof Date) {
+                setArrivalDateTime(data.arrivalDate);
+              } else {
+                const date = new Date(data.arrivalDate);
+                if (!isNaN(date.getTime())) {
+                  setArrivalDateTime(date);
+                } else {
+                  setArrivalDateTime(null);
+                }
+              }
+            } else {
+              setArrivalDateTime(null);
+            }
+          } else {
+            setArrivalDateTime(null);
+          }
+          setLoadingArrivalDate(false);
+        },
+        (error) => {
+          setArrivalDateTime(null);
+          setLoadingArrivalDate(false);
+        },
+      );
+      return unsubscribe;
+    };
+    const unsubscribePromise = checkDbAndLoad();
+    return () => {
+      if (unsubscribePromise && typeof unsubscribePromise === "function") {
+        unsubscribePromise();
+      }
+    };
+  }, []);
+  React.useEffect(() => {
+    const checkDbAndLoadUrls = () => {
+      if (!window.db) {
+        setTimeout(checkDbAndLoadUrls, 100);
+        return;
+      }
+      const urlLinksDocRef = doc(window.db, "settings", "urlLinks");
+      const unsubscribe = onSnapshot(
+        urlLinksDocRef,
+        (docSnapshot) => {
+          if (docSnapshot.exists()) {
+            const data = docSnapshot.data();
+            setTournamentRulesUrl(data.tournamentRulesUrl || "");
+            setTournamentReglementUrl(data.tournamentReglementUrl || "");
+          } else {
+            setTournamentRulesUrl("");
+            setTournamentReglementUrl("");
+          }
+        },
+        (error) => {
+          setTournamentRulesUrl("");
+          setTournamentReglementUrl("");
+        },
+      );
+      return unsubscribe;
+    };
+    const unsubscribePromise = checkDbAndLoadUrls();
+    return () => {
+      if (unsubscribePromise && typeof unsubscribePromise === "function") {
+        unsubscribePromise();
+      }
+    };
+  }, []);
+  const formatDate = (dateString) => {
+    if (!dateString) return "";
+    try {
+      const date = new Date(dateString);
+      if (isNaN(date.getTime())) {
+        return "";
+      }
+      return date.toLocaleDateString("sk-SK", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      });
+    } catch (e) {
+      return "";
+    }
+  };
+  const formatAddress = (address) => {
+    if (!address || Object.values(address).every((val) => !val)) {
+      return "";
+    }
+    const parts = [];
+    if (address.street) parts.push(address.street);
+    if (address.houseNumber) parts.push(address.houseNumber);
+    let firstLine = parts.join(" ");
+    const secondParts = [];
+    if (address.postalCode) secondParts.push(address.postalCode);
+    if (address.city) secondParts.push(address.city);
+    let secondLine = secondParts.join(" ");
+    let fullAddress = "";
+    if (firstLine && secondLine) {
+      fullAddress = `${firstLine}, ${secondLine}`;
+    } else if (firstLine) {
+      fullAddress = firstLine;
+    } else if (secondLine) {
+      fullAddress = secondLine;
+    }
+    if (address.country) {
+      if (fullAddress) {
+        fullAddress += `, ${address.country}`;
+      } else {
+        fullAddress = address.country;
+      }
+    }
+    return fullAddress;
+  };
+  const formatArrivalDateTime = () => {
+    if (loadingArrivalDate) {
+      return "načítavam dátum...";
+    }
+    if (!arrivalDateTime) {
+      return "dátum a čas príchodu";
+    }
+    if (
+      !(arrivalDateTime instanceof Date) ||
+      isNaN(arrivalDateTime.getTime())
+    ) {
+      return "dátum a čas príchodu";
+    }
+    const date = arrivalDateTime.toLocaleDateString("sk-SK", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+    const time = arrivalDateTime.toLocaleTimeString("sk-SK", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    return `${date} do ${time} hod.`;
+  };
+  const summaryField = (label, value) =>
+    React.createElement(
+      "div",
+      {
+        className: "mb-2",
+      },
+      React.createElement(
+        "div",
+        {
+          className: "text-left text-xs font-semibold text-gray-500",
+        },
+        label,
+      ),
+      React.createElement(
+        "div",
+        {
+          className: "text-right text-sm text-gray-800 break-words",
+        },
+        value === undefined || value === null || value === "" ? "-" : value,
+      ),
+    );
+  const formatTeamsData = (teams) => {
+    if (!teams || Object.keys(teams).length === 0) {
+      return React.createElement("p", null, "Žiadne tímy neboli pridané.");
+    }
+    return Object.keys(teams)
+      .filter((categoryName) => Array.isArray(teams[categoryName]))
+      .map((categoryName) => {
+        const teamsInCategory = teams[categoryName];
+        if (!teamsInCategory || teamsInCategory.length === 0) {
+          return React.createElement(
+            "div",
+            {
+              key: categoryName,
+              className: "mb-2",
+            },
+            React.createElement("strong", null, `Kategória: ${categoryName}`),
+            React.createElement(
+              "p",
+              {
+                className: "ml-4 text-gray-600",
+              },
+              "Žiadne tímy v tejto kategórie.",
+            ),
+          );
+        }
+        return React.createElement(
+          "div",
+          {
+            key: categoryName,
+            className: "mb-4 border-l-4 border-blue-200 pl-2",
+          },
+          React.createElement(
+            "strong",
+            {
+              className: "text-blue-700",
+            },
+            `Kategória: ${categoryName}`,
+          ),
+          teamsInCategory.map((team, index) => {
+            const tshirtsDetails =
+              team.tshirts && team.tshirts.length > 0
+                ? team.tshirts
+                    .filter((t) => t.size && t.quantity > 0)
+                    .map((t) => `${t.quantity}× ${t.size}`)
+                    .join(", ")
+                : "žiadne";
+            const totalTshirtQuantity =
+              team.tshirts && team.tshirts.length > 0
+                ? team.tshirts.reduce(
+                    (sum, t) => sum + (parseInt(t.quantity, 10) || 0),
+                    0,
+                  )
+                : 0;
+            const finalTshirtsDisplay =
+              tshirtsDetails === "žiadne"
+                ? "žiadne"
+                : React.createElement(
+                    React.Fragment,
+                    null,
+                    tshirtsDetails,
+                    ", ",
+                    React.createElement(
+                      "strong",
+                      null,
+                      `celkom: ${totalTshirtQuantity} ks`,
+                    ),
+                  );
+            const accommodationDetails =
+              team.accommodation?.type || "Bez ubytovania";
+            let arrivalDetails = team.arrival?.type || "Nezadaný";
+            if (
+              (team.arrival?.type === "verejná doprava - vlak" ||
+                team.arrival?.type === "verejná doprava - autobus") &&
+              team.arrival?.time
+            ) {
+              arrivalDetails += ` (čas príchodu: ${team.arrival.time} hod.)`;
+            } else if (
+              team.arrival?.type === "vlastná doprava" &&
+              (team.arrival?.drivers?.male > 0 ||
+                team.arrival?.drivers?.female > 0)
+            ) {
+              const driversInfo = [];
+              if (team.arrival.drivers.male > 0)
+                driversInfo.push(`${team.arrival.drivers.male} muž`);
+              if (team.arrival.drivers.female > 0)
+                driversInfo.push(`${team.arrival.drivers.female} žena`);
+              arrivalDetails += ` (šoféri: ${driversInfo.join(", ")})`;
+            }
+            let packageDetailsHtml = null;
+            if (team.packageId && team.packageDetails) {
+              const pkg = team.packageDetails;
+              let mealsHtml = null;
+              if (pkg.meals) {
+                const mealDates = Object.keys(pkg.meals)
+                  .filter((key) => key !== "participantCard")
+                  .sort();
+                const hasAnyMealSelected = mealDates.some((date) => {
+                  const day = pkg.meals[date];
+                  return (
+                    day?.breakfast === 1 ||
+                    day?.lunch === 1 ||
+                    day?.dinner === 1 ||
+                    day?.refreshment === 1
+                  );
+                });
+                mealsHtml = React.createElement(
+                  "div",
+                  {
+                    className: "ml-4 text-xs text-gray-600",
+                  },
+                  React.createElement("strong", null, "Stravovanie: "),
+                  hasAnyMealSelected
+                    ? mealDates
+                        .map((date) => {
+                          const dateObj = new Date(date + "T00:00:00");
+                          const displayDate = dateObj.toLocaleDateString(
+                            "sk-SK",
+                            {
+                              weekday: "short",
+                              day: "numeric",
+                              month: "numeric",
+                            },
+                          );
+                          const day = pkg.meals[date];
+                          const included = [];
+                          if (day?.breakfast === 1) included.push("raňajky");
+                          if (day?.lunch === 1) included.push("obed");
+                          if (day?.dinner === 1) included.push("večera");
+                          if (day?.refreshment === 1)
+                            included.push("občerstvenie");
+                          return included.length > 0
+                            ? React.createElement(
+                                "p",
+                                {
+                                  key: date,
+                                },
+                                `${displayDate}: ${included.join(", ")}`,
+                              )
+                            : null;
+                        })
+                        .filter(Boolean)
+                    : React.createElement("span", null, "bez stravy"),
+                );
+                if (pkg.meals.participantCard === 1) {
+                  mealsHtml = React.createElement(
+                    React.Fragment,
+                    null,
+                    mealsHtml,
+                    React.createElement(
+                      "p",
+                      {
+                        className: "font-bold text-gray-700 ml-4 mt-1",
+                      },
+                      "Zahŕňa účastnícku kartu.",
+                    ),
+                  );
+                }
+              }
+              packageDetailsHtml = React.createElement(
+                React.Fragment,
+                null,
+                summaryField(
+                  "Balíček",
+                  `${pkg.name || "-"} (${pkg.price || 0} € / osoba)`,
+                ),
+                mealsHtml,
+              );
+            } else {
+              packageDetailsHtml = summaryField("Balíček", "Nezadaný");
+            }
+            const allParticipants = [];
+            (team.playerDetails || []).forEach((player) => {
+              allParticipants.push({
+                type: "Hráč",
+                jerseyNumber: player.jerseyNumber || "",
+                jerseyNumber2: player.jerseyNumber2 || "",
+                firstName: player.firstName || "",
+                lastName: player.lastName || "",
+                dateOfBirth: formatDate(player.dateOfBirth),
+                registrationNumber:
+                  player.isRegistered && player.registrationNumber
+                    ? player.registrationNumber
+                    : "",
+                address: formatAddress(player.address),
+              });
+            });
+            (team.womenTeamMemberDetails || []).forEach((member) => {
+              allParticipants.push({
+                type: "Realizačný tím (žena)",
+                jerseyNumber: "",
+                jerseyNumber2: "",
+                firstName: member.firstName || "",
+                lastName: member.lastName || "",
+                dateOfBirth: formatDate(member.dateOfBirth),
+                registrationNumber: "",
+                address: formatAddress(member.address),
+              });
+            });
+            (team.menTeamMemberDetails || []).forEach((member) => {
+              allParticipants.push({
+                type: "Realizačný tím (muž)",
+                jerseyNumber: "",
+                jerseyNumber2: "",
+                firstName: member.firstName || "",
+                lastName: member.lastName || "",
+                dateOfBirth: formatDate(member.dateOfBirth),
+                registrationNumber: "",
+                address: formatAddress(member.address),
+              });
+            });
+            (team.driverDetailsMale || []).forEach((driver) => {
+              allParticipants.push({
+                type: "Šofér (muž)",
+                jerseyNumber: "",
+                jerseyNumber2: "",
+                firstName: driver.firstName || "",
+                lastName: driver.lastName || "",
+                dateOfBirth: formatDate(driver.dateOfBirth),
+                registrationNumber: "",
+                address: formatAddress(driver.address),
+              });
+            });
+            (team.driverDetailsFemale || []).forEach((driver) => {
+              allParticipants.push({
+                type: "Šofér (žena)",
+                jerseyNumber: "",
+                jerseyNumber2: "",
+                firstName: driver.firstName || "",
+                lastName: driver.lastName || "",
+                dateOfBirth: formatDate(driver.dateOfBirth),
+                registrationNumber: "",
+                address: formatAddress(driver.address),
+              });
+            });
+            return React.createElement(
+              "div",
+              {
+                key: index,
+                className: "mb-4 p-1.5 bg-gray-50 rounded-lg shadow-sm",
+              },
+              React.createElement(
+                "p",
+                {
+                  className: "text-sm font-semibold text-blue-800 mb-2",
+                },
+                `Tím ${index + 1}: ${team.teamName || "-"}`,
+              ),
+              team.jerseyColors &&
+                (team.jerseyColors.color1 || team.jerseyColors.color2) &&
+                React.createElement(
+                  React.Fragment,
+                  null,
+                  team.jerseyColors.color1 &&
+                    summaryField("Farba dresov 1", team.jerseyColors.color1),
+                  team.jerseyColors.color2 &&
+                    summaryField("Farba dresov 2", team.jerseyColors.color2),
+                ),
+              summaryField(
+                "Počty osôb",
+                `Hráči: ${team.players || 0}, Realizačný tím (ženy): ${team.womenTeamMembers || 0}, Realizačný tím (muži): ${team.menTeamMembers || 0}, Šoféri (ženy): ${team.arrival?.drivers?.female || 0}, Šoféri (muži): ${team.arrival?.drivers?.male || 0}`,
+              ),
+              summaryField("Tričká", finalTshirtsDisplay),
+              summaryField("Ubytovanie", accommodationDetails),
+              summaryField("Doprava", arrivalDetails),
+              packageDetailsHtml,
+              allParticipants.length > 0
+                ? React.createElement(
+                    "div",
+                    {
+                      className: "space-y-2",
+                    },
+                    allParticipants.map((participant, pIdx) =>
+                      React.createElement(
+                        "div",
+                        {
+                          key: pIdx,
+                          className:
+                            "p-1.5 border border-gray-200 rounded-lg bg-white",
+                        },
+                        summaryField("Osoba", participant.type),
+                        participant.type === "Hráč" &&
+                          summaryField(
+                            `Číslo dresu (${team.jerseyColors?.color1 || "farba 1"})`,
+                            participant.jerseyNumber,
+                          ),
+                        participant.type === "Hráč" &&
+                          summaryField(
+                            `Číslo dresu (${team.jerseyColors?.color2 || "farba 2"})`,
+                            participant.jerseyNumber2,
+                          ),
+                        summaryField("Meno", participant.firstName),
+                        summaryField("Priezvisko", participant.lastName),
+                        summaryField(
+                          "Dátum narodenia",
+                          participant.dateOfBirth,
+                        ),
+                        participant.type === "Hráč" &&
+                          summaryField(
+                            "Číslo registrácie",
+                            participant.registrationNumber,
+                          ),
+                        summaryField("Adresa bydliska", participant.address),
+                      ),
+                    ),
+                  )
+                : React.createElement(
+                    "p",
+                    {
+                      className: "text-xs text-gray-600",
+                    },
+                    "Žiadni účastníci zadaní pre tento tím.",
+                  ),
+            );
+          }),
+        );
+      });
+  };
+  const handleShowConfirmation = () => {
+    setShowEmailConfirmationModal(true);
+  };
+  const handleCloseConfirmation = () => {
+    setShowEmailConfirmationModal(false);
+  };
+  const handleConfirmSubmit = () => {
+    handleSubmit(teamsDataFromPage4, globalNote);
+    handleCloseConfirmation();
+  };
+  const areAllCheckboxesChecked =
+    isConsentChecked &&
+    isReglementChecked &&
+    isRulesChecked &&
+    isArrivalChecked &&
+    isFirebaseappChecked;
+  return React.createElement(
+    React.Fragment,
+    null,
+    React.createElement(NotificationModal, {
+      message: notificationMessage,
+      onClose: closeNotification,
+      type: notificationType,
+    }),
+    React.createElement(EmailConfirmationModal, {
+      show: showEmailConfirmationModal,
+      onClose: handleCloseConfirmation,
+      onConfirm: handleConfirmSubmit,
+      userEmail: formData.email,
+      loading: loading,
+    }),
+    React.createElement(
+      "h2",
+      {
+        className: "text-lg font-bold mb-6 text-center text-gray-800",
+      },
+      "Súhrn registrácie",
+    ),
+    React.createElement(
+      "div",
+      {
+        className: "space-y-3 text-xs text-gray-700",
+      },
+      React.createElement(
+        "div",
+        {
+          className: "p-1.5 border border-gray-200 rounded-lg bg-gray-50",
+        },
+        React.createElement(
+          "h3",
+          {
+            className: "text-base font-semibold mb-3 text-gray-800",
+          },
+          "Osobné údaje",
+        ),
+        summaryField(
+          "Meno a priezvisko kontaktnej osoby",
+          `${formData.firstName} ${formData.lastName}`,
+        ),
+        summaryField("E-mailová adresa kontaktnej osoby", formData.email),
+        summaryField(
+          "Telefónne číslo kontaktnej osoby",
+          formData.contactPhoneNumber
+            ? `${selectedCountryDialCode} ${formData.contactPhoneNumber}`
+            : "-",
+        ),
+      ),
+      React.createElement(
+        "div",
+        {
+          className: "p-1.5 border border-gray-200 rounded-lg bg-gray-50",
+        },
+        React.createElement(
+          "h3",
+          {
+            className: "text-base font-semibold mb-3 text-gray-800",
+          },
+          "Fakturačné údaje",
+        ),
+        summaryField("Oficiálny názov klubu", formData.billing?.clubName),
+        summaryField("IČO", formData.billing?.ico),
+        summaryField("DIČ", formData.billing?.dic),
+        summaryField("IČ DPH", formData.billing?.icDph),
+        summaryField(
+          "Fakturačná adresa",
+          formatAddress({
+            street: formData.street,
+            houseNumber: formData.houseNumber,
+            city: formData.city,
+            postalCode: formData.postalCode,
+            country: formData.country,
+          }),
+        ),
+      ),
+      React.createElement(
+        "div",
+        {
+          className: "p-1.5 border border-gray-200 rounded-lg bg-gray-50",
+        },
+        React.createElement(
+          "h3",
+          {
+            className: "text-base font-semibold mb-3 text-gray-800",
+          },
+          "Registrované tímy a ich detaily",
+        ),
+        formatTeamsData(teamsDataFromPage4),
+      ),
+      globalNote &&
+        globalNote.trim() !== "" &&
+        React.createElement(
+          "div",
+          {
+            className: "p-1.5 border border-gray-200 rounded-lg bg-gray-50",
+          },
+          React.createElement(
+            "h3",
+            {
+              className: "text-base font-semibold mb-3 text-gray-800",
+            },
+            "Poznámka",
+          ),
+          React.createElement(
+            "p",
+            {
+              className: "whitespace-pre-wrap",
+            },
+            globalNote,
+          ),
+        ),
+      React.createElement(
+        "div",
+        {
+          className: "p-1.5 border border-gray-200 rounded-lg bg-gray-50",
+        },
+        React.createElement(
+          "h3",
+          {
+            className: "text-base font-semibold mb-3 text-gray-800",
+          },
+          "Súhlasy",
+        ),
+        React.createElement(
+          "div",
+          {
+            className: "flex items-start mb-3",
+          },
+          React.createElement("input", {
+            type: "checkbox",
+            id: "consent-checkbox",
+            className:
+              "form-checkbox h-5 w-5 shrink-0 mt-0.5 text-blue-600 rounded-md focus:ring-blue-500",
+            checked: isConsentChecked,
+            onChange: (e) => setIsConsentChecked(e.target.checked),
+            disabled: loading,
+          }),
+          React.createElement(
+            "label",
+            {
+              htmlFor: "consent-checkbox",
+              className: "ml-2 block text-gray-900 text-xs",
+            },
+            "Súhlasím so spracovaním osobných údajov pre účely organizácie turnaja.",
+          ),
+        ),
+        React.createElement(
+          "div",
+          {
+            className: "flex items-start mb-3",
+          },
+          React.createElement("input", {
+            type: "checkbox",
+            id: "reglement-checkbox",
+            className:
+              "form-checkbox h-5 w-5 shrink-0 mt-0.5 text-blue-600 rounded-md focus:ring-blue-500",
+            checked: isReglementChecked,
+            onChange: (e) => setIsReglementChecked(e.target.checked),
+            disabled: loading,
+          }),
+          React.createElement(
+            "label",
+            {
+              htmlFor: "reglement-checkbox",
+              className: "ml-2 block text-gray-900 text-xs",
+            },
+            "Súhlasím s ",
+            tournamentReglementUrl
+              ? React.createElement(
+                  "a",
+                  {
+                    href: tournamentReglementUrl,
+                    target: "_blank",
+                    rel: "noopener noreferrer",
+                    className: "text-blue-600 underline hover:text-blue-800",
+                    onClick: (e) => e.stopPropagation(),
+                  },
+                  "reglementom turnaja",
+                )
+              : "reglementom turnaja",
+            ".",
+          ),
+        ),
+        React.createElement(
+          "div",
+          {
+            className: "flex items-start mb-3",
+          },
+          React.createElement("input", {
+            type: "checkbox",
+            id: "rules-checkbox",
+            className:
+              "form-checkbox h-5 w-5 shrink-0 mt-0.5 text-blue-600 rounded-md focus:ring-blue-500",
+            checked: isRulesChecked,
+            onChange: (e) => setIsRulesChecked(e.target.checked),
+            disabled: loading,
+          }),
+          React.createElement(
+            "label",
+            {
+              htmlFor: "rules-checkbox",
+              className: "ml-2 block text-gray-900 text-xs",
+            },
+            "Súhlasím s ",
+            tournamentRulesUrl
+              ? React.createElement(
+                  "a",
+                  {
+                    href: tournamentRulesUrl,
+                    target: "_blank",
+                    rel: "noopener noreferrer",
+                    className: "text-blue-600 underline hover:text-blue-800",
+                    onClick: (e) => e.stopPropagation(),
+                  },
+                  "pravidlami turnaja",
+                )
+              : "pravidlami turnaja",
+            ".",
+          ),
+        ),
+        React.createElement(
+          "div",
+          {
+            className: "flex items-start",
+          },
+          React.createElement("input", {
+            type: "checkbox",
+            id: "arrival-checkbox",
+            className:
+              "form-checkbox h-5 w-5 shrink-0 mt-0.5 text-blue-600 rounded-md focus:ring-blue-500",
+            checked: isArrivalChecked,
+            onChange: (e) => setIsArrivalChecked(e.target.checked),
+            disabled: loading,
+          }),
+          React.createElement(
+            "label",
+            {
+              htmlFor: "arrival-checkbox",
+              className: "ml-2 block text-gray-900 text-xs",
+            },
+            `Súhlasím s príchodom na turnaj dňa ${formatArrivalDateTime()}.`,
+          ),
+        ),
+        React.createElement(
+          "div",
+          {
+            className: "flex items-start mt-3",
+          },
+          React.createElement("input", {
+            type: "checkbox",
+            id: "firebaseapp-checkbox",
+            className:
+              "form-checkbox h-5 w-5 shrink-0 mt-0.5 text-blue-600 rounded-md focus:ring-blue-500",
+            checked: isFirebaseappChecked,
+            onChange: (e) => setIsFirebaseappChecked(e.target.checked),
+            disabled: loading,
+          }),
+          React.createElement(
+            "label",
+            {
+              htmlFor: "firebaseapp-checkbox",
+              className: "ml-2 block text-gray-900 text-xs",
+            },
+            "Súhlasím s registráciou do aplikácie Firebaseapp.com.",
+          ),
+        ),
+      ),
+      React.createElement(
+        "div",
+        {
+          className: "flex justify-between mt-6",
+        },
+        React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () =>
+              handlePrev({
+                currentFormData: formData,
+                currentTeamsDataFromPage4: teamsDataFromPage4,
+                currentGlobalNote: globalNote,
+              }),
+            className:
+              "bg-gray-500 hover:bg-gray-700 text-white font-bold w-32 h-8 text-xs rounded-lg focus:outline-none focus:shadow-outline transition-colors duration-200",
+            disabled: loading,
+          },
+          "Späť",
+        ),
+        React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: handleShowConfirmation,
+            className: `font-bold w-32 h-8 text-xs rounded-lg focus:outline-none focus:shadow-outline transition-colors duration-200 ${loading || !areAllCheckboxesChecked ? "bg-white text-blue-500 border border-blue-500 cursor-not-allowed" : "bg-green-500 hover:bg-green-700 text-white"}`,
+            disabled: loading || !areAllCheckboxesChecked,
+            style: {
+              cursor:
+                loading || !areAllCheckboxesChecked ? "not-allowed" : "pointer",
+            },
+          },
+          loading
+            ? React.createElement(
+                "div",
+                {
+                  className: "flex items-center justify-center",
+                },
+                React.createElement(
+                  "svg",
+                  {
+                    className: "animate-spin -ml-1 mr-3 h-5 w-5 text-blue-500",
+                    xmlns: "http://www.w3.org/2000/svg",
+                    fill: "none",
+                    viewBox: "0 0 24 24",
+                  },
+                  React.createElement("circle", {
+                    className: "opacity-25",
+                    cx: "12",
+                    cy: "12",
+                    r: "10",
+                    stroke: "currentColor",
+                    strokeWidth: "4",
+                  }),
+                  React.createElement("path", {
+                    className: "opacity-75",
+                    fill: "currentColor",
+                    d: "M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z",
+                  }),
+                ),
+                "Registrujem...",
+              )
+            : "Registrovať",
+        ),
+      ),
+    ),
+  );
+}
