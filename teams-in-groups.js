@@ -1795,7 +1795,7 @@ const AddTeamsGroupApp = (props) => {
                   className: "flex flex-wrap gap-6 pb-4 zoom-groups-container",
                   style: {
                     overflow: "visible",
-                    alignItems: "stretch",
+                    alignItems: "flex-start",
                     justifyContent: "center",
                   },
                 },
@@ -1815,8 +1815,6 @@ const AddTeamsGroupApp = (props) => {
                         width: "380px",
                         minWidth: "380px",
                         maxWidth: "380px",
-                        height: `${minHeight}px`,
-                        minHeight: `${minHeight}px`,
                       },
                     },
                     React.createElement(
@@ -1903,7 +1901,7 @@ const AddTeamsGroupApp = (props) => {
                   className: "flex flex-wrap gap-6 pb-4 zoom-groups-container",
                   style: {
                     overflow: "visible",
-                    alignItems: "stretch",
+                    alignItems: "flex-start",
                     justifyContent: "center",
                   },
                 },
@@ -1923,8 +1921,6 @@ const AddTeamsGroupApp = (props) => {
                         width: "380px",
                         minWidth: "380px",
                         maxWidth: "380px",
-                        height: `${minHeight}px`,
-                        minHeight: `${minHeight}px`,
                       },
                     },
                     React.createElement(
@@ -2152,7 +2148,7 @@ const AddTeamsGroupApp = (props) => {
                   className: "flex flex-wrap mb-8 pb-4 zoom-groups-container",
                   style: {
                     gap: "1.5rem",
-                    alignItems: "stretch",
+                    alignItems: "flex-start",
                     justifyContent: "center",
                   },
                 },
@@ -2173,8 +2169,6 @@ const AddTeamsGroupApp = (props) => {
                         width: boxWidth,
                         minWidth: boxWidth,
                         maxWidth: boxWidth,
-                        height: `${minHeight}px`,
-                        minHeight: `${minHeight}px`,
                         transition:
                           "width 0.3s ease, min-width 0.3s ease, max-width 0.3s ease, height 0.3s ease",
                       },
@@ -2267,7 +2261,7 @@ const AddTeamsGroupApp = (props) => {
                   className: "flex flex-wrap pb-4 zoom-groups-container",
                   style: {
                     gap: "1.5rem",
-                    alignItems: "stretch",
+                    alignItems: "flex-start",
                     justifyContent: "center",
                   },
                 },
@@ -2288,8 +2282,6 @@ const AddTeamsGroupApp = (props) => {
                         width: boxWidth,
                         minWidth: boxWidth,
                         maxWidth: boxWidth,
-                        height: `${minHeight}px`,
-                        minHeight: `${minHeight}px`,
                         transition:
                           "width 0.3s ease, min-width 0.3s ease, max-width 0.3s ease, height 0.3s ease",
                       },
@@ -2437,7 +2429,7 @@ const AddTeamsGroupApp = (props) => {
                     max-height: none !important;
                 }
                 .zoom-groups-container {
-                    align-items: stretch !important;
+                    align-items: flex-start !important;
                     justify-content: center !important;
                     width: 100% !important;
                 }
