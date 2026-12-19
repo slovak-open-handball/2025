@@ -2229,6 +2229,11 @@ const MapApp = ({ userProfileData }) => {
     );
     return type ? type.type : selectedAccommodationTypeFilter;
   };
+  const isNameAndTypeLocked =
+    (selectedPlace?.type === "ubytovanie" && isPlaceAssigned) ||
+    (selectedPlace?.type === "sportova_hala" && isSportHallAssigned) ||
+    (selectedPlace?.type === "stravovanie" && isCateringPlaceAssigned) ||
+    (selectedPlace?.type === "zastavka" && isStopAssigned);
   return React.createElement(
     "div",
     {
@@ -3375,8 +3380,8 @@ const MapApp = ({ userProfileData }) => {
                 type: "text",
                 value: editName,
                 onChange: (e) => setEditName(e.target.value),
-                disabled: selectedPlace?.type === "zastavka" && isStopAssigned,
-                className: `w-full px-3 sm:px-4 py-2 sm:py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition text-sm sm:text-base ${selectedPlace?.type === "zastavka" && isStopAssigned ? "bg-gray-100 opacity-70 cursor-not-allowed" : ""}`,
+                disabled: isNameAndTypeLocked,
+                className: `w-full px-3 sm:px-4 py-2 sm:py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition text-sm sm:text-base ${isNameAndTypeLocked ? "bg-gray-100 opacity-70 cursor-not-allowed" : ""}`,
               }),
             ),
             React.createElement(
@@ -3392,19 +3397,22 @@ const MapApp = ({ userProfileData }) => {
                 },
                 "Typ miesta",
               ),
-              React.createElement(
+              isNameAndTypeLocked &&
+                React.createElement("input", {
+                  type: "text",
+                  value: typeLabels[editType] || editType || "",
+                  disabled: true,
+                  className:
+                    "w-full px-3 sm:px-4 py-2 sm:py-3 rounded-lg border border-gray-300 bg-gray-100 opacity-70 cursor-not-allowed outline-none text-sm sm:text-base",
+                }),
+              !isNameAndTypeLocked &&
+                React.createElement(
                 "select",
                 {
                   value: editType,
                   onChange: (e) => setEditType(e.target.value),
-                  disabled:
-                    (selectedPlace?.type === "ubytovanie" && isPlaceAssigned) ||
-                    (selectedPlace?.type === "sportova_hala" &&
-                      isSportHallAssigned) ||
-                    (selectedPlace?.type === "stravovanie" &&
-                      isCateringPlaceAssigned) ||
-                    (selectedPlace?.type === "zastavka" && isStopAssigned),
-                  className: `w-full px-3 sm:px-4 py-2 sm:py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition bg-white text-sm sm:text-base ${(selectedPlace?.type === "ubytovanie" && isPlaceAssigned) || (selectedPlace?.type === "sportova_hala" && isSportHallAssigned) || (selectedPlace?.type === "stravovanie" && isCateringPlaceAssigned) || (selectedPlace?.type === "zastavka" && isStopAssigned) ? "cursor-not-allowed bg-gray-100 opacity-70" : ""}`,
+                  className:
+                    "w-full px-3 sm:px-4 py-2 sm:py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition bg-white text-sm sm:text-base",
                 },
                 React.createElement(
                   "option",
@@ -3986,7 +3994,7 @@ const MapApp = ({ userProfileData }) => {
                 value: editNote,
                 onChange: (e) => setEditNote(e.target.value),
                 placeholder: "text poznámky, informácia...",
-                rows: 3,
+                rows: 6,
                 className:
                   "w-full px-3 sm:px-4 py-2 sm:py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition resize-none text-sm sm:text-base",
               }),
