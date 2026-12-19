@@ -16,22 +16,6 @@ import {
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 const { useState, useEffect, useRef } = React;
 const SUPERSTRUCTURE_TEAMS_DOC_PATH = "settings/superstructureGroups";
-const getCategoryDrawColor = (categoryId) => {
-  if (!window.categoryDrawColors || !categoryId) return "#3B82F6";
-  const color = window.categoryDrawColors[categoryId];
-  if (color && color !== "#3B82F6") return color;
-  return "#3B82F6";
-};
-const getLighterColor = (color) => {
-  const hex = color.replace("#", "");
-  const r = parseInt(hex.substring(0, 2), 16);
-  const g = parseInt(hex.substring(2, 4), 16);
-  const b = parseInt(hex.substring(4, 6), 16);
-  const lighterR = Math.min(255, Math.floor(r + (255 - r) * 0.8));
-  const lighterG = Math.min(255, Math.floor(g + (255 - g) * 0.8));
-  const lighterB = Math.min(255, Math.floor(b + (255 - b) * 0.8));
-  return `#${lighterR.toString(16).padStart(2, "0")}${lighterG.toString(16).padStart(2, "0")}${lighterB.toString(16).padStart(2, "0")}`;
-};
 const listeners = new Set();
 const teamsNamesMatchExactly = (nameA, nameB) => {
   if (nameA == null || nameB == null) return nameA === nameB;
@@ -2865,7 +2849,6 @@ const AddTeamsGroupApp = (props) => {
       doc(window.db, "settings", "categories"),
       (docSnap) => {
         const categoryIdToName = {};
-        const categoryDrawColors = {};
         if (docSnap.exists()) {
           const categoryData = docSnap.data();
           Object.entries(categoryData).forEach(
@@ -2873,13 +2856,9 @@ const AddTeamsGroupApp = (props) => {
               if (categoryObject && categoryObject.name) {
                 categoryIdToName[categoryId] = categoryObject.name;
               }
-              if (categoryObject && categoryObject.drawColor) {
-                categoryDrawColors[categoryId] = categoryObject.drawColor;
-              }
             },
           );
         }
-        window.categoryDrawColors = categoryDrawColors;
         setCategoryIdToNameMap(categoryIdToName);
       },
     );
@@ -3883,10 +3862,6 @@ const AddTeamsGroupApp = (props) => {
                       {
                         className:
                           "flex flex-col rounded-xl shadow-xl p-6 h-full bg-green-100",
-                        style: {
-                          backgroundColor: getLighterColor(getCategoryDrawColor(categoryId)),
-                          color: getCategoryDrawColor(categoryId),
-                        },
                       },
                       React.createElement(
                         "h4",
@@ -3900,7 +3875,7 @@ const AddTeamsGroupApp = (props) => {
                         "p",
                         {
                           className:
-                            "text-center text-sm mb-4 whitespace-nowrap flex-shrink-0",
+                            "text-center text-sm text-gray-600 mb-4 whitespace-nowrap flex-shrink-0",
                         },
                         group.type,
                       ),
@@ -3969,10 +3944,6 @@ const AddTeamsGroupApp = (props) => {
                       {
                         className:
                           "flex flex-col rounded-xl shadow-xl p-6 h-full bg-blue-100",
-                        style: {
-                          backgroundColor: getLighterColor(getCategoryDrawColor(categoryId)),
-                          color: getCategoryDrawColor(categoryId),
-                        },
                       },
                       React.createElement(
                         "h4",
@@ -3986,7 +3957,7 @@ const AddTeamsGroupApp = (props) => {
                         "p",
                         {
                           className:
-                            "text-center text-sm mb-4 whitespace-nowrap flex-shrink-0",
+                            "text-center text-sm text-gray-600 mb-4 whitespace-nowrap flex-shrink-0",
                         },
                         group.type,
                       ),
@@ -4187,10 +4158,6 @@ const AddTeamsGroupApp = (props) => {
                       {
                         className:
                           "flex flex-col rounded-xl shadow-xl p-6 h-full bg-green-100",
-                        style: {
-                          backgroundColor: getLighterColor(getCategoryDrawColor(selectedCategoryId)),
-                          color: getCategoryDrawColor(selectedCategoryId),
-                        },
                       },
                       React.createElement(
                         "h3",
@@ -4204,7 +4171,7 @@ const AddTeamsGroupApp = (props) => {
                         "p",
                         {
                           className:
-                            "text-center text-sm mb-4 whitespace-nowrap flex-shrink-0",
+                            "text-center text-sm text-gray-600 mb-4 whitespace-nowrap flex-shrink-0",
                         },
                         group.type,
                       ),
@@ -4275,10 +4242,6 @@ const AddTeamsGroupApp = (props) => {
                       {
                         className:
                           "flex flex-col rounded-xl shadow-xl p-6 h-full bg-blue-100",
-                        style: {
-                          backgroundColor: getLighterColor(getCategoryDrawColor(selectedCategoryId)),
-                          color: getCategoryDrawColor(selectedCategoryId),
-                        },
                       },
                       React.createElement(
                         "h3",
@@ -4292,7 +4255,7 @@ const AddTeamsGroupApp = (props) => {
                         "p",
                         {
                           className:
-                            "text-center text-sm mb-4 whitespace-nowrap flex-shrink-0",
+                            "text-center text-sm text-gray-600 mb-4 whitespace-nowrap flex-shrink-0",
                         },
                         group.type,
                       ),
