@@ -22,16 +22,6 @@ const getCategoryDrawColor = (categoryId) => {
   if (color && color !== "#3B82F6") return color;
   return "#3B82F6";
 };
-const getLighterColor = (color) => {
-  const hex = color.replace("#", "");
-  const r = parseInt(hex.substring(0, 2), 16);
-  const g = parseInt(hex.substring(2, 4), 16);
-  const b = parseInt(hex.substring(4, 6), 16);
-  const lighterR = Math.min(255, Math.floor(r + (255 - r) * 0.8));
-  const lighterG = Math.min(255, Math.floor(g + (255 - g) * 0.8));
-  const lighterB = Math.min(255, Math.floor(b + (255 - b) * 0.8));
-  return `#${lighterR.toString(16).padStart(2, "0")}${lighterG.toString(16).padStart(2, "0")}${lighterB.toString(16).padStart(2, "0")}`;
-};
 const listeners = new Set();
 const NotificationPortal = () => {
   const [notification, setNotification] = React.useState(null);
@@ -1390,9 +1380,8 @@ const AddTeamsGroupApp = (props) => {
     targetCategoryId,
     isWithoutGroup = false,
   ) => {
-    const categoryColor = getCategoryDrawColor(targetCategoryId);
     const teamBoxStyle = {
-      backgroundColor: getLighterColor(categoryColor),
+      backgroundColor: "#ffffff",
       color: "#000000",
     };
     const getCleanDisplayName = (team) => {
@@ -1809,13 +1798,22 @@ const AddTeamsGroupApp = (props) => {
                       React.createElement(
                         "div",
                         {
-                          className: "mb-2 rounded-lg px-2 py-1 text-center font-semibold",
+                          className: "mb-2 rounded-lg px-2 py-1 text-center",
                           style: {
                             backgroundColor: getCategoryDrawColor(categoryId),
                             color: "#000000",
                           },
                         },
-                        `${group.name} (${group.type})`,
+                        React.createElement(
+                          "div",
+                          { className: "text-lg font-semibold" },
+                          group.name,
+                        ),
+                        React.createElement(
+                          "div",
+                          { className: "text-sm" },
+                          group.type,
+                        ),
                       ),
 
                       React.createElement(
@@ -1881,13 +1879,22 @@ const AddTeamsGroupApp = (props) => {
                       React.createElement(
                         "div",
                         {
-                          className: "mb-2 rounded-lg px-2 py-1 text-center font-semibold",
+                          className: "mb-2 rounded-lg px-2 py-1 text-center",
                           style: {
                             backgroundColor: getCategoryDrawColor(categoryId),
                             color: "#000000",
                           },
                         },
-                        `${group.name} (${group.type})`,
+                        React.createElement(
+                          "div",
+                          { className: "text-lg font-semibold" },
+                          group.name,
+                        ),
+                        React.createElement(
+                          "div",
+                          { className: "text-sm" },
+                          group.type,
+                        ),
                       ),
 
                       React.createElement(
@@ -2085,13 +2092,22 @@ const AddTeamsGroupApp = (props) => {
                       React.createElement(
                         "div",
                         {
-                          className: "mb-2 rounded-lg px-2 py-1 text-center font-semibold",
+                          className: "mb-2 rounded-lg px-2 py-1 text-center",
                           style: {
                             backgroundColor: getCategoryDrawColor(selectedCategoryId),
                             color: "#000000",
                           },
                         },
-                        `${group.name} (${group.type})`,
+                        React.createElement(
+                          "div",
+                          { className: "text-lg font-semibold" },
+                          group.name,
+                        ),
+                        React.createElement(
+                          "div",
+                          { className: "text-sm" },
+                          group.type,
+                        ),
                       ),
 
                       React.createElement(
@@ -2164,13 +2180,22 @@ const AddTeamsGroupApp = (props) => {
                       React.createElement(
                         "div",
                         {
-                          className: "mb-2 rounded-lg px-2 py-1 text-center font-semibold",
+                          className: "mb-2 rounded-lg px-2 py-1 text-center",
                           style: {
                             backgroundColor: getCategoryDrawColor(selectedCategoryId),
                             color: "#000000",
                           },
                         },
-                        `${group.name} (${group.type})`,
+                        React.createElement(
+                          "div",
+                          { className: "text-lg font-semibold" },
+                          group.name,
+                        ),
+                        React.createElement(
+                          "div",
+                          { className: "text-sm" },
+                          group.type,
+                        ),
                       ),
 
                       React.createElement(
