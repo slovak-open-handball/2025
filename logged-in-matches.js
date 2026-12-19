@@ -6096,15 +6096,8 @@ const AddMatchesApp = ({ userProfileData }) => {
   );
   const [leftMenuWidth, setLeftMenuWidth] = useState(0);
   const [filtersPanelHeight, setFiltersPanelHeight] = useState(0);
-  const [isFiltersPanelHovered, setIsFiltersPanelHovered] = useState(false);
   const filtersPanelRef = useRef(null);
-  const isFiltersPanelVisible =
-    isPinned ||
-    (isFilterActive && !hasVisibleHalls) ||
-    isFiltersPanelHovered;
-  const filtersPanelOffset = isFiltersPanelVisible
-    ? filtersPanelHeight
-    : 0;
+  const filtersPanelOffset = isPinned ? filtersPanelHeight : 0;
   useEffect(() => {
     const panel = filtersPanelRef.current;
     if (!panel) return;
@@ -8860,8 +8853,6 @@ const AddMatchesApp = ({ userProfileData }) => {
           style: {
             pointerEvents: "auto",
           },
-          onMouseEnter: () => setIsFiltersPanelHovered(true),
-          onMouseLeave: () => setIsFiltersPanelHovered(false),
         },
         React.createElement("div", {
           className: "w-full h-2 bg-transparent",

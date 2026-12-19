@@ -6154,7 +6154,23 @@ const AddMatchesApp = ({ userProfileData }) => {
     () => localStorage.getItem("filtersPanelPinned") === "true",
   );
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
+  const [filtersPanelHeight, setFiltersPanelHeight] = useState(0);
+  const filtersPanelRef = useRef(null);
+  const filtersPanelOffset = isPinned ? filtersPanelHeight : 0;
   const [alwaysShowActions, setAlwaysShowActions] = useState(false);
+  useEffect(() => {
+    const panel = filtersPanelRef.current;
+    if (!panel) return;
+    const updateHeight = () => setFiltersPanelHeight(panel.offsetHeight);
+    updateHeight();
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(updateHeight);
+      observer.observe(panel);
+      return () => observer.disconnect();
+    }
+    window.addEventListener("resize", updateHeight);
+    return () => window.removeEventListener("resize", updateHeight);
+  }, []);
   const MultiSelectDropdown = ({
     options,
     selectedValues,
@@ -8898,6 +8914,7 @@ const AddMatchesApp = ({ userProfileData }) => {
           React.createElement(
             "div",
             {
+              ref: filtersPanelRef,
               className:
                 "flex flex-col items-stretch gap-2 bg-white/95 backdrop-blur-sm p-3 rounded-xl shadow-lg border border-gray-200 w-full",
             },
@@ -9337,6 +9354,9 @@ const AddMatchesApp = ({ userProfileData }) => {
         React.createElement(
           "div",
           {
+            style: {
+              paddingTop: filtersPanelOffset,
+            },
             className: "flex flex-col lg:flex-row gap-6 min-h-[700px]",
           },
           filteredUnassignedMatches.length > 0 &&
