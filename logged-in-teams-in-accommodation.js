@@ -1,6 +1,4 @@
 import {
-  arrayRemove,
-  arrayUnion,
   doc,
   getDoc,
   getDocs,
@@ -242,17 +240,12 @@ const TeamsAccommApp = ({ userProfileData }) => {
     setIsUpdatingPublic(true);
     try {
       const accommodationDocRef = doc(window.db, "settings", "accommodation");
-      for (const accommodation of accommodationTypes) {
-        await updateDoc(accommodationDocRef, {
-          types: arrayRemove(accommodation),
-        });
-        await updateDoc(accommodationDocRef, {
-          types: arrayUnion({
-            ...accommodation,
-            isPublic: isPublic,
-          }),
-        });
-      }
+      await updateDoc(accommodationDocRef, {
+        types: accommodationTypes.map((accommodation) => ({
+          ...accommodation,
+          isPublic: isPublic,
+        })),
+      });
       setGlobalIsPublic(isPublic);
       window.showGlobalNotification(
         `Všetky ubytovne boli ${isPublic ? "zverejnené" : "skryté"}.`,
