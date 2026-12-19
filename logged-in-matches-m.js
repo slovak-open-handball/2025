@@ -10603,15 +10603,11 @@ const AddMatchesApp = ({ userProfileData }) => {
                                           };
                                           const MIN_BLOCK_DURATION = 1;
                                           if (gapMinutes <= 0) return [];
-                                          const blockSize =
-                                            gapMinutes % maxBlockDuration === 0
-                                              ? maxBlockDuration
-                                              : gapMinutes;
                                           let blockIndex = 0;
                                           let totalBlocksDuration = 0;
                                           while (remainingMinutes > 0) {
                                             let blockDuration = Math.min(
-                                              blockSize,
+                                              maxBlockDuration,
                                               remainingMinutes,
                                             );
                                             const isBlockLongEnough =
