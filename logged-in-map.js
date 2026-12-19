@@ -27,11 +27,11 @@ faCSS.href =
 document.head.appendChild(faCSS);
 const DEFAULT_CENTER = [49.19534, 18.786106];
 const DEFAULT_ZOOM = 13;
-const breakAtMiddleSlash = (text) => {
-  const parts = String(text).split("/");
+const breakAtMiddleComma = (text) => {
+  const parts = String(text).split(", ");
   if (parts.length < 2) return text;
   const leftCount = Math.ceil(parts.length / 2);
-  return `${parts.slice(0, leftCount).join("/")}/\n${parts.slice(leftCount).join("/")}`;
+  return `${parts.slice(0, leftCount).join(", ")},\n${parts.slice(leftCount).join(", ")}`;
 };
 const typeIcons = {
   sportova_hala: {
@@ -2924,25 +2924,25 @@ const MapApp = ({ userProfileData }) => {
                         "w-full py-3 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg transition",
                       style: { whiteSpace: "pre-line" },
                     },
-                    breakAtMiddleSlash((() => {
+                    breakAtMiddleComma((() => {
                       if (selectedPlace?.type === "ubytovanie") {
                         return isPlaceAssigned
-                          ? "Upraviť názov/kapacitu/cenu/farbu/poznámku"
-                          : "Upraviť názov/typ/kapacitu/cenu/farbu/poznámku";
+                          ? "Upraviť názov, kapacitu, cenu, farbu, poznámku"
+                          : "Upraviť názov, typ, kapacitu, cenu, farbu, poznámku";
                       } else if (selectedPlace?.type === "stravovanie") {
                         return isCateringPlaceAssigned
-                          ? "Upraviť názov/kapacitu/cenu/farbu/poznámku"
-                          : "Upraviť názov/typ/kapacitu/cenu/farbu/poznámku";
+                          ? "Upraviť názov, kapacitu, cenu, farbu, poznámku"
+                          : "Upraviť názov, typ, kapacitu, cenu, farbu, poznámku";
                       } else if (selectedPlace?.type === "sportova_hala") {
                         return isSportHallAssigned
                           ? "Upraviť názov, cenu, poznámku"
-                          : "Upraviť názov/typ/cenu/poznámku";
+                          : "Upraviť názov, typ, cenu, poznámku";
                       } else if (selectedPlace?.type === "zastavka") {
                         return isStopAssigned
                           ? "Upraviť poznámku"
-                          : "Upraviť názov/typ/poznámku";
+                          : "Upraviť názov, typ, poznámku";
                       } else {
-                        return "Upraviť názov/typ/poznámku";
+                        return "Upraviť názov, typ, poznámku";
                       }
                     })()),
                   ),
