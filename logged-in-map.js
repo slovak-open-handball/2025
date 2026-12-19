@@ -3335,14 +3335,13 @@ const MapApp = ({ userProfileData }) => {
           "div",
           {
             className:
-              "fixed inset-0 z-[2100] flex items-center justify-center bg-black/60 backdrop-blur-sm",
+              "fixed inset-0 z-[2100] flex items-center justify-center bg-black/60 backdrop-blur-sm overflow-y-auto",
           },
           React.createElement(
             "div",
             {
               className:
-                "bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6 transform transition-all duration-300 scale-100 relative flex flex-col",
-              style: { height: "90vh" },
+                "bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 my-auto p-6 transform transition-all duration-300 scale-100 relative flex flex-col",
             },
             React.createElement(
               "h3",
