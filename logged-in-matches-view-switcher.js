@@ -1,12 +1,16 @@
 (function () {
+  let shouldReloadForViewMode = false;
   function getInitialViewMode() {
     const urlParams = new URLSearchParams(window.location.search);
     const urlView = urlParams.get("view");
+    const savedMode = localStorage.getItem("preferredViewMode");
     if (urlView === "matches" || urlView === "spider") {
-      localStorage.setItem("preferredViewMode", urlView);
+      if (savedMode !== urlView) {
+        localStorage.setItem("preferredViewMode", urlView);
+        shouldReloadForViewMode = true;
+      }
       return urlView;
     }
-    const savedMode = localStorage.getItem("preferredViewMode");
     return savedMode === "spider" ? "spider" : "matches";
   }
   function getDeviceMode() {
@@ -14,6 +18,10 @@
     return t === "mobile" || t === "tablet" ? "mobile" : "desktop";
   }
   window.currentViewMode = getInitialViewMode();
+  if (shouldReloadForViewMode) {
+    window.location.reload();
+    return;
+  }
   function loadViewScript() {
     const scriptId = "view-mode-script";
     const oldScript = document.getElementById(scriptId);
@@ -45,6 +53,19 @@
     }
     document.body.appendChild(script);
   }
+  document.addEventListener(
+    "click",
+    (event) => {
+      const button = event.target.closest(
+        'button[title^="Prejsť do zobrazenia"]',
+      );
+      if (!button) return;
+      const mode = button.title.includes("pavúka") ? "spider" : "matches";
+      localStorage.setItem("preferredViewMode", mode);
+      window.currentViewMode = mode;
+    },
+    true,
+  );
   function initWhenReady() {
     if (window.deviceInfo) {
       loadViewScript();

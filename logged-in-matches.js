@@ -6095,6 +6095,26 @@ const AddMatchesApp = ({ userProfileData }) => {
     () => localStorage.getItem("filtersPanelPinned") === "true",
   );
   const [leftMenuWidth, setLeftMenuWidth] = useState(0);
+  const [filtersPanelHeight, setFiltersPanelHeight] = useState(0);
+  const [isFiltersPanelHovered, setIsFiltersPanelHovered] = useState(false);
+  const filtersPanelRef = useRef(null);
+  const isFiltersPanelVisible =
+    isPinned ||
+    (isFilterActive && !hasVisibleHalls) ||
+    isFiltersPanelHovered;
+  useEffect(() => {
+    const panel = filtersPanelRef.current;
+    if (!panel) return;
+    const updateHeight = () => setFiltersPanelHeight(panel.offsetHeight);
+    updateHeight();
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(updateHeight);
+      observer.observe(panel);
+      return () => observer.disconnect();
+    }
+    window.addEventListener("resize", updateHeight);
+    return () => window.removeEventListener("resize", updateHeight);
+  }, []);
   useEffect(() => {
     const spacer = document.getElementById("left-menu-spacer");
     if (!spacer) return;
@@ -8837,6 +8857,8 @@ const AddMatchesApp = ({ userProfileData }) => {
           style: {
             pointerEvents: "auto",
           },
+          onMouseEnter: () => setIsFiltersPanelHovered(true),
+          onMouseLeave: () => setIsFiltersPanelHovered(false),
         },
         React.createElement("div", {
           className: "w-full h-2 bg-transparent",
@@ -8853,6 +8875,7 @@ const AddMatchesApp = ({ userProfileData }) => {
           React.createElement(
             "div",
             {
+              ref: filtersPanelRef,
               className:
                 "flex flex-wrap items-center justify-center gap-2 bg-white/95 backdrop-blur-sm p-3 rounded-xl shadow-lg border border-gray-200",
             },
@@ -9781,6 +9804,12 @@ const AddMatchesApp = ({ userProfileData }) => {
             {
               className: "flex-1 flex flex-col",
             },
+            React.createElement("div", {
+              style: {
+                height: isFiltersPanelVisible ? filtersPanelHeight + 20 : 0,
+                flexShrink: 0,
+              },
+            }),
             React.createElement(
               "h3",
               {
