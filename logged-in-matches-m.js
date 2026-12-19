@@ -5168,7 +5168,7 @@ const AssignMatchModal = ({
               }
             },
             disabled: !canSave,
-            className: `px-4 py-2 text-white rounded-lg transition-colors border-2 ${canSave ? "bg-green-600 hover:bg-green-700 text-white border-green-600 cursor-pointer" : "bg-white text-green-600 border-green-600 cursor-not-allowed opacity-70"}`,
+            className: `px-4 py-2 rounded-lg transition-colors border-2 ${canSave ? "bg-green-600 hover:bg-green-700 text-white border-green-600 cursor-pointer" : "bg-white text-green-600 border-green-600 cursor-not-allowed opacity-70"}`,
           },
           match.hallId ? "Upraviť priradenie" : "Priradiť zápas",
         ),
