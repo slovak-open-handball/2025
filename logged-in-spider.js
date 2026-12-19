@@ -5148,6 +5148,42 @@ const SpiderApp = ({ userProfileData }) => {
   const [groupsData, setGroupsData] = useState({});
   const [hasCompletedMatch, setHasCompletedMatch] = useState(false);
   const isFilterActive = selectedCategory !== "";
+  const [isPinned, setIsPinned] = useState(
+    () => localStorage.getItem("spiderPanelPinned") === "true",
+  );
+  const [leftMenuWidth, setLeftMenuWidth] = useState(0);
+  useEffect(() => {
+    localStorage.setItem("spiderPanelPinned", isPinned);
+  }, [isPinned]);
+  useEffect(() => {
+    const leftMenuSpacer = document.getElementById("left-menu-spacer");
+    if (!leftMenuSpacer) {
+      return;
+    }
+    const updateLeftMenuWidth = () => {
+      const width =
+        leftMenuSpacer.style.display === "none"
+          ? 0
+          : leftMenuSpacer.offsetWidth;
+      setLeftMenuWidth(width);
+    };
+    updateLeftMenuWidth();
+    const resizeObserver = new ResizeObserver(updateLeftMenuWidth);
+    resizeObserver.observe(leftMenuSpacer);
+    const mutationObserver = new MutationObserver(updateLeftMenuWidth);
+    mutationObserver.observe(leftMenuSpacer, {
+      attributes: true,
+      attributeFilter: ["style", "class"],
+    });
+    leftMenuSpacer.addEventListener("transitionend", updateLeftMenuWidth);
+    window.addEventListener("resize", updateLeftMenuWidth);
+    return () => {
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+      leftMenuSpacer.removeEventListener("transitionend", updateLeftMenuWidth);
+      window.removeEventListener("resize", updateLeftMenuWidth);
+    };
+  }, []);
   const getHallNameById = (hallId) => {
     if (!hallId) return "";
     const hall = sportHalls.find((h) => h.id === hallId);
@@ -7416,7 +7452,7 @@ const SpiderApp = ({ userProfileData }) => {
     }
   };
   const shouldHidePanel = () => {
-    if (isSelectOpen) {
+    if (isPinned || isSelectOpen) {
       return false;
     }
     const hoveredElement = document.querySelector(":hover");
@@ -7496,6 +7532,7 @@ const SpiderApp = ({ userProfileData }) => {
         className:
           "fixed top-12 left-0 right-0 z-40 flex flex-col items-center pt-4",
         style: {
+          left: leftMenuWidth,
           pointerEvents: "none",
         },
       },
@@ -7510,7 +7547,7 @@ const SpiderApp = ({ userProfileData }) => {
         React.createElement(
           "div",
           {
-            className: `transition-opacity duration-300 ease-in-out opacity-0 group-hover:opacity-100 group-focus-within:opacity-100`,
+            className: `transition-opacity duration-300 ease-in-out ${isPinned ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`,
             style: {
               pointerEvents: "auto",
               transition: "opacity 300ms ease-in-out",
@@ -7545,6 +7582,18 @@ const SpiderApp = ({ userProfileData }) => {
               className:
                 "flex flex-wrap items-center justify-center gap-2 bg-white/95 backdrop-blur-sm p-3 rounded-xl shadow-lg border border-gray-200",
             },
+            React.createElement(
+              "button",
+              {
+                onClick: () => setIsPinned(!isPinned),
+                className: `px-2 py-1.5 rounded-lg transition-colors ${isPinned ? "bg-blue-500 text-white hover:bg-blue-600" : "bg-gray-200 text-gray-600 hover:bg-gray-300"}`,
+                title: isPinned ? "Pripnuté" : "Odopnuté",
+              },
+              React.createElement("i", {
+                className: "fa-solid fa-thumbtack transition-transform",
+                style: { transform: isPinned ? "rotate(-90deg)" : "none" },
+              }),
+            ),
             React.createElement(
               "div",
               {
