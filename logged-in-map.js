@@ -4801,11 +4801,20 @@ const createPlaceChangeNotification = async (
   placeData,
 ) => {
   if (!window.db || !changesArray?.length) return;
-  const currentUserEmail = window.globalUserProfileData?.email || null;
+  let currentUserEmail = null;
   const placeType = placeData?.type
     ? typeLabels[placeData.type] || placeData.type
     : "neznámy typ";
   try {
+    const auth = window.auth;
+    const currentUser = auth?.currentUser;
+    if (currentUser) {
+      const userPrivateRef = doc(window.db, "usersprivate", currentUser.uid);
+      const privateSnap = await getDoc(userPrivateRef);
+      if (privateSnap.exists()) {
+        currentUserEmail = privateSnap.data().email || null;
+      }
+    }
     await addDoc(collection(window.db, "notifications"), {
       userEmail: currentUserEmail || "",
       performedBy: currentUserEmail || null,
