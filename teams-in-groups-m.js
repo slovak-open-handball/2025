@@ -2448,84 +2448,96 @@ const AddTeamsGroupApp = (props) => {
     React.createElement(
       "div",
       {
-        className: "w-full max-w-xs mx-auto px-4 py-4",
+        className: "w-full px-4 py-4 flex flex-col md:flex-row gap-4",
       },
       React.createElement(
-        "label",
-        { className: "block text-center text-xl font-semibold mb-2" },
-        "Vyberte kategóriu:",
-      ),
-      React.createElement(
-        "select",
-        {
-          className:
-            "w-full px-4 py-2 rounded-lg border-2 border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors",
-          value: selectedCategoryId,
-          onChange: handleCategorySelect,
-        },
-        React.createElement("option", { value: "" }, "Všetky kategórie"),
-        sortedCategoryEntries.map(([id, name]) =>
-          React.createElement("option", { key: id, value: id }, name),
-        ),
-      ),
-      React.createElement(
-        "label",
-        { className: "block text-center text-xl font-semibold mb-2 mt-4" },
-        "Vyberte skupinu (voliteľné):",
-      ),
-      React.createElement(
-        "select",
-        {
-          className: `w-full px-4 py-2 rounded-lg border-2 border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors duration-200 ${!selectedCategoryId ? "opacity-50" : ""}`,
-          value:
-            selectedGroupName ||
-            (categoryGroupTypeFilter === "basic"
-              ? "__basic__"
-              : categoryGroupTypeFilter === "superstructure"
-                ? "__superstructure__"
-                : ""),
-          onChange: handleGroupSelect,
-          disabled: !selectedCategoryId,
-        },
+        "div",
+        { className: "flex-1 min-w-0" },
         React.createElement(
-          "option",
-          { value: "" },
-          "Zobraziť všetky skupiny",
+          "label",
+          { className: "block text-center text-lg font-semibold mb-2" },
+          "Vyberte kategóriu:",
         ),
         React.createElement(
-          "option",
-          { value: "__basic__" },
-          "Iba základné skupiny",
-        ),
-        React.createElement(
-          "option",
-          { value: "__superstructure__" },
-          "Iba nadstavbové skupiny",
-        ),
-        availableGroupsForSelect.map((group, index) =>
-          React.createElement(
-            "option",
-            { key: index, value: group.name },
-            `${group.name} (${group.type})`,
+          "select",
+          {
+            className:
+              "w-full px-4 py-2 rounded-lg border-2 border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors",
+            value: selectedCategoryId,
+            onChange: handleCategorySelect,
+          },
+          React.createElement("option", { value: "" }, "Všetky kategórie"),
+          sortedCategoryEntries.map(([id, name]) =>
+            React.createElement("option", { key: id, value: id }, name),
           ),
         ),
       ),
       React.createElement(
-        "label",
-        { className: "block text-center text-xl font-semibold mb-2 mt-4" },
-        "Vyberte tím:",
+        "div",
+        { className: "flex-1 min-w-0" },
+        React.createElement(
+          "label",
+          { className: "block text-center text-lg font-semibold mb-2" },
+          "Vyberte skupinu (voliteľné):",
+        ),
+        React.createElement(
+          "select",
+          {
+            className: `w-full px-4 py-2 rounded-lg border-2 border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors duration-200 ${!selectedCategoryId ? "opacity-50" : ""}`,
+            value:
+              selectedGroupName ||
+              (categoryGroupTypeFilter === "basic"
+                ? "__basic__"
+                : categoryGroupTypeFilter === "superstructure"
+                  ? "__superstructure__"
+                  : ""),
+            onChange: handleGroupSelect,
+            disabled: !selectedCategoryId,
+          },
+          React.createElement(
+            "option",
+            { value: "" },
+            "Zobraziť všetky skupiny",
+          ),
+          React.createElement(
+            "option",
+            { value: "__basic__" },
+            "Iba základné skupiny",
+          ),
+          React.createElement(
+            "option",
+            { value: "__superstructure__" },
+            "Iba nadstavbové skupiny",
+          ),
+          availableGroupsForSelect.map((group, index) =>
+            React.createElement(
+              "option",
+              { key: index, value: group.name },
+              `${group.name} (${group.type})`,
+            ),
+          ),
+        ),
       ),
       React.createElement(
-        "select",
-        {
-          className:
-            "w-full px-4 py-2 rounded-lg border-2 border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors",
-          value: selectedTeamName,
-          onChange: (e) => setSelectedTeamName(e.target.value),
-        },
-        React.createElement("option", { value: "" }, "Všetci tímy"),
-        teamSelectOptions.map((name, index) =>
-          React.createElement("option", { key: index, value: name }, name),
+        "div",
+        { className: "flex-1 min-w-0" },
+        React.createElement(
+          "label",
+          { className: "block text-center text-lg font-semibold mb-2" },
+          "Vyberte tím:",
+        ),
+        React.createElement(
+          "select",
+          {
+            className:
+              "w-full px-4 py-2 rounded-lg border-2 border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors",
+            value: selectedTeamName,
+            onChange: (e) => setSelectedTeamName(e.target.value),
+          },
+          React.createElement("option", { value: "" }, "Všetci tímy"),
+          teamSelectOptions.map((name, index) =>
+            React.createElement("option", { key: index, value: name }, name),
+          ),
         ),
       ),
     ),
