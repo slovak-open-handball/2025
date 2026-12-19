@@ -1769,7 +1769,7 @@ const AddTeamsGroupApp = (props) => {
         const teamHeight = 65;
         const baseCardHeight = 140;
         const categoryBoxHeight = Math.max(
-          baseCardHeight + Math.max(maxBasicTeams, maxSuperTeams) * teamHeight,
+          baseCardHeight + Math.max(0, Math.max(maxBasicTeams, maxSuperTeams) - 1) * teamHeight,
           300,
         );
         if (selectedTeamName && groups.length === 0) return null;
@@ -2103,7 +2103,7 @@ const AddTeamsGroupApp = (props) => {
     const teamHeight = 65;
     const baseCardHeight = 140;
     const categoryBoxHeight = Math.max(
-      baseCardHeight + Math.max(maxBasicTeams, maxSuperTeams) * teamHeight,
+      baseCardHeight + Math.max(0, Math.max(maxBasicTeams, maxSuperTeams) - 1) * teamHeight,
       300,
     );
     return React.createElement(
