@@ -3880,6 +3880,9 @@ const AddTeamsGroupApp = (props) => {
                     {
                       key: `basic-${groupIndex}`,
                       className: "zoom-group-box",
+                      "data-group-name": group.name,
+                      "data-group-type": group.type,
+                      "data-category-name": categoryName,
                       style: {
                         width: "380px",
                         minWidth: "380px",
@@ -3967,6 +3970,9 @@ const AddTeamsGroupApp = (props) => {
                     {
                       key: `super-${groupIndex}`,
                       className: "zoom-group-box",
+                      "data-group-name": group.name,
+                      "data-group-type": group.type,
+                      "data-category-name": categoryName,
                       style: {
                         width: "380px",
                         minWidth: "380px",
@@ -4171,7 +4177,7 @@ const AddTeamsGroupApp = (props) => {
                   style: {
                     flexWrap: "wrap",
                     gap: "1.5rem",
-                    alignItems: "stretch",
+                    alignItems: "flex-start",
                   },
                 },
                 sortedBasicGroups.map((group, groupIndex) => {
@@ -4187,6 +4193,9 @@ const AddTeamsGroupApp = (props) => {
                     {
                       key: `basic-${groupIndex}`,
                       className: "flex-shrink-0 zoom-group-box",
+                      "data-group-name": group.name,
+                      "data-group-type": group.type,
+                      "data-category-name": categoryName,
                       style: {
                         width: boxWidth,
                         minWidth: boxWidth,
@@ -4260,7 +4269,7 @@ const AddTeamsGroupApp = (props) => {
                   style: {
                     flexWrap: "wrap",
                     gap: "1.5rem",
-                    alignItems: "stretch",
+                    alignItems: "flex-start",
                   },
                 },
                 sortedSuperstructureGroups.map((group, groupIndex) => {
@@ -4276,6 +4285,9 @@ const AddTeamsGroupApp = (props) => {
                     {
                       key: `super-${groupIndex}`,
                       className: "flex-shrink-0 zoom-group-box",
+                      "data-group-name": group.name,
+                      "data-group-type": group.type,
+                      "data-category-name": categoryName,
                       style: {
                         width: boxWidth,
                         minWidth: boxWidth,
@@ -4417,7 +4429,7 @@ const AddTeamsGroupApp = (props) => {
                     max-height: none !important;
                 }
                 .zoom-groups-container {
-                    align-items: stretch !important;
+                    align-items: flex-start !important;
                     width: 100% !important;
                 }
                 .zoom-group-box {
@@ -4495,6 +4507,32 @@ const AddTeamsGroupApp = (props) => {
       window.dispatchEvent(event);
     }
   }, []);
+  React.useLayoutEffect(() => {
+    const boxes = document.querySelectorAll(
+      ".zoom-group-box[data-group-name]",
+    );
+    const groups = {};
+    boxes.forEach((box) => {
+      box.style.height = "";
+      box.style.minHeight = "";
+    });
+    boxes.forEach((box) => {
+      const category = box.getAttribute("data-category-name") || "";
+      const type = box.getAttribute("data-group-type") || "";
+      const key = `${category}|${type}`;
+      if (!groups[key]) groups[key] = { height: 0, boxes: [] };
+      groups[key].boxes.push(box);
+      groups[key].height = Math.max(groups[key].height, box.offsetHeight);
+    });
+    Object.keys(groups).forEach((key) => {
+      const { height, boxes: groupBoxes } = groups[key];
+      groupBoxes.forEach((box) => {
+        box.style.height = `${height}px`;
+        box.style.minHeight = `${height}px`;
+      });
+    });
+  });
+
   return React.createElement(
     "div",
     {
@@ -4555,12 +4593,20 @@ const AddTeamsGroupApp = (props) => {
     React.createElement(
       "div",
       {
-        className: "w-full max-w-xs mx-auto mb-8",
+        className: "w-full px-4 mb-8",
       },
+      React.createElement(
+        "div",
+        {
+          className: "flex flex-col md:flex-row gap-4 max-w-4xl mx-auto",
+        },
+        React.createElement(
+          "div",
+          { className: "flex-1 min-w-0" },
       React.createElement(
         "label",
         {
-          className: "block text-center text-xl font-semibold mb-2",
+          className: "block text-center text-lg font-semibold mb-2",
         },
         "Vyberte kategóriu:",
       ),
@@ -4590,10 +4636,14 @@ const AddTeamsGroupApp = (props) => {
           ),
         ),
       ),
+        ),
+        React.createElement(
+          "div",
+          { className: "flex-1 min-w-0" },
       React.createElement(
         "label",
         {
-          className: "block text-center text-xl font-semibold mb-2 mt-4",
+          className: "block text-center text-lg font-semibold mb-2",
         },
         "Vyberte skupinu (voliteľné):",
       ),
@@ -4642,10 +4692,12 @@ const AddTeamsGroupApp = (props) => {
           ),
         ),
       ),
+        ),
+      ),
       React.createElement(
         "div",
         {
-          className: "mt-4 flex items-center justify-center",
+          className: "mt-4 flex items-center w-full max-w-4xl mx-auto",
         },
         React.createElement(
           "label",
