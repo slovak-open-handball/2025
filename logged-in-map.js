@@ -3334,15 +3334,22 @@ const MapApp = ({ userProfileData }) => {
             "div",
             {
               className:
-                "bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6 transform transition-all duration-300 scale-100 relative",
+                "bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6 transform transition-all duration-300 scale-100 relative flex flex-col",
+              style: { height: "90vh" },
             },
             React.createElement(
               "h3",
               {
-                className: "text-xl font-bold mb-5 text-gray-800",
+                className:
+                  "text-xl font-bold mb-5 text-gray-800 flex-shrink-0",
               },
               "Upraviť údaje miesta",
             ),
+            React.createElement(
+              "div",
+              {
+                className: "flex-grow overflow-y-auto min-h-0",
+              },
             React.createElement(
               "div",
               {
@@ -3956,10 +3963,11 @@ const MapApp = ({ userProfileData }) => {
                   "w-full px-4 py-3 rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition resize-none",
               }),
             ),
+            ),
             React.createElement(
               "div",
               {
-                className: "flex justify-end gap-3 mt-6",
+                className: "flex justify-end gap-3 mt-6 flex-shrink-0",
               },
               React.createElement(
                 "button",
