@@ -1806,7 +1806,7 @@ const AddTeamsGroupApp = (props) => {
                         },
                         React.createElement(
                           "div",
-                          { className: "text-lg font-semibold" },
+                          { className: "text-xl font-semibold" },
                           group.name,
                         ),
                         React.createElement(
@@ -1887,7 +1887,7 @@ const AddTeamsGroupApp = (props) => {
                         },
                         React.createElement(
                           "div",
-                          { className: "text-lg font-semibold" },
+                          { className: "text-xl font-semibold" },
                           group.name,
                         ),
                         React.createElement(
@@ -2100,7 +2100,7 @@ const AddTeamsGroupApp = (props) => {
                         },
                         React.createElement(
                           "div",
-                          { className: "text-lg font-semibold" },
+                          { className: "text-xl font-semibold" },
                           group.name,
                         ),
                         React.createElement(
@@ -2188,7 +2188,7 @@ const AddTeamsGroupApp = (props) => {
                         },
                         React.createElement(
                           "div",
-                          { className: "text-lg font-semibold" },
+                          { className: "text-xl font-semibold" },
                           group.name,
                         ),
                         React.createElement(
