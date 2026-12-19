@@ -4131,23 +4131,18 @@ const AddTeamsGroupApp = (props) => {
         React.createElement(
           "div",
           {
-            className: "flex justify-center gap-2 mb-2 flex-wrap w-full",
+            className: "flex justify-center mb-2 w-full",
           },
-          [
-            { value: "all", label: "Všetky skupiny" },
-            { value: "basic", label: "Iba základné" },
-            { value: "superstructure", label: "Iba nadstavbové" },
-          ].map((option) =>
-            React.createElement(
-              "button",
-              {
-                key: option.value,
-                type: "button",
-                onClick: () => setCategoryGroupTypeFilter(option.value),
-                className: `px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${categoryGroupTypeFilter === option.value ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-100"}`,
-              },
-              option.label,
-            ),
+          React.createElement(
+            "select",
+            {
+              className: "w-full max-w-xs px-3 py-1.5 rounded-lg border-2 border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors text-sm",
+              value: categoryGroupTypeFilter,
+              onChange: (e) => setCategoryGroupTypeFilter(e.target.value),
+            },
+            React.createElement("option", { value: "all" }, "Všetky skupiny"),
+            React.createElement("option", { value: "basic" }, "Iba základné skupiny"),
+            React.createElement("option", { value: "superstructure" }, "Iba nadstavbové skupiny"),
           ),
         ),
         sortedBasicGroups.length > 0 &&
