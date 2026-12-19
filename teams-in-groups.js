@@ -1844,10 +1844,9 @@ const AddTeamsGroupApp = (props) => {
                               "td",
                               {
                                 rowSpan: 2,
-                                className: "px-2 py-1 text-center font-semibold",
+                                className: "px-2 py-1 text-center text-xl font-semibold",
                                 style: {
                                   verticalAlign: "middle",
-                                  borderRight: "1px solid rgba(0,0,0,0.2)",
                                 },
                               },
                               categoryName,
@@ -1953,10 +1952,9 @@ const AddTeamsGroupApp = (props) => {
                               "td",
                               {
                                 rowSpan: 2,
-                                className: "px-2 py-1 text-center font-semibold",
+                                className: "px-2 py-1 text-center text-xl font-semibold",
                                 style: {
                                   verticalAlign: "middle",
-                                  borderRight: "1px solid rgba(0,0,0,0.2)",
                                 },
                               },
                               categoryName,
@@ -2206,10 +2204,9 @@ const AddTeamsGroupApp = (props) => {
                               "td",
                               {
                                 rowSpan: 2,
-                                className: "px-2 py-1 text-center font-semibold",
+                                className: "px-2 py-1 text-center text-xl font-semibold",
                                 style: {
                                   verticalAlign: "middle",
-                                  borderRight: "1px solid rgba(0,0,0,0.2)",
                                 },
                               },
                               categoryName,
@@ -2322,10 +2319,9 @@ const AddTeamsGroupApp = (props) => {
                               "td",
                               {
                                 rowSpan: 2,
-                                className: "px-2 py-1 text-center font-semibold",
+                                className: "px-2 py-1 text-center text-xl font-semibold",
                                 style: {
                                   verticalAlign: "middle",
-                                  borderRight: "1px solid rgba(0,0,0,0.2)",
                                 },
                               },
                               categoryName,
