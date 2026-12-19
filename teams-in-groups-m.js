@@ -78,6 +78,8 @@ const AddTeamsGroupApp = (props) => {
   const [allGroupsByCategoryId, setAllGroupsByCategoryId] = useState({});
   const [categoryIdToNameMap, setCategoryIdToNameMap] = useState({});
   const [selectedCategoryId, setSelectedCategoryId] = useState("");
+  const [categoryGroupTypeFilter, setCategoryGroupTypeFilter] = useState("all");
+  const [selectedTeamName, setSelectedTeamName] = useState("");
   const [selectedGroupName, setSelectedGroupName] = useState("");
   const [uiNotification, setUiNotification] = useState(null);
   const [teamToEdit, setTeamToEdit] = useState(null);
@@ -1314,6 +1316,7 @@ const AddTeamsGroupApp = (props) => {
     setSelectedCategoryId(id);
     setSelectedGroupType("");
     setSelectedGroupName("");
+    setCategoryGroupTypeFilter("all");
     const name = categoryIdToNameMap[id];
     window.location.replace(
       name ? `#${encodeURIComponent(name.replace(/ /g, "-"))}` : "#",
@@ -1321,6 +1324,20 @@ const AddTeamsGroupApp = (props) => {
   };
   const handleGroupSelect = (e) => {
     const group = e.target.value;
+    if (group === "__basic__" || group === "__superstructure__") {
+      setSelectedGroupName("");
+      setCategoryGroupTypeFilter(
+        group === "__basic__" ? "basic" : "superstructure",
+      );
+      const filterCatName = categoryIdToNameMap[selectedCategoryId];
+      if (filterCatName) {
+        window.location.replace(
+          `#${encodeURIComponent(filterCatName.replace(/ /g, "-"))}`,
+        );
+      }
+      return;
+    }
+    setCategoryGroupTypeFilter("all");
     setSelectedGroupName(group);
     const catName = categoryIdToNameMap[selectedCategoryId];
     if (!catName) return;
@@ -1596,7 +1613,7 @@ const AddTeamsGroupApp = (props) => {
                 React.createElement(
                   "span",
                   {
-                    className: `flex-grow ${textColor} ${additionalClasses}`,
+                    className: `flex-grow ${textColor} ${additionalClasses} ${team.teamName === selectedTeamName ? "font-bold" : ""}`,
                     title: title,
                   },
                   `${pos}. ${mappedDisplayName}`,
@@ -1654,7 +1671,7 @@ const AddTeamsGroupApp = (props) => {
               React.createElement(
                 "span",
                 {
-                  className: `flex-grow ${additionalClasses}`,
+                  className: `flex-grow ${additionalClasses} ${team.teamName === selectedTeamName ? "font-bold" : ""}`,
                   title: title,
                 },
                 `${team.order}. ${mappedDisplayName} (vyššie ako aktuálne maximum)`,
@@ -1696,7 +1713,16 @@ const AddTeamsGroupApp = (props) => {
         className: "flex flex-col gap-8 w-full",
       },
       sortedCategoryEntries.map(([categoryId, categoryName], index) => {
-        const groups = allGroupsByCategoryId[categoryId] || [];
+        const groups = (allGroupsByCategoryId[categoryId] || []).filter(
+          (g) =>
+            !selectedTeamName ||
+            allTeams.some(
+              (t) =>
+                t.category === categoryName &&
+                t.groupName === g.name &&
+                t.teamName === selectedTeamName,
+            ),
+        );
         const teamsInThisCategory = allTeams.filter(
           (team) => team.category === categoryName,
         );
@@ -1732,6 +1758,7 @@ const AddTeamsGroupApp = (props) => {
         const maxSuperTeams = calculateMaxTeamCount(superstructureGroups);
         const teamHeight = 65;
         const baseCardHeight = 140;
+        if (selectedTeamName && groups.length === 0) return null;
         return React.createElement(
           "div",
           {
@@ -1949,16 +1976,28 @@ const AddTeamsGroupApp = (props) => {
     if (selectedGroupName) {
       groups = groups.filter((g) => g.name === selectedGroupName);
     }
+    if (selectedTeamName) {
+      groups = groups.filter((g) =>
+        allTeams.some(
+          (t) =>
+            t.category === categoryName &&
+            t.groupName === g.name &&
+            t.teamName === selectedTeamName,
+        ),
+      );
+    }
     const basicGroups = groups.filter((g) => g.type === "základná skupina");
     const superstructureGroups = groups.filter(
       (g) => g.type === "nadstavbová skupina",
     );
-    const sortedBasicGroups = [...basicGroups].sort((a, b) =>
-      a.name.localeCompare(b.name),
-    );
-    const sortedSuperstructureGroups = [...superstructureGroups].sort((a, b) =>
-      a.name.localeCompare(b.name),
-    );
+    const showBasicGroups = categoryGroupTypeFilter !== "superstructure";
+    const showSuperstructureGroups = categoryGroupTypeFilter !== "basic";
+    const sortedBasicGroups = showBasicGroups
+      ? [...basicGroups].sort((a, b) => a.name.localeCompare(b.name))
+      : [];
+    const sortedSuperstructureGroups = showSuperstructureGroups
+      ? [...superstructureGroups].sort((a, b) => a.name.localeCompare(b.name))
+      : [];
     const teamsWithoutGroupForCategory = selectedCategoryId
       ? allTeams
           .filter((t) => t.category === categoryName && !t.groupName)
@@ -2392,6 +2431,96 @@ const AddTeamsGroupApp = (props) => {
       className: "flex flex-col w-full relative text-[87.5%]",
     },
     React.createElement(NotificationPortal, null),
+    React.createElement(
+      "div",
+      {
+        className: "w-full max-w-xs mx-auto px-4 py-4",
+      },
+      React.createElement(
+        "label",
+        { className: "block text-center text-xl font-semibold mb-2" },
+        "Vyberte kategóriu:",
+      ),
+      React.createElement(
+        "select",
+        {
+          className:
+            "w-full px-4 py-2 rounded-lg border-2 border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors",
+          value: selectedCategoryId,
+          onChange: handleCategorySelect,
+        },
+        React.createElement("option", { value: "" }, "Všetky kategórie"),
+        sortedCategoryEntries.map(([id, name]) =>
+          React.createElement("option", { key: id, value: id }, name),
+        ),
+      ),
+      React.createElement(
+        "label",
+        { className: "block text-center text-xl font-semibold mb-2 mt-4" },
+        "Vyberte skupinu (voliteľné):",
+      ),
+      React.createElement(
+        "select",
+        {
+          className: `w-full px-4 py-2 rounded-lg border-2 border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors duration-200 ${!selectedCategoryId ? "opacity-50" : ""}`,
+          value:
+            selectedGroupName ||
+            (categoryGroupTypeFilter === "basic"
+              ? "__basic__"
+              : categoryGroupTypeFilter === "superstructure"
+                ? "__superstructure__"
+                : ""),
+          onChange: handleGroupSelect,
+          disabled: !selectedCategoryId,
+        },
+        React.createElement(
+          "option",
+          { value: "" },
+          "Zobraziť všetky skupiny",
+        ),
+        React.createElement(
+          "option",
+          { value: "__basic__" },
+          "Iba základné skupiny",
+        ),
+        React.createElement(
+          "option",
+          { value: "__superstructure__" },
+          "Iba nadstavbové skupiny",
+        ),
+        availableGroupsForSelect.map((group, index) =>
+          React.createElement(
+            "option",
+            { key: index, value: group.name },
+            `${group.name} (${group.type})`,
+          ),
+        ),
+      ),
+      React.createElement(
+        "label",
+        { className: "block text-center text-xl font-semibold mb-2 mt-4" },
+        "Vyberte tím:",
+      ),
+      React.createElement(
+        "select",
+        {
+          className:
+            "w-full px-4 py-2 rounded-lg border-2 border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors",
+          value: selectedTeamName,
+          onChange: (e) => setSelectedTeamName(e.target.value),
+        },
+        React.createElement("option", { value: "" }, "Všetci tímy"),
+        [...allTeams]
+          .sort((a, b) => a.teamName.localeCompare(b.teamName))
+          .map((team, index) =>
+            React.createElement(
+              "option",
+              { key: index, value: team.teamName },
+              `${team.teamName} (${team.category})`,
+            ),
+          ),
+      ),
+    ),
     selectedCategoryId
       ? renderSingleCategoryView()
       : React.createElement(
