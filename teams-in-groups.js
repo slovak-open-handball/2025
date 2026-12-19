@@ -1819,6 +1819,8 @@ const AddTeamsGroupApp = (props) => {
                     {
                       key: `basic-${groupIndex}`,
                       className: "zoom-group-box",
+                      "data-group-name": group.name,
+                      "data-group-type": group.type,
                       style: {
                         width: "380px",
                         minWidth: "380px",
@@ -1927,6 +1929,8 @@ const AddTeamsGroupApp = (props) => {
                     {
                       key: `super-${groupIndex}`,
                       className: "zoom-group-box",
+                      "data-group-name": group.name,
+                      "data-group-type": group.type,
                       style: {
                         width: "380px",
                         minWidth: "380px",
@@ -2185,6 +2189,8 @@ const AddTeamsGroupApp = (props) => {
                     {
                       key: `basic-${groupIndex}`,
                       className: "zoom-group-box",
+                      "data-group-name": group.name,
+                      "data-group-type": group.type,
                       style: {
                         width: boxWidth,
                         minWidth: boxWidth,
@@ -2300,6 +2306,8 @@ const AddTeamsGroupApp = (props) => {
                     {
                       key: `super-${groupIndex}`,
                       className: "zoom-group-box",
+                      "data-group-name": group.name,
+                      "data-group-type": group.type,
                       style: {
                         width: boxWidth,
                         minWidth: boxWidth,
@@ -2520,6 +2528,17 @@ const AddTeamsGroupApp = (props) => {
       window.dispatchEvent(event);
     }
   }, []);
+  useEffect(() => {
+    const boxes = document.querySelectorAll(".zoom-group-box");
+    boxes.forEach((box) => {
+      const name = box.getAttribute("data-group-name") || "neznáma skupina";
+      const type = box.getAttribute("data-group-type") || "";
+      console.log(
+        `Box skupiny ${name} (${type}): výška ${box.offsetHeight}px`,
+      );
+    });
+  });
+
   return React.createElement(
     "div",
     {
