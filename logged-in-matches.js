@@ -10509,11 +10509,10 @@ const AddMatchesApp = ({ userProfileData }) => {
                                           currentStartMinutes += blockDuration;
                                           remainingMinutes -= blockDuration;
                                           if (remainingMinutes > 0) {
-                                            const breakToSubtract =
-                                              remainingMinutes > matchBreak &&
-                                              remainingMinutes > maxBlockDuration
-                                                ? matchBreak
-                                                : 0;
+                                            const breakToSubtract = Math.min(
+                                              matchBreak,
+                                              remainingMinutes,
+                                            );
                                             remainingMinutes -= breakToSubtract;
                                             currentStartMinutes +=
                                               breakToSubtract;
