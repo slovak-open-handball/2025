@@ -2916,6 +2916,7 @@ const MapApp = ({ userProfileData }) => {
                       },
                       className:
                         "w-full py-3 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg transition",
+                      style: { whiteSpace: "pre-line" },
                     },
                     (() => {
                       if (selectedPlace?.type === "ubytovanie") {
@@ -2937,7 +2938,7 @@ const MapApp = ({ userProfileData }) => {
                       } else {
                         return "Upraviť názov/typ/poznámku";
                       }
-                    })(),
+                    })().replaceAll("/", "/\n"),
                   ),
                   isEditingLocation
                     ? React.createElement(
