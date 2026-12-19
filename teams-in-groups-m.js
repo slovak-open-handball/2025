@@ -1776,7 +1776,6 @@ const AddTeamsGroupApp = (props) => {
           baseCardHeight + Math.max(0, maxSuperTeams - 1) * teamHeight - teamHeight / 2,
           300,
         );
-        const categoryBoxHeight = Math.max(basicBoxHeight, superstructureBoxHeight);
         if (selectedTeamName && groups.length === 0) return null;
         return React.createElement(
           "div",
@@ -1836,8 +1835,8 @@ const AddTeamsGroupApp = (props) => {
                         width: "380px",
                         minWidth: "380px",
                         maxWidth: "380px",
-                        height: `${categoryBoxHeight}px`,
-                        minHeight: `${categoryBoxHeight}px`,
+                        height: `${basicBoxHeight}px`,
+                        minHeight: `${basicBoxHeight}px`,
                       },
                     },
                     React.createElement(
@@ -1956,8 +1955,8 @@ const AddTeamsGroupApp = (props) => {
                         width: "380px",
                         minWidth: "380px",
                         maxWidth: "380px",
-                        height: `${categoryBoxHeight}px`,
-                        minHeight: `${categoryBoxHeight}px`,
+                        height: `${superstructureBoxHeight}px`,
+                        minHeight: `${superstructureBoxHeight}px`,
                       },
                     },
                     React.createElement(
@@ -2115,7 +2114,6 @@ const AddTeamsGroupApp = (props) => {
       baseCardHeight + Math.max(0, maxSuperTeams - 1) * teamHeight - teamHeight / 2,
       300,
     );
-    const categoryBoxHeight = Math.max(basicBoxHeight, superstructureBoxHeight);
     return React.createElement(
       "div",
       {
@@ -2226,8 +2224,8 @@ const AddTeamsGroupApp = (props) => {
                         width: boxWidth,
                         minWidth: boxWidth,
                         maxWidth: boxWidth,
-                        height: `${categoryBoxHeight}px`,
-                        minHeight: `${categoryBoxHeight}px`,
+                        height: `${basicBoxHeight}px`,
+                        minHeight: `${basicBoxHeight}px`,
                         transition:
                           "width 0.3s ease, min-width 0.3s ease, max-width 0.3s ease, height 0.3s ease",
                       },
@@ -2352,8 +2350,8 @@ const AddTeamsGroupApp = (props) => {
                         width: boxWidth,
                         minWidth: boxWidth,
                         maxWidth: boxWidth,
-                        height: `${categoryBoxHeight}px`,
-                        minHeight: `${categoryBoxHeight}px`,
+                        height: `${superstructureBoxHeight}px`,
+                        minHeight: `${superstructureBoxHeight}px`,
                         transition:
                           "width 0.3s ease, min-width 0.3s ease, max-width 0.3s ease, height 0.3s ease",
                       },
