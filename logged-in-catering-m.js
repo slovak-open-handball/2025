@@ -2970,9 +2970,9 @@ const cateringApp = ({ userProfileData }) => {
                     hyphens: "auto",
                   },
                 },
-                "Súčty podľa",
+                "Počet porcií celkom",
                 React.createElement("br"),
-                "stravovacích miest:",
+                "podľa stravovacích miest",
               ),
               React.createElement("td", {
                 colSpan:

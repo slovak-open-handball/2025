@@ -2952,7 +2952,7 @@ const cateringApp = ({ userProfileData }) => {
                   className:
                     "border border-gray-300 px-3 py-2 text-left text-sm font-bold text-gray-700",
                 },
-                "Súčty podľa stravovacích miest:",
+                "Počet porcií celkom podľa stravovacích miest",
               ),
             ),
             ...cateringPlaces.flatMap((place) => {
