@@ -3822,7 +3822,7 @@ const AddTeamsGroupApp = (props) => {
               React.createElement(
                 "h4",
                 {
-                  className: "text-xl font-semibold mb-4 text-gray-700",
+                  className: "text-xl font-semibold mb-4 text-gray-700 text-center",
                 },
                 "Základné skupiny",
               ),
@@ -3904,7 +3904,7 @@ const AddTeamsGroupApp = (props) => {
               React.createElement(
                 "h4",
                 {
-                  className: "text-xl font-semibold mb-4 text-gray-700",
+                  className: "text-xl font-semibold mb-4 text-gray-700 text-center",
                 },
                 "Nadstavbové skupiny",
               ),
@@ -4116,7 +4116,7 @@ const AddTeamsGroupApp = (props) => {
               React.createElement(
                 "h3",
                 {
-                  className: `text-2xl font-semibold mb-4 text-gray-800 whitespace-nowrap ${!hasTeamsWithoutGroup ? "text-center" : ""}`,
+                  className: `text-2xl font-semibold mb-4 text-gray-800 whitespace-nowrap text-center`,
                 },
                 "Základné skupiny",
               ),
@@ -4200,7 +4200,7 @@ const AddTeamsGroupApp = (props) => {
               React.createElement(
                 "h3",
                 {
-                  className: `text-2xl font-semibold mb-4 text-gray-800 whitespace-nowrap ${!hasTeamsWithoutGroup ? "text-center" : ""}`,
+                  className: `text-2xl font-semibold mb-4 text-gray-800 whitespace-nowrap text-center`,
                 },
                 "Nadstavbové skupiny",
               ),
