@@ -6103,7 +6103,7 @@ const AddMatchesApp = ({ userProfileData }) => {
     (isFilterActive && !hasVisibleHalls) ||
     isFiltersPanelHovered;
   const filtersPanelOffset = isFiltersPanelVisible
-    ? filtersPanelHeight + 20
+    ? filtersPanelHeight
     : 0;
   useEffect(() => {
     const panel = filtersPanelRef.current;
