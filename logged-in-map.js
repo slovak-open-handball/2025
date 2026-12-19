@@ -2903,27 +2903,27 @@ const MapApp = ({ userProfileData }) => {
                         );
                         setEditPricePerNight(
                           selectedPlace.pricePerNight != null
-                            ? String(selectedPlace.pricePerNight)
+                            ? Number(selectedPlace.pricePerNight).toFixed(2)
                             : "",
                         );
                         setEditCostPerNight(
                           selectedPlace.costPerNight != null
-                            ? String(selectedPlace.costPerNight)
+                            ? Number(selectedPlace.costPerNight).toFixed(2)
                             : "",
                         );
                         setEditBreakfastPrice(
                           selectedPlace.breakfastPrice != null
-                            ? String(selectedPlace.breakfastPrice)
+                            ? Number(selectedPlace.breakfastPrice).toFixed(2)
                             : "",
                         );
                         setEditLunchPrice(
                           selectedPlace.lunchPrice != null
-                            ? String(selectedPlace.lunchPrice)
+                            ? Number(selectedPlace.lunchPrice).toFixed(2)
                             : "",
                         );
                         setEditDinnerPrice(
                           selectedPlace.dinnerPrice != null
-                            ? String(selectedPlace.dinnerPrice)
+                            ? Number(selectedPlace.dinnerPrice).toFixed(2)
                             : "",
                         );
                         setEditNote(selectedPlace.note || "");
@@ -2937,9 +2937,11 @@ const MapApp = ({ userProfileData }) => {
                           const prices = {};
                           tournamentDates.days.forEach((date) => {
                             prices[date] =
-                              selectedPlace.hallRentalPrices?.[
-                                date
-                              ]?.toString() || "";
+                              selectedPlace.hallRentalPrices?.[date] != null
+                                ? Number(
+                                    selectedPlace.hallRentalPrices[date],
+                                  ).toFixed(2)
+                                : "";
                           });
                           setEditHallRentalPrices(prices);
                         } else {
