@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="sk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SOH 2025 - Účet</title>
+    <link rel="icon" href="favicon.ico" type="image/x-icon" />
+    <link rel="stylesheet" href="/2025/tailwind.css" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        font-family: "Inter", sans-serif;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+      }
+      body.device-desktop {
+        padding-top: 64px;
+      }
+      .modal {
+        position: fixed;
+        z-index: 100;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        overflow: auto;
+        background-color: rgba(0, 0, 0, 0.4);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .modal-content {
+        background-color: #fefefe;
+        margin: auto;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        max-width: 500px;
+        width: 90%;
+        text-align: center;
+      }
+      #main-content-area {
+        flex-grow: 1;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        padding: 1rem;
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "firebase/app": "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js",
+          "firebase/auth": "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js",
+          "firebase/firestore": "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js"
+        }
+      }
+    </script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  </head>
+  <body class="bg-gray-100">
+    <div id="header-placeholder"></div>
+    <div id="left-menu-placeholder"></div>
+    <div id="header-notification-root"></div>
+    <div id="authentication-root"></div>
+    <div id="main-content-area">
+      <div id="root"></div>
+    </div>
+    <script src="clear-console.js"></script>
+    <script type="module">
+      import "./authentication.js";
+    </script>
+    <script type="module">
+      function getUrlParams() {
+        const params = {};
+        window.location.search
+          .substring(1)
+          .split("&")
+          .forEach((param) => {
+            const [key, value] = param.split("=");
+            params[key] = decodeURIComponent(value);
+          });
+        return params;
+      }
+      const waitForFirebase = () => {
+        return new Promise((resolve) => {
+          if (window.auth && window.db) {
+            resolve();
+            return;
+          }
+          const handleDbInitialized = () => {
+            window.removeEventListener("dbInitialized", handleDbInitialized);
+            resolve();
+          };
+          window.addEventListener("dbInitialized", handleDbInitialized);
+          setTimeout(() => {
+            window.removeEventListener("dbInitialized", handleDbInitialized);
+            resolve();
+          }, 5000);
+        });
+      };
+      const waitForResetPasswordApp = (timeout = 10000) => {
+        return new Promise((resolve) => {
+          if (typeof window.ResetPasswordApp !== "undefined") {
+            resolve(true);
+            return;
+          }
+          const start = Date.now();
+          const tick = () => {
+            if (typeof window.ResetPasswordApp !== "undefined") {
+              resolve(true);
+            } else if (Date.now() - start < timeout) {
+              setTimeout(tick, 50);
+            } else {
+              resolve(false);
+            }
+          };
+          tick();
+        });
+      };
+      window.initAccountApp = async () => {
+        await waitForFirebase();
+        if (typeof React === "undefined" || typeof ReactDOM === "undefined") {
+          document.getElementById("root").innerHTML =
+            '<div style="color: red; text-align: center; padding: 20px;">Chyba pri načítaní aplikácie.</div>';
+          return;
+        }
+        const appReady = await waitForResetPasswordApp();
+        if (!appReady) {
+          document.getElementById("root").innerHTML =
+            '<div style="color: red; text-align: center; padding: 20px;">Chyba pri načítaní komponentu aplikácie.</div>';
+          return;
+        }
+        if (!window.auth) {
+          document.getElementById("root").innerHTML =
+            '<div style="color: red; text-align: center; padding: 20px;">Chyba pri inicializácii autentifikácie.</div>';
+          return;
+        }
+        const params = getUrlParams();
+        const mode = params.mode;
+        const titleElement = document.querySelector("title");
+        if (titleElement) {
+          if (mode === "verifyAndChangeEmail") {
+            titleElement.textContent =
+              "SOH 2025 - Potvrdenie e-mailovej adresy";
+          } else if (mode === "resetPassword") {
+            titleElement.textContent = "SOH 2025 - Reset hesla";
+          } else if (mode === "recoverEmail") {
+            titleElement.textContent = "SOH 2025 - Obnovenie e-mailovej adresy";
+          } else {
+            titleElement.textContent = "SOH 2025 - Účet";
+          }
+        }
+        try {
+          const root = ReactDOM.createRoot(document.getElementById("root"));
+          root.render(React.createElement(window.ResetPasswordApp, null));
+        } catch (error) {
+          document.getElementById("root").innerHTML =
+            '<div style="color: red; text-align: center; padding: 20px;">Chyba pri vykresľovaní aplikácie.</div>';
+        }
+      };
+    </script>
+    <script type="module">
+      const STORAGE_KEY = "soh_device_mode";
+      const getDeviceModeFromInfo = () => {
+        const t = window.deviceInfo?.deviceType || "desktop";
+        return t === "mobile" || t === "tablet" ? "mobile" : "desktop";
+      };
+      const getCurrentMode = () => {
+        const stored = sessionStorage.getItem(STORAGE_KEY);
+        if (stored === "mobile" || stored === "desktop") return stored;
+        return getDeviceModeFromInfo();
+      };
+      let loadedScripts = [];
+      let currentLoadedMode = null;
+      let isLoading = false;
+      const removeLoadedScripts = () => {
+        loadedScripts.forEach((s) => {
+          try {
+            s.remove();
+          } catch (e) {}
+        });
+        loadedScripts = [];
+      };
+      const loadScript = (src) =>
+        new Promise((resolve, reject) => {
+          const s = document.createElement("script");
+          s.type = "module";
+          s.src = src + "?v=" + Date.now();
+          s.onload = () => resolve(s);
+          s.onerror = () => reject(new Error(`Nepodarilo sa načítať ${src}`));
+          document.body.appendChild(s);
+          loadedScripts.push(s);
+        });
+      const loadModulesForMode = async (mode) => {
+        if (isLoading) return;
+        if (mode === currentLoadedMode) return;
+        isLoading = true;
+        currentLoadedMode = mode;
+        removeLoadedScripts();
+        const headerSrc = mode === "mobile" ? "header-m.js" : "header.js";
+        const accountSrc = "account.js";
+        try {
+          await loadScript(headerSrc);
+          await loadScript(accountSrc);
+        } catch (err) {
+        } finally {
+          isLoading = false;
+          if (typeof window.initAccountApp === "function") {
+            window.initAccountApp();
+          }
+        }
+      };
+      const reloadForMode = (newMode) => {
+        const stored = sessionStorage.getItem(STORAGE_KEY);
+        if (stored === newMode) return;
+        sessionStorage.setItem(STORAGE_KEY, newMode);
+        setTimeout(() => {
+          window.location.reload();
+        }, 150);
+      };
+      (function watchDeviceInfo() {
+        let _deviceInfo = window.deviceInfo;
+        try {
+          Object.defineProperty(window, "deviceInfo", {
+            configurable: true,
+            get() {
+              return _deviceInfo;
+            },
+            set(newVal) {
+              _deviceInfo = newVal;
+              if (!newVal) return;
+              const newMode = ["mobile", "tablet"].includes(newVal.deviceType)
+                ? "mobile"
+                : "desktop";
+              if (currentLoadedMode && newMode !== currentLoadedMode) {
+                reloadForMode(newMode);
+              }
+            },
+          });
+        } catch (e) {}
+      })();
+      const waitForDeviceInfo = (timeout = 5000) => {
+        const start = Date.now();
+        const tick = () => {
+          if (window.deviceInfo) {
+            const mode = getCurrentMode();
+            const stored = sessionStorage.getItem(STORAGE_KEY);
+            const actualMode = getDeviceModeFromInfo();
+            if (stored && stored !== actualMode) {
+              sessionStorage.removeItem(STORAGE_KEY);
+              loadModulesForMode(actualMode);
+              return;
+            }
+            loadModulesForMode(mode);
+          } else if (Date.now() - start < timeout) {
+            setTimeout(tick, 50);
+          } else {
+            loadModulesForMode("desktop");
+          }
+        };
+        tick();
+      };
+      waitForDeviceInfo();
+    </script>
+    <script type="module">
+      const applyDeviceBodyClass = () => {
+        const t = window.deviceInfo?.deviceType || "desktop";
+        const mode = t === "mobile" || t === "tablet" ? "mobile" : "desktop";
+        document.body.classList.toggle("device-mobile", mode === "mobile");
+        document.body.classList.toggle("device-desktop", mode === "desktop");
+      };
+      const waitAndApplyDeviceClass = () => {
+        const start = Date.now();
+        const tick = () => {
+          if (window.deviceInfo) {
+            applyDeviceBodyClass();
+          } else if (Date.now() - start < 5000) {
+            setTimeout(tick, 50);
+          } else {
+            applyDeviceBodyClass();
+          }
+        };
+        tick();
+      };
+      waitAndApplyDeviceClass();
+      window.addEventListener("resize", () =>
+        setTimeout(applyDeviceBodyClass, 350),
+      );
+    </script>
+  </body>
+</html>
