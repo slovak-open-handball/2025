@@ -2554,9 +2554,6 @@ const AddTeamsGroupApp = (props) => {
       groupBoxes.forEach((box) => {
         box.style.height = `${height}px`;
         box.style.minHeight = `${height}px`;
-        const name = box.getAttribute("data-group-name") || "neznáma skupina";
-        const type = box.getAttribute("data-group-type") || "";
-        console.log(`Box skupiny ${name} (${type}): výška ${height}px`);
       });
     });
   });
