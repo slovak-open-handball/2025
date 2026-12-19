@@ -3830,10 +3830,10 @@ const AddTeamsGroupApp = (props) => {
                 "div",
                 {
                   className:
-                    "flex flex-nowrap gap-6 pb-4 zoom-groups-container",
+                    "flex flex-wrap gap-6 pb-4 zoom-groups-container",
                   style: {
                     overflow: "visible",
-                    width: "max-content",
+                    width: "100%",
                   },
                 },
                 sortedBasicGroups.map((group, groupIndex) => {
@@ -3912,10 +3912,10 @@ const AddTeamsGroupApp = (props) => {
                 "div",
                 {
                   className:
-                    "flex flex-nowrap gap-6 pb-4 zoom-groups-container",
+                    "flex flex-wrap gap-6 pb-4 zoom-groups-container",
                   style: {
                     overflow: "visible",
-                    width: "max-content",
+                    width: "100%",
                   },
                 },
                 sortedSuperstructureGroups.map((group, groupIndex) => {
@@ -4123,9 +4123,9 @@ const AddTeamsGroupApp = (props) => {
               React.createElement(
                 "div",
                 {
-                  className: `flex mb-8 overflow-x-auto pb-4 zoom-groups-container ${!hasTeamsWithoutGroup ? "justify-center" : ""}`,
+                  className: `flex mb-8 pb-4 zoom-groups-container ${!hasTeamsWithoutGroup ? "justify-center" : ""}`,
                   style: {
-                    flexWrap: "nowrap",
+                    flexWrap: "wrap",
                     gap: "1.5rem",
                     alignItems: "stretch",
                   },
@@ -4207,9 +4207,9 @@ const AddTeamsGroupApp = (props) => {
               React.createElement(
                 "div",
                 {
-                  className: `flex overflow-x-auto pb-4 zoom-groups-container ${!hasTeamsWithoutGroup ? "justify-center" : ""}`,
+                  className: `flex pb-4 zoom-groups-container ${!hasTeamsWithoutGroup ? "justify-center" : ""}`,
                   style: {
-                    flexWrap: "nowrap",
+                    flexWrap: "wrap",
                     gap: "1.5rem",
                     alignItems: "stretch",
                   },
