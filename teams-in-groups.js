@@ -1821,6 +1821,7 @@ const AddTeamsGroupApp = (props) => {
                       className: "zoom-group-box",
                       "data-group-name": group.name,
                       "data-group-type": group.type,
+                      "data-category-name": categoryName,
                       style: {
                         width: "380px",
                         minWidth: "380px",
@@ -1931,6 +1932,7 @@ const AddTeamsGroupApp = (props) => {
                       className: "zoom-group-box",
                       "data-group-name": group.name,
                       "data-group-type": group.type,
+                      "data-category-name": categoryName,
                       style: {
                         width: "380px",
                         minWidth: "380px",
@@ -2191,6 +2193,7 @@ const AddTeamsGroupApp = (props) => {
                       className: "zoom-group-box",
                       "data-group-name": group.name,
                       "data-group-type": group.type,
+                      "data-category-name": categoryName,
                       style: {
                         width: boxWidth,
                         minWidth: boxWidth,
@@ -2308,6 +2311,7 @@ const AddTeamsGroupApp = (props) => {
                       className: "zoom-group-box",
                       "data-group-name": group.name,
                       "data-group-type": group.type,
+                      "data-category-name": categoryName,
                       style: {
                         width: boxWidth,
                         minWidth: boxWidth,
@@ -2528,14 +2532,32 @@ const AddTeamsGroupApp = (props) => {
       window.dispatchEvent(event);
     }
   }, []);
-  useEffect(() => {
-    const boxes = document.querySelectorAll(".zoom-group-box");
+  React.useLayoutEffect(() => {
+    const boxes = document.querySelectorAll(
+      ".zoom-group-box[data-group-name]",
+    );
+    const groups = {};
     boxes.forEach((box) => {
-      const name = box.getAttribute("data-group-name") || "neznáma skupina";
+      box.style.height = "";
+      box.style.minHeight = "";
+    });
+    boxes.forEach((box) => {
+      const category = box.getAttribute("data-category-name") || "";
       const type = box.getAttribute("data-group-type") || "";
-      console.log(
-        `Box skupiny ${name} (${type}): výška ${box.offsetHeight}px`,
-      );
+      const key = `${category}|${type}`;
+      if (!groups[key]) groups[key] = { height: 0, boxes: [] };
+      groups[key].boxes.push(box);
+      groups[key].height = Math.max(groups[key].height, box.offsetHeight);
+    });
+    Object.keys(groups).forEach((key) => {
+      const { height, boxes: groupBoxes } = groups[key];
+      groupBoxes.forEach((box) => {
+        box.style.height = `${height}px`;
+        box.style.minHeight = `${height}px`;
+        const name = box.getAttribute("data-group-name") || "neznáma skupina";
+        const type = box.getAttribute("data-group-type") || "";
+        console.log(`Box skupiny ${name} (${type}): výška ${height}px`);
+      });
     });
   });
 
