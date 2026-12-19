@@ -10764,6 +10764,7 @@ const AddMatchesApp = ({ userProfileData }) => {
                                                               ),
                                                             ),
                                                             !block.isBlocked &&
+                                                              matches.some((m) => !m.hallId) &&
                                                               React.createElement(
                                                                 "button",
                                                                 {
@@ -11831,6 +11832,7 @@ const AddMatchesApp = ({ userProfileData }) => {
                                                                 ),
                                                               ),
                                                               !block.isBlocked &&
+                                                                matches.some((m) => !m.hallId) &&
                                                                 React.createElement(
                                                                   "button",
                                                                   {
