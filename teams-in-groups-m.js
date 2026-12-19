@@ -2553,7 +2553,7 @@ const AddTeamsGroupApp = (props) => {
         React.createElement(
           "label",
           { className: "block text-center text-lg font-semibold mb-2" },
-          "Vyberte kategóriu:",
+          "Vyberte kategóriu",
         ),
         React.createElement(
           "select",
@@ -2575,7 +2575,7 @@ const AddTeamsGroupApp = (props) => {
         React.createElement(
           "label",
           { className: "block text-center text-lg font-semibold mb-2" },
-          "Vyberte skupinu:",
+          "Vyberte skupinu",
         ),
         React.createElement(
           "select",
@@ -2621,7 +2621,7 @@ const AddTeamsGroupApp = (props) => {
         React.createElement(
           "label",
           { className: "block text-center text-lg font-semibold mb-2" },
-          "Vyberte tím:",
+          "Vyberte tím",
         ),
         React.createElement(
           "select",
