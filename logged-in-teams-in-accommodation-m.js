@@ -929,7 +929,7 @@ const TeamsAccommApp = ({ userProfileData }) => {
               {
                 className: `text-xs font-medium ${viewMode === "accommodation" ? "text-blue-600" : "text-gray-500"}`,
               },
-              "Ubytovne",
+              "ubytovne",
             ),
             React.createElement(
               "button",
@@ -940,14 +940,21 @@ const TeamsAccommApp = ({ userProfileData }) => {
                   setViewMode(newMode);
                 },
                 className:
-                  "relative inline-flex h-7 w-12 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500",
+                  "relative inline-flex h-7 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500",
                 style: {
-                  backgroundColor:
-                    viewMode === "category" ? "#3b82f6" : "#d1d5db",
+                  width: "64px",
+                  backgroundColor: "#d1d5db",
                 },
               },
               React.createElement("span", {
-                className: `inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${viewMode === "category" ? "translate-x-6" : "translate-x-1"}`,
+                className: "inline-block h-5 w-5 rounded-full transition-transform",
+                style: {
+                  backgroundColor: "#22c55e",
+                  transform:
+                    viewMode === "category"
+                      ? "translateX(40px)"
+                      : "translateX(4px)",
+                },
               }),
             ),
             React.createElement(
@@ -955,7 +962,7 @@ const TeamsAccommApp = ({ userProfileData }) => {
               {
                 className: `text-xs font-medium ${viewMode === "category" ? "text-blue-600" : "text-gray-500"}`,
               },
-              "Kategórie",
+              "kategórie",
             ),
           ),
         ),

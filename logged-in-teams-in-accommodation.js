@@ -936,7 +936,7 @@ const TeamsAccommApp = ({ userProfileData }) => {
                 {
                   className: `text-sm font-medium ${viewMode === "accommodation" ? "text-blue-600" : "text-gray-500"}`,
                 },
-                "Ubytovní",
+                "ubytovne",
               ),
               React.createElement(
                 "button",
@@ -949,14 +949,21 @@ const TeamsAccommApp = ({ userProfileData }) => {
                     setViewMode(newMode);
                   },
                   className:
-                    "relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2",
+                    "relative inline-flex h-6 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2",
                   style: {
-                    backgroundColor:
-                      viewMode === "category" ? "#3b82f6" : "#d1d5db",
+                    width: "64px",
+                    backgroundColor: "#d1d5db",
                   },
                 },
                 React.createElement("span", {
-                  className: `inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${viewMode === "category" ? "translate-x-6" : "translate-x-1"}`,
+                  className: "inline-block h-4 w-4 rounded-full transition-transform",
+                  style: {
+                    backgroundColor: "#22c55e",
+                    transform:
+                      viewMode === "category"
+                        ? "translateX(44px)"
+                        : "translateX(4px)",
+                  },
                 }),
               ),
               React.createElement(
@@ -964,7 +971,7 @@ const TeamsAccommApp = ({ userProfileData }) => {
                 {
                   className: `text-sm font-medium ${viewMode === "category" ? "text-blue-600" : "text-gray-500"}`,
                 },
-                "Kategórií",
+                "kategórie",
               ),
             ),
           ),
