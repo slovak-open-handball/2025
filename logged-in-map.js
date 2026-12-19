@@ -3342,6 +3342,7 @@ const MapApp = ({ userProfileData }) => {
             {
               className:
                 "bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 my-auto p-6 transform transition-all duration-300 scale-100 relative flex flex-col",
+              style: { maxHeight: "90vh" },
             },
             React.createElement(
               "h3",
