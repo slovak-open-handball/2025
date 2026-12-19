@@ -1768,8 +1768,12 @@ const AddTeamsGroupApp = (props) => {
         const maxSuperTeams = calculateMaxTeamCount(superstructureGroups);
         const teamHeight = 65;
         const baseCardHeight = 140;
-        const categoryBoxHeight = Math.max(
-          baseCardHeight + Math.max(0, Math.max(maxBasicTeams, maxSuperTeams) - 1) * teamHeight - teamHeight / 2,
+        const basicBoxHeight = Math.max(
+          baseCardHeight + Math.max(0, maxBasicTeams - 1) * teamHeight - teamHeight / 2,
+          300,
+        );
+        const superstructureBoxHeight = Math.max(
+          baseCardHeight + Math.max(0, maxSuperTeams - 1) * teamHeight - teamHeight / 2,
           300,
         );
         if (selectedTeamName && groups.length === 0) return null;
@@ -1831,8 +1835,8 @@ const AddTeamsGroupApp = (props) => {
                         width: "380px",
                         minWidth: "380px",
                         maxWidth: "380px",
-                        height: `${categoryBoxHeight}px`,
-                        minHeight: `${categoryBoxHeight}px`,
+                        height: `${basicBoxHeight}px`,
+                        minHeight: `${basicBoxHeight}px`,
                       },
                     },
                     React.createElement(
@@ -1951,8 +1955,8 @@ const AddTeamsGroupApp = (props) => {
                         width: "380px",
                         minWidth: "380px",
                         maxWidth: "380px",
-                        height: `${categoryBoxHeight}px`,
-                        minHeight: `${categoryBoxHeight}px`,
+                        height: `${superstructureBoxHeight}px`,
+                        minHeight: `${superstructureBoxHeight}px`,
                       },
                     },
                     React.createElement(
@@ -2102,8 +2106,12 @@ const AddTeamsGroupApp = (props) => {
     const maxSuperTeams = calculateMaxTeamCount(superstructureGroups);
     const teamHeight = 65;
     const baseCardHeight = 140;
-    const categoryBoxHeight = Math.max(
-      baseCardHeight + Math.max(0, Math.max(maxBasicTeams, maxSuperTeams) - 1) * teamHeight - teamHeight / 2,
+    const basicBoxHeight = Math.max(
+      baseCardHeight + Math.max(0, maxBasicTeams - 1) * teamHeight - teamHeight / 2,
+      300,
+    );
+    const superstructureBoxHeight = Math.max(
+      baseCardHeight + Math.max(0, maxSuperTeams - 1) * teamHeight - teamHeight / 2,
       300,
     );
     return React.createElement(
@@ -2216,8 +2224,8 @@ const AddTeamsGroupApp = (props) => {
                         width: boxWidth,
                         minWidth: boxWidth,
                         maxWidth: boxWidth,
-                        height: `${categoryBoxHeight}px`,
-                        minHeight: `${categoryBoxHeight}px`,
+                        height: `${basicBoxHeight}px`,
+                        minHeight: `${basicBoxHeight}px`,
                         transition:
                           "width 0.3s ease, min-width 0.3s ease, max-width 0.3s ease, height 0.3s ease",
                       },
@@ -2342,8 +2350,8 @@ const AddTeamsGroupApp = (props) => {
                         width: boxWidth,
                         minWidth: boxWidth,
                         maxWidth: boxWidth,
-                        height: `${categoryBoxHeight}px`,
-                        minHeight: `${categoryBoxHeight}px`,
+                        height: `${superstructureBoxHeight}px`,
+                        minHeight: `${superstructureBoxHeight}px`,
                         transition:
                           "width 0.3s ease, min-width 0.3s ease, max-width 0.3s ease, height 0.3s ease",
                       },
