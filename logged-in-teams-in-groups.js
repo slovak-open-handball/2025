@@ -16,6 +16,22 @@ import {
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 const { useState, useEffect, useRef } = React;
 const SUPERSTRUCTURE_TEAMS_DOC_PATH = "settings/superstructureGroups";
+const getCategoryDrawColor = (categoryId) => {
+  if (!window.categoryDrawColors || !categoryId) return "#3B82F6";
+  const color = window.categoryDrawColors[categoryId];
+  if (color && color !== "#3B82F6") return color;
+  return "#3B82F6";
+};
+const getLighterColor = (color) => {
+  const hex = color.replace("#", "");
+  const r = parseInt(hex.substring(0, 2), 16);
+  const g = parseInt(hex.substring(2, 4), 16);
+  const b = parseInt(hex.substring(4, 6), 16);
+  const lighterR = Math.min(255, Math.floor(r + (255 - r) * 0.8));
+  const lighterG = Math.min(255, Math.floor(g + (255 - g) * 0.8));
+  const lighterB = Math.min(255, Math.floor(b + (255 - b) * 0.8));
+  return `#${lighterR.toString(16).padStart(2, "0")}${lighterG.toString(16).padStart(2, "0")}${lighterB.toString(16).padStart(2, "0")}`;
+};
 const listeners = new Set();
 const teamsNamesMatchExactly = (nameA, nameB) => {
   if (nameA == null || nameB == null) return nameA === nameB;
@@ -2849,6 +2865,7 @@ const AddTeamsGroupApp = (props) => {
       doc(window.db, "settings", "categories"),
       (docSnap) => {
         const categoryIdToName = {};
+        const categoryDrawColors = {};
         if (docSnap.exists()) {
           const categoryData = docSnap.data();
           Object.entries(categoryData).forEach(
@@ -2856,9 +2873,13 @@ const AddTeamsGroupApp = (props) => {
               if (categoryObject && categoryObject.name) {
                 categoryIdToName[categoryId] = categoryObject.name;
               }
+              if (categoryObject && categoryObject.drawColor) {
+                categoryDrawColors[categoryId] = categoryObject.drawColor;
+              }
             },
           );
         }
+        window.categoryDrawColors = categoryDrawColors;
         setCategoryIdToNameMap(categoryIdToName);
       },
     );
@@ -3086,6 +3107,11 @@ const AddTeamsGroupApp = (props) => {
     isWithoutGroup = false,
     categoryMatchStatus = {},
   ) => {
+    const categoryColor = getCategoryDrawColor(targetCategoryId);
+    const teamBoxStyle = {
+      backgroundColor: getLighterColor(categoryColor),
+      color: categoryColor,
+    };
     const getCleanDisplayName = (team) => {
       if (team.isSuperstructureTeam) {
         if (showCategoryPrefix) {
@@ -3224,11 +3250,12 @@ const AddTeamsGroupApp = (props) => {
               team.id ||
               `${team.uid || "g"}-${team.teamName}-${team.groupName || ""}-${idx}`,
             className: `flex justify-between items-center px-4 py-3 rounded-lg border shadow-sm ${team.isSuperstructureTeam ? "bg-yellow-50" : "bg-white"}`,
+            style: teamBoxStyle,
           },
           React.createElement(
             "span",
             {
-              className: `flex-grow text-gray-800 ${isDuplicate ? "text-red-600 font-bold" : ""}`,
+              className: `flex-grow ${isDuplicate ? "font-bold" : ""}`,
               title: isDuplicate
                 ? `Duplicitný názov tímu v kategórii ${team.category}!`
                 : "",
@@ -3401,8 +3428,8 @@ const AddTeamsGroupApp = (props) => {
         teamsAtThisPosition.forEach((team, teamIdx) => {
           let displayName = getCleanDisplayName(team);
           const textColor = hasDuplicate
-            ? "text-red-700 font-semibold"
-            : "text-gray-800";
+            ? "font-semibold"
+            : "";
           let mappedDisplayName = getMappedTeamName(team, displayName);
           let isDuplicate = false;
           if (!team.isSuperstructureTeam) {
@@ -3431,7 +3458,7 @@ const AddTeamsGroupApp = (props) => {
               team.groupName,
             );
             if (!existsInBasic) {
-              additionalClasses = "font-bold text-red-600";
+              additionalClasses = "font-bold";
               title = "Tím nemá zástupcu v základnej skupine!";
             }
           }
@@ -3450,6 +3477,7 @@ const AddTeamsGroupApp = (props) => {
               {
                 key: team.id || `team-${pos}-${team.teamName}-${teamIdx}`,
                 className: `flex justify-between items-center px-4 py-3 rounded-lg border shadow-sm ${team.isSuperstructureTeam ? (existsInBasic === false ? "bg-orange-50" : "bg-yellow-50") : "bg-white"} ${hasDuplicate ? "border-red-300" : ""}`,
+                style: teamBoxStyle,
               },
               React.createElement(
                 "div",
@@ -3618,7 +3646,7 @@ const AddTeamsGroupApp = (props) => {
             team.groupName,
           );
           if (!existsInBasic) {
-            additionalClasses = "font-bold text-red-600";
+            additionalClasses = "font-bold";
             title = "Tím nemá zástupcu v základnej skupine!";
           }
         }
@@ -3628,13 +3656,14 @@ const AddTeamsGroupApp = (props) => {
           team.teamName &&
           team.teamName.includes(categoryName)
         );
-        const combinedClasses = `flex-grow text-orange-800 ${additionalClasses} ${isDuplicate ? "text-red-600 font-bold" : ""}`;
+        const combinedClasses = `flex-grow ${additionalClasses} ${isDuplicate ? "font-bold" : ""}`;
         items.push(
           React.createElement(
             "li",
             {
               key: team.id || `extra-${team.order}-${team.teamName}`,
               className: `flex justify-between items-center px-4 py-3 rounded-lg border shadow-sm ${team.isSuperstructureTeam && existsInBasic === false ? "bg-orange-50 border-orange-300" : "bg-orange-50/70 border-orange-300"}`,
+              style: teamBoxStyle,
             },
             React.createElement(
               "div",
