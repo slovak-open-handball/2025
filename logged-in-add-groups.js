@@ -1103,6 +1103,9 @@ const AddGroupsApp = ({ userProfileData }) => {
         "div",
         {
           className: "flex flex-wrap justify-center gap-4",
+          style: {
+            flexWrap: "wrap",
+          },
         },
         categories.map((category) => {
           const categoryGroups = groups[category.id] || [];
