@@ -2506,6 +2506,7 @@ const AddTeamsGroupApp = (props) => {
                 .zoom-group-box {
                     display: flex !important;
                     flex-direction: column !important;
+                    justify-content: center !important;
                     width: 380px !important;
                     min-width: 380px !important;
                     max-width: 380px !important;

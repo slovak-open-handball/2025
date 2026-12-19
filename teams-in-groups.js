@@ -1831,7 +1831,7 @@ const AddTeamsGroupApp = (props) => {
                       "div",
                       {
                         className:
-                          "flex flex-col rounded-xl shadow-xl p-6 h-full bg-green-100",
+                          "flex flex-col rounded-xl shadow-xl p-6 bg-green-100",
                       },
                       React.createElement(
                         "table",
@@ -1939,7 +1939,7 @@ const AddTeamsGroupApp = (props) => {
                       "div",
                       {
                         className:
-                          "flex flex-col rounded-xl shadow-xl p-6 h-full bg-blue-100",
+                          "flex flex-col rounded-xl shadow-xl p-6 bg-blue-100",
                       },
                       React.createElement(
                         "table",
@@ -2199,7 +2199,7 @@ const AddTeamsGroupApp = (props) => {
                       "div",
                       {
                         className:
-                          "flex flex-col rounded-xl shadow-xl p-6 h-full bg-green-100",
+                          "flex flex-col rounded-xl shadow-xl p-6 bg-green-100",
                       },
                       React.createElement(
                         "table",
@@ -2314,7 +2314,7 @@ const AddTeamsGroupApp = (props) => {
                       "div",
                       {
                         className:
-                          "flex flex-col rounded-xl shadow-xl p-6 h-full bg-blue-100",
+                          "flex flex-col rounded-xl shadow-xl p-6 bg-blue-100",
                       },
                       React.createElement(
                         "table",
@@ -2460,12 +2460,13 @@ const AddTeamsGroupApp = (props) => {
                 .zoom-group-box {
                     display: flex !important;
                     flex-direction: column !important;
+                    justify-content: center !important;
                     width: 380px !important;
                     min-width: 380px !important;
                     max-width: 380px !important;
                 }
                 .zoom-group-box > div {
-                    flex: 1 !important;
+                    flex: 0 0 auto !important;
                     display: flex !important;
                     flex-direction: column !important;
                     min-height: 0 !important;
