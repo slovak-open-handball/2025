@@ -1672,7 +1672,10 @@ function UsersManagementApp() {
                           },
                           user.hallId ? "Upraviť halu" : "Priradiť halu",
                         ),
-                      window.isCurrentUserAdmin && isNotCurrentUser && isOnline &&
+                      window.isCurrentUserAdmin &&
+                        isNotCurrentUser &&
+                        isOnline &&
+                        user.role === "hall" &&
                         React.createElement(
                           "button",
                           {
