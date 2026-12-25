@@ -756,6 +756,7 @@ function UsersManagementApp() {
   const [userToEdit, setUserToEdit] = useState(null);
   const [userToDelete, setUserToDelete] = useState(null);
   const [userToAssignHall, setUserToAssignHall] = useState(null);
+  const [userToRemoteLogout, setUserToRemoteLogout] = useState(null);
   const [oldestAdminId, setOldestAdminId] = useState(null);
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [selectedRoles, setSelectedRoles] = useState([]);
@@ -1072,6 +1073,30 @@ function UsersManagementApp() {
         message: "Nepodarilo sa priradiť halu.",
         type: "error",
       });
+    }
+  };
+  const handleRemoteLogout = async () => {
+    if (!userToRemoteLogout) return;
+    try {
+      const userDocRef = doc(db, `users`, userToRemoteLogout.id);
+      await updateDoc(userDocRef, {
+        lastLogoutAt: serverTimestamp(),
+        remoteLogoutAt: serverTimestamp(),
+      });
+      setNotification({
+        message: `Používateľ ${userToRemoteLogout.firstName} ${userToRemoteLogout.lastName} bol odhlásený zo zariadenia.`,
+        type: "success",
+      });
+      await logChanges([
+        `Diaľkové odhlásenie používateľa: ${userToRemoteLogout.firstName} ${userToRemoteLogout.lastName} (rola: ${getTranslatedRole(userToRemoteLogout.role)}).`,
+      ]);
+    } catch (error) {
+      setNotification({
+        message: "Nepodarilo sa odhlásiť používateľa.",
+        type: "error",
+      });
+    } finally {
+      setUserToRemoteLogout(null);
     }
   };
   const handleDeleteUser = async () => {
@@ -1647,6 +1672,16 @@ function UsersManagementApp() {
                           },
                           user.hallId ? "Upraviť halu" : "Priradiť halu",
                         ),
+                      window.isCurrentUserAdmin && isNotCurrentUser && isOnline &&
+                        React.createElement(
+                          "button",
+                          {
+                            onClick: () => setUserToRemoteLogout(user),
+                            className:
+                              "bg-orange-500 text-white px-4 py-2 rounded-full shadow-md hover:bg-orange-600 transition-colors duration-200 ease-in-out mr-2",
+                          },
+                          "Odhlásiť",
+                        ),
                     )
                   : null,
               ),
@@ -1682,6 +1717,12 @@ function UsersManagementApp() {
         onConfirm: handleDeleteUser,
         onCancel: () => setUserToDelete(null),
         userEmail: userToDelete.email,
+      }),
+    userToRemoteLogout &&
+      React.createElement(ConfirmationModal, {
+        message: `Naozaj chcete odhlásiť používateľa ${userToRemoteLogout.firstName} ${userToRemoteLogout.lastName} zo jeho zariadenia?`,
+        onConfirm: handleRemoteLogout,
+        onCancel: () => setUserToRemoteLogout(null),
       }),
     showFilterModal &&
       React.createElement(FilterRolesModal, {

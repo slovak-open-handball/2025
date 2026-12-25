@@ -7,6 +7,7 @@ import {
   doc,
   onSnapshot,
   updateDoc,
+  deleteField,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 if (window.parent && window.parent !== window) {
   const style = document.createElement("style");
@@ -298,6 +299,7 @@ const App = () => {
           const userDocRef = doc(window.db, "users", userCredential.user.uid);
           await updateDoc(userDocRef, {
             lastLoginAt: new Date(),
+            remoteLogoutAt: deleteField(),
           });
         }
       } catch (firestoreErr) {}

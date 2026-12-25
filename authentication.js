@@ -168,6 +168,7 @@ import {
   where,
   updateDoc,
   serverTimestamp,
+  deleteField,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import {
   initializeAppCheck,
@@ -256,6 +257,7 @@ const recordLogin = async (user) => {
   try {
     await updateDoc(doc(db, "users", user.uid), {
       lastLoginAt: serverTimestamp(),
+      remoteLogoutAt: deleteField(),
     });
   } catch (e) {}
 };
@@ -848,6 +850,18 @@ const handleAuthState = async () => {
                   id: snapshot.id,
                   ...snapshot.data(),
                 };
+                if (userProfileData.remoteLogoutAt) {
+                  signOut(auth).then(() => {
+                    window.globalUserProfileData = null;
+                    window.dispatchEvent(
+                      new CustomEvent("globalDataUpdated", {
+                        detail: null,
+                      }),
+                    );
+                    window.location.href = `${appBasePath}/login?status=remote_logout`;
+                  });
+                  return;
+                }
                 if (
                   window.isRegisteringAdmin &&
                   userProfileData.role === "admin" &&
