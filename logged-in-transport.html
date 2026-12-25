@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="sk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SOH 2025 - Doprava</title>
+    <link rel="icon" href="favicon.ico" type="image/x-icon" />
+    <link rel="stylesheet" href="/2025/tailwind.css" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+    />
+    <script
+      crossorigin
+      src="https://unpkg.com/react@18/umd/react.production.min.js"
+    ></script>
+    <script
+      crossorigin
+      src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"
+    ></script>
+    <style>
+      body {
+        font-family: "Inter", sans-serif;
+        margin: 0;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+      }
+      body.device-desktop {
+        padding-top: 64px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="header-placeholder"></div>
+    <div id="menu-placeholder"></div>
+    <main id="main-content-area" class="flex-grow flex">
+      <div
+        id="left-menu-spacer"
+        class="flex-shrink-0 w-16 transition-all duration-300"
+      ></div>
+      <div
+        id="root"
+        class="flex-grow w-full px-4 sm:px-6 lg:px-8 py-8 flex flex-col"
+      >
+        <div class="flex justify-center pt-16">
+          <div
+            class="animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500"
+          ></div>
+        </div>
+      </div>
+    </main>
+    <script src="clear-console.js"></script>
+    <script type="module" src="loader.js"></script>
+    <script type="module" src="authentication.js"></script>
+    <script type="module">
+      const STORAGE_KEY = "soh_device_mode";
+      const getDeviceModeFromInfo = () => {
+        const t = window.deviceInfo?.deviceType || "desktop";
+        return t === "mobile" || t === "tablet" ? "mobile" : "desktop";
+      };
+      const getCurrentMode = () => {
+        const stored = sessionStorage.getItem(STORAGE_KEY);
+        if (stored === "mobile" || stored === "desktop") return stored;
+        return getDeviceModeFromInfo();
+      };
+      let loadedScripts = [];
+      let currentLoadedMode = null;
+      let isLoading = false;
+      const removeLoadedScripts = () => {
+        loadedScripts.forEach((s) => {
+          try {
+            s.remove();
+          } catch (e) {}
+        });
+        loadedScripts = [];
+      };
+      const loadScript = (src) =>
+        new Promise((resolve, reject) => {
+          const s = document.createElement("script");
+          s.type = "module";
+          s.src = src + "?v=" + Date.now();
+          s.onload = () => resolve(s);
+          s.onerror = () => reject(new Error(`Nepodarilo sa načítať ${src}`));
+          document.body.appendChild(s);
+          loadedScripts.push(s);
+        });
+      const updateLeftMenuSpacer = (mode) => {
+        const spacer = document.getElementById("left-menu-spacer");
+        if (!spacer) return;
+        if (mode === "mobile") {
+          spacer.style.display = "none";
+          spacer.classList.remove("w-16", "w-64");
+          spacer.classList.add("w-0");
+        } else {
+          spacer.style.display = "";
+          spacer.classList.remove("w-0");
+          spacer.classList.add("w-16");
+        }
+      };
+      const loadModulesForMode = async (mode) => {
+        if (isLoading) return;
+        if (mode === currentLoadedMode) return;
+        isLoading = true;
+        currentLoadedMode = mode;
+        removeLoadedScripts();
+        updateLeftMenuSpacer(mode);
+        const headerSrc = mode === "mobile" ? "header-m.js" : "header.js";
+        const menuSrc =
+          mode === "mobile"
+            ? "logged-in-left-menu-m.js"
+            : "logged-in-left-menu.js";
+        const transportGenSrc =
+          mode === "mobile"
+            ? "logged-in-transport-generator.js"
+            : "logged-in-transport-generator.js";
+        const transportSrc =
+          mode === "mobile"
+            ? "logged-in-transport-m.js"
+            : "logged-in-transport.js";
+        try {
+          await loadScript(headerSrc);
+          await loadScript(menuSrc);
+          await loadScript(transportGenSrc);
+          await loadScript(transportSrc);
+          await loadScript("func-load-groups.js");
+          await loadScript("func-tables.js");
+        } catch (err) {
+        } finally {
+          isLoading = false;
+        }
+      };
+      const reloadForMode = (newMode) => {
+        const stored = sessionStorage.getItem(STORAGE_KEY);
+        if (stored === newMode) return;
+        sessionStorage.setItem(STORAGE_KEY, newMode);
+        setTimeout(() => {
+          window.location.reload();
+        }, 150);
+      };
+      (function watchDeviceInfo() {
+        let _deviceInfo = window.deviceInfo;
+        try {
+          Object.defineProperty(window, "deviceInfo", {
+            configurable: true,
+            get() {
+              return _deviceInfo;
+            },
+            set(newVal) {
+              const oldMode = _deviceInfo
+                ? ["mobile", "tablet"].includes(_deviceInfo.deviceType)
+                  ? "mobile"
+                  : "desktop"
+                : null;
+              _deviceInfo = newVal;
+              if (!newVal) return;
+              const newMode = ["mobile", "tablet"].includes(newVal.deviceType)
+                ? "mobile"
+                : "desktop";
+              if (currentLoadedMode && newMode !== currentLoadedMode) {
+                reloadForMode(newMode);
+              }
+            },
+          });
+        } catch (e) {}
+      })();
+      const waitForDeviceInfo = (timeout = 5000) => {
+        const start = Date.now();
+        const tick = () => {
+          if (window.deviceInfo) {
+            const mode = getCurrentMode();
+            const stored = sessionStorage.getItem(STORAGE_KEY);
+            const actualMode = getDeviceModeFromInfo();
+            if (stored && stored !== actualMode) {
+              sessionStorage.removeItem(STORAGE_KEY);
+              loadModulesForMode(actualMode);
+              return;
+            }
+            loadModulesForMode(mode);
+          } else if (Date.now() - start < timeout) {
+            setTimeout(tick, 50);
+          } else {
+            loadModulesForMode("desktop");
+          }
+        };
+        tick();
+      };
+      waitForDeviceInfo();
+    </script>
+    <script type="module">
+      const applyDeviceBodyClass = () => {
+        const t = window.deviceInfo?.deviceType || "desktop";
+        const mode = t === "mobile" || t === "tablet" ? "mobile" : "desktop";
+        document.body.classList.toggle("device-mobile", mode === "mobile");
+        document.body.classList.toggle("device-desktop", mode === "desktop");
+      };
+      const waitAndApplyDeviceClass = () => {
+        const start = Date.now();
+        const tick = () => {
+          if (window.deviceInfo) {
+            applyDeviceBodyClass();
+          } else if (Date.now() - start < 5000) {
+            setTimeout(tick, 50);
+          } else {
+            applyDeviceBodyClass();
+          }
+        };
+        tick();
+      };
+      waitAndApplyDeviceClass();
+      window.addEventListener("resize", () =>
+        setTimeout(applyDeviceBodyClass, 350),
+      );
+    </script>
+  </body>
+</html>
