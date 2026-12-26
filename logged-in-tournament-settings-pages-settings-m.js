@@ -366,7 +366,7 @@ function PagesSettings({
       React.createElement(
         "div",
         {
-          className: "flex items-center shrink-0 pt-0.5 sm:pt-0",
+          className: "flex items-center shrink-0 pt-0.5 sm:pt-0 gap-2",
         },
         React.createElement(
           "span",
@@ -464,6 +464,12 @@ function PagesSettings({
                       page.label,
                     );
               })(),
+            ),
+            React.createElement(
+              "div",
+              {
+                className: "flex items-center shrink-0 pt-0.5 sm:pt-0 gap-2",
+              },
               React.createElement(
                 "span",
                 {
@@ -471,12 +477,6 @@ function PagesSettings({
                 },
                 getVisibilityText(page),
               ),
-            ),
-            React.createElement(
-              "div",
-              {
-                className: "flex items-center shrink-0 pt-0.5 sm:pt-0",
-              },
               React.createElement(ToggleSwitch, {
                 isOn: page.visible,
                 onToggle: () => handleToggleVisibility(page.id),
