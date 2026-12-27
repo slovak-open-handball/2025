@@ -3182,7 +3182,14 @@ const MatchTimer = React.forwardRef(
             }
           }
           if (serverStatus === "in-progress") {
-            if (!isRunningRef.current) {
+            const periodLength = periodDurationRef.current * 60;
+            if (serverSeconds >= periodLength) {
+              if (isRunningRef.current) {
+                stopLocalInterval();
+                setIsRunning(false);
+                isRunningRef.current = false;
+              }
+            } else if (!isRunningRef.current) {
               startLocalInterval(serverSeconds);
               setIsRunning(true);
               isRunningRef.current = true;
