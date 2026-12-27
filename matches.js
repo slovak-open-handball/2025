@@ -3908,15 +3908,41 @@ const MatchesHallApp = () => {
   const [isHashChangeFromNavigation, setIsHashChangeFromNavigation] =
     useState(false);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
+  const formatDateToDdMmYyyy = (value) => {
+    const date = new Date(value);
+    if (isNaN(date.getTime())) return value;
+    const dd = String(date.getDate()).padStart(2, "0");
+    const mm = String(date.getMonth() + 1).padStart(2, "0");
+    return `${dd}-${mm}-${date.getFullYear()}`;
+  };
+  const parseDdMmYyyyToDateString = (value) => {
+    const parts = value.split("-");
+    if (parts.length !== 3) return value;
+    const date = new Date(
+      Number(parts[2]),
+      Number(parts[1]) - 1,
+      Number(parts[0]),
+    );
+    if (isNaN(date.getTime())) return value;
+    return date.toDateString();
+  };
+  const resolveCategoryFilter = (categoryFilter) => {
+    if (!categoryFilter || !categoriesData) return categoryFilter;
+    const foundId = Object.keys(categoriesData).find(
+      (id) => categoriesData[id] === categoryFilter,
+    );
+    return foundId || categoryFilter;
+  };
   const updateUrlFilters = (day, category, group, hall) => {
     const params = new URLSearchParams(window.location.search);
     if (day) {
-      params.set("day", day);
+      params.set("day", formatDateToDdMmYyyy(day));
     } else {
       params.delete("day");
     }
     if (category) {
-      params.set("category", category);
+      const categoryName = categoriesData[category] || category;
+      params.set("category", categoryName.replace(/ /g, "-"));
     } else {
       params.delete("category");
     }
@@ -3926,7 +3952,8 @@ const MatchesHallApp = () => {
       params.delete("group");
     }
     if (hall) {
-      params.set("hall", hall);
+      const hallName = hallNames[hall] || hall;
+      params.set("hall", hallName.replace(/ /g, "-"));
     } else {
       params.delete("hall");
     }
@@ -3935,11 +3962,15 @@ const MatchesHallApp = () => {
   };
   const parseUrlFilters = () => {
     const params = new URLSearchParams(window.location.search);
+    const day = params.get("day") || null;
+    const category = params.get("category") || null;
+    const group = params.get("group") || null;
+    const hall = params.get("hall") || null;
     return {
-      day: params.get("day") || null,
-      category: params.get("category") || null,
-      group: params.get("group") || null,
-      hall: params.get("hall") || null,
+      day: day ? parseDdMmYyyyToDateString(day) : null,
+      category: category ? category.replace(/-/g, " ") : null,
+      group: group,
+      hall: hall ? hall.replace(/-/g, " ") : null,
     };
   };
   const loadHallNames = async (matches) => {
@@ -4492,7 +4523,7 @@ const MatchesHallApp = () => {
       }
       const urlFilters = parseUrlFilters();
       let dayFilter = urlFilters.day;
-      let categoryFilter = urlFilters.category;
+      let categoryFilter = resolveCategoryFilter(urlFilters.category);
       let groupFilter = urlFilters.group;
       let hallFilter = urlFilters.hall;
       if (dayFilter) {
@@ -4979,7 +5010,7 @@ const MatchesHallApp = () => {
       if (!initialHashProcessed) return;
       const urlFilters = parseUrlFilters();
       let dayFilter = urlFilters.day;
-      let categoryFilter = urlFilters.category;
+      let categoryFilter = resolveCategoryFilter(urlFilters.category);
       let groupFilter = urlFilters.group;
       let hallFilter = urlFilters.hall;
       if (dayFilter) {
