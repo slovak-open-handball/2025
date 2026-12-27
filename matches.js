@@ -3873,7 +3873,13 @@ const MatchDetailView = ({
         );
       })(),
     ),
-    renderMatchEvents(),
+    React.createElement(
+      "div",
+      {
+        className: currentMatchStatus === "scheduled" ? "hidden" : "",
+      },
+      renderMatchEvents(),
+    ),
   );
 };
 const MatchesHallApp = () => {

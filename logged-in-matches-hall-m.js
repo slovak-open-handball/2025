@@ -6760,7 +6760,12 @@ const MatchDetailView = ({
     ),
     React.createElement(
       "div",
-      { className: resultEntryMode === "online" ? "" : "hidden" },
+      {
+        className:
+          resultEntryMode === "online" && currentMatchStatus !== "scheduled"
+            ? ""
+            : "hidden",
+      },
       renderMatchEvents(),
     ),
     renderDeleteConfirmModal(),

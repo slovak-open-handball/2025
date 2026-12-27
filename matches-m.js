@@ -3784,7 +3784,13 @@ const MatchDetailView = ({
         );
       })(),
     ),
-    renderMatchEvents(),
+    React.createElement(
+      "div",
+      {
+        className: currentMatchStatus === "scheduled" ? "hidden" : "",
+      },
+      renderMatchEvents(),
+    ),
     React.createElement("div", {
       className: "h-8 sm:h-12",
     }),
