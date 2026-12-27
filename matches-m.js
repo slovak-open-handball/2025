@@ -1960,6 +1960,106 @@ const MatchTimer = React.forwardRef(
     );
   },
 );
+const PlayerDisplay = ({
+  event,
+  isHomeEvent,
+  loadMemberDetails,
+  teamNames,
+  match,
+  homeActiveJerseyColor,
+  awayActiveJerseyColor,
+}) => {
+  const [memberData, setMemberData] = React.useState({
+    name: "",
+    jerseyNumber: "",
+    jerseyNumber2: "",
+  });
+  const [loading, setLoading] = React.useState(true);
+  const teamName = isHomeEvent
+    ? teamNames?.[match.homeTeamIdentifier] ||
+      getDisplayTeamName(match.homeTeamIdentifier)
+    : teamNames?.[match.awayTeamIdentifier] ||
+      getDisplayTeamName(match.awayTeamIdentifier);
+  React.useEffect(() => {
+    const loadData = async () => {
+      const data = await loadMemberDetails(
+        event.userId,
+        event.categoryName,
+        teamName,
+        event.memberTypeKey,
+        event.memberIndex,
+        event.id,
+      );
+      setMemberData(data);
+      setLoading(false);
+    };
+    loadData();
+  }, [
+    event.userId,
+    event.categoryName,
+    teamName,
+    event.memberTypeKey,
+    event.memberIndex,
+  ]);
+  if (loading)
+    return React.createElement(
+      "span",
+      {
+        className: "text-gray-400 text-xs",
+      },
+      "",
+    );
+  const displayName = memberData.name;
+  const activeColorForTeam = isHomeEvent
+    ? homeActiveJerseyColor
+    : awayActiveJerseyColor;
+  const jerseyNumber =
+    activeColorForTeam === "home"
+      ? memberData.jerseyNumber || ""
+      : memberData.jerseyNumber2 || "";
+  const jerseyBadge =
+    jerseyNumber &&
+    React.createElement(
+      "span",
+      {
+        className:
+          "inline-flex items-center justify-center bg-gray-100 text-gray-600 rounded-full w-6 h-6 text-xs font-mono font-bold flex-shrink-0",
+      },
+      jerseyNumber,
+    );
+  if (isHomeEvent) {
+    return React.createElement(
+      "div",
+      {
+        className: "flex items-center justify-start gap-2 min-w-0",
+      },
+      jerseyBadge,
+      React.createElement(
+        "span",
+        {
+          className:
+            "text-gray-800 text-xs sm:text-sm truncate max-w-[110px] sm:max-w-none",
+        },
+        displayName,
+      ),
+    );
+  }
+  return React.createElement(
+    "div",
+    {
+      className: "flex items-center justify-end gap-2 min-w-0",
+    },
+    React.createElement(
+      "span",
+      {
+        className:
+          "text-gray-800 text-xs sm:text-sm truncate max-w-[110px] sm:max-w-none",
+      },
+      displayName,
+    ),
+    jerseyBadge,
+  );
+};
 const MatchDetailView = ({
   match,
   teamNames,
@@ -3076,98 +3176,6 @@ const MatchDetailView = ({
       const secs = seconds % 60;
       return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
     };
-    const PlayerDisplay = ({ event, isHomeEvent }) => {
-      const [memberData, setMemberData] = React.useState({
-        name: "",
-        jerseyNumber: "",
-        jerseyNumber2: "",
-      });
-      const [loading, setLoading] = React.useState(true);
-      const teamName = isHomeEvent
-        ? teamNames?.[match.homeTeamIdentifier] ||
-          getDisplayTeamName(match.homeTeamIdentifier)
-        : teamNames?.[match.awayTeamIdentifier] ||
-          getDisplayTeamName(match.awayTeamIdentifier);
-      React.useEffect(() => {
-        const loadData = async () => {
-          const data = await loadMemberDetails(
-            event.userId,
-            event.categoryName,
-            teamName,
-            event.memberTypeKey,
-            event.memberIndex,
-            event.id,
-          );
-          setMemberData(data);
-          setLoading(false);
-        };
-        loadData();
-      }, [
-        event.userId,
-        event.categoryName,
-        teamName,
-        event.memberTypeKey,
-        event.memberIndex,
-      ]);
-      if (loading)
-        return React.createElement(
-          "span",
-          {
-            className: "text-gray-400 text-xs",
-          },
-          "",
-        );
-      const displayName = memberData.name;
-      const activeColorForTeam = isHomeEvent
-        ? homeActiveJerseyColor
-        : awayActiveJerseyColor;
-      const jerseyNumber =
-        activeColorForTeam === "home"
-          ? memberData.jerseyNumber || ""
-          : memberData.jerseyNumber2 || "";
-      const jerseyBadge =
-        jerseyNumber &&
-        React.createElement(
-          "span",
-          {
-            className:
-              "inline-flex items-center justify-center bg-gray-100 text-gray-600 rounded-full w-6 h-6 text-xs font-mono font-bold flex-shrink-0",
-          },
-          jerseyNumber,
-        );
-      if (isHomeEvent) {
-        return React.createElement(
-          "div",
-          {
-            className: "flex items-center justify-start gap-2 min-w-0",
-          },
-          jerseyBadge,
-          React.createElement(
-            "span",
-            {
-              className:
-                "text-gray-800 text-xs sm:text-sm truncate max-w-[110px] sm:max-w-none",
-            },
-            displayName,
-          ),
-        );
-      }
-      return React.createElement(
-        "div",
-        {
-          className: "flex items-center justify-end gap-2 min-w-0",
-        },
-        React.createElement(
-          "span",
-          {
-            className:
-              "text-gray-800 text-xs sm:text-sm truncate max-w-[110px] sm:max-w-none",
-          },
-          displayName,
-        ),
-        jerseyBadge,
-      );
-    };
     const getScoreAtEvent = (eventsSortedDesc, targetEvent) => {
       if (targetEvent.eventType !== "goal") return null;
       let homeGoals = 0,
@@ -3390,6 +3398,11 @@ const MatchDetailView = ({
                         React.createElement(PlayerDisplay, {
                           event,
                           isHomeEvent,
+                          loadMemberDetails,
+                          teamNames,
+                          match,
+                          homeActiveJerseyColor,
+                          awayActiveJerseyColor,
                         }),
                       ),
                     );
