@@ -2014,6 +2014,18 @@ const MatchTimer = React.forwardRef(
       isRunningRef.current = isRunning;
     }, [isRunning]);
     useEffect(() => {
+      if (!isRunning || !window.db || !matchId) return;
+      const heartbeat = setInterval(() => {
+        updateDoc(doc(window.db, "matches", matchId), {
+          manualTimeOffset: displaySecondsRef.current,
+          startedAt: Timestamp.now(),
+          status: "in-progress",
+          updatedAt: Timestamp.now(),
+        }).catch(() => {});
+      }, 1000);
+      return () => clearInterval(heartbeat);
+    }, [isRunning, matchId]);
+    useEffect(() => {
       periodDurationRef.current = periodDuration;
     }, [periodDuration]);
     useEffect(() => {

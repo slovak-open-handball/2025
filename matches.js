@@ -1766,14 +1766,6 @@ const MatchTimer = React.forwardRef(
               setPeriod(serverPeriod);
               periodRef.current = serverPeriod;
             }
-            if (serverStatus === "in-progress" && data.startedAt) {
-              const now = Date.now();
-              const elapsed = Math.floor(
-                (now - data.startedAt.toDate().getTime()) / 1000,
-              );
-              const periodLength = periodDurationRef.current * 60;
-              serverSeconds = Math.min(serverSeconds + elapsed, periodLength);
-            }
             if (serverStatus === "scheduled") {
               if (intervalRef.current) {
                 clearInterval(intervalRef.current);
@@ -1874,12 +1866,6 @@ const MatchTimer = React.forwardRef(
       const periodLength = periodDuration * 60;
       setPeriod(initialPeriod);
       periodRef.current = initialPeriod;
-      if (match.status === "in-progress" && match.startedAt) {
-        const elapsed = Math.floor(
-          (Date.now() - match.startedAt.toDate().getTime()) / 1000,
-        );
-        initialSeconds = Math.min(initialSeconds + elapsed, periodLength);
-      }
       setDisplaySeconds(initialSeconds);
       displaySecondsRef.current = initialSeconds;
       if (match.status === "in-progress") {
