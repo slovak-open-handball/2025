@@ -3472,7 +3472,7 @@ const MatchTimer = React.forwardRef(
       React.createElement(
         "div",
         {
-          className: "p-6",
+          className: "px-6 pt-2 pb-6",
         },
         React.createElement(
           "div",
@@ -3497,7 +3497,7 @@ const MatchTimer = React.forwardRef(
         React.createElement(
           "div",
           {
-            className: "flex flex-col items-center gap-1.5 mb-6",
+            className: "flex flex-col items-center gap-1.5 mb-1",
           },
           React.createElement(
             "button",
