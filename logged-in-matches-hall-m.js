@@ -1362,60 +1362,62 @@ const TeamMembersList = ({
           "Spolu: " + members.length + " členov",
         ),
       ),
-      (jerseyColors?.home || jerseyColors?.away) &&
-        (matchStatus === "scheduled"
-          ? React.createElement(
-              "div",
-              {
-                className:
-                  "flex items-center gap-1 bg-white border border-gray-300 rounded-full p-1",
-              },
-              jerseyColors.home &&
-                React.createElement(
-                  "button",
-                  {
-                    onClick: () => onJerseyColorChange("home"),
-                    className: `px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${activeJerseyColor === "home" ? "bg-blue-500 text-white" : "text-gray-600 hover:bg-gray-100"}`,
-                    title: `Farba dresov 1: ${jerseyColors.home}`,
-                  },
-                  jerseyColors.home,
-                ),
-              jerseyColors.away &&
-                React.createElement(
-                  "button",
-                  {
-                    onClick: () => onJerseyColorChange("away"),
-                    className: `px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${activeJerseyColor === "away" ? "bg-blue-500 text-white" : "text-gray-600 hover:bg-gray-100"}`,
-                    title: `Farba dresov 2: ${jerseyColors.away}`,
-                  },
-                  jerseyColors.away,
-                ),
-            )
-          : React.createElement(
-              "div",
-              {
-                className:
-                  "flex items-center gap-1 bg-white border border-gray-300 rounded-full px-2 py-0.5",
-                title:
-                  activeJerseyColor === "home"
-                    ? `Farba dresov 1: ${jerseyColors.home}`
-                    : `Farba dresov 2: ${jerseyColors.away}`,
-              },
-              React.createElement("i", {
-                className: "fa-solid fa-shirt text-gray-500 text-[10px]",
-              }),
-              React.createElement(
-                "span",
-                {
-                  className: "text-[10px] sm:text-xs font-medium text-gray-700",
-                  style: isMatchInProgress ? { fontSize: "7px" } : undefined,
-                },
-                activeJerseyColor === "home"
-                  ? jerseyColors.home || "0"
-                  : jerseyColors.away || "0",
-              ),
-            )),
+      matchStatus !== "scheduled" &&
+        (jerseyColors?.home || jerseyColors?.away) &&
+        React.createElement(
+          "div",
+          {
+            className:
+              "flex items-center gap-1 bg-white border border-gray-300 rounded-full px-2 py-0.5",
+            title:
+              activeJerseyColor === "home"
+                ? `Farba dresov 1: ${jerseyColors.home}`
+                : `Farba dresov 2: ${jerseyColors.away}`,
+          },
+          React.createElement("i", {
+            className: "fa-solid fa-shirt text-gray-500 text-[10px]",
+          }),
+          React.createElement(
+            "span",
+            {
+              className: "text-[10px] sm:text-xs font-medium text-gray-700",
+              style: isMatchInProgress ? { fontSize: "7px" } : undefined,
+            },
+            activeJerseyColor === "home"
+              ? jerseyColors.home || "0"
+              : jerseyColors.away || "0",
+          ),
+        ),
     ),
+    matchStatus === "scheduled" &&
+      (jerseyColors?.home || jerseyColors?.away) &&
+      React.createElement(
+        "div",
+        {
+          className:
+            "bg-gray-50 px-3 sm:px-4 py-1 border-b border-gray-200 flex items-center gap-1",
+        },
+        jerseyColors.home &&
+          React.createElement(
+            "button",
+            {
+              onClick: () => onJerseyColorChange("home"),
+              className: `px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${activeJerseyColor === "home" ? "bg-blue-500 text-white" : "text-gray-600 hover:bg-gray-100"}`,
+              title: `Farba dresov 1: ${jerseyColors.home}`,
+            },
+            jerseyColors.home,
+          ),
+        jerseyColors.away &&
+          React.createElement(
+            "button",
+            {
+              onClick: () => onJerseyColorChange("away"),
+              className: `px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${activeJerseyColor === "away" ? "bg-blue-500 text-white" : "text-gray-600 hover:bg-gray-100"}`,
+              title: `Farba dresov 2: ${jerseyColors.away}`,
+            },
+            jerseyColors.away,
+          ),
+      ),
     !showMemberGrid && React.createElement(
       "div",
       {
