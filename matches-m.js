@@ -3841,11 +3841,23 @@ const MatchesHallApp = () => {
     return date.toDateString();
   };
   const resolveCategoryFilter = (categoryFilter) => {
-    if (!categoryFilter || !categoriesData) return categoryFilter;
-    const foundId = Object.keys(categoriesData).find(
-      (id) => categoriesData[id] === categoryFilter,
+    if (!categoryFilter) return categoryFilter;
+    const data =
+      categoriesData && Object.keys(categoriesData).length > 0
+        ? categoriesData
+        : window.categoriesData;
+    if (!data) return categoryFilter;
+    const foundId = Object.keys(data).find(
+      (id) => data[id] === categoryFilter,
     );
-    return foundId || categoryFilter;
+    if (foundId) return foundId;
+    if (window.categoriesList) {
+      const found = window.categoriesList.find(
+        (cat) => cat.name === categoryFilter,
+      );
+      if (found) return found.id || categoryFilter;
+    }
+    return categoryFilter;
   };
   const updateUrlFilters = (day, category, group, hall) => {
     const params = new URLSearchParams(window.location.search);
