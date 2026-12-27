@@ -6215,6 +6215,13 @@ const MatchDetailView = ({
           hallInfo?.name || "Športová hala",
         ),
       ),
+      React.createElement(
+        "p",
+        {
+          className: "text-xs text-gray-400 mt-1",
+        },
+        `Zápas ${currentMatchIndex + 1} z ${allMatches.length}`,
+      ),
     ),
     React.createElement(
       "div",
