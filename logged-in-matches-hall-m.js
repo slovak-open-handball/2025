@@ -7544,9 +7544,7 @@ const MatchesHallApp = () => {
         "Zápasy",
       ),
     ),
-    (allDays.length > 0 ||
-      uniqueCategories.length > 0 ||
-      uniqueHalls.length > 1) &&
+    (allDays.length > 0 || uniqueHalls.length > 1) &&
       React.createElement(
         "div",
         {
@@ -7604,36 +7602,6 @@ const MatchesHallApp = () => {
                   value: hall.id || hall.name,
                 },
                 hall.name,
-              ),
-            ),
-          ),
-        uniqueCategories.length > 0 &&
-          React.createElement(
-            "select",
-            {
-              value: selectedCategory || "",
-              onChange: (e) => {
-                setSelectedCategory(e.target.value || null);
-                setSelectedGroup(null);
-              },
-              className:
-                "px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-white border border-gray-300 text-gray-700 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500",
-            },
-            React.createElement(
-              "option",
-              {
-                value: "",
-              },
-              "Všetky kategórie",
-            ),
-            uniqueCategories.map((cat, index) =>
-              React.createElement(
-                "option",
-                {
-                  key: `category-option-${index}`,
-                  value: cat.id || cat.name,
-                },
-                cat.name,
               ),
             ),
           ),
