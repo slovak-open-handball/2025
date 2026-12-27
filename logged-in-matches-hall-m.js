@@ -1210,6 +1210,8 @@ const TeamMembersList = ({
   );
   const rtMembers = members.filter((m) => m.type !== "Hráč");
   const allMembersSorted = [...sortedPlayers, ...rtMembers];
+  const isMatchInProgress =
+    matchStatus === "in-progress" || matchStatus === "paused";
   return React.createElement(
     "div",
     {
@@ -1293,7 +1295,7 @@ const TeamMembersList = ({
               ),
             )),
     ),
-    React.createElement(
+    !isMatchInProgress && React.createElement(
       "div",
       {
         className: "overflow-x-auto",
@@ -1778,6 +1780,63 @@ const TeamMembersList = ({
         ),
       ),
     ),
+    isMatchInProgress &&
+      React.createElement(
+        "div",
+        {
+          className: "grid grid-cols-3 gap-2 p-2",
+        },
+        allMembersSorted.map((member, idx) => {
+          const fullName =
+            (member.firstName + " " + member.lastName).trim() || "Neznámy";
+          const jerseyDisplay =
+            activeJerseyColor === "home"
+              ? member.jerseyNumber || ""
+              : member.jerseyNumber2 || "";
+          const isRemovedFromRoster = isPlayerRemovedFromRoster(
+            member,
+            matchId,
+            rosterRemovals,
+          );
+          const isSuspendedByBlue = isPlayerSuspendedByBlueCard(member);
+          let isClickable = !isSuspendedByBlue;
+          if (isRemovedFromRoster) {
+            isClickable = matchStatus === "scheduled";
+          } else {
+            isClickable = matchStatus !== "completed";
+          }
+          return React.createElement(
+            "button",
+            {
+              key: `member-grid-${idx}`,
+              onClick: () => {
+                if (isRemovedFromRoster && matchStatus === "scheduled") {
+                  handleMemberClick(member);
+                } else if (isClickable && !isRemovedFromRoster) {
+                  handleMemberClick(member);
+                }
+              },
+              className: `flex flex-col items-center justify-center gap-0.5 px-1 py-2 border rounded-lg transition-colors ${isSuspendedByBlue ? "bg-gray-100 opacity-60 cursor-not-allowed" : "bg-white hover:bg-gray-50 cursor-pointer"} border-gray-200`,
+            },
+            React.createElement(
+              "span",
+              {
+                className:
+                  "text-2xl font-bold font-mono text-gray-800 leading-none",
+              },
+              jerseyDisplay || "",
+            ),
+            React.createElement(
+              "span",
+              {
+                className:
+                  "text-xs text-gray-600 text-center leading-tight break-words",
+              },
+              fullName,
+            ),
+          );
+        }),
+      ),
     members.length === 0 &&
       React.createElement(
         "div",
