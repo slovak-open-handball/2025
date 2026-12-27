@@ -1337,7 +1337,10 @@ const TeamMembersList = ({
           "h3",
           {
             className: "font-semibold text-gray-800 text-xs sm:text-sm",
-            style: isMatchInProgress ? { fontSize: "7px" } : undefined,
+            style:
+              isMatchInProgress || matchStatus === "scheduled"
+                ? { fontSize: "7px" }
+                : undefined,
           },
           displayTeamName,
         ),
@@ -1345,7 +1348,10 @@ const TeamMembersList = ({
           "p",
           {
             className: "text-[10px] sm:text-xs text-gray-500",
-            style: isMatchInProgress ? { fontSize: "7px" } : undefined,
+            style:
+              isMatchInProgress || matchStatus === "scheduled"
+                ? { fontSize: "7px" }
+                : undefined,
           },
           "Spolu: " + members.length + " členov",
         ),
