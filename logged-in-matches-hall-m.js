@@ -6674,7 +6674,7 @@ const MatchDetailView = ({
     React.createElement(
       "div",
       {
-        className: isMatchInProgress
+        className: currentMatchStatus !== "completed"
           ? "grid grid-cols-2 gap-2 sm:gap-6 mt-1 sm:mt-6"
           : "grid grid-cols-1 md:grid-cols-2 gap-2 sm:gap-6 mt-1 sm:mt-6",
       },
