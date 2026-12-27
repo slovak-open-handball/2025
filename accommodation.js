@@ -395,7 +395,7 @@ const AccommodationApp = () => {
       { className: "flex justify-center py-16" },
       React.createElement("div", {
         className:
-          "animate-spin rounded-full h-16 w-16 border-b-4 border-blue-500",
+          "animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500",
       }),
     );
   } else if (error) {

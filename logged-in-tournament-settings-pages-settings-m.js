@@ -392,7 +392,7 @@ function PagesSettings({
       },
       React.createElement("div", {
         className:
-          "animate-spin rounded-full h-10 w-10 sm:h-12 sm:w-12 border-b-4 border-blue-500",
+          "animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500",
       }),
     );
   }

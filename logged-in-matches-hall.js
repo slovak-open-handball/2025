@@ -2469,7 +2469,7 @@ const MatchTimer = React.forwardRef(
             },
             React.createElement("div", {
               className:
-                "animate-spin rounded-full h-8 w-8 border-b-4 border-blue-500 mx-auto mb-4",
+                "animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500 mx-auto mb-4",
             }),
             React.createElement(
               "p",
@@ -2684,7 +2684,7 @@ const MatchTimer = React.forwardRef(
             },
             React.createElement("div", {
               className:
-                "animate-spin rounded-full h-8 w-8 border-b-4 border-blue-500 mx-auto mb-4",
+                "animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500 mx-auto mb-4",
             }),
             React.createElement(
               "p",
@@ -7490,7 +7490,7 @@ const MatchesHallApp = () => {
       },
       React.createElement("div", {
         className:
-          "animate-spin rounded-full h-12 w-12 border-b-4 border-blue-500",
+          "animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500",
       }),
     );
   }

@@ -354,7 +354,7 @@ function AssignHallModal({ user, onClose, onAssign }) {
             },
             React.createElement("div", {
               className:
-                "animate-spin rounded-full h-8 w-8 border-b-4 border-blue-500",
+                "animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500",
             }),
           )
         : React.createElement(

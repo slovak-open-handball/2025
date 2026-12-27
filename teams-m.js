@@ -6081,7 +6081,7 @@ const TeamsOverviewApp = (props) => {
         },
         React.createElement("div", {
           className:
-            "animate-spin rounded-full h-10 w-10 border-b-4 border-blue-500 mx-auto",
+            "animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500 mx-auto",
         }),
         React.createElement(
           "p",
