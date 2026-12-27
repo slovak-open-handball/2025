@@ -1215,6 +1215,7 @@ const TeamMembersList = ({
   const allMembersSorted = [...sortedPlayers, ...rtMembers];
   const isMatchInProgress =
     matchStatus === "in-progress" || matchStatus === "paused";
+  const showMemberGrid = matchStatus === "scheduled" || isMatchInProgress;
   const renderMemberGridButton = (member, idx) => {
     const jerseyDisplay =
       activeJerseyColor === "home"
@@ -1244,6 +1245,13 @@ const TeamMembersList = ({
       : isRemovedFromRoster || isExcludedNormally
         ? "bg-orange-100"
         : "bg-white hover:bg-gray-50 cursor-pointer";
+    const remainingSeconds = exclusionInfo?.remainingSeconds || 0;
+    const exclMins = Math.floor(remainingSeconds / 60);
+    const exclSecs = remainingSeconds % 60;
+    const exclusionTimeDisplay =
+      exclMins > 0
+        ? `${exclMins}:${exclSecs.toString().padStart(2, "0")}`
+        : `0:${exclSecs.toString().padStart(2, "0")}`;
     return React.createElement(
       "button",
       {
@@ -1256,6 +1264,7 @@ const TeamMembersList = ({
           }
         },
         className: `flex flex-col items-center justify-center gap-0.5 px-1 py-2 border rounded-lg transition-colors border-gray-200 w-full ${stateBgClass}`,
+        style: { position: "relative" },
       },
       React.createElement(
         "span",
@@ -1281,6 +1290,25 @@ const TeamMembersList = ({
         },
         member.lastName || "",
       ),
+      isExcludedNormally &&
+        React.createElement(
+          "span",
+          {
+            style: {
+              position: "absolute",
+              top: "4px",
+              right: "4px",
+              backgroundColor: "#ea580c",
+              color: "#ffffff",
+              fontSize: "10px",
+              fontWeight: "700",
+              padding: "1px 6px",
+              borderRadius: "9999px",
+              lineHeight: "1.2",
+            },
+          },
+          exclusionTimeDisplay,
+        ),
     );
   };
   return React.createElement(
@@ -1369,7 +1397,7 @@ const TeamMembersList = ({
               ),
             )),
     ),
-    !isMatchInProgress && React.createElement(
+    !showMemberGrid && React.createElement(
       "div",
       {
         className: "overflow-x-auto",
@@ -1887,7 +1915,7 @@ const TeamMembersList = ({
         ),
       ),
     ),
-    isMatchInProgress &&
+    showMemberGrid &&
       React.createElement(
         "div",
         {
