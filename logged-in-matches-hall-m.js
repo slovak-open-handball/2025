@@ -1264,8 +1264,11 @@ const TeamMembersList = ({
             handleMemberClick(member);
           }
         },
-        className: `flex flex-col items-center justify-center gap-0.5 px-1 py-2 border rounded-lg transition-colors border-gray-200 w-full ${isRtMember ? "col-span-3" : ""} ${stateBgClass}`,
-        style: { position: "relative" },
+        className: `flex flex-col items-center justify-center gap-0.5 px-1 py-2 border rounded-lg transition-colors border-gray-200 w-full ${stateBgClass}`,
+        style: {
+          position: "relative",
+          ...(isRtMember ? { gridColumn: "1 / -1" } : {}),
+        },
       },
       jerseyDisplay
         ? React.createElement(
