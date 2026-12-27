@@ -6516,8 +6516,8 @@ const MatchDetailView = ({
       "div",
       {
         className: isMatchInProgress
-          ? "grid grid-cols-2 gap-2 sm:gap-6 mt-2 sm:mt-6"
-          : "grid grid-cols-1 md:grid-cols-2 gap-2 sm:gap-6 mt-2 sm:mt-6",
+          ? "grid grid-cols-2 gap-2 sm:gap-6 mt-1 sm:mt-6"
+          : "grid grid-cols-1 md:grid-cols-2 gap-2 sm:gap-6 mt-1 sm:mt-6",
       },
       React.createElement(TeamMembersList, {
         key: `${match.id}-home`,
