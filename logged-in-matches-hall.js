@@ -1558,8 +1558,9 @@ const TeamMembersList = ({
               : isClickable
                 ? "cursor-pointer"
                 : "cursor-not-allowed";
+            const hasBlueCardThisMatch = stats?.blueCards > 0;
             let rowClassName = `hover:bg-gray-50 transition-colors ${cursorClass}`;
-            if (isSuspendedByBlue) {
+            if (hasBlueCardThisMatch || isSuspendedByBlue) {
               rowClassName = `hover:bg-blue-50 transition-colors ${cursorClass} bg-blue-100`;
             } else if (isExcluded) {
               if (isRemovedFromRoster) {
@@ -1666,6 +1667,36 @@ const TeamMembersList = ({
                       "span",
                       {},
                       `Vylúčenie za modrú kartu v predchádzajúcom zápase.`,
+                    ),
+                  ),
+                ),
+              );
+            } else if (hasBlueCardThisMatch) {
+              exclusionDisplayRow = React.createElement(
+                "tr",
+                {
+                  key: `blue-current-${idx}`,
+                  className: "bg-blue-50",
+                },
+                React.createElement(
+                  "td",
+                  {
+                    colSpan: showStatsColumns ? 9 : 3,
+                    className: "px-2 py-1 text-center",
+                  },
+                  React.createElement(
+                    "div",
+                    {
+                      className:
+                        "text-xs text-blue-600 font-medium flex items-center justify-center gap-1",
+                    },
+                    React.createElement("i", {
+                      className: "fa-solid fa-ban",
+                    }),
+                    React.createElement(
+                      "span",
+                      {},
+                      `Vylúčenie za modrú kartu v tomto zápase.`,
                     ),
                   ),
                 ),
