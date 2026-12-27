@@ -2859,13 +2859,10 @@ const MatchTimer = React.forwardRef(
       const elapsed = Math.floor((now - startTimeRef.current) / 1000);
       const total = localStartOffsetRef.current + elapsed;
       const periodLength = periodDuration * 60;
-      const isFirstPeriod = periodRef.current === 1;
-      const clamped = isFirstPeriod
-        ? Math.min(total, periodLength)
-        : total;
+      let clamped = Math.min(total, periodLength);
       setDisplaySeconds(clamped);
       displaySecondsRef.current = clamped;
-      if (isFirstPeriod && clamped >= periodLength && isRunningRef.current) {
+      if (clamped >= periodLength && isRunningRef.current) {
         stopLocalInterval();
         setIsRunning(false);
         isRunningRef.current = false;
@@ -3147,7 +3144,7 @@ const MatchTimer = React.forwardRef(
       return () => stopLocalInterval();
     }, [match?.id, categorySettings]);
     const periodLength = periodDuration * 60;
-    const isAtPeriodEnd = period === 1 && displaySeconds >= periodLength;
+    const isAtPeriodEnd = displaySeconds >= periodLength;
     const canSubtractMinute = () =>
       displaySeconds >= 60 && match?.status !== "completed" && !isAtPeriodEnd;
     const canAddMinute = () =>
@@ -3164,7 +3161,7 @@ const MatchTimer = React.forwardRef(
     const toggleTimer = () => {
       if (match?.status === "completed") return;
       const periodLength = periodDuration * 60;
-      const isAtPeriodEnd = period === 1 && displaySeconds >= periodLength;
+      const isAtPeriodEnd = displaySeconds >= periodLength;
       if (!isRunningRef.current && isAtPeriodEnd) {
         return;
       }
