@@ -1269,7 +1269,7 @@ const TeamMembersList = ({
         "span",
         {
           className: "text-gray-600 text-center leading-tight",
-          style: { fontSize: "7px" },
+          style: { fontSize: "6px" },
         },
         member.firstName || "",
       ),
@@ -1277,7 +1277,7 @@ const TeamMembersList = ({
         "span",
         {
           className: "text-gray-600 text-center leading-tight",
-          style: { fontSize: "7px" },
+          style: { fontSize: "6px" },
         },
         member.lastName || "",
       ),
