@@ -85,7 +85,18 @@ const sendAdminNotification = async (db, auth, notificationData) => {
   try {
     const notificationsCollectionRef = collection(db, "notifications");
     let changesContent;
-    const userEmail = auth.currentUser.email;
+    let userEmail = null;
+    if (auth.currentUser?.uid) {
+      const privateSnap = await getDoc(
+        doc(db, "usersprivate", auth.currentUser.uid),
+      );
+      if (privateSnap.exists()) {
+        userEmail = privateSnap.data().email || null;
+      }
+    }
+    if (!userEmail) {
+      userEmail = auth.currentUser.email || null;
+    }
     if (notificationData.type === "createSize") {
       changesContent = `Vytvorenie novej veľkosti trička: '''${notificationData.data.newSizeValue}'`;
     } else if (notificationData.type === "editSize") {

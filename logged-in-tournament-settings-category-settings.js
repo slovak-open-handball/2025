@@ -1,5 +1,6 @@
 import {
   doc,
+  getDoc,
   onSnapshot,
   setDoc,
   addDoc,
@@ -13,7 +14,18 @@ const createCategorySettingsChangeNotification = async (
 ) => {
   if (!window.db || !changesArray?.length) return;
   try {
-    const currentUserEmail = window.globalUserProfileData?.email || null;
+    let currentUserEmail = null;
+    if (window.globalUserProfileData?.id) {
+      const privateSnap = await getDoc(
+        doc(window.db, "usersprivate", window.globalUserProfileData.id),
+      );
+      if (privateSnap.exists()) {
+        currentUserEmail = privateSnap.data().email || null;
+      }
+    }
+    if (!currentUserEmail) {
+      currentUserEmail = window.globalUserProfileData?.email || null;
+    }
     await addDoc(collection(window.db, "notifications"), {
       userEmail: currentUserEmail || "",
       performedBy: currentUserEmail || null,

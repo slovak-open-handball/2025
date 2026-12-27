@@ -3452,7 +3452,16 @@ function RostersApp() {
       showLocalNotification("Chyba: Používateľ nie je prihlásený.", "error");
       return;
     }
-    const userEmail = user.email;
+    let userEmail = null;
+    if (user?.uid) {
+      const privateSnap = await getDoc(doc(db, "usersprivate", user.uid));
+      if (privateSnap.exists()) {
+        userEmail = privateSnap.data().email || null;
+      }
+    }
+    if (!userEmail) {
+      userEmail = user.email || null;
+    }
     const originalTeam = selectedTeam;
     const teamName =
       updatedTeamData.teamName || selectedTeam?.teamName || "bez názvu";
@@ -3621,7 +3630,16 @@ function RostersApp() {
       };
     });
     if (!confirmDelete) return;
-    const userEmail = user.email;
+    let userEmail = null;
+    if (user?.uid) {
+      const privateSnap = await getDoc(doc(db, "usersprivate", user.uid));
+      if (privateSnap.exists()) {
+        userEmail = privateSnap.data().email || null;
+      }
+    }
+    if (!userEmail) {
+      userEmail = user.email || null;
+    }
     const teamName = teamToDelete.teamName;
     const category = teamToDelete.categoryName;
     const userDocRef = doc(db, "users", user.uid);
@@ -3700,7 +3718,16 @@ function RostersApp() {
       showLocalNotification("Chyba: Používateľ nie je prihlásený.", "error");
       return;
     }
-    const userEmail = user.email;
+    let userEmail = null;
+    if (user?.uid) {
+      const privateSnap = await getDoc(doc(db, "usersprivate", user.uid));
+      if (privateSnap.exists()) {
+        userEmail = privateSnap.data().email || null;
+      }
+    }
+    if (!userEmail) {
+      userEmail = user.email || null;
+    }
     const teamName = newTeamDataFromModal.teamName || "bez názvu";
     const category = newTeamDataFromModal.categoryName;
     const userDocRef = doc(db, "users", user.uid);
@@ -3817,7 +3844,16 @@ function RostersApp() {
       );
       return;
     }
-    const userEmail = user.email;
+    let userEmail = null;
+    if (user?.uid) {
+      const privateSnap = await getDoc(doc(db, "usersprivate", user.uid));
+      if (privateSnap.exists()) {
+        userEmail = privateSnap.data().email || null;
+      }
+    }
+    if (!userEmail) {
+      userEmail = user.email || null;
+    }
     const memberName =
       `${newMemberDetails.firstName || ""} ${newMemberDetails.lastName || ""}`.trim() ||
       "bez mena";
@@ -4041,7 +4077,16 @@ function RostersApp() {
       };
     });
     if (!confirmDelete) return;
-    const userEmail = user.email;
+    let userEmail = null;
+    if (user?.uid) {
+      const privateSnap = await getDoc(doc(db, "usersprivate", user.uid));
+      if (privateSnap.exists()) {
+        userEmail = privateSnap.data().email || null;
+      }
+    }
+    if (!userEmail) {
+      userEmail = user.email || null;
+    }
     const memberName =
       `${member.firstName || ""} ${member.lastName || ""}`.trim() || "bez mena";
     const teamName = team.teamName || "bez názvu";
@@ -4190,7 +4235,16 @@ function RostersApp() {
       );
       return;
     }
-    const userEmail = user.email;
+    let userEmail = null;
+    if (user?.uid) {
+      const privateSnap = await getDoc(doc(db, "usersprivate", user.uid));
+      if (privateSnap.exists()) {
+        userEmail = privateSnap.data().email || null;
+      }
+    }
+    if (!userEmail) {
+      userEmail = user.email || null;
+    }
     const originalMember = memberToEdit;
     const memberName =
       `${updatedMemberDetails.firstName || originalMember.firstName || ""} ${updatedMemberDetails.lastName || originalMember.lastName || ""}`.trim() ||

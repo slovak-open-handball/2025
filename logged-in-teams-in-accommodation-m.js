@@ -47,7 +47,18 @@ window.showGlobalNotification = (message, type = "success") => {
 };
 const createAccommodationNotification = async (action, data) => {
   if (!window.db) return;
-  const currentUserEmail = window.globalUserProfileData?.email || null;
+  let currentUserEmail = null;
+  if (window.globalUserProfileData?.id) {
+    const privateSnap = await getDoc(
+      doc(window.db, "usersprivate", window.globalUserProfileData.id),
+    );
+    if (privateSnap.exists()) {
+      currentUserEmail = privateSnap.data().email || null;
+    }
+  }
+  if (!currentUserEmail) {
+    currentUserEmail = window.globalUserProfileData?.email || null;
+  }
   let message = "";
   const {
     teamName,

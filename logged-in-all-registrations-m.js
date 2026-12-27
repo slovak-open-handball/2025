@@ -1353,7 +1353,18 @@ function TeamDetailsContent({
         throw new Error("Člen tímu sa nenašiel pre úpravu ubytovania.");
       }
       const memberToUpdate = memberArrayToUpdate[memberIndex];
-      const userEmail = window.auth.currentUser?.email;
+      let userEmail = null;
+      if (window.auth.currentUser?.uid) {
+        const privateSnap = await getDoc(
+          doc(db, "usersprivate", window.auth.currentUser.uid),
+        );
+        if (privateSnap.exists()) {
+          userEmail = privateSnap.data().email || null;
+        }
+      }
+      if (!userEmail) {
+        userEmail = window.auth.currentUser?.email || null;
+      }
       const changes = [];
       const currentMemberAccommodation =
         memberToUpdate.accommodation?.type || teamToUpdate.accommodation?.type;
@@ -1475,7 +1486,18 @@ function TeamDetailsContent({
       const teamAccommodation = team.accommodation?.type;
       const currentMemberAccommodation =
         memberToUpdate.accommodation?.type || teamAccommodation;
-      const userEmail = window.auth.currentUser?.email;
+      let userEmail = null;
+      if (window.auth.currentUser?.uid) {
+        const privateSnap = await getDoc(
+          doc(db, "usersprivate", window.auth.currentUser.uid),
+        );
+        if (privateSnap.exists()) {
+          userEmail = privateSnap.data().email || null;
+        }
+      }
+      if (!userEmail) {
+        userEmail = window.auth.currentUser?.email || null;
+      }
       const changes = [];
       if (
         currentMemberAccommodation &&
@@ -1571,7 +1593,18 @@ function TeamDetailsContent({
         throw new Error("Člen tímu sa nenašiel pre aktualizáciu stravovania.");
       }
       const memberToUpdate = memberArrayToUpdate[memberIndex];
-      const userEmail = window.auth.currentUser?.email;
+      let userEmail = null;
+      if (window.auth.currentUser?.uid) {
+        const privateSnap = await getDoc(
+          doc(db, "usersprivate", window.auth.currentUser.uid),
+        );
+        if (privateSnap.exists()) {
+          userEmail = privateSnap.data().email || null;
+        }
+      }
+      if (!userEmail) {
+        userEmail = window.auth.currentUser?.email || null;
+      }
       const changes = [];
       const originalMealValue =
         memberToUpdate.packageDetails?.meals?.[date]?.[mealType] === 1
@@ -6159,7 +6192,18 @@ function AllRegistrationsApp() {
             }
           });
           await updateDoc(targetDocRef, userData);
-          const adminEmail = window.auth.currentUser?.email;
+          let adminEmail = null;
+          if (window.auth.currentUser?.uid) {
+            const privateSnap = await getDoc(
+              doc(db, "usersprivate", window.auth.currentUser.uid),
+            );
+            if (privateSnap.exists()) {
+              adminEmail = privateSnap.data().email || null;
+            }
+          }
+          if (!adminEmail) {
+            adminEmail = window.auth.currentUser?.email || null;
+          }
           const targetUserName =
             `${currentDocData.firstName || ""} ${currentDocData.lastName || ""}`.trim() ||
             "Neznámy používateľ";
@@ -6596,7 +6640,18 @@ function AllRegistrationsApp() {
           await setDoc(userPrivateDocRef, privateData, {
             merge: true,
           });
-          const adminEmail = window.auth.currentUser?.email;
+          let adminEmail = null;
+          if (window.auth.currentUser?.uid) {
+            const privateSnap = await getDoc(
+              doc(db, "usersprivate", window.auth.currentUser.uid),
+            );
+            if (privateSnap.exists()) {
+              adminEmail = privateSnap.data().email || null;
+            }
+          }
+          if (!adminEmail) {
+            adminEmail = window.auth.currentUser?.email || null;
+          }
           const targetUserName =
             `${currentDocData.firstName || ""} ${currentDocData.lastName || ""}`.trim() ||
             "Neznámy používateľ";
@@ -7035,7 +7090,18 @@ function AllRegistrationsApp() {
             updates[`teams.${actualCategory}`] = cleanedCategoryTeams;
             updates["_privateData"] = deleteField();
             await updateDoc(targetDocRef, updates);
-            const adminEmail = window.auth.currentUser?.email;
+            let adminEmail = null;
+          if (window.auth.currentUser?.uid) {
+            const privateSnap = await getDoc(
+              doc(db, "usersprivate", window.auth.currentUser.uid),
+            );
+            if (privateSnap.exists()) {
+              adminEmail = privateSnap.data().email || null;
+            }
+          }
+          if (!adminEmail) {
+            adminEmail = window.auth.currentUser?.email || null;
+          }
             if (adminEmail) {
               const notificationsCollectionRef = collection(
                 db,
@@ -7106,7 +7172,18 @@ function AllRegistrationsApp() {
           updates[`teams.${oldCategory}`] = cleanedCategoryTeams;
           updates["_privateData"] = deleteField();
           await updateDoc(targetDocRef, updates);
-          const adminEmail = window.auth.currentUser?.email;
+          let adminEmail = null;
+          if (window.auth.currentUser?.uid) {
+            const privateSnap = await getDoc(
+              doc(db, "usersprivate", window.auth.currentUser.uid),
+            );
+            if (privateSnap.exists()) {
+              adminEmail = privateSnap.data().email || null;
+            }
+          }
+          if (!adminEmail) {
+            adminEmail = window.auth.currentUser?.email || null;
+          }
           const changes = [];
           if (originalTeam) {
             const originalName = originalTeam.teamName || "";
@@ -7332,7 +7409,18 @@ function AllRegistrationsApp() {
             else if (memberArrayPath === "driverDetailsMale")
               memberType = "Šofér – muž";
             const notificationMessage = `Nový ${memberType} pridaný: ${memberName} (Klub: ${clubName}, ${category}, tím: ${teamName})`;
-            const userEmail = window.auth.currentUser?.email;
+            let userEmail = null;
+      if (window.auth.currentUser?.uid) {
+        const privateSnap = await getDoc(
+          doc(db, "usersprivate", window.auth.currentUser.uid),
+        );
+        if (privateSnap.exists()) {
+          userEmail = privateSnap.data().email || null;
+        }
+      }
+      if (!userEmail) {
+        userEmail = window.auth.currentUser?.email || null;
+      }
             if (userEmail) {
               const notificationsCollectionRef = collection(
                 db,
@@ -7439,7 +7527,18 @@ function AllRegistrationsApp() {
               clubName,
             );
             if (memberChanges.length > 0) {
-              const userEmail = window.auth.currentUser?.email;
+              let userEmail = null;
+      if (window.auth.currentUser?.uid) {
+        const privateSnap = await getDoc(
+          doc(db, "usersprivate", window.auth.currentUser.uid),
+        );
+        if (privateSnap.exists()) {
+          userEmail = privateSnap.data().email || null;
+        }
+      }
+      if (!userEmail) {
+        userEmail = window.auth.currentUser?.email || null;
+      }
               if (userEmail) {
                 const notificationsCollectionRef = collection(
                   db,
@@ -7696,7 +7795,18 @@ function AllRegistrationsApp() {
             merge: true,
           });
         }
-        const userEmail = window.auth.currentUser?.email;
+        let userEmail = null;
+      if (window.auth.currentUser?.uid) {
+        const privateSnap = await getDoc(
+          doc(db, "usersprivate", window.auth.currentUser.uid),
+        );
+        if (privateSnap.exists()) {
+          userEmail = privateSnap.data().email || null;
+        }
+      }
+      if (!userEmail) {
+        userEmail = window.auth.currentUser?.email || null;
+      }
         if (userEmail) {
           const notificationsCollectionRef = collection(db, "notifications");
           await addDoc(notificationsCollectionRef, {

@@ -95,7 +95,17 @@ const AddTeamsGroupApp = (props) => {
   const [teamToEdit, setTeamToEdit] = useState(null);
   const [isInitialHashReadComplete, setIsInitialHashReadComplete] =
     useState(false);
-  const currentUserEmail = window.globalUserProfileData?.email || null;
+  const getCurrentUserEmail = async () => {
+    if (window.globalUserProfileData?.id) {
+      const privateSnap = await getDoc(
+        doc(window.db, "usersprivate", window.globalUserProfileData.id),
+      );
+      if (privateSnap.exists()) {
+        return privateSnap.data().email || null;
+      }
+    }
+    return window.globalUserProfileData?.email || null;
+  };
   const [showCategoryPrefix, setShowCategoryPrefix] = useState(true);
   const [selectedGroupType, setSelectedGroupType] = useState("");
   const [hasNotifiedMapping, setHasNotifiedMapping] = useState(false);
@@ -717,6 +727,7 @@ const AddTeamsGroupApp = (props) => {
       }
     }
     try {
+      const currentUserEmail = await getCurrentUserEmail();
       const notificationsRef = collection(window.db, "notifications");
       await addDoc(notificationsRef, {
         userEmail: currentUserEmail || "",

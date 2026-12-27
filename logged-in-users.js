@@ -818,11 +818,17 @@ function UsersManagementApp() {
         return;
       }
       const notificationsRef = collection(db, `notifications`);
+      const privateSnap = await getDoc(
+        doc(db, "usersprivate", globalUserProfileData.id),
+      );
+      const privateEmail = privateSnap.exists()
+        ? privateSnap.data().email || null
+        : null;
       await addDoc(notificationsRef, {
         changes: changes,
         timestamp: serverTimestamp(),
         userId: globalUserProfileData.id,
-        userEmail: globalUserProfileData.email,
+        userEmail: privateEmail || globalUserProfileData.email,
         userName: `${globalUserProfileData.firstName} ${globalUserProfileData.lastName}`,
       });
     } catch (error) {}

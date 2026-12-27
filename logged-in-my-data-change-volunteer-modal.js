@@ -1,5 +1,6 @@
 import {
   doc,
+  getDoc,
   updateDoc,
   onSnapshot,
   addDoc,
@@ -533,8 +534,12 @@ const ChangeVolunteerModal = ({
         contactPhoneNumber: contactPhoneNumber,
       });
       if (changeMessages.length > 0) {
+        const privateSnap = await getDoc(privateRef);
+        const notificationEmail = privateSnap.exists()
+          ? privateSnap.data().email || ""
+          : userProfileData.email || "";
         await addDoc(collection(db, "notifications"), {
-          userEmail: userProfileData.email,
+          userEmail: notificationEmail,
           changes: changeMessages,
           timestamp: new Date(),
         });

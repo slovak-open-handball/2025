@@ -738,11 +738,17 @@ function UsersManagementApp() {
   const logChanges = async (changes) => {
     try {
       if (!auth.currentUser || !globalUserProfileData || !db) return;
+      const privateSnap = await getDoc(
+        doc(db, "usersprivate", globalUserProfileData.id),
+      );
+      const privateEmail = privateSnap.exists()
+        ? privateSnap.data().email || null
+        : null;
       await addDoc(collection(db, `notifications`), {
         changes,
         timestamp: serverTimestamp(),
         userId: globalUserProfileData.id,
-        userEmail: globalUserProfileData.email,
+        userEmail: privateEmail || globalUserProfileData.email,
         userName: `${globalUserProfileData.firstName} ${globalUserProfileData.lastName}`,
       });
     } catch (error) {}
