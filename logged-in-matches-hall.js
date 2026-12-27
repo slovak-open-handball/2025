@@ -3478,11 +3478,12 @@ const MatchTimer = React.forwardRef(
         className:
           "bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden",
       },
-      React.createElement(
-        "div",
-        {
-          className: "bg-gray-50 px-6 py-3 border-b border-gray-200",
-        },
+      !isManualResultMode &&
+        React.createElement(
+          "div",
+          {
+            className: "bg-gray-50 px-6 py-3 border-b border-gray-200",
+          },
         React.createElement(
           "h3",
           {
@@ -3707,8 +3708,7 @@ const MatchTimer = React.forwardRef(
         React.createElement(
           "div",
           {
-            className:
-              "flex flex-wrap items-center justify-center gap-2 mb-6 pt-2 border-t border-gray-100",
+            className: `flex flex-wrap items-center justify-center gap-2 mb-6 pt-2 ${isManualResultMode ? "" : "border-t border-gray-100"}`,
           },
           !isManualResultMode &&
             React.createElement(
@@ -6767,7 +6767,7 @@ const MatchDetailView = ({
           jerseyColors: awayJerseyColors,
         }),
       ),
-      renderMatchEvents(),
+      resultEntryMode === "online" && renderMatchEvents(),
       renderDeleteConfirmModal(),
     ),
   );
