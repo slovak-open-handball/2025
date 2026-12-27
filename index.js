@@ -503,7 +503,7 @@ const updateRegistrationStatusText = (dates) => {
     toggleRegistrationButton(true);
   } else {
     messageElement.innerHTML = `
-            <p class="text-red-600 font-semibold">Registrácia klubov/tímov je už ukončená.</p>
+            <p class="text-red-600 font-semibold">Registrácia klubov/tímov je ukončená.</p>
             <p>Registrácia bola ukončená ${formatDate(dates.registrationEndDate)}</p>
         `;
     toggleRegistrationButton(false, "end");
