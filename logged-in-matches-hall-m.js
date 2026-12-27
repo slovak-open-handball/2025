@@ -1838,15 +1838,8 @@ const TeamMembersList = ({
         },
         sortedPlayers.map((member, idx) => renderMemberGridButton(member, idx)),
         rtMembers.length > 0 &&
-          React.createElement(
-            "div",
-            {
-              className: "col-span-3 grid grid-cols-3 gap-2",
-            },
-            rtMembers.map((member, idx) =>
-              renderMemberGridButton(member, idx),
-            ),
-          ),
+          React.createElement("div", { className: "col-span-3 h-0" }),
+        rtMembers.map((member, idx) => renderMemberGridButton(member, idx)),
       ),
     members.length === 0 &&
       React.createElement(
