@@ -239,7 +239,7 @@ const isOnLoginPage = () => {
   const result = fileName === "login";
   return result;
 };
-const getPostLoginRedirectPath = () => {
+const getPostLoginRedirectPath = (userProfileData) => {
   const params = new URLSearchParams(window.location.search);
   const requestedPage =
     params.get("redirect") || window.location.hash.replace(/^#/, "");
@@ -248,6 +248,9 @@ const getPostLoginRedirectPath = () => {
     !page.startsWith("logged-in-") ||
     !/^[a-z0-9-]+$/.test(page)
   ) {
+    if (userProfileData?.role === "hall") {
+      return `${appBasePath}/logged-in-matches-hall`;
+    }
     return `${appBasePath}/logged-in-my-data`;
   }
   return `${appBasePath}/${page}`;
@@ -922,11 +925,11 @@ const handleAuthState = async () => {
                     return;
                   }
                   if (isCurrentPageGuestOnly) {
-                    window.location.href = getPostLoginRedirectPath();
+                    window.location.href = getPostLoginRedirectPath(userProfileData);
                     return;
                   }
                   if (isOnLoginPage()) {
-                    window.location.href = getPostLoginRedirectPath();
+                    window.location.href = getPostLoginRedirectPath(userProfileData);
                     return;
                   }
                   if (
