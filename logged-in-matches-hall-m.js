@@ -6146,7 +6146,7 @@ const MatchDetailView = ({
   return React.createElement(
     "div",
     {
-      className: "max-w-6xl mx-auto px-0 sm:px-4 py-4 sm:py-6",
+      className: `max-w-6xl mx-auto px-0 sm:px-4 py-4 sm:py-6${isMatchInProgress ? " pt-0" : ""}`,
     },
     !isMatchInProgress && React.createElement(
       "div",
