@@ -1310,8 +1310,9 @@ const TeamMembersList = ({
           "p",
           {
             className: "text-[10px] sm:text-xs text-gray-500 mt-0.5",
+            style: isMatchInProgress ? { fontSize: "7px" } : undefined,
           },
-          "Spolu: " + members.length + " členov",
+          "Počet členov: " + members.length,
         ),
       ),
       (jerseyColors?.home || jerseyColors?.away) &&
