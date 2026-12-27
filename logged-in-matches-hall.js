@@ -3402,11 +3402,12 @@ const MatchTimer = React.forwardRef(
           className:
             "bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden",
         },
-        React.createElement(
-          "div",
-          {
-            className: "bg-gray-50 px-6 py-3 border-b border-gray-200",
-          },
+        !isManualResultMode &&
+          React.createElement(
+            "div",
+            {
+              className: "bg-gray-50 px-6 py-3 border-b border-gray-200",
+            },
           React.createElement(
             "h3",
             {
