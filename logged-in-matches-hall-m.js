@@ -1223,12 +1223,23 @@ const TeamMembersList = ({
       rosterRemovals,
     );
     const isSuspendedByBlue = isPlayerSuspendedByBlueCard(member);
+    const uniqueKey = `${member.type}_${member.originalIndex}`;
+    const exclusionInfo = excludedMembers[uniqueKey];
+    const isExcludedNormally =
+      matchStatus !== "completed" &&
+      exclusionInfo?.isExcluded === true &&
+      (exclusionInfo?.remainingSeconds || 0) > 0;
     let isClickable = !isSuspendedByBlue;
     if (isRemovedFromRoster) {
       isClickable = matchStatus === "scheduled";
     } else {
       isClickable = matchStatus !== "completed";
     }
+    const stateBgClass = isSuspendedByBlue
+      ? "bg-blue-100 cursor-not-allowed"
+      : isRemovedFromRoster || isExcludedNormally
+        ? "bg-orange-100"
+        : "bg-white hover:bg-gray-50 cursor-pointer";
     return React.createElement(
       "button",
       {
@@ -1240,7 +1251,7 @@ const TeamMembersList = ({
             handleMemberClick(member);
           }
         },
-        className: `flex flex-col items-center justify-center gap-0.5 px-1 py-2 border rounded-lg transition-colors ${isSuspendedByBlue ? "bg-gray-100 opacity-60 cursor-not-allowed" : "bg-white hover:bg-gray-50 cursor-pointer"} border-gray-200`,
+        className: `flex flex-col items-center justify-center gap-0.5 px-1 py-2 border rounded-lg transition-colors border-gray-200 ${stateBgClass}`,
       },
       React.createElement(
         "span",
