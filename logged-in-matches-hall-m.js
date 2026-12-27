@@ -3497,7 +3497,7 @@ const MatchTimer = React.forwardRef(
         React.createElement(
           "div",
           {
-            className: "flex flex-col items-center gap-1.5 mb-1",
+            className: "flex flex-wrap items-center justify-center gap-1.5 mb-1",
           },
           React.createElement(
             "button",
@@ -3513,11 +3513,7 @@ const MatchTimer = React.forwardRef(
             }),
             isRunning ? "Zastaviť" : "Spustiť",
           ),
-          React.createElement(
-            "div",
-            {
-              className: "flex flex-wrap items-center justify-center gap-1.5",
-            },
+          React.createElement(React.Fragment, null,
             React.createElement(
               "button",
               {
