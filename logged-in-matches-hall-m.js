@@ -1293,7 +1293,7 @@ const TeamMembersList = ({
       "div",
       {
         className:
-          "bg-gray-50 px-3 sm:px-4 py-2 border-b border-gray-200 flex items-center justify-between gap-2",
+          "bg-gray-50 px-3 sm:px-4 py-1 border-b border-gray-200 flex items-center justify-between gap-2",
       },
       React.createElement(
         "div",
@@ -1309,7 +1309,7 @@ const TeamMembersList = ({
         React.createElement(
           "p",
           {
-            className: "text-[10px] sm:text-xs text-gray-500 mt-0.5",
+            className: "text-[10px] sm:text-xs text-gray-500",
             style: isMatchInProgress ? { fontSize: "7px" } : undefined,
           },
           "Spolu: " + members.length + " členov",
