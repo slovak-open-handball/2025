@@ -4532,7 +4532,6 @@ const MatchDetailView = ({
         const data = settingsSnap.data();
         const matches = data.blueCardSuspensionMatches || 1;
         setSuspensionMatchesCount(matches);
-        setResultEntryMode(data.resultEntryMode || "manual");
       }
     } catch (err) {}
   };
@@ -5263,6 +5262,23 @@ const MatchDetailView = ({
   ]);
   React.useEffect(() => {
     loadSuspensionSettings();
+  }, []);
+  React.useEffect(() => {
+    if (!window.db) return;
+    const settingsRef = doc(window.db, "settings", "table");
+    const unsubscribe = onSnapshot(
+      settingsRef,
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          setResultEntryMode(data.resultEntryMode || "manual");
+        }
+      },
+      (error) => {},
+    );
+    return () => {
+      unsubscribe();
+    };
   }, []);
   React.useEffect(() => {
     if (match.id && homeTeamDisplay && awayTeamDisplay && isMappingReady) {
