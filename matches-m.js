@@ -1827,10 +1827,15 @@ const MatchTimer = React.forwardRef(
                   setIsRunning(false);
                   isRunningRef.current = false;
                 }
-              } else if (!isRunningRef.current) {
+              } else {
+                setDisplaySeconds(serverSeconds);
+                displaySecondsRef.current = serverSeconds;
+                stopLocalInterval();
                 startLocalInterval(serverSeconds);
-                setIsRunning(true);
-                isRunningRef.current = true;
+                if (!isRunningRef.current) {
+                  setIsRunning(true);
+                  isRunningRef.current = true;
+                }
                 if (onTimeUpdate)
                   onTimeUpdate({
                     totalSeconds: serverSeconds,
