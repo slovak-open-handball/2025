@@ -1368,7 +1368,7 @@ const TeamMembersList = ({
               "div",
               {
                 className:
-                  "flex flex-col items-center gap-1 bg-white border border-gray-300 rounded-full p-1",
+                  "flex flex-col items-center gap-1 bg-white border border-gray-300 rounded-lg p-1",
               },
               jerseyColors.home &&
                 React.createElement(
