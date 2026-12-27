@@ -2007,6 +2007,7 @@ const MatchTimer = React.forwardRef(
     const periodRef = useRef(period);
     const lastServerUpdateRef = useRef(0);
     const displaySecondsRef = useRef(0);
+    const resetInProgressRef = useRef(false);
     const matchTimerRef = useRef(null);
     const [editingMode, setEditingMode] = React.useState(false);
     const [editingEvent, setEditingEvent] = React.useState(null);
@@ -2016,6 +2017,7 @@ const MatchTimer = React.forwardRef(
     useEffect(() => {
       if (!isRunning || !window.db || !matchId) return;
       const heartbeat = setInterval(() => {
+        if (!isRunningRef.current || resetInProgressRef.current) return;
         updateDoc(doc(window.db, "matches", matchId), {
           manualTimeOffset: displaySecondsRef.current,
           startedAt: Timestamp.now(),
@@ -2039,6 +2041,7 @@ const MatchTimer = React.forwardRef(
     }, [displaySeconds]);
     const handleResetConfirm = async () => {
       setResetLoading(true);
+      resetInProgressRef.current = true;
       try {
         if (intervalRef.current) {
           clearInterval(intervalRef.current);
@@ -2054,6 +2057,7 @@ const MatchTimer = React.forwardRef(
         setShowResetModal(false);
       } catch (err) {
       } finally {
+        resetInProgressRef.current = false;
         setResetLoading(false);
       }
     };
@@ -3250,7 +3254,7 @@ const MatchTimer = React.forwardRef(
                 setIsRunning(false);
                 isRunningRef.current = false;
               }
-            } else if (!isRunningRef.current) {
+            } else if (!isRunningRef.current && !resetInProgressRef.current) {
               startLocalInterval(serverSeconds);
               setIsRunning(true);
               isRunningRef.current = true;
@@ -3343,6 +3347,7 @@ const MatchTimer = React.forwardRef(
     };
     const resetTime = async () => {
       if (!canReset()) return;
+      resetInProgressRef.current = true;
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
         intervalRef.current = null;
@@ -3418,6 +3423,7 @@ const MatchTimer = React.forwardRef(
           }, 300);
         } catch (err) {}
       }
+      resetInProgressRef.current = false;
     };
     const nextPeriod = async () => {
       if (match?.status === "completed") return;
