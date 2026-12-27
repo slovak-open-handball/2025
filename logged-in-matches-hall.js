@@ -1054,6 +1054,9 @@ const TeamMembersList = ({
     if (isSuspendedByBlue) {
       return;
     }
+    if (getMemberStats(member)?.blueCards > 0) {
+      return;
+    }
     const timerCurrent = timerRef.current;
     let selectedActionsSet = new Set();
     if (timerCurrent && typeof timerCurrent.getSelectedActions === "function") {
@@ -1547,11 +1550,11 @@ const TeamMembersList = ({
             const isExcluded =
               isRemovedFromRoster || isExcludedNormally || isSuspendedByBlue;
             let exclusionDisplayRow = null;
-            let isClickable = !isSuspendedByBlue;
+            let isClickable = !isSuspendedByBlue && !stats?.blueCards;
             if (isRemovedFromRoster) {
-              isClickable = matchStatus === "scheduled";
+              isClickable = matchStatus === "scheduled" && !stats?.blueCards;
             } else {
-              isClickable = matchStatus !== "completed";
+              isClickable = matchStatus !== "completed" && !stats?.blueCards;
             }
             const cursorClass = isSuspendedByBlue
               ? "cursor-not-allowed"

@@ -1054,6 +1054,9 @@ const TeamMembersList = ({
     if (isSuspendedByBlue) {
       return;
     }
+    if (getMemberStats(member)?.blueCards > 0) {
+      return;
+    }
     const timerCurrent = timerRef.current;
     let selectedActionsSet = new Set();
     if (timerCurrent && typeof timerCurrent.getSelectedActions === "function") {
@@ -1229,13 +1232,13 @@ const TeamMembersList = ({
       matchStatus !== "completed" &&
       exclusionInfo?.isExcluded === true &&
       (exclusionInfo?.remainingSeconds || 0) > 0;
-    let isClickable = !isSuspendedByBlue;
-    if (isRemovedFromRoster) {
-      isClickable = matchStatus === "scheduled";
-    } else {
-      isClickable = matchStatus !== "completed";
-    }
     const hasBlueCardThisMatch = getMemberStats(member)?.blueCards > 0;
+    let isClickable = !isSuspendedByBlue && !hasBlueCardThisMatch;
+    if (isRemovedFromRoster) {
+      isClickable = matchStatus === "scheduled" && !hasBlueCardThisMatch;
+    } else {
+      isClickable = matchStatus !== "completed" && !hasBlueCardThisMatch;
+    }
     const stateBgClass = hasBlueCardThisMatch || isSuspendedByBlue
       ? "bg-blue-100 cursor-not-allowed"
       : isRemovedFromRoster || isExcludedNormally
@@ -1623,11 +1626,11 @@ const TeamMembersList = ({
             const isExcluded =
               isRemovedFromRoster || isExcludedNormally || isSuspendedByBlue;
             let exclusionDisplayRow = null;
-            let isClickable = !isSuspendedByBlue;
+            let isClickable = !isSuspendedByBlue && !stats?.blueCards;
             if (isRemovedFromRoster) {
-              isClickable = matchStatus === "scheduled";
+              isClickable = matchStatus === "scheduled" && !stats?.blueCards;
             } else {
-              isClickable = matchStatus !== "completed";
+              isClickable = matchStatus !== "completed" && !stats?.blueCards;
             }
             const cursorClass = isSuspendedByBlue
               ? "cursor-not-allowed"
