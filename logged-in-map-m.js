@@ -5050,9 +5050,9 @@ const MapApp = ({ userProfileData }) => {
           className: `fixed bottom-8 right-8 z-[1500] w-16 h-16 rounded-full shadow-2xl flex items-center justify-center text-white text-4xl font-bold transition-all duration-200 focus:outline-none focus:ring-4 ${isAddingPlace ? "bg-red-600 hover:bg-red-700 focus:ring-red-300" : "bg-green-600 hover:bg-green-700 focus:ring-green-300"}`,
           title: isAddingPlace ? "Zrušiť pridávanie" : "Pridať nové miesto",
         },
-        React.createElement("i", {
-          className: `fa-solid ${isAddingPlace ? "fa-times" : "fa-plus"}`,
-        }),
+        isAddingPlace
+          ? React.createElement("i", { className: "fa-solid fa-times" })
+          : "+",
       ),
     ),
   );

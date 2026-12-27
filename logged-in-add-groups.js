@@ -1270,25 +1270,10 @@ const AddGroupsApp = ({ userProfileData }) => {
       "button",
       {
         className:
-          "fixed bottom-8 right-8 z-40 w-16 h-16 bg-green-600 hover:bg-green-700 text-white rounded-full shadow-2xl transition-colors duration-300 flex items-center justify-center focus:outline-none focus:ring-4 focus:ring-green-300",
+          "fixed bottom-8 right-8 z-40 w-16 h-16 bg-green-600 hover:bg-green-700 text-white text-4xl font-bold rounded-full shadow-2xl transition-colors duration-300 flex items-center justify-center focus:outline-none focus:ring-4 focus:ring-green-300",
         onClick: () => setCreateModalVisible(true),
       },
-      React.createElement(
-        "svg",
-        {
-          xmlns: "http://www.w3.org/2000/svg",
-          className: "h-6 w-6",
-          fill: "none",
-          viewBox: "0 0 24 24",
-          stroke: "currentColor",
-        },
-        React.createElement("path", {
-          strokeLinecap: "round",
-          strokeLinejoin: "round",
-          strokeWidth: 2,
-          d: "M12 4v16m8-8H4",
-        }),
-      ),
+      "+",
     ),
     React.createElement(CreateGroupModal, {
       isVisible: isCreateModalVisible,
