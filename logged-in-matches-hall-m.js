@@ -1221,6 +1221,7 @@ const TeamMembersList = ({
       activeJerseyColor === "home"
         ? member.jerseyNumber || ""
         : member.jerseyNumber2 || "";
+    const isRtMember = member.type !== "Hráč";
     const isRemovedFromRoster = isPlayerRemovedFromRoster(
       member,
       matchId,
@@ -1263,31 +1264,37 @@ const TeamMembersList = ({
             handleMemberClick(member);
           }
         },
-        className: `flex flex-col items-center justify-center gap-0.5 px-1 py-2 border rounded-lg transition-colors border-gray-200 w-full ${stateBgClass}`,
+        className: `flex flex-col items-center justify-center gap-0.5 px-1 py-2 border rounded-lg transition-colors border-gray-200 w-full ${isRtMember ? "col-span-3" : ""} ${stateBgClass}`,
         style: { position: "relative" },
       },
+      jerseyDisplay
+        ? React.createElement(
+            "span",
+            {
+              className:
+                "text-2xl font-bold font-mono text-gray-800 leading-none",
+            },
+            jerseyDisplay,
+          )
+        : null,
       React.createElement(
         "span",
-        {
-          className:
-            "text-2xl font-bold font-mono text-gray-800 leading-none",
-        },
-        jerseyDisplay || "",
-      ),
-      React.createElement(
-        "span",
-        {
-          className: "text-gray-600 text-center leading-tight",
-          style: { fontSize: "6px" },
-        },
+        isRtMember
+          ? { className: "text-2xl font-bold text-gray-800 leading-none" }
+          : {
+              className: "text-gray-600 text-center leading-tight",
+              style: { fontSize: "6px" },
+            },
         member.firstName || "",
       ),
       React.createElement(
         "span",
-        {
-          className: "text-gray-600 text-center leading-tight",
-          style: { fontSize: "6px" },
-        },
+        isRtMember
+          ? { className: "text-2xl font-bold text-gray-800 leading-none" }
+          : {
+              className: "text-gray-600 text-center leading-tight",
+              style: { fontSize: "6px" },
+            },
         member.lastName || "",
       ),
       isExcludedNormally &&
