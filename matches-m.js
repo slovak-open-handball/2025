@@ -4449,7 +4449,6 @@ const MatchesHallApp = () => {
             return false;
           }
         });
-        if (!dayExists) dayFilter = null;
       }
       if (categoryFilter) {
         const categoryExists = hallMatches.some((match) => {
@@ -4462,7 +4461,6 @@ const MatchesHallApp = () => {
             return true;
           return false;
         });
-        if (!categoryExists) categoryFilter = null;
       }
       if (groupFilter && groupsLoaded) {
         const isSpecialGroup =
@@ -4522,16 +4520,10 @@ const MatchesHallApp = () => {
                 match.groupName && advancedGroupNames.includes(match.groupName),
             );
           }
-          if (!hasMatches) {
-            groupFilter = null;
-          }
         } else {
           const groupExists = hallMatches.some(
             (match) => match.groupName === groupFilter,
           );
-          if (!groupExists) {
-            groupFilter = null;
-          }
         }
       }
       if (hallFilter) {
@@ -4542,7 +4534,6 @@ const MatchesHallApp = () => {
             hallName === hallFilter || hallNames[match.hallId] === hallFilter
           );
         });
-        if (!hallExists) hallFilter = null;
       }
       setSelectedDay(dayFilter);
       setSelectedCategory(categoryFilter);
@@ -4936,7 +4927,6 @@ const MatchesHallApp = () => {
             return false;
           }
         });
-        if (!dayExists) dayFilter = null;
       }
       if (categoryFilter) {
         const categoryExists = allMatchesList.some((match) => {
@@ -4949,7 +4939,6 @@ const MatchesHallApp = () => {
             return true;
           return false;
         });
-        if (!categoryExists) categoryFilter = null;
       }
       if (groupFilter) {
         const isSpecialGroup =
@@ -5011,16 +5000,10 @@ const MatchesHallApp = () => {
                 match.groupName && advancedGroupNames.includes(match.groupName),
             );
           }
-          if (!hasMatches) {
-            groupFilter = null;
-          }
         } else {
           const groupExists = allMatchesList.some(
             (match) => match.groupName === groupFilter,
           );
-          if (!groupExists) {
-            groupFilter = null;
-          }
         }
       }
       if (hallFilter) {
@@ -5031,7 +5014,6 @@ const MatchesHallApp = () => {
             hallName === hallFilter || hallNames[match.hallId] === hallFilter
           );
         });
-        if (!hallExists) hallFilter = null;
       }
       if (selectedDay !== dayFilter) setSelectedDay(dayFilter);
       if (selectedCategory !== categoryFilter)
