@@ -2286,7 +2286,7 @@ const TeamsAccommApp = ({ userProfileData }) => {
                     },
                     React.createElement("div", {
                       className:
-                        "animate-spin rounded-full h-4 w-4 border-b-2 border-white",
+                        "animate-spin rounded-full h-5 w-5 border-b-2 border-white",
                     }),
                     "Odstraňujem...",
                   )
@@ -2542,7 +2542,7 @@ const TeamsAccommApp = ({ userProfileData }) => {
                     },
                     React.createElement("div", {
                       className:
-                        "animate-spin rounded-full h-4 w-4 border-b-2 border-green-600",
+                        "animate-spin rounded-full h-5 w-5 border-b-2 border-green-600",
                     }),
                     "Ukladám...",
                   )

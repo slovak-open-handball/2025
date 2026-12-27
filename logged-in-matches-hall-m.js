@@ -2585,7 +2585,7 @@ const MatchTimer = React.forwardRef(
               resetLoading &&
                 React.createElement("div", {
                   className:
-                    "animate-spin rounded-full h-4 w-4 border-b-2 border-white",
+                    "animate-spin rounded-full h-5 w-5 border-b-2 border-white",
                 }),
               resetLoading ? "Resetujem..." : "Potvrdiť reset",
             ),
@@ -5592,7 +5592,7 @@ const MatchDetailView = ({
             deleteLoading &&
               React.createElement("div", {
                 className:
-                  "animate-spin rounded-full h-4 w-4 border-b-2 border-white",
+                  "animate-spin rounded-full h-5 w-5 border-b-2 border-white",
               }),
             deleteLoading ? "Mažem..." : "Potvrdiť vymazanie",
           ),
