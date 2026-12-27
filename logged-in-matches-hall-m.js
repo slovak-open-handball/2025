@@ -3562,13 +3562,6 @@ const MatchTimer = React.forwardRef(
               className: "bg-gray-50 px-6 py-2 border-b border-gray-200",
             },
           React.createElement(
-            "h3",
-            {
-              className: "font-semibold text-gray-800 text-sm",
-            },
-            "Športový časovač",
-          ),
-          React.createElement(
             "p",
             {
               className: "text-[10px] text-gray-500 mt-0.5",
@@ -3638,13 +3631,6 @@ const MatchTimer = React.forwardRef(
           {
             className: "bg-gray-50 px-6 py-2 border-b border-gray-200",
           },
-        React.createElement(
-          "h3",
-          {
-            className: "font-semibold text-gray-800 text-sm",
-          },
-          "Športový časovač",
-        ),
         React.createElement(
           "p",
           {

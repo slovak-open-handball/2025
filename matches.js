@@ -1906,13 +1906,6 @@ const MatchTimer = React.forwardRef(
           className: "bg-gray-50 px-6 py-3 border-b border-gray-200",
         },
         React.createElement(
-          "h3",
-          {
-            className: "font-semibold text-gray-800",
-          },
-          "Športový časovač",
-        ),
-        React.createElement(
           "p",
           {
             className: "text-xs text-gray-500 mt-0.5",
@@ -1920,11 +1913,12 @@ const MatchTimer = React.forwardRef(
           `Trvanie periódy: ${periodDuration} min | Počet periód: ${totalPeriods}`,
         ),
       ),
-      React.createElement(
-        "div",
-        {
-          className: "p-6",
-        },
+      match?.status !== "scheduled" &&
+        React.createElement(
+          "div",
+          {
+            className: "p-6",
+          },
         React.createElement(
           "div",
           {
