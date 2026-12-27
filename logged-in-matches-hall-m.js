@@ -1213,8 +1213,6 @@ const TeamMembersList = ({
   const isMatchInProgress =
     matchStatus === "in-progress" || matchStatus === "paused";
   const renderMemberGridButton = (member, idx) => {
-    const fullName =
-      (member.firstName + " " + member.lastName).trim() || "Neznámy";
     const jerseyDisplay =
       activeJerseyColor === "home"
         ? member.jerseyNumber || ""
@@ -1255,10 +1253,16 @@ const TeamMembersList = ({
       React.createElement(
         "span",
         {
-          className:
-            "text-[9px] text-gray-600 text-center leading-tight break-words",
+          className: "text-[8px] text-gray-600 text-center leading-tight",
         },
-        fullName,
+        member.firstName || "",
+      ),
+      React.createElement(
+        "span",
+        {
+          className: "text-[8px] text-gray-600 text-center leading-tight",
+        },
+        member.lastName || "",
       ),
     );
   };
