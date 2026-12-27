@@ -1830,7 +1830,7 @@ const TeamMembersList = ({
               "span",
               {
                 className:
-                  "text-xs text-gray-600 text-center leading-tight break-words",
+                  "text-[10px] text-gray-600 text-center leading-tight break-words",
               },
               fullName,
             ),
