@@ -1312,7 +1312,7 @@ const TeamMembersList = ({
             className: "text-[10px] sm:text-xs text-gray-500 mt-0.5",
             style: isMatchInProgress ? { fontSize: "7px" } : undefined,
           },
-          "Počet členov: " + members.length,
+          "Spolu: " + members.length + " členov",
         ),
       ),
       (jerseyColors?.home || jerseyColors?.away) &&
