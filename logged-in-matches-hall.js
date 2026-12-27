@@ -3505,6 +3505,51 @@ const MatchTimer = React.forwardRef(
         {
           className: "p-6",
         },
+        React.createElement(
+          "div",
+          {
+            className: `flex flex-wrap items-center justify-center gap-2 mb-6 pt-2 ${isManualResultMode ? "" : "border-t border-gray-100"}`,
+          },
+          !isManualResultMode &&
+            React.createElement(
+              "button",
+              {
+                onClick: () => setShowEndMatchModal(true),
+                className:
+                  "px-4 py-2 rounded-lg font-semibold transition-colors text-sm bg-red-600 hover:bg-red-700 text-white cursor-pointer",
+              },
+            React.createElement("i", {
+              className: "fa-solid fa-flag-checkered mr-1",
+            }),
+            "Ukončiť zápas",
+          ),
+          resultEntryMode === "manual" &&
+            React.createElement(
+              "button",
+              {
+                onClick: () => setShowManualResultModal(true),
+                className:
+                  "px-4 py-2 rounded-lg font-semibold transition-colors text-sm bg-blue-600 hover:bg-blue-700 text-white cursor-pointer",
+              },
+            React.createElement("i", {
+              className: "fa-solid fa-pen-to-square mr-1",
+            }),
+            "Zadať výsledok manuálne",
+          ),
+          !isManualResultMode &&
+            React.createElement(
+              "button",
+              {
+                onClick: () => setShowForfeitModal(true),
+                className:
+                  "px-4 py-2 rounded-lg font-semibold transition-colors text-sm bg-purple-600 hover:bg-purple-700 text-white cursor-pointer",
+              },
+            React.createElement("i", {
+              className: "fa-solid fa-gavel mr-1",
+            }),
+            "Kontumácia",
+          ),
+        ),
         !isManualResultMode &&
           React.createElement(
             "div",
@@ -3704,51 +3749,6 @@ const MatchTimer = React.forwardRef(
               className: "fa-solid fa-arrow-rotate-left mr-1",
             }),
             "Reset",
-          ),
-        ),
-        React.createElement(
-          "div",
-          {
-            className: `flex flex-wrap items-center justify-center gap-2 mb-6 pt-2 ${isManualResultMode ? "" : "border-t border-gray-100"}`,
-          },
-          !isManualResultMode &&
-            React.createElement(
-              "button",
-              {
-                onClick: () => setShowEndMatchModal(true),
-              className:
-                "px-4 py-2 rounded-lg font-semibold transition-colors text-sm bg-red-600 hover:bg-red-700 text-white cursor-pointer",
-            },
-            React.createElement("i", {
-              className: "fa-solid fa-flag-checkered mr-1",
-            }),
-            "Ukončiť zápas",
-          ),
-          resultEntryMode === "manual" &&
-            React.createElement(
-              "button",
-              {
-                onClick: () => setShowManualResultModal(true),
-                className:
-                  "px-4 py-2 rounded-lg font-semibold transition-colors text-sm bg-blue-600 hover:bg-blue-700 text-white cursor-pointer",
-              },
-            React.createElement("i", {
-              className: "fa-solid fa-pen-to-square mr-1",
-            }),
-            "Zadať výsledok manuálne",
-          ),
-          !isManualResultMode &&
-            React.createElement(
-              "button",
-              {
-                onClick: () => setShowForfeitModal(true),
-              className:
-                "px-4 py-2 rounded-lg font-semibold transition-colors text-sm bg-purple-600 hover:bg-purple-700 text-white cursor-pointer",
-            },
-            React.createElement("i", {
-              className: "fa-solid fa-gavel mr-1",
-            }),
-            "Kontumácia",
           ),
         ),
         !isManualResultMode &&
