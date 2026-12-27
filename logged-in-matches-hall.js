@@ -4021,7 +4021,7 @@ const StickyMatchHeader = ({
       className:
         "fixed z-40 bg-white shadow-md border border-gray-200 rounded-xl",
       style: {
-        top: "60px",
+        top: "0px",
         left: `${targetRect.left}px`,
         width: `${targetRect.width}px`,
         maxWidth: `${targetRect.width}px`,
