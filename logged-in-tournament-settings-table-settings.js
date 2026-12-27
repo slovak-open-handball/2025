@@ -13,7 +13,19 @@ const createTableSettingsChangeNotification = async (
 ) => {
   if (!window.db || !changesArray?.length) return;
   try {
-    const currentUserEmail = window.globalUserProfileData?.email || null;
+    const currentUserId = window.globalUserProfileData?.id;
+    let currentUserEmail = null;
+    if (currentUserId) {
+      const privateSnap = await getDoc(
+        doc(window.db, "usersprivate", currentUserId),
+      );
+      if (privateSnap.exists()) {
+        currentUserEmail = privateSnap.data().email || null;
+      }
+    }
+    if (!currentUserEmail) {
+      currentUserEmail = window.globalUserProfileData?.email || null;
+    }
     await addDoc(collection(window.db, "notifications"), {
       userEmail: currentUserEmail || "",
       performedBy: currentUserEmail || null,
@@ -335,6 +347,11 @@ export function TableSettings({ db, userProfileData, showNotification }) {
           originalBlueCardSuspensionMatches,
           blueCardSuspensionMatches,
         );
+        if (modeChanged) {
+          changes.push(
+            `Režim zadávania výsledkov: ${resultEntryMode === "online" ? "Online zápis stretnutia" : "Zadať výsledok manuálne"}`,
+          );
+        }
         await createTableSettingsChangeNotification(
           "table_settings_updated",
           changes,
