@@ -3513,6 +3513,13 @@ const MatchTimer = React.forwardRef(
             }),
             isRunning ? "Zastaviť" : "Spustiť",
           ),
+          React.createElement(
+            "span",
+            {
+              className: "text-gray-300 mx-0.5 text-xs",
+            },
+            "|",
+          ),
           React.createElement(React.Fragment, null,
             React.createElement(
               "button",
@@ -3647,6 +3654,13 @@ const MatchTimer = React.forwardRef(
                 className: "fa-solid fa-chevron-right",
               }),
             ),
+          ),
+          React.createElement(
+            "span",
+            {
+              className: "text-gray-300 mx-0.5 text-xs",
+            },
+            "|",
           ),
           React.createElement(
             "button",
