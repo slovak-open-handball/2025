@@ -1253,14 +1253,14 @@ const TeamMembersList = ({
       React.createElement(
         "span",
         {
-          className: "text-[8px] text-gray-600 text-center leading-tight",
+          className: "text-[7px] text-gray-600 text-center leading-tight",
         },
         member.firstName || "",
       ),
       React.createElement(
         "span",
         {
-          className: "text-[8px] text-gray-600 text-center leading-tight",
+          className: "text-[7px] text-gray-600 text-center leading-tight",
         },
         member.lastName || "",
       ),
