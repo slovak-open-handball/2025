@@ -5046,7 +5046,7 @@ const MapApp = ({ userProfileData }) => {
         "button",
         {
           onClick: isAddingPlace ? cancelAddingPlace : startAddingPlace,
-          className: `fixed bottom-6 right-6 z-[1000] w-14 h-14 rounded-full text-white text-3xl font-bold shadow-lg hover:shadow-xl transition-all duration-300 flex items-center justify-center focus:outline-none focus:ring-4 ${isAddingPlace ? "bg-red-600 hover:bg-red-700 focus:ring-red-300 scale-110" : "bg-green-600 hover:bg-green-700 focus:ring-green-300"}`,
+          className: `fixed bottom-8 right-8 z-[1000] w-16 h-16 rounded-full text-white text-4xl font-bold shadow-2xl transition-all duration-300 flex items-center justify-center focus:outline-none focus:ring-4 ${isAddingPlace ? "bg-red-600 hover:bg-red-700 focus:ring-red-300 scale-110" : "bg-green-600 hover:bg-green-700 focus:ring-green-300"}`,
         },
         React.createElement("i", {
           className: isAddingPlace ? "fa-solid fa-xmark" : "fa-solid fa-plus",

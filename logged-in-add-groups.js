@@ -1270,7 +1270,7 @@ const AddGroupsApp = ({ userProfileData }) => {
       "button",
       {
         className:
-          "fixed bottom-4 right-4 bg-green-500 text-white rounded-full p-4 shadow-lg hover:bg-green-600 transition-colors duration-300",
+          "fixed bottom-8 right-8 z-40 w-16 h-16 bg-green-600 hover:bg-green-700 text-white rounded-full shadow-2xl transition-colors duration-300 flex items-center justify-center focus:outline-none focus:ring-4 focus:ring-green-300",
         onClick: () => setCreateModalVisible(true),
       },
       React.createElement(

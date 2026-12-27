@@ -5047,7 +5047,7 @@ const MapApp = ({ userProfileData }) => {
         "button",
         {
           onClick: isAddingPlace ? cancelAddingPlace : startAddingPlace,
-          className: `fixed bottom-4 right-4 z-[1500] w-14 h-14 rounded-full shadow-2xl flex items-center justify-center text-white text-2xl transition-all duration-200 ${isAddingPlace ? "bg-red-600 hover:bg-red-700" : "bg-green-600 hover:bg-green-700"}`,
+          className: `fixed bottom-8 right-8 z-[1500] w-16 h-16 rounded-full shadow-2xl flex items-center justify-center text-white text-4xl font-bold transition-all duration-200 focus:outline-none focus:ring-4 ${isAddingPlace ? "bg-red-600 hover:bg-red-700 focus:ring-red-300" : "bg-green-600 hover:bg-green-700 focus:ring-green-300"}`,
           title: isAddingPlace ? "Zrušiť pridávanie" : "Pridať nové miesto",
         },
         React.createElement("i", {

@@ -949,7 +949,7 @@ function AddCategoriesApp() {
     React.createElement(
       "button",
       {
-        className: `fixed bottom-3 right-3 h-12 w-12 flex items-center justify-center rounded-full text-xl shadow-lg transition-colors duration-200 z-50 ${loading || areAllButtonsDisabledByDate ? "bg-white border border-green-500 text-green-500 opacity-50 cursor-not-allowed" : "bg-green-500 hover:bg-green-600 text-white"}`,
+        className: `fixed bottom-8 right-8 z-40 w-16 h-16 flex items-center justify-center rounded-full text-4xl font-bold shadow-2xl transition-colors duration-200 focus:outline-none focus:ring-4 ${loading || areAllButtonsDisabledByDate ? "bg-white border border-green-500 text-green-500 opacity-50 cursor-not-allowed hover:cursor-not-allowed focus:ring-green-300" : "bg-green-600 hover:bg-green-700 text-white focus:ring-green-300"}`,
         onClick: () => setShowAddCategoryModal(true),
         disabled: loading || areAllButtonsDisabledByDate,
       },
