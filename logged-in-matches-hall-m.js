@@ -6138,7 +6138,7 @@ const MatchDetailView = ({
     {
       className: "max-w-6xl mx-auto px-2 sm:px-4 py-4 sm:py-6",
     },
-    React.createElement(
+    !isMatchInProgress && React.createElement(
       "div",
       {
         className:
@@ -6187,7 +6187,7 @@ const MatchDetailView = ({
         ),
       ),
     ),
-    React.createElement(
+    !isMatchInProgress && React.createElement(
       "div",
       {
         className: "text-center mb-6",
