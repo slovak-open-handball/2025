@@ -5,7 +5,6 @@ import {
   getDoc,
   onSnapshot,
   updateDoc,
-  setDoc,
   Timestamp,
   addDoc,
   query,
@@ -1864,16 +1863,12 @@ const MatchTimer = React.forwardRef(
     useEffect(() => {
       if (!isRunning || !window.db || !matchId) return;
       const heartbeat = setInterval(() => {
-        setDoc(
-          doc(window.db, "matchTimerStates", matchId),
-          {
-            manualTimeOffset: displaySecondsRef.current,
-            startedAt: Timestamp.now(),
-            status: "in-progress",
-            updatedAt: Timestamp.now(),
-          },
-          { merge: true },
-        ).catch(() => {});
+        updateDoc(doc(window.db, "matches", matchId), {
+          manualTimeOffset: displaySecondsRef.current,
+          startedAt: Timestamp.now(),
+          status: "in-progress",
+          updatedAt: Timestamp.now(),
+        }).catch(() => {});
       }, 1000);
       return () => clearInterval(heartbeat);
     }, [isRunning, matchId]);
