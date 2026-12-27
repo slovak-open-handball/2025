@@ -3516,7 +3516,7 @@ const MatchTimer = React.forwardRef(
           React.createElement(
             "span",
             {
-              className: "text-gray-300 -mx-1 text-xs",
+              className: "text-gray-300 -mx-0.5 text-xs",
             },
             "|",
           ),
@@ -3563,7 +3563,7 @@ const MatchTimer = React.forwardRef(
             React.createElement(
               "span",
               {
-                className: "text-gray-300 -mx-1 text-xs",
+                className: "text-gray-300 -mx-0.5 text-xs",
               },
               "|",
             ),
@@ -3609,7 +3609,7 @@ const MatchTimer = React.forwardRef(
             React.createElement(
               "span",
               {
-                className: "text-gray-300 -mx-1 text-xs",
+                className: "text-gray-300 -mx-0.5 text-xs",
               },
               "|",
             ),
@@ -3658,7 +3658,7 @@ const MatchTimer = React.forwardRef(
           React.createElement(
             "span",
             {
-              className: "text-gray-300 -mx-1 text-xs",
+              className: "text-gray-300 -mx-0.5 text-xs",
             },
             "|",
           ),
