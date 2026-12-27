@@ -3867,7 +3867,7 @@ const MatchesHallApp = () => {
     }
     if (hall) {
       const hallName = hallNames[hall] || hall;
-      params.set("hall", hallName.replace(/ /g, "-"));
+      params.set("hall", hallName.replace(/ /g, "-").replace(/\//g, "-"));
     } else {
       params.delete("hall");
     }
