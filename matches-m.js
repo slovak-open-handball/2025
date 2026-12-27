@@ -3892,11 +3892,23 @@ const MatchesHallApp = () => {
     const category = params.get("category") || null;
     const group = params.get("group") || null;
     const hall = params.get("hall") || null;
+    let resolvedHall = hall ? hall.replace(/-/g, " ") : null;
+    if (hall && hallNames) {
+      for (const [hallId, hallName] of Object.entries(hallNames)) {
+        const encodedName = String(hallName)
+          .replace(/ /g, "-")
+          .replace(/\//g, "-");
+        if (encodedName === hall || hallName === hall || hallId === hall) {
+          resolvedHall = hallName;
+          break;
+        }
+      }
+    }
     return {
       day: day ? parseDdMmYyyyToDateString(day) : null,
       category: category ? category.replace(/-/g, " ") : null,
       group: group,
-      hall: hall ? hall.replace(/-/g, " ") : null,
+      hall: resolvedHall,
     };
   };
   const loadHallNames = async (matches) => {
