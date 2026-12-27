@@ -1634,7 +1634,9 @@ const TeamMembersList = ({
                 ? "cursor-pointer"
                 : "cursor-not-allowed";
             let rowClassName = `hover:bg-gray-50 transition-colors ${cursorClass}`;
-            if (isExcluded) {
+            if (isSuspendedByBlue) {
+              rowClassName = `hover:bg-blue-50 transition-colors ${cursorClass} bg-blue-100`;
+            } else if (isExcluded) {
               if (isRemovedFromRoster) {
                 rowClassName = `hover:bg-orange-50 transition-colors ${cursorClass} opacity-80 bg-orange-100`;
               } else if (matchStatus === "completed") {
@@ -4572,18 +4574,16 @@ const MatchDetailView = ({
   };
   const resolveTeamNameForMatch = async (teamName, categoryName) => {
     if (!teamName) return teamName;
-    if (categoryName && teamName.includes(categoryName)) {
-      if (
-        window.matchTracker &&
-        typeof window.matchTracker.getTeamNameByDisplayId === "function"
-      ) {
-        try {
-          const mappedName = await resolveTeamNameViaTeamManager(teamName);
-          if (mappedName && mappedName !== teamName) {
-            return mappedName;
-          }
-        } catch (err) {}
-      }
+    if (
+      window.matchTracker &&
+      typeof window.matchTracker.getTeamNameByDisplayId === "function"
+    ) {
+      try {
+        const mappedName = await resolveTeamNameViaTeamManager(teamName);
+        if (mappedName && mappedName !== teamName) {
+          return mappedName;
+        }
+      } catch (err) {}
     }
     return teamName;
   };
