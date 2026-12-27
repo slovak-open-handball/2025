@@ -3669,7 +3669,7 @@ const MatchTimer = React.forwardRef(
           "div",
           {
             className:
-              "flex flex-wrap items-center justify-center gap-1.5 mb-6 pt-2 border-t border-gray-100",
+              "flex flex-wrap items-center justify-center gap-1.5 mb-1 pt-1 border-t border-gray-100",
           },
           React.createElement(
             "button",
