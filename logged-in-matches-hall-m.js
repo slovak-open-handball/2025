@@ -1264,7 +1264,7 @@ const TeamMembersList = ({
             handleMemberClick(member);
           }
         },
-        className: `flex flex-col items-center justify-center gap-0.5 px-1 py-2 border rounded-lg transition-colors border-gray-200 w-full col-span-3 ${stateBgClass}`,
+        className: `flex flex-col items-center justify-center gap-0.5 px-1 py-2 border rounded-lg transition-colors border-gray-200 w-full ${isRtMember ? "col-span-3" : ""} ${stateBgClass}`,
         style: { position: "relative" },
       },
       jerseyDisplay
@@ -1943,6 +1943,14 @@ const TeamMembersList = ({
           className: "grid grid-cols-3 gap-2 p-2",
         },
         sortedPlayers.map((member, idx) => renderMemberGridButton(member, idx)),
+        Array.from(
+          { length: (3 - (sortedPlayers.length % 3)) % 3 },
+          (_, i) =>
+            React.createElement("div", {
+              key: `member-filler-${i}`,
+              className: "invisible",
+            }),
+        ),
         rtMembers.map((member, idx) => renderMemberGridButton(member, idx)),
       ),
     members.length === 0 &&
