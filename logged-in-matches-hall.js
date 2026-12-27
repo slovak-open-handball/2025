@@ -1818,6 +1818,7 @@ const MatchTimer = React.forwardRef(
       teamNames,
       onActionSelected,
       selectedAction: externalSelectedAction,
+      resultEntryMode,
     },
     ref,
   ) => {
@@ -3718,13 +3719,14 @@ const MatchTimer = React.forwardRef(
             }),
             "Ukončiť zápas",
           ),
-          React.createElement(
-            "button",
-            {
-              onClick: () => setShowManualResultModal(true),
-              className:
-                "px-4 py-2 rounded-lg font-semibold transition-colors text-sm bg-blue-600 hover:bg-blue-700 text-white cursor-pointer",
-            },
+          resultEntryMode === "manual" &&
+            React.createElement(
+              "button",
+              {
+                onClick: () => setShowManualResultModal(true),
+                className:
+                  "px-4 py-2 rounded-lg font-semibold transition-colors text-sm bg-blue-600 hover:bg-blue-700 text-white cursor-pointer",
+              },
             React.createElement("i", {
               className: "fa-solid fa-pen-to-square mr-1",
             }),
@@ -4216,6 +4218,7 @@ const MatchDetailView = ({
   const [deleteLoading, setDeleteLoading] = React.useState(false);
   const [blueCardSuspensions, setBlueCardSuspensions] = React.useState({});
   const [suspensionMatchesCount, setSuspensionMatchesCount] = React.useState(1);
+  const [resultEntryMode, setResultEntryMode] = React.useState("manual");
   const [allMatchesForTeam, setAllMatchesForTeam] = React.useState([]);
   const [homeActiveJerseyColor, setHomeActiveJerseyColor] =
     React.useState("home");
@@ -4374,6 +4377,7 @@ const MatchDetailView = ({
         const data = settingsSnap.data();
         const matches = data.blueCardSuspensionMatches || 1;
         setSuspensionMatchesCount(matches);
+        setResultEntryMode(data.resultEntryMode || "manual");
       }
     } catch (err) {}
   };
@@ -6683,6 +6687,7 @@ const MatchDetailView = ({
           onTimeUpdate: handleTimeUpdate,
           categorySettings: categorySettings,
           teamNames: teamNames,
+          resultEntryMode: resultEntryMode,
         }),
       loadingSettings &&
         React.createElement(
@@ -6703,11 +6708,12 @@ const MatchDetailView = ({
             "Načítavam nastavenia časovača...",
           ),
         ),
-      React.createElement(
-        "div",
-        {
-          className: "grid grid-cols-1 md:grid-cols-2 gap-6 mt-6",
-        },
+      resultEntryMode === "online" &&
+        React.createElement(
+          "div",
+          {
+            className: "grid grid-cols-1 md:grid-cols-2 gap-6 mt-6",
+          },
         React.createElement(TeamMembersList, {
           key: `${match.id}-home`,
           teamName: homeTeamDisplay,

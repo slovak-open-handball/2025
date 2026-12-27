@@ -28,6 +28,9 @@ export function TableSettings({ db, userProfileData, showNotification }) {
   const [sortingConditions, setSortingConditions] = React.useState([]);
   const [pointsForWin, setPointsForWin] = React.useState(3);
   const [originalPointsForWin, setOriginalPointsForWin] = React.useState(3);
+  const [resultEntryMode, setResultEntryMode] = React.useState("manual");
+  const [originalResultEntryMode, setOriginalResultEntryMode] =
+    React.useState("manual");
   const [blueCardSuspensionMatches, setBlueCardSuspensionMatches] =
     React.useState(1);
   const [
@@ -176,11 +179,14 @@ export function TableSettings({ db, userProfileData, showNotification }) {
           setOriginalBlueCardSuspensionMatches(
             data.blueCardSuspensionMatches || 1,
           );
+          setResultEntryMode(data.resultEntryMode || "manual");
+          setOriginalResultEntryMode(data.resultEntryMode || "manual");
         } else {
           const defaultSettings = {
             sortingConditions: [],
             pointsForWin: 3,
             blueCardSuspensionMatches: 1,
+            resultEntryMode: "manual",
           };
           await setDoc(settingsDocRef, defaultSettings);
           setSortingConditions([]);
@@ -189,6 +195,8 @@ export function TableSettings({ db, userProfileData, showNotification }) {
           setOriginalPointsForWin(3);
           setBlueCardSuspensionMatches(1);
           setOriginalBlueCardSuspensionMatches(1);
+          setResultEntryMode("manual");
+          setOriginalResultEntryMode("manual");
         }
       } catch (error) {
         showNotification(
@@ -205,22 +213,33 @@ export function TableSettings({ db, userProfileData, showNotification }) {
     const numValue = parseInt(value) || 0;
     const clampedValue = Math.max(1, Math.min(10, numValue));
     setPointsForWin(clampedValue);
-    checkForChanges(clampedValue, blueCardSuspensionMatches);
+    checkForChanges(clampedValue, blueCardSuspensionMatches, resultEntryMode);
   };
   const handleBlueCardSuspensionChange = (value) => {
     const numValue = parseInt(value) || 0;
     const clampedValue = Math.max(1, numValue);
     setBlueCardSuspensionMatches(clampedValue);
-    checkForChanges(pointsForWin, clampedValue);
+    checkForChanges(pointsForWin, clampedValue, resultEntryMode);
   };
-  const checkForChanges = (currentPoints, currentBlueCardSuspension) => {
+  const handleResultEntryModeChange = (mode) => {
+    setResultEntryMode(mode);
+    checkForChanges(pointsForWin, blueCardSuspensionMatches, mode);
+  };
+  const checkForChanges = (
+    currentPoints,
+    currentBlueCardSuspension,
+    currentMode,
+  ) => {
     const pointsChanged = currentPoints !== originalPointsForWin;
     const blueCardChanged =
       currentBlueCardSuspension !== originalBlueCardSuspensionMatches;
+    const modeChanged = currentMode !== originalResultEntryMode;
     const conditionsChanged =
       JSON.stringify(sortingConditions) !==
       JSON.stringify(originalSortingConditions);
-    setHasChanges(pointsChanged || blueCardChanged || conditionsChanged);
+    setHasChanges(
+      pointsChanged || blueCardChanged || modeChanged || conditionsChanged,
+    );
   };
   const handleSortingConditionChange = (index, field, value) => {
     setSortingConditions((prev) => {
@@ -296,6 +315,7 @@ export function TableSettings({ db, userProfileData, showNotification }) {
         sortingConditions: validConditions,
         pointsForWin: pointsForWin,
         blueCardSuspensionMatches: blueCardSuspensionMatches,
+        resultEntryMode: resultEntryMode,
       };
       const conditionsChanged =
         JSON.stringify(validConditions) !==
@@ -303,7 +323,9 @@ export function TableSettings({ db, userProfileData, showNotification }) {
       const pointsChanged = pointsForWin !== originalPointsForWin;
       const blueCardChanged =
         blueCardSuspensionMatches !== originalBlueCardSuspensionMatches;
-      const isChanged = conditionsChanged || pointsChanged || blueCardChanged;
+      const modeChanged = resultEntryMode !== originalResultEntryMode;
+      const isChanged =
+        conditionsChanged || pointsChanged || blueCardChanged || modeChanged;
       if (isChanged) {
         const changes = generateDetailedChanges(
           originalSortingConditions,
@@ -325,6 +347,7 @@ export function TableSettings({ db, userProfileData, showNotification }) {
       setSortingConditions(validConditions);
       setOriginalPointsForWin(pointsForWin);
       setOriginalBlueCardSuspensionMatches(blueCardSuspensionMatches);
+      setOriginalResultEntryMode(resultEntryMode);
       setHasChanges(false);
       showNotification("Nastavenia poradia boli uložené.", "success");
     } catch (error) {
@@ -411,6 +434,45 @@ export function TableSettings({ db, userProfileData, showNotification }) {
             className: "text-xs sm:text-sm text-gray-600 mt-1 leading-snug",
           },
           "Nastavte body za výhru, tresty za karty a kritériá pre určenie poradia tímov v tabuľke. Poradie kritérií určuje prioritu.",
+        ),
+      ),
+      React.createElement(
+        "div",
+        {
+          className:
+            "mb-3 sm:mb-6 p-2.5 sm:p-4 bg-blue-50 rounded-lg border border-blue-200",
+        },
+        React.createElement(
+          "label",
+          {
+            className:
+              "block text-xs sm:text-sm font-medium text-gray-700 mb-2",
+          },
+          "Spôsob zadávania výsledku",
+        ),
+        React.createElement(
+          "div",
+          {
+            className: "flex gap-2",
+          },
+          React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: () => handleResultEntryModeChange("manual"),
+              className: `flex-1 px-2 py-1.5 sm:px-4 sm:py-2 rounded-md sm:rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer border ${resultEntryMode === "manual" ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-100"}`,
+            },
+            "Zadať výsledok manuálne",
+          ),
+          React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: () => handleResultEntryModeChange("online"),
+              className: `flex-1 px-2 py-1.5 sm:px-4 sm:py-2 rounded-md sm:rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer border ${resultEntryMode === "online" ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-100"}`,
+            },
+            "Online zápis stretnutia",
+          ),
         ),
       ),
       React.createElement(
