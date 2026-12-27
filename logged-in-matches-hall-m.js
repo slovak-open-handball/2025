@@ -5652,7 +5652,7 @@ const MatchDetailView = ({
       "div",
       {
         className:
-          "mt-6 mb-8 bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden",
+          "mt-3 mb-4 bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden",
       },
       React.createElement(
         "div",
@@ -6152,7 +6152,7 @@ const MatchDetailView = ({
       "div",
       {
         className:
-          "mb-6 mt-8 flex flex-wrap items-center justify-between gap-3",
+          "mb-3 mt-8 flex flex-wrap items-center justify-between gap-3",
       },
       React.createElement(
         "button",
@@ -6200,7 +6200,7 @@ const MatchDetailView = ({
     !isMatchInProgress && React.createElement(
       "div",
       {
-        className: "text-center mb-6",
+        className: "text-center mb-3",
       },
       React.createElement(
         "h1",
@@ -6237,7 +6237,7 @@ const MatchDetailView = ({
       "div",
       {
         className:
-          "bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden mb-6",
+          "bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden mb-3",
       },
       React.createElement(
         "div",
@@ -6516,8 +6516,8 @@ const MatchDetailView = ({
       "div",
       {
         className: isMatchInProgress
-          ? "grid grid-cols-2 gap-4 sm:gap-6 mt-4 sm:mt-6"
-          : "grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 mt-4 sm:mt-6",
+          ? "grid grid-cols-2 gap-2 sm:gap-6 mt-2 sm:mt-6"
+          : "grid grid-cols-1 md:grid-cols-2 gap-2 sm:gap-6 mt-2 sm:mt-6",
       },
       React.createElement(TeamMembersList, {
         key: `${match.id}-home`,
@@ -7416,7 +7416,7 @@ const MatchesHallApp = () => {
     React.createElement(
       "div",
       {
-        className: "mb-6 sm:mb-8 text-center",
+        className: "mb-3 sm:mb-8 text-center",
       },
       React.createElement(
         "h1",
@@ -7433,7 +7433,7 @@ const MatchesHallApp = () => {
         "div",
         {
           className:
-            "mb-6 flex flex-wrap gap-3 justify-center items-center border-t border-gray-200 pt-3",
+            "mb-3 flex flex-wrap gap-3 justify-center items-center border-t border-gray-200 pt-3",
         },
         allDays.length > 0 &&
           React.createElement(
@@ -7917,7 +7917,7 @@ const MatchesHallApp = () => {
       return React.createElement(
         "div",
         {
-          className: "space-y-4",
+          className: "space-y-2",
         },
         displayDays.map((dayGroup, dayIndex) => {
           const dayDate = dayGroup.date;
