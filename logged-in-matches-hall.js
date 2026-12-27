@@ -6767,7 +6767,11 @@ const MatchDetailView = ({
           jerseyColors: awayJerseyColors,
         }),
       ),
-      resultEntryMode === "online" && renderMatchEvents(),
+      React.createElement(
+        "div",
+        { className: resultEntryMode === "online" ? "" : "hidden" },
+        renderMatchEvents(),
+      ),
       renderDeleteConfirmModal(),
     ),
   );
