@@ -2266,16 +2266,14 @@ const MatchDetailView = ({
   };
   const resolveTeamNameForMatch = async (teamName, categoryName) => {
     if (!teamName) return teamName;
-    if (categoryName && teamName.includes(categoryName)) {
-      if (
-        window.matchTracker &&
-        typeof window.matchTracker.getTeamNameByDisplayId === "function"
-      ) {
-        try {
-          const mappedName = await resolveTeamNameViaTeamManager(teamName);
-          if (mappedName && mappedName !== teamName) return mappedName;
-        } catch (err) {}
-      }
+    if (
+      window.matchTracker &&
+      typeof window.matchTracker.getTeamNameByDisplayId === "function"
+    ) {
+      try {
+        const mappedName = await resolveTeamNameViaTeamManager(teamName);
+        if (mappedName && mappedName !== teamName) return mappedName;
+      } catch (err) {}
     }
     return teamName;
   };
