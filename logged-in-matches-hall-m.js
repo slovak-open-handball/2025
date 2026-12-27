@@ -1302,6 +1302,7 @@ const TeamMembersList = ({
           "h3",
           {
             className: "font-semibold text-gray-800 text-xs sm:text-sm",
+            style: isMatchInProgress ? { fontSize: "7px" } : undefined,
           },
           displayTeamName,
         ),
@@ -1359,6 +1360,7 @@ const TeamMembersList = ({
                 "span",
                 {
                   className: "text-[10px] sm:text-xs font-medium text-gray-700",
+                  style: isMatchInProgress ? { fontSize: "7px" } : undefined,
                 },
                 activeJerseyColor === "home"
                   ? jerseyColors.home || "0"
