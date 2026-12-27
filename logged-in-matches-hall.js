@@ -1211,8 +1211,6 @@ const TeamMembersList = ({
   );
   const rtMembers = members.filter((m) => m.type !== "Hráč");
   const allMembersSorted = [...sortedPlayers, ...rtMembers];
-  const isMatchInProgress =
-    matchStatus === "in-progress" || matchStatus === "paused";
   return React.createElement(
     "div",
     {
@@ -1232,7 +1230,6 @@ const TeamMembersList = ({
           "h3",
           {
             className: "font-semibold text-gray-800",
-            style: isMatchInProgress ? { fontSize: "7px" } : undefined,
           },
           displayTeamName,
         ),
@@ -1290,7 +1287,6 @@ const TeamMembersList = ({
                 "span",
                 {
                   className: "text-xs font-medium text-gray-700",
-                  style: isMatchInProgress ? { fontSize: "7px" } : undefined,
                 },
                 activeJerseyColor === "home"
                   ? jerseyColors.home || "0"
