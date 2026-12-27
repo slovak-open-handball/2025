@@ -9178,7 +9178,7 @@ const AddMatchesApp = ({ userProfileData }) => {
               },
               React.createElement("div", {
                 className:
-                  "animate-spin rounded-full h-4 w-4 border-b-2 border-blue-500",
+                  "animate-spin rounded-full h-5 w-5 border-b-2 border-blue-500",
               }),
               React.createElement(
                 "span",
