@@ -1823,6 +1823,7 @@ const MatchTimer = React.forwardRef(
     ref,
   ) => {
     const [isRunning, setIsRunning] = useState(false);
+    const isManualResultMode = resultEntryMode === "manual";
     const [period, setPeriod] = useState(1);
     const [totalPeriods, setTotalPeriods] = useState(1);
     const [periodDuration, setPeriodDuration] = useState(20);
@@ -3502,11 +3503,12 @@ const MatchTimer = React.forwardRef(
         {
           className: "p-6",
         },
-        React.createElement(
-          "div",
-          {
-            className: "text-center mb-4",
-          },
+        !isManualResultMode &&
+          React.createElement(
+            "div",
+            {
+              className: "text-center mb-4",
+            },
           React.createElement(
             "div",
             {
@@ -3522,11 +3524,12 @@ const MatchTimer = React.forwardRef(
             `Perióda ${period} / ${totalPeriods}`,
           ),
         ),
-        React.createElement(
-          "div",
-          {
-            className: "flex flex-wrap items-center justify-center gap-2 mb-6",
-          },
+        !isManualResultMode &&
+          React.createElement(
+            "div",
+            {
+              className: "flex flex-wrap items-center justify-center gap-2 mb-6",
+            },
           React.createElement(
             "button",
             {
@@ -3707,10 +3710,11 @@ const MatchTimer = React.forwardRef(
             className:
               "flex flex-wrap items-center justify-center gap-2 mb-6 pt-2 border-t border-gray-100",
           },
-          React.createElement(
-            "button",
-            {
-              onClick: () => setShowEndMatchModal(true),
+          !isManualResultMode &&
+            React.createElement(
+              "button",
+              {
+                onClick: () => setShowEndMatchModal(true),
               className:
                 "px-4 py-2 rounded-lg font-semibold transition-colors text-sm bg-red-600 hover:bg-red-700 text-white cursor-pointer",
             },
@@ -3732,10 +3736,11 @@ const MatchTimer = React.forwardRef(
             }),
             "Zadať výsledok manuálne",
           ),
-          React.createElement(
-            "button",
-            {
-              onClick: () => setShowForfeitModal(true),
+          !isManualResultMode &&
+            React.createElement(
+              "button",
+              {
+                onClick: () => setShowForfeitModal(true),
               className:
                 "px-4 py-2 rounded-lg font-semibold transition-colors text-sm bg-purple-600 hover:bg-purple-700 text-white cursor-pointer",
             },
@@ -3745,12 +3750,13 @@ const MatchTimer = React.forwardRef(
             "Kontumácia",
           ),
         ),
-        React.createElement(
-          "div",
-          {
-            className:
-              "flex flex-wrap items-center justify-center gap-2 pt-2 border-t border-gray-100",
-          },
+        !isManualResultMode &&
+          React.createElement(
+            "div",
+            {
+              className:
+                "flex flex-wrap items-center justify-center gap-2 pt-2 border-t border-gray-100",
+            },
           React.createElement(
             "button",
             {
