@@ -5127,9 +5127,16 @@ const MatchesHallApp = () => {
       }
     } else {
       setGroupsForSelectedCategory([]);
-      setSelectedGroup(null);
+      if (
+        selectedGroup &&
+        selectedGroup !== "__PLAYOFF__" &&
+        selectedGroup !== "__ALL_BASIC__" &&
+        selectedGroup !== "__ALL_ADVANCED__"
+      ) {
+        setSelectedGroup(null);
+      }
     }
-  }, [selectedCategory, groupsData]);
+  }, [selectedCategory, groupsData, selectedGroup]);
   useEffect(() => {
     if (!initialHashProcessed) {
       return;
