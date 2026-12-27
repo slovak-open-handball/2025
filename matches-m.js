@@ -1688,6 +1688,7 @@ const MatchTimer = React.forwardRef(
     const totalPeriodsRef = useRef(totalPeriods);
     const periodRef = useRef(period);
     const displaySecondsRef = useRef(0);
+    const statusRef = useRef(match?.status || null);
     useEffect(() => {
       isRunningRef.current = isRunning;
     }, [isRunning]);
@@ -1767,6 +1768,7 @@ const MatchTimer = React.forwardRef(
             if (!docSnap.exists()) return;
             const data = docSnap.data();
             const serverStatus = data.status;
+            statusRef.current = serverStatus;
             let serverSeconds = data.manualTimeOffset || 0;
             let serverPeriod = data.currentPeriod || 1;
             if (serverPeriod !== periodRef.current) {
@@ -1854,6 +1856,41 @@ const MatchTimer = React.forwardRef(
                 isRunningRef.current = false;
               }
             }
+          },
+          (error) => {},
+        );
+      },
+      [matchId],
+    );
+    useDbEffect(
+      async (isCancelled) => {
+        if (!matchId) return;
+        const timerStateRef = doc(window.db, "matchTimerStates", matchId);
+        return onSnapshot(
+          timerStateRef,
+          (docSnap) => {
+            if (isCancelled()) return;
+            if (!docSnap.exists()) return;
+            if (statusRef.current !== "in-progress") return;
+            const data = docSnap.data();
+            if (data.status !== "in-progress") return;
+            const serverSeconds = data.manualTimeOffset || 0;
+            const periodLength = periodDurationRef.current * 60;
+            if (serverSeconds >= periodLength) return;
+            setDisplaySeconds(serverSeconds);
+            displaySecondsRef.current = serverSeconds;
+            stopLocalInterval();
+            startLocalInterval(serverSeconds);
+            if (!isRunningRef.current) {
+              setIsRunning(true);
+              isRunningRef.current = true;
+            }
+            if (onTimeUpdate)
+              onTimeUpdate({
+                totalSeconds: serverSeconds,
+                period: data.currentPeriod || periodRef.current,
+                isRunning: true,
+              });
           },
           (error) => {},
         );
