@@ -151,16 +151,15 @@ function PagesSettings({
     const unsubscribe = onSnapshot(
       doc(db, "settings", "accommodation"),
       (snapshot) => {
-        const types = snapshot.exists()
-          ? (snapshot.data().types || [])
-              .slice()
-              .sort((a, b) => a.type.localeCompare(b.type))
-          : [];
+        const data = snapshot.exists() ? snapshot.data() : {};
+        const types = (data.types || [])
+          .slice()
+          .sort((a, b) => a.type.localeCompare(b.type));
         setAccommodationTypes(types);
         setGlobalIsPublic(
           types.length > 0 && types[0].isPublic !== undefined
             ? types[0].isPublic
-            : false,
+            : data.isPublic === true,
         );
       },
       (error) => {
@@ -194,6 +193,7 @@ function PagesSettings({
             ...accommodation,
             isPublic: isPublic,
           })),
+          isPublic: isPublic,
         },
         { merge: true },
       );

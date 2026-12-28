@@ -411,13 +411,14 @@ const loadPageVisibilitySettings = async () => {
     const accommodationSnapshot = await getDoc(
       doc(db, "settings", "accommodation"),
     );
-    const accommodationTypes = accommodationSnapshot.exists()
-      ? accommodationSnapshot.data().types
-      : [];
+    const accommodationData = accommodationSnapshot.exists()
+      ? accommodationSnapshot.data()
+      : {};
+    const accommodationTypes = accommodationData.types;
     const accommodationIsPublic =
-      Array.isArray(accommodationTypes) &&
-      accommodationTypes.length > 0 &&
-      accommodationTypes.every((type) => type && type.isPublic === true);
+      Array.isArray(accommodationTypes) && accommodationTypes.length > 0
+        ? accommodationTypes.every((type) => type && type.isPublic === true)
+        : accommodationData.isPublic === true;
     visibilitySettings["accommodation"] = accommodationIsPublic;
     visibilitySettings["tables"] = matchesVisible;
     visibilitySettings["teams"] = teamsInGroupsVisible;

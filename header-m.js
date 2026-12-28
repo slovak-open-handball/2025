@@ -466,11 +466,12 @@ const setupPagesVisibilityListener = () => {
   unsubscribeFromAccommodationVisibility = onSnapshot(
     doc(window.db, "settings", "accommodation"),
     (snapshot) => {
-      const types = snapshot.exists() ? snapshot.data().types : [];
+      const data = snapshot.exists() ? snapshot.data() : {};
+      const types = Array.isArray(data.types) ? data.types : [];
       accommodationVisibility =
-        !Array.isArray(types) ||
-        types.length === 0 ||
-        types.some((type) => type && type.isPublic !== false);
+        types.length > 0
+          ? types.some((type) => type && type.isPublic !== false)
+          : data.isPublic === true;
       updateNavigationLinks();
     },
     (error) => {},
