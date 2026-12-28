@@ -91,18 +91,21 @@ const toDateSafe = (value) => {
   return isNaN(d.getTime()) ? null : d;
 };
 const getLastLogoutDate = (user) => {
-  const logout = toDateSafe(user?.lastLogoutAt);
-  const remoteLogout = toDateSafe(user?.remoteLogoutAt);
-  if (
-    remoteLogout &&
-    (!logout || remoteLogout.getTime() > logout.getTime())
-  ) {
-    return remoteLogout;
-  }
-  return logout;
+  const logoutDates = [
+    toDateSafe(user?.lastLogoutAt),
+    toDateSafe(user?.remoteLogoutAt),
+    toDateSafe(user?.globalLogoutAt),
+  ].filter(Boolean);
+  if (logoutDates.length === 0) return null;
+  return new Date(Math.max(...logoutDates.map((date) => date.getTime())));
 };
 const getLoginStatus = (user) => {
-  if (toDateSafe(user?.remoteLogoutAt)) return false;
+  if (
+    toDateSafe(user?.remoteLogoutAt) ||
+    toDateSafe(user?.globalLogoutAt)
+  ) {
+    return false;
+  }
   const login = toDateSafe(user?.lastLoginAt);
   const logout = getLastLogoutDate(user);
   if (!login) return false;
@@ -1154,6 +1157,7 @@ function UsersManagementApp() {
       await updateDoc(userDocRef, {
         lastLogoutAt: serverTimestamp(),
         remoteLogoutAt: serverTimestamp(),
+        globalLogoutAt: serverTimestamp(),
       });
       setNotification({
         message: `Používateľ ${userToRemoteLogout.firstName} ${userToRemoteLogout.lastName} bol odhlásený zo zariadenia.`,

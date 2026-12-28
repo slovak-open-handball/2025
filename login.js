@@ -300,6 +300,7 @@ const App = () => {
           await updateDoc(userDocRef, {
             lastLoginAt: new Date(),
             remoteLogoutAt: deleteField(),
+            globalLogoutAt: deleteField(),
           });
         }
       } catch (firestoreErr) {}

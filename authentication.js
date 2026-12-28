@@ -260,6 +260,7 @@ const recordLogin = async (user) => {
     await updateDoc(doc(db, "users", user.uid), {
       lastLoginAt: serverTimestamp(),
       remoteLogoutAt: deleteField(),
+      globalLogoutAt: deleteField(),
     });
   } catch (e) {}
 };
@@ -441,6 +442,7 @@ const recordLogout = async (user) => {
   try {
     await updateDoc(doc(db, "users", user.uid), {
       lastLogoutAt: serverTimestamp(),
+      globalLogoutAt: serverTimestamp(),
     });
   } catch (e) {}
 };
@@ -800,6 +802,7 @@ const recordLogoutForUser = async (uid) => {
   try {
     await updateDoc(doc(db, `users/${uid}`), {
       lastLogoutAt: serverTimestamp(),
+      globalLogoutAt: serverTimestamp(),
     });
   } catch (e) {}
 };
