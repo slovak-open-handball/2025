@@ -123,7 +123,13 @@ const fallbackCopyTextToClipboard = (text) => {
   } catch (err) {}
   document.body.removeChild(textArea);
 };
-function ConfirmationModal({ message, onConfirm, onCancel, userEmail }) {
+function ConfirmationModal({
+  message,
+  onConfirm,
+  onCancel,
+  userEmail,
+  confirmText = "Potvrdiť",
+}) {
   return React.createElement(
     "div",
     {
@@ -191,7 +197,7 @@ function ConfirmationModal({ message, onConfirm, onCancel, userEmail }) {
             className:
               "bg-red-500 text-white px-4 py-2 rounded-md hover:bg-red-600 transition-colors",
           },
-          "Potvrdiť",
+          confirmText,
         ),
       ),
     ),
@@ -1792,7 +1798,8 @@ function UsersManagementApp() {
       }),
     userToRemoteLogout &&
       React.createElement(ConfirmationModal, {
-        message: `Naozaj chcete odhlásiť používateľa ${userToRemoteLogout.firstName} ${userToRemoteLogout.lastName} zo jeho zariadenia?`,
+        message: `Naozaj chcete odhlásiť používateľa ${userToRemoteLogout.firstName} ${userToRemoteLogout.lastName} z jeho zariadenia?`,
+        confirmText: "Áno",
         onConfirm: handleRemoteLogout,
         onCancel: () => setUserToRemoteLogout(null),
       }),
