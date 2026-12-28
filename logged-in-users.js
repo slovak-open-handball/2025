@@ -1555,9 +1555,9 @@ function UsersManagementApp() {
             const isNotCurrentUser = user.id !== window.currentUserId;
             const isUserOldestAdmin = user.id === oldestAdminId;
             const canChangeRole =
-              window.isCurrentUserAdmin &&
+              isCurrentUserOldestAdmin &&
               isNotCurrentUser &&
-              !isUserOldestAdmin;
+              user.role === "admin";
             const canEditDataDeadline = [
               "club",
               "referee",
@@ -1693,10 +1693,7 @@ function UsersManagementApp() {
                           },
                           "Odstrániť",
                         ),
-                      (canChangeRole ||
-                        (window.isCurrentUserAdmin &&
-                          user.role === "admin" &&
-                          !user.approved)) &&
+                      canChangeRole &&
                         React.createElement(
                           "button",
                           {
