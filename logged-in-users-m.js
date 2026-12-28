@@ -1060,6 +1060,7 @@ function UsersManagementApp() {
       await updateDoc(userDocRef, {
         lastLogoutAt: serverTimestamp(),
         remoteLogoutAt: serverTimestamp(),
+        activeSessionIds: [],
       });
       setNotification({
         message: `Používateľ ${userToRemoteLogout.firstName} ${userToRemoteLogout.lastName} bol odhlásený zo zariadenia.`,
