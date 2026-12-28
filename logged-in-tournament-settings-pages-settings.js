@@ -185,7 +185,7 @@ function PagesSettings({
       }
       return;
     }
-    if (isUpdatingPublic || accommodationTypes.length === 0) return;
+    if (isUpdatingPublic) return;
     setIsUpdatingPublic(true);
     try {
       await updateDoc(doc(db, "settings", "accommodation"), {
@@ -378,8 +378,7 @@ function PagesSettings({
           isOn: globalIsPublic,
           onToggle: () =>
             handleGlobalToggleAccommodationPublic(!globalIsPublic),
-          disabled:
-            saving || isUpdatingPublic || accommodationTypes.length === 0,
+          disabled: saving || isUpdatingPublic,
         }),
       ),
     );
