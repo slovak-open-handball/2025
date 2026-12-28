@@ -1041,6 +1041,8 @@ const RostersTable = ({ isRostersVisible }) => {
   const [cachedDisplayMembers, setCachedDisplayMembers] = useState(null);
   const [cachedSelectedCategory, setCachedSelectedCategory] = useState(null);
   const [isCacheLoaded, setIsCacheLoaded] = useState(false);
+  const [resultEntryMode, setResultEntryMode] = useState("manual");
+  const [matchProgress, setMatchProgress] = useState({ played: 0, total: 0 });
   useEffect(() => {
     const cached = loadFromLocalStorage();
     if (cached && cached.displayMembers && cached.displayMembers.length > 0) {
@@ -1097,6 +1099,65 @@ const RostersTable = ({ isRostersVisible }) => {
     };
     loadCategoryColors();
   }, []);
+  useEffect(() => {
+    if (!window.db) return;
+    const settingsRef = doc(window.db, "settings", "table");
+    const unsubscribe = onSnapshot(
+      settingsRef,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const data = snapshot.data();
+          setResultEntryMode(data.resultEntryMode || "manual");
+        }
+      },
+      (error) => {},
+    );
+    return () => {
+      unsubscribe();
+    };
+  }, []);
+  useEffect(() => {
+    if (!window.db || !isRostersVisible || !selectedCategory) {
+      setMatchProgress({ played: 0, total: 0 });
+      return;
+    }
+    setMatchProgress({ played: 0, total: 0 });
+    const categoryNames = new Set([selectedCategory]);
+    Object.entries(window.categoriesData || {}).forEach(([id, name]) => {
+      if (id === selectedCategory || name === selectedCategory) {
+        categoryNames.add(id);
+        categoryNames.add(name);
+      }
+    });
+    const matchesRef = collection(window.db, "matches");
+    const unsubscribe = onSnapshot(
+      query(matchesRef),
+      (snapshot) => {
+        let played = 0;
+        let total = 0;
+        snapshot.forEach((matchDoc) => {
+          const match = matchDoc.data();
+          const matchCategories = [
+            match.homeCategory,
+            match.awayCategory,
+            match.categoryName,
+            match.categoryId,
+          ].filter(Boolean);
+          const belongsToCategory = matchCategories.some((matchCategory) =>
+            categoryNames.has(matchCategory),
+          );
+          if (!belongsToCategory) return;
+          total += 1;
+          if (match.status === "completed") played += 1;
+        });
+        setMatchProgress({ played, total });
+      },
+      (error) => {},
+    );
+    return () => {
+      unsubscribe();
+    };
+  }, [selectedCategory, categoryColors, isRostersVisible]);
   const updateTableHeight = useCallback(() => {
     if (tableContainerRef.current) {
       const rect = tableContainerRef.current.getBoundingClientRect();
@@ -1210,7 +1271,12 @@ const RostersTable = ({ isRostersVisible }) => {
     setIsStatsReady(false);
     setReceivedTeams(new Set());
     setStatsUpdateTrigger(0);
-    if (!window.db || !selectedCategory || allTeams.length === 0) {
+    if (
+      resultEntryMode === "manual" ||
+      !window.db ||
+      !selectedCategory ||
+      allTeams.length === 0
+    ) {
       return;
     }
     const uniqueTeams = getUniqueTeams();
@@ -1275,7 +1341,7 @@ const RostersTable = ({ isRostersVisible }) => {
         } catch (e) {}
       });
     };
-  }, [allTeams, selectedCategory]);
+  }, [allTeams, selectedCategory, resultEntryMode]);
   const handleStatsUpdate = (teamName, stats, categoryName) => {
     const uniqueKey = `${teamName}_${categoryName}`;
     setAllStatsData((prev) => ({
@@ -1300,7 +1366,12 @@ const RostersTable = ({ isRostersVisible }) => {
     });
   };
   const renderStatsCollectors = () => {
-    if (!isRostersVisible || !selectedCategory || allTeams.length === 0)
+    if (
+      !isRostersVisible ||
+      resultEntryMode === "manual" ||
+      !selectedCategory ||
+      allTeams.length === 0
+    )
       return null;
     const uniqueTeams = getUniqueTeams();
     const sortedTeams = uniqueTeams.sort((a, b) =>
@@ -1401,6 +1472,91 @@ const RostersTable = ({ isRostersVisible }) => {
     resetAllData();
     setSelectedCategory(newCategory);
   };
+  const renderMatchProgress = () => {
+    if (!isRostersVisible || !selectedCategory) return null;
+    const { played, total } = matchProgress;
+    const percentage = total > 0 ? Math.round((played / total) * 100) : 0;
+    const radius = 52;
+    const circumference = 2 * Math.PI * radius;
+    const dashOffset = circumference * (1 - percentage / 100);
+    return React.createElement(
+      "div",
+      {
+        className: "flex flex-col items-center py-4 mb-4",
+      },
+      React.createElement(
+        "div",
+        {
+          className: "relative w-32 h-32",
+        },
+        React.createElement(
+          "svg",
+          {
+            className: "w-full h-full",
+            style: { transform: "rotate(-90deg)" },
+            viewBox: "0 0 120 120",
+            role: "img",
+            "aria-label": `${played} z ${total} odohratých zápasov, ${percentage} %`,
+          },
+          React.createElement("circle", {
+            cx: "60",
+            cy: "60",
+            r: radius,
+            fill: "none",
+            stroke: "#E5E7EB",
+            strokeWidth: 10,
+          }),
+          React.createElement("circle", {
+            cx: "60",
+            cy: "60",
+            r: radius,
+            fill: "none",
+            stroke: "#16A34A",
+            strokeWidth: 10,
+            strokeLinecap: "round",
+            strokeDasharray: circumference,
+            strokeDashoffset: dashOffset,
+            style: { transition: "stroke-dashoffset 500ms ease" },
+          }),
+        ),
+        React.createElement(
+          "div",
+          {
+            className:
+              "absolute inset-0 flex flex-col items-center justify-center",
+          },
+          React.createElement(
+            "span",
+            {
+              className: "text-2xl font-bold text-gray-800",
+            },
+            `${percentage}%`,
+          ),
+          React.createElement(
+            "span",
+            {
+              className: "text-xs text-gray-500",
+            },
+            "odohraté",
+          ),
+        ),
+      ),
+      React.createElement(
+        "p",
+        {
+          className: "mt-2 text-sm font-semibold text-gray-700",
+        },
+        `${played} / ${total} zápasov`,
+      ),
+      React.createElement(
+        "p",
+        {
+          className: "text-xs text-gray-500",
+        },
+        selectedCategory,
+      ),
+    );
+  };
   const renderTable = () => {
     if (!isRostersVisible) {
       return React.createElement(
@@ -1410,6 +1566,9 @@ const RostersTable = ({ isRostersVisible }) => {
         },
         "Súpisky tímov nie sú momentálne dostupné.",
       );
+    }
+    if (resultEntryMode === "manual") {
+      return null;
     }
     if (!selectedCategory) {
       return React.createElement(
@@ -1879,6 +2038,7 @@ const RostersTable = ({ isRostersVisible }) => {
     null,
     renderStatsCollectors(),
     renderCategoryFilters(),
+    renderMatchProgress(),
     renderTable(),
   );
 };
