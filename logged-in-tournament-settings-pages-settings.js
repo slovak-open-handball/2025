@@ -115,9 +115,12 @@ function PagesSettings({
           const pagesData = [];
           pagesSnapshot.forEach((doc) => {
             const data = doc.data();
+            const pageDefinition = PAGE_DEFINITIONS.find(
+              (page) => page.id === doc.id,
+            );
             pagesData.push({
               id: doc.id,
-              label: data.label || doc.id,
+              label: pageDefinition?.label || data.label || doc.id,
               visible: data.visible !== undefined ? data.visible : false,
             });
           });
