@@ -5,6 +5,9 @@ import {
   setDoc,
   addDoc,
   collection,
+  getDocs,
+  query,
+  where,
   Timestamp,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 const createTableSettingsChangeNotification = async (
@@ -360,6 +363,18 @@ export function TableSettings({ db, userProfileData, showNotification }) {
       await setDoc(settingsDocRef, dataToSave, {
         merge: true,
       });
+      if (modeChanged) {
+        const hallUsersSnapshot = await getDocs(
+          query(collection(db, "users"), where("role", "==", "hall")),
+        );
+        await Promise.all(
+          hallUsersSnapshot.docs.map((userDoc) =>
+            updateDoc(doc(db, "users", userDoc.id), {
+              resultEntryMode: resultEntryMode,
+            }),
+          ),
+        );
+      }
       setOriginalSortingConditions(validConditions);
       setSortingConditions(validConditions);
       setOriginalPointsForWin(pointsForWin);
