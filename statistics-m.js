@@ -1591,7 +1591,7 @@ const RostersTable = ({ isRostersVisible }) => {
       return React.createElement(
         "div",
         {
-          className: "flex flex-wrap justify-center gap-4 py-4 mb-4",
+          className: "flex flex-wrap justify-center gap-4 py-4 mb-4 w-fit max-w-full mx-auto",
         },
         categories.map((category) =>
           renderMatchProgressCircle(category, true),
@@ -1606,7 +1606,7 @@ const RostersTable = ({ isRostersVisible }) => {
     return React.createElement(
       "div",
       {
-        className: "flex justify-center py-4 mb-4",
+        className: "flex justify-center py-4 mb-4 w-fit max-w-full mx-auto",
       },
       renderMatchProgressCircle(selected),
     );
@@ -1675,7 +1675,7 @@ const RostersTable = ({ isRostersVisible }) => {
       "div",
       {
         className:
-          "w-full overflow-x-auto overflow-y-auto relative shadow-lg rounded-lg",
+          "w-fit max-w-full mx-auto overflow-x-auto overflow-y-auto relative shadow-lg rounded-lg",
         ref: tableContainerRef,
         style: {
           maxHeight: maxTableHeight,
