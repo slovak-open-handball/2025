@@ -1026,7 +1026,7 @@ function UsersManagementApp() {
         type: "success",
       });
       await logChanges([
-        `Zmena režimu zápisu pre ${userToUpdate.firstName} ${userToUpdate.lastName} na '${newMode === "online" ? "Online zápis" : "Manuálne"}'`,
+        `Zmena režimu zápisu pre ${hallNames[userToUpdate.hallId] || userToUpdate.hallId || "žiadna hala"} z '${currentMode === "online" ? "Online zápis" : "Manuálne"}' na '${newMode === "online" ? "Online zápis" : "Manuálne"}'`,
       ]);
     } catch (error) {
       setNotification({
