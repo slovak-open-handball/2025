@@ -9,6 +9,7 @@ import {
   collection,
   query,
   updateDoc,
+  setDoc,
   arrayUnion,
   arrayRemove,
   getDoc,
@@ -177,23 +178,26 @@ const showDatabaseNotification = (message, type = "info") => {
   }, 7000);
 };
 const handleLogout = async () => {
+  window.isLoggingOut = true;
   try {
     const auth = getAuth();
     const user = auth.currentUser;
-    if (user && window.db) {
+    if (user) {
+      const db = window.db || getFirestore(auth.app);
+      let sessionId = null;
       try {
-        let sessionId = null;
-        try {
-          sessionId = localStorage.getItem("soh_session_id");
-        } catch (e) {}
-        const logoutData = {
-          lastLogoutAt: Timestamp.now(),
-        };
-        if (sessionId) {
-          logoutData.activeSessionIds = arrayRemove(sessionId);
-        }
-        await updateDoc(doc(window.db, "users", user.uid), logoutData);
+        sessionId =
+          typeof window.getSessionId === "function"
+            ? window.getSessionId()
+            : localStorage.getItem("soh_session_id");
       } catch (e) {}
+      const logoutData = {
+        lastLogoutAt: Timestamp.now(),
+      };
+      if (sessionId) {
+        logoutData.activeSessionIds = arrayRemove(sessionId);
+      }
+      await setDoc(doc(db, "users", user.uid), logoutData, { merge: true });
     }
     await new Promise((resolve) => setTimeout(resolve, 300));
     await signOut(auth);
@@ -218,6 +222,8 @@ const handleLogout = async () => {
       "Chyba pri odhlásení. Skúste to znova.",
       "error",
     );
+  } finally {
+    window.isLoggingOut = false;
   }
 };
 window.handleLogout = handleLogout;

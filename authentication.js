@@ -275,11 +275,13 @@ const getSessionId = () => {
   } catch (e) {}
   return sessionIdCache;
 };
+window.getSessionId = getSessionId;
 const ensureActiveSession = async (user) => {
-  if (!user || !db) return;
+  if (!user || !db || window.isLoggingOut) return;
   const userRef = doc(db, "users", user.uid);
   try {
     const snapshot = await getDoc(userRef);
+    if (window.isLoggingOut || auth.currentUser?.uid !== user.uid) return;
     const data = snapshot.exists() ? snapshot.data() : {};
     if (data.remoteLogoutAt) return;
     const sessionId = getSessionId();
@@ -298,7 +300,7 @@ const ensureActiveSession = async (user) => {
   } catch (e) {}
 };
 const recordLogin = async (user) => {
-  if (!user || !db) return;
+  if (!user || !db || window.isLoggingOut) return;
   const sessionId = getSessionId();
   try {
     await setDoc(
