@@ -90,9 +90,21 @@ const toDateSafe = (value) => {
   const d = new Date(value);
   return isNaN(d.getTime()) ? null : d;
 };
-const getLoginStatus = (user) => {
-  const login = toDateSafe(user?.lastLoginAt);
+const getLastLogoutDate = (user) => {
   const logout = toDateSafe(user?.lastLogoutAt);
+  const remoteLogout = toDateSafe(user?.remoteLogoutAt);
+  if (
+    remoteLogout &&
+    (!logout || remoteLogout.getTime() > logout.getTime())
+  ) {
+    return remoteLogout;
+  }
+  return logout;
+};
+const getLoginStatus = (user) => {
+  if (toDateSafe(user?.remoteLogoutAt)) return false;
+  const login = toDateSafe(user?.lastLoginAt);
+  const logout = getLastLogoutDate(user);
   if (!login) return false;
   if (!logout) return true;
   return login.getTime() > logout.getTime();
@@ -1567,7 +1579,7 @@ function UsersManagementApp() {
             const isHall = user.role === "hall";
             const isOnline = getLoginStatus(user);
             const lastLoginDate = toDateSafe(user.lastLoginAt);
-            const lastLogoutDate = toDateSafe(user.lastLogoutAt);
+            const lastLogoutDate = getLastLogoutDate(user);
             const statusTitle = isOnline
               ? `Posledné prihlásenie: ${lastLoginDate ? lastLoginDate.toLocaleString("sk-SK") : "—"}`
               : [
