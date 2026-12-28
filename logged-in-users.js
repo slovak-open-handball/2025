@@ -100,8 +100,8 @@ const getLastLogoutDate = (user) => {
 };
 const getLoginStatus = (user) => {
   if (toDateSafe(user?.remoteLogoutAt)) return false;
-  if (user?.activeSessions && typeof user.activeSessions === "object") {
-    return Object.keys(user.activeSessions).length > 0;
+  if (Array.isArray(user?.activeSessionIds)) {
+    return user.activeSessionIds.length > 0;
   }
   const login = toDateSafe(user?.lastLoginAt);
   const logout = getLastLogoutDate(user);

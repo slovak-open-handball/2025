@@ -168,6 +168,8 @@ import {
   where,
   updateDoc,
   setDoc,
+  arrayUnion,
+  arrayRemove,
   serverTimestamp,
   deleteField,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
@@ -281,13 +283,15 @@ const ensureActiveSession = async (user) => {
     const data = snapshot.exists() ? snapshot.data() : {};
     if (data.remoteLogoutAt) return;
     const sessionId = getSessionId();
-    if (data.activeSessions?.[sessionId]) return;
+    if (
+      Array.isArray(data.activeSessionIds) &&
+      data.activeSessionIds.includes(sessionId)
+    )
+      return;
     await setDoc(
       userRef,
       {
-        [`activeSessions.${sessionId}`]: {
-          lastSeenAt: serverTimestamp(),
-        },
+        activeSessionIds: arrayUnion(sessionId),
       },
       { merge: true },
     );
@@ -302,9 +306,7 @@ const recordLogin = async (user) => {
       {
         lastLoginAt: serverTimestamp(),
         remoteLogoutAt: deleteField(),
-        [`activeSessions.${sessionId}`]: {
-          loginAt: serverTimestamp(),
-        },
+        activeSessionIds: arrayUnion(sessionId),
       },
       { merge: true },
     );
@@ -491,7 +493,7 @@ const recordLogout = async (user) => {
       doc(db, "users", user.uid),
       {
         lastLogoutAt: serverTimestamp(),
-        [`activeSessions.${sessionId}`]: deleteField(),
+        activeSessionIds: arrayRemove(sessionId),
       },
       { merge: true },
     );
@@ -856,7 +858,7 @@ const recordLogoutForUser = async (uid) => {
       doc(db, `users/${uid}`),
       {
         lastLogoutAt: serverTimestamp(),
-        [`activeSessions.${sessionId}`]: deleteField(),
+        activeSessionIds: arrayRemove(sessionId),
       },
       { merge: true },
     );
