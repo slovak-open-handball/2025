@@ -3,7 +3,6 @@ import {
   getDocs,
   doc,
   setDoc,
-  updateDoc,
   onSnapshot,
   Timestamp,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
@@ -188,12 +187,16 @@ function PagesSettings({
     if (isUpdatingPublic) return;
     setIsUpdatingPublic(true);
     try {
-      await updateDoc(doc(db, "settings", "accommodation"), {
-        types: accommodationTypes.map((accommodation) => ({
-          ...accommodation,
-          isPublic: isPublic,
-        })),
-      });
+      await setDoc(
+        doc(db, "settings", "accommodation"),
+        {
+          types: accommodationTypes.map((accommodation) => ({
+            ...accommodation,
+            isPublic: isPublic,
+          })),
+        },
+        { merge: true },
+      );
       setGlobalIsPublic(isPublic);
       if (showNotification) {
         showNotification(
