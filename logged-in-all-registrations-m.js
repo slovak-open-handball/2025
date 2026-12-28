@@ -12,6 +12,7 @@ import {
   addDoc,
   deleteField,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { countryDialCodes } from "./countryDialCodes.js";
 const removeSensitiveFieldsFromTeams = (teamsObj) => {
   if (!teamsObj) return teamsObj;
@@ -6103,7 +6104,7 @@ function AllRegistrationsApp() {
       return;
     }
     try {
-      await auth.signOut();
+      await signOut(auth);
       setUserNotificationMessage("Odhlásený.");
       window.location.href = "login";
       setUser(null);
