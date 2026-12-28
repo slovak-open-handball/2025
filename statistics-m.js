@@ -1548,13 +1548,6 @@ const RostersTable = ({ isRostersVisible }) => {
         },
         `${played} / ${total} zápasov`,
       ),
-      React.createElement(
-        "p",
-        {
-          className: "text-xs text-gray-500",
-        },
-        selectedCategory,
-      ),
     );
   };
   const renderTable = () => {
