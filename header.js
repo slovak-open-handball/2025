@@ -10,6 +10,7 @@ import {
   query,
   updateDoc,
   arrayUnion,
+  arrayRemove,
   getDoc,
   getDocs,
   Timestamp,
@@ -181,9 +182,17 @@ const handleLogout = async () => {
     const user = auth.currentUser;
     if (user && window.db) {
       try {
-        await updateDoc(doc(window.db, "users", user.uid), {
+        let sessionId = null;
+        try {
+          sessionId = localStorage.getItem("soh_session_id");
+        } catch (e) {}
+        const logoutData = {
           lastLogoutAt: Timestamp.now(),
-        });
+        };
+        if (sessionId) {
+          logoutData.activeSessionIds = arrayRemove(sessionId);
+        }
+        await updateDoc(doc(window.db, "users", user.uid), logoutData);
       } catch (e) {}
     }
     await new Promise((resolve) => setTimeout(resolve, 300));
