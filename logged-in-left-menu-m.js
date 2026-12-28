@@ -9,10 +9,6 @@ import {
   getDocs,
   onSnapshot,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import {
-  getAuth,
-  signOut,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 let leftMenuOpen = false;
 let leftMenuEl = null;
 let leftMenuButtonEl = null;
@@ -594,19 +590,15 @@ const highlightActiveMenuItem = () => {
 };
 const performLogout = async () => {
   closeLeftMenu();
-  try {
-    const auth = getAuth();
-    await signOut(auth);
-    window.location.href = "login";
-  } catch (e) {
-    if (typeof window.handleLogout === "function") {
+  if (typeof window.handleLogout === "function") {
+    try {
       await window.handleLogout();
       return;
-    }
-    const headerLogoutBtn = document.getElementById("logout-button");
-    if (headerLogoutBtn) {
-      headerLogoutBtn.click();
-    }
+    } catch (e) {}
+  }
+  const headerLogoutBtn = document.getElementById("logout-button");
+  if (headerLogoutBtn) {
+    headerLogoutBtn.click();
   }
 };
 const createLogoutMenuItem = () => {
