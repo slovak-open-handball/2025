@@ -12,7 +12,6 @@ import {
   addDoc,
   deleteField,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { countryDialCodes } from "./countryDialCodes.js";
 const removeSensitiveFieldsFromTeams = (teamsObj) => {
   if (!teamsObj) return teamsObj;
@@ -6095,35 +6094,6 @@ function AllRegistrationsApp() {
       registerLink.classList.remove("hidden");
     }
   }, [user]);
-  const handleLogout = React.useCallback(async () => {
-    if (!auth) {
-      setUserNotificationMessage(
-        "Chyba: Systém autentifikácie nie je pripravený. Skúste to znova.",
-        "error",
-      );
-      return;
-    }
-    try {
-      await signOut(auth);
-      setUserNotificationMessage("Odhlásený.");
-      window.location.href = "login";
-      setUser(null);
-      setUserProfileData(null);
-    } catch (e) {
-      setError(`Chyba pri odhlásení: ${e.message}`);
-    }
-  }, [auth]);
-  React.useEffect(() => {
-    const logoutButton = document.getElementById("logout-button");
-    if (logoutButton) {
-      logoutButton.addEventListener("click", handleLogout);
-    }
-    return () => {
-      if (logoutButton) {
-        logoutButton.removeEventListener("click", handleLogout);
-      }
-    };
-  }, [handleLogout]);
   const handleSaveEditedData = React.useCallback(
     async (
       updatedDataFromModal,

@@ -211,6 +211,7 @@ const handleLogout = async () => {
     );
   }
 };
+window.handleLogout = handleLogout;
 const openLoginModal = () => {
   if (document.getElementById("login-modal-overlay")) return;
   if (!document.getElementById("login-modal-animations")) {
