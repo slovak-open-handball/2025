@@ -1734,7 +1734,7 @@ function UsersManagementApp() {
                           {
                             onClick: () =>
                               handleHallResultEntryModeToggle(user),
-                            className: `px-4 py-2 rounded-full shadow-md transition-colors duration-200 ease-in-out mr-2 text-white ${getHallResultEntryMode(user) === "online" ? "bg-blue-500 hover:bg-blue-600" : "bg-gray-500 hover:bg-gray-600"}`,
+                            className: `px-4 py-2 rounded-full shadow-md transition-colors duration-200 ease-in-out mr-2 text-white ${getHallResultEntryMode(user) === "online" ? "bg-green-500 hover:bg-green-600" : "bg-gray-500 hover:bg-gray-600"}`,
                             title: "Zmeniť režim zápisu",
                           },
                           getHallResultEntryMode(user) === "online"
