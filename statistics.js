@@ -1042,7 +1042,7 @@ const RostersTable = ({ isRostersVisible }) => {
   const [cachedSelectedCategory, setCachedSelectedCategory] = useState(null);
   const [isCacheLoaded, setIsCacheLoaded] = useState(false);
   const [resultEntryMode, setResultEntryMode] = useState("manual");
-  const [matchProgress, setMatchProgress] = useState({ played: 0, total: 0 });
+  const [matchProgressByCategory, setMatchProgressByCategory] = useState({});
   useEffect(() => {
     const cached = loadFromLocalStorage();
     if (cached && cached.displayMembers && cached.displayMembers.length > 0) {
@@ -1117,24 +1117,40 @@ const RostersTable = ({ isRostersVisible }) => {
     };
   }, []);
   useEffect(() => {
-    if (!window.db || !isRostersVisible || !selectedCategory) {
-      setMatchProgress({ played: 0, total: 0 });
+    if (!window.db || !isRostersVisible) {
+      setMatchProgressByCategory({});
       return;
     }
-    setMatchProgress({ played: 0, total: 0 });
-    const categoryNames = new Set([selectedCategory]);
-    Object.entries(window.categoriesData || {}).forEach(([id, name]) => {
-      if (id === selectedCategory || name === selectedCategory) {
-        categoryNames.add(id);
-        categoryNames.add(name);
-      }
+    const categories = getUniqueCategoriesWithIds();
+    if (categories.length === 0) {
+      setMatchProgressByCategory({});
+      return;
+    }
+    setMatchProgressByCategory({});
+    const categoryVariants = new Map();
+    categories.forEach((category) => {
+      const variants = new Set([category.name]);
+      if (category.id) variants.add(category.id);
+      Object.entries(window.categoriesData || {}).forEach(([id, name]) => {
+        if (
+          id === category.name ||
+          name === category.name ||
+          id === category.id
+        ) {
+          variants.add(id);
+          variants.add(name);
+        }
+      });
+      categoryVariants.set(category.name, variants);
     });
     const matchesRef = collection(window.db, "matches");
     const unsubscribe = onSnapshot(
       query(matchesRef),
       (snapshot) => {
-        let played = 0;
-        let total = 0;
+        const progress = {};
+        categories.forEach((category) => {
+          progress[category.name] = { played: 0, total: 0 };
+        });
         snapshot.forEach((matchDoc) => {
           const match = matchDoc.data();
           const matchCategories = [
@@ -1143,21 +1159,26 @@ const RostersTable = ({ isRostersVisible }) => {
             match.categoryName,
             match.categoryId,
           ].filter(Boolean);
-          const belongsToCategory = matchCategories.some((matchCategory) =>
-            categoryNames.has(matchCategory),
-          );
-          if (!belongsToCategory) return;
-          total += 1;
-          if (match.status === "completed") played += 1;
+          categories.forEach((category) => {
+            const variants = categoryVariants.get(category.name);
+            const belongsToCategory = matchCategories.some((matchCategory) =>
+              variants.has(matchCategory),
+            );
+            if (!belongsToCategory) return;
+            progress[category.name].total += 1;
+            if (match.status === "completed") {
+              progress[category.name].played += 1;
+            }
+          });
         });
-        setMatchProgress({ played, total });
+        setMatchProgressByCategory(progress);
       },
       (error) => {},
     );
     return () => {
       unsubscribe();
     };
-  }, [selectedCategory, categoryColors, isRostersVisible]);
+  }, [getUniqueCategoriesWithIds, categoryColors, isRostersVisible]);
   const updateTableHeight = useCallback(() => {
     if (tableContainerRef.current) {
       const rect = tableContainerRef.current.getBoundingClientRect();
@@ -1472,18 +1493,30 @@ const RostersTable = ({ isRostersVisible }) => {
     resetAllData();
     setSelectedCategory(newCategory);
   };
-  const renderMatchProgress = () => {
-    if (!isRostersVisible || !selectedCategory) return null;
-    const { played, total } = matchProgress;
+  const renderMatchProgressCircle = (category, showCategoryName = false) => {
+    const { played = 0, total = 0 } =
+      matchProgressByCategory[category.name] || {};
     const percentage = total > 0 ? Math.round((played / total) * 100) : 0;
+    const color = categoryColors[category.id] || "#6B7280";
     const radius = 52;
     const circumference = 2 * Math.PI * radius;
     const dashOffset = circumference * (1 - percentage / 100);
     return React.createElement(
       "div",
       {
-        className: "flex flex-col items-center py-4 mb-4",
+        key: category.name,
+        className: "flex flex-col items-center w-32",
+        title: category.name,
       },
+      showCategoryName
+        ? React.createElement(
+            "p",
+            {
+              className: "mb-2 text-sm font-medium text-gray-700 text-center",
+            },
+            category.name,
+          )
+        : null,
       React.createElement(
         "div",
         {
@@ -1496,7 +1529,7 @@ const RostersTable = ({ isRostersVisible }) => {
             style: { transform: "rotate(-90deg)" },
             viewBox: "0 0 120 120",
             role: "img",
-            "aria-label": `${played} z ${total} odohratých zápasov, ${percentage} %`,
+            "aria-label": `${category.name}: ${played} z ${total} odohratých zápasov, ${percentage} %`,
           },
           React.createElement("circle", {
             cx: "60",
@@ -1511,7 +1544,7 @@ const RostersTable = ({ isRostersVisible }) => {
             cy: "60",
             r: radius,
             fill: "none",
-            stroke: "#16A34A",
+            stroke: color,
             strokeWidth: 10,
             strokeLinecap: "round",
             strokeDasharray: circumference,
@@ -1548,6 +1581,34 @@ const RostersTable = ({ isRostersVisible }) => {
         },
         `${played} / ${total} zápasov`,
       ),
+    );
+  };
+  const renderMatchProgress = () => {
+    if (!isRostersVisible) return null;
+    const categories = getUniqueCategoriesWithIds();
+    if (categories.length === 0) return null;
+    if (resultEntryMode === "manual") {
+      return React.createElement(
+        "div",
+        {
+          className: "flex flex-wrap justify-center gap-4 py-4 mb-4",
+        },
+        categories.map((category) =>
+          renderMatchProgressCircle(category, true),
+        ),
+      );
+    }
+    if (!selectedCategory) return null;
+    const selected = categories.find(
+      (category) => category.name === selectedCategory,
+    );
+    if (!selected) return null;
+    return React.createElement(
+      "div",
+      {
+        className: "flex justify-center py-4 mb-4",
+      },
+      renderMatchProgressCircle(selected),
     );
   };
   const renderTable = () => {
@@ -1990,6 +2051,7 @@ const RostersTable = ({ isRostersVisible }) => {
     );
   };
   const renderCategoryFilters = () => {
+    if (!isRostersVisible || resultEntryMode === "manual") return null;
     const categories = getUniqueCategoriesWithIds();
     if (categories.length === 0) return null;
     return React.createElement(
