@@ -82,7 +82,7 @@ function PagesSettings({
     },
     {
       id: "rosters",
-      label: "Súpisky",
+      label: "Súpisky/štatistiky",
       defaultVisible: false,
       link: null,
     },
