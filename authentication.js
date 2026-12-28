@@ -167,6 +167,7 @@ import {
   query,
   where,
   updateDoc,
+  setDoc,
   serverTimestamp,
   deleteField,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
@@ -254,14 +255,59 @@ const getPostLoginRedirectPath = (userProfileData) => {
   }
   return `${appBasePath}/${page}`;
 };
+let sessionIdCache = null;
+const getSessionId = () => {
+  if (sessionIdCache) return sessionIdCache;
+  try {
+    const stored = localStorage.getItem("soh_session_id");
+    if (stored) {
+      sessionIdCache = stored;
+      return sessionIdCache;
+    }
+  } catch (e) {}
+  sessionIdCache =
+    window.crypto?.randomUUID?.() ||
+    `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  try {
+    localStorage.setItem("soh_session_id", sessionIdCache);
+  } catch (e) {}
+  return sessionIdCache;
+};
+const ensureActiveSession = async (user) => {
+  if (!user || !db) return;
+  const userRef = doc(db, "users", user.uid);
+  try {
+    const snapshot = await getDoc(userRef);
+    const data = snapshot.exists() ? snapshot.data() : {};
+    if (data.remoteLogoutAt) return;
+    const sessionId = getSessionId();
+    if (data.activeSessions?.[sessionId]) return;
+    await setDoc(
+      userRef,
+      {
+        [`activeSessions.${sessionId}`]: {
+          lastSeenAt: serverTimestamp(),
+        },
+      },
+      { merge: true },
+    );
+  } catch (e) {}
+};
 const recordLogin = async (user) => {
   if (!user || !db) return;
+  const sessionId = getSessionId();
   try {
-    await updateDoc(doc(db, "users", user.uid), {
-      lastLoginAt: serverTimestamp(),
-      remoteLogoutAt: deleteField(),
-      globalLogoutAt: deleteField(),
-    });
+    await setDoc(
+      doc(db, "users", user.uid),
+      {
+        lastLoginAt: serverTimestamp(),
+        remoteLogoutAt: deleteField(),
+        [`activeSessions.${sessionId}`]: {
+          loginAt: serverTimestamp(),
+        },
+      },
+      { merge: true },
+    );
   } catch (e) {}
 };
 const isPageVisibleInSettings = async (pageId) => {
@@ -439,11 +485,16 @@ const isHtmlPage = () => {
 };
 const recordLogout = async (user) => {
   if (!user || !db) return;
+  const sessionId = getSessionId();
   try {
-    await updateDoc(doc(db, "users", user.uid), {
-      lastLogoutAt: serverTimestamp(),
-      globalLogoutAt: serverTimestamp(),
-    });
+    await setDoc(
+      doc(db, "users", user.uid),
+      {
+        lastLogoutAt: serverTimestamp(),
+        [`activeSessions.${sessionId}`]: deleteField(),
+      },
+      { merge: true },
+    );
   } catch (e) {}
 };
 const isPrivatePage = () => {
@@ -799,11 +850,16 @@ const _f = () => {
 let lastSeenAuthUserId = null;
 const recordLogoutForUser = async (uid) => {
   if (!uid || !db) return;
+  const sessionId = getSessionId();
   try {
-    await updateDoc(doc(db, `users/${uid}`), {
-      lastLogoutAt: serverTimestamp(),
-      globalLogoutAt: serverTimestamp(),
-    });
+    await setDoc(
+      doc(db, `users/${uid}`),
+      {
+        lastLogoutAt: serverTimestamp(),
+        [`activeSessions.${sessionId}`]: deleteField(),
+      },
+      { merge: true },
+    );
   } catch (e) {}
 };
 const handleAuthState = async () => {
@@ -814,6 +870,7 @@ const handleAuthState = async () => {
     }
     if (user) {
       lastSeenAuthUserId = user.uid;
+      await ensureActiveSession(user);
       if (sessionStorage.getItem("loginJustPerformed") === "1") {
         await recordLogin(user);
         sessionStorage.removeItem("loginJustPerformed");
