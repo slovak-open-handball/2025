@@ -1519,7 +1519,7 @@ function UsersManagementApp() {
                   className:
                     "px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider",
                 },
-                "Úprava údajov",
+                selectedRoles.length > 0 ? "Názov haly" : "Úprava údajov",
               ),
             window.isCurrentUserAdmin &&
               React.createElement(
@@ -1528,7 +1528,7 @@ function UsersManagementApp() {
                   className:
                     "px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider",
                 },
-                "Úprava súpisiek",
+                selectedRoles.length > 0 ? "" : "Úprava súpisiek",
               ),
             React.createElement(
               "th",
