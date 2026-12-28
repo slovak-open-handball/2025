@@ -4335,7 +4335,12 @@ const MatchDetailView = ({
   const [deleteLoading, setDeleteLoading] = React.useState(false);
   const [blueCardSuspensions, setBlueCardSuspensions] = React.useState({});
   const [suspensionMatchesCount, setSuspensionMatchesCount] = React.useState(1);
-  const [resultEntryMode, setResultEntryMode] = React.useState("manual");
+  const [globalResultEntryMode, setGlobalResultEntryMode] =
+    React.useState("manual");
+  const [hallResultEntryMode, setHallResultEntryMode] =
+    React.useState(null);
+  const resultEntryMode =
+    hallResultEntryMode || globalResultEntryMode || "manual";
   const [allMatchesForTeam, setAllMatchesForTeam] = React.useState([]);
   const [homeActiveJerseyColor, setHomeActiveJerseyColor] =
     React.useState("home");
@@ -5225,16 +5230,15 @@ const MatchDetailView = ({
   React.useEffect(() => {
     loadSuspensionSettings();
   }, []);
+  const currentUserId = window.globalUserProfileData?.id;
   React.useEffect(() => {
     if (!window.db) return;
     const settingsRef = doc(window.db, "settings", "table");
     const unsubscribe = onSnapshot(
       settingsRef,
       (snap) => {
-        if (snap.exists()) {
-          const data = snap.data();
-          setResultEntryMode(data.resultEntryMode || "manual");
-        }
+        const data = snap.exists() ? snap.data() : {};
+        setGlobalResultEntryMode(data.resultEntryMode || "manual");
       },
       (error) => {},
     );
@@ -5242,6 +5246,34 @@ const MatchDetailView = ({
       unsubscribe();
     };
   }, []);
+  React.useEffect(() => {
+    if (!window.db) return;
+    if (!currentUserId) {
+      setHallResultEntryMode(null);
+      return;
+    }
+    const userRef = doc(window.db, "users", currentUserId);
+    const unsubscribe = onSnapshot(
+      userRef,
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          setHallResultEntryMode(
+            data.resultEntryMode === "online" ||
+              data.resultEntryMode === "manual"
+              ? data.resultEntryMode
+              : null,
+          );
+        } else {
+          setHallResultEntryMode(null);
+        }
+      },
+      (error) => {},
+    );
+    return () => {
+      unsubscribe();
+    };
+  }, [currentUserId]);
   React.useEffect(() => {
     if (match.id && homeTeamDisplay && awayTeamDisplay && isMappingReady) {
       calculateBlueCardSuspensions();

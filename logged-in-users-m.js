@@ -687,6 +687,8 @@ function UsersManagementApp() {
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [selectedRoles, setSelectedRoles] = useState([]);
   const [hallNames, setHallNames] = useState({});
+  const [globalResultEntryMode, setGlobalResultEntryMode] =
+    useState("manual");
   const [showDateEditModal, setShowDateEditModal] = useState(false);
   const [dateToEditUser, setDateToEditUser] = useState(null);
   const [dateToEditType, setDateToEditType] = useState("");
@@ -764,6 +766,21 @@ function UsersManagementApp() {
         });
       }
     });
+    return () => unsubscribe();
+  }, [db]);
+  useEffect(() => {
+    if (!db) return;
+    const unsubscribe = onSnapshot(
+      doc(db, "settings", "table"),
+      (snapshot) => {
+        if (snapshot.exists()) {
+          setGlobalResultEntryMode(
+            snapshot.data().resultEntryMode || "manual",
+          );
+        }
+      },
+      (error) => {},
+    );
     return () => unsubscribe();
   }, [db]);
   useEffect(() => {
@@ -983,6 +1000,37 @@ function UsersManagementApp() {
     } catch (error) {
       setNotification({
         message: "Nepodarilo sa priradiť halu.",
+        type: "error",
+      });
+    }
+  };
+  const getHallResultEntryMode = (user) =>
+    user.resultEntryMode || globalResultEntryMode || "manual";
+  const handleHallResultEntryModeToggle = async (userToUpdate) => {
+    if (!db || !userToUpdate || userToUpdate.role !== "hall") return;
+    const currentMode = getHallResultEntryMode(userToUpdate);
+    const newMode = currentMode === "online" ? "manual" : "online";
+    try {
+      await updateDoc(doc(db, "users", userToUpdate.id), {
+        resultEntryMode: newMode,
+      });
+      setUsers((prevUsers) =>
+        prevUsers.map((user) =>
+          user.id === userToUpdate.id
+            ? { ...user, resultEntryMode: newMode }
+            : user,
+        ),
+      );
+      setNotification({
+        message: `Režim zápisu pre ${userToUpdate.firstName} ${userToUpdate.lastName} bol nastavený na ${newMode === "online" ? "Online zápis" : "Manuálne"}.`,
+        type: "success",
+      });
+      await logChanges([
+        `Zmena režimu zápisu pre ${userToUpdate.firstName} ${userToUpdate.lastName} na '${newMode === "online" ? "Online zápis" : "Manuálne"}'`,
+      ]);
+    } catch (error) {
+      setNotification({
+        message: "Nepodarilo sa zmeniť režim zápisu haly.",
         type: "error",
       });
     }
@@ -1540,6 +1588,21 @@ function UsersManagementApp() {
                           "flex-1 min-w-[100px] bg-brown-600 text-white px-3 py-2 rounded-md text-sm font-medium hover:bg-brown-700",
                       },
                       user.hallId ? "Upraviť halu" : "Priradiť halu",
+                    ),
+                  window.isCurrentUserAdmin &&
+                    isNotCurrentUser &&
+                    user.role === "hall" &&
+                    React.createElement(
+                      "button",
+                      {
+                        onClick: () =>
+                          handleHallResultEntryModeToggle(user),
+                        className: `flex-1 min-w-[100px] text-white px-3 py-2 rounded-md text-sm font-medium transition-colors ${getHallResultEntryMode(user) === "online" ? "bg-blue-500 hover:bg-blue-600" : "bg-gray-500 hover:bg-gray-600"}`,
+                        title: "Zmeniť režim zápisu",
+                      },
+                      getHallResultEntryMode(user) === "online"
+                        ? "Online zápis"
+                        : "Manuálne",
                     ),
                   window.isCurrentUserAdmin &&
                     isNotCurrentUser &&
