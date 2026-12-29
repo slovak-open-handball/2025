@@ -1196,7 +1196,7 @@ const setupHeaderNavScroll = () => {
     );
     button.textContent = direction === "left" ? "‹" : "›";
     button.style.cssText =
-      "flex-shrink:0;width:28px;height:28px;padding:0;border:none;border-radius:50%;background:rgba(255,255,255,0.2);color:#fff;font-size:20px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;";
+      "flex-shrink:0;margin:0 8px;width:28px;height:28px;padding:0;border:none;border-radius:50%;background:rgba(255,255,255,0.2);color:#fff;font-size:20px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;";
     button.addEventListener("click", () => {
       const left = direction === "left" ? -200 : 200;
       if (scrollBox.scrollBy) {
@@ -1231,6 +1231,34 @@ const setupHeaderNavScroll = () => {
   };
   const leftArrow = createArrow("left");
   const rightArrow = createArrow("right");
+  const updateArrowVisibility = () => {
+    const canScrollLeft = scrollBox.scrollLeft > 0;
+    const canScrollRight =
+      scrollBox.scrollLeft + scrollBox.clientWidth <
+      scrollBox.scrollWidth - 1;
+    leftArrow.style.display = canScrollLeft ? "flex" : "none";
+    rightArrow.style.display = canScrollRight ? "flex" : "none";
+  };
+  const scheduleArrowVisibilityUpdate = () => {
+    updateArrowVisibility();
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(updateArrowVisibility);
+    }
+  };
+  scrollBox.addEventListener("scroll", scheduleArrowVisibilityUpdate);
+  if (typeof window !== "undefined") {
+    window.addEventListener("resize", scheduleArrowVisibilityUpdate);
+  }
+  if (typeof MutationObserver !== "undefined") {
+    const observer = new MutationObserver(scheduleArrowVisibilityUpdate);
+    observer.observe(scrollBox, {
+      attributes: true,
+      childList: true,
+      subtree: true,
+      attributeFilter: ["class", "style"],
+    });
+  }
+  scheduleArrowVisibilityUpdate();
   wrapper.appendChild(leftArrow);
   wrapper.appendChild(scrollBox);
   wrapper.appendChild(rightArrow);
