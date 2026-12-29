@@ -1236,8 +1236,10 @@ const setupHeaderNavScroll = () => {
     const canScrollRight =
       scrollBox.scrollLeft + scrollBox.clientWidth <
       scrollBox.scrollWidth - 1;
-    leftArrow.style.display = canScrollLeft ? "flex" : "none";
-    rightArrow.style.display = canScrollRight ? "flex" : "none";
+    leftArrow.style.display = "flex";
+    rightArrow.style.display = "flex";
+    leftArrow.style.visibility = canScrollLeft ? "visible" : "hidden";
+    rightArrow.style.visibility = canScrollRight ? "visible" : "hidden";
   };
   const scheduleArrowVisibilityUpdate = () => {
     updateArrowVisibility();
