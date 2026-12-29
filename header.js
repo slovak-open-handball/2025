@@ -759,7 +759,9 @@ const updateHeaderLinks = (userProfileData) => {
   const profileLink = document.getElementById("profile-link");
   const logoutButton = document.getElementById("logout-button");
   const headerElement = document.querySelector("header");
-  const navLinks = document.querySelectorAll("header a, header button");
+  const navLinks = document.querySelectorAll(
+    "header a, header button:not(.header-nav-arrow)",
+  );
   if (!authLink || !profileLink || !logoutButton || !headerElement) {
     return;
   }
@@ -886,7 +888,9 @@ const updateHeaderLinks = (userProfileData) => {
   }
 };
 const initializeNavHoverStyles = () => {
-  const navLinks = document.querySelectorAll("header a, header button");
+  const navLinks = document.querySelectorAll(
+    "header a, header button:not(.header-nav-arrow)",
+  );
   const defaultHoverTextColor = getHeaderHoverTextColorByRole(null);
   navLinks.forEach((link) => {
     link._mouseEnterHandler = function () {
@@ -1130,6 +1134,87 @@ const ensureVolunteerRegistrationLink = () => {
   link.textContent = "Registrácia dobrovoľníkov";
   container.appendChild(link);
 };
+const setupHeaderNavScroll = () => {
+  if (document.getElementById("header-nav-scroll-wrapper")) return;
+  const linkIds = [
+    "public-teams-in-groups-link",
+    "public-matches-link",
+    "public-tables-link",
+    "public-teams-link",
+    "public-catering-link",
+    "public-transport-link",
+    "public-statistics-link",
+    "public-map-link",
+    "public-accommodation-link",
+  ];
+  const links = linkIds
+    .map((id) => document.getElementById(id))
+    .filter(Boolean);
+  if (links.length === 0) return;
+  const container = links[0].parentElement;
+  if (!container || links.some((link) => link.parentElement !== container)) {
+    return;
+  }
+  if (!document.getElementById("header-nav-scrollbar-style")) {
+    const style = document.createElement("style");
+    style.id = "header-nav-scrollbar-style";
+    style.textContent = `
+      #header-nav-scroll {
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+      }
+      #header-nav-scroll::-webkit-scrollbar {
+        display: none;
+      }
+      #header-nav-scroll a {
+        flex-shrink: 0;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+  container.style.minWidth = "0";
+  container.style.flex = "1";
+  const wrapper = document.createElement("div");
+  wrapper.id = "header-nav-scroll-wrapper";
+  wrapper.style.cssText =
+    "display:flex;align-items:center;flex:1 1 0%;min-width:0;max-width:100%;";
+  const scrollBox = document.createElement("div");
+  scrollBox.id = "header-nav-scroll";
+  scrollBox.style.cssText =
+    "display:flex;align-items:center;gap:24px;overflow-x:auto;overflow-y:hidden;scroll-behavior:smooth;scrollbar-width:none;-ms-overflow-style:none;flex:1 1 auto;min-width:0;";
+  const createArrow = (direction) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.id = `header-nav-scroll-${direction}`;
+    button.className = "header-nav-arrow";
+    button.setAttribute("aria-controls", "header-nav-scroll");
+    button.setAttribute(
+      "aria-label",
+      direction === "left"
+        ? "Posunúť odkazy doľava"
+        : "Posunúť odkazy doprava",
+    );
+    button.textContent = direction === "left" ? "‹" : "›";
+    button.style.cssText =
+      "flex-shrink:0;width:28px;height:28px;padding:0;border:none;border-radius:50%;background:rgba(255,255,255,0.2);color:#fff;font-size:20px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;";
+    button.addEventListener("click", () => {
+      const left = direction === "left" ? -200 : 200;
+      if (scrollBox.scrollBy) {
+        scrollBox.scrollBy({ left, behavior: "smooth" });
+      } else {
+        scrollBox.scrollLeft += left;
+      }
+    });
+    return button;
+  };
+  const leftArrow = createArrow("left");
+  const rightArrow = createArrow("right");
+  wrapper.appendChild(leftArrow);
+  wrapper.appendChild(scrollBox);
+  wrapper.appendChild(rightArrow);
+  container.insertBefore(wrapper, links[0]);
+  links.forEach((link) => scrollBox.appendChild(link));
+};
 window.loadHeaderAndScripts = async () => {
   try {
     const headerPlaceholder = document.getElementById("header-placeholder");
@@ -1140,6 +1225,7 @@ window.loadHeaderAndScripts = async () => {
       headerPlaceholder.innerHTML = headerHtml;
     }
     ensureVolunteerRegistrationLink();
+    setupHeaderNavScroll();
     const authLinkEl = document.getElementById("auth-link");
     if (authLinkEl) {
       authLinkEl.addEventListener("click", (e) => {
