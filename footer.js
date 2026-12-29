@@ -22,14 +22,14 @@ const ensureFooterInfoIcon = () => {
     itus.id = "footer-itus";
     itus.textContent = "iTiUS";
     itus.style.cssText =
-      "position:absolute;right:48px;bottom:16px;font-size:14px;font-weight:700;line-height:24px;cursor:help;";
+      "position:absolute;right:48px;bottom:4px;font-size:14px;font-weight:700;line-height:18px;cursor:help;";
     const itusTooltip = document.createElement("span");
     itusTooltip.id = "footer-itus-tooltip";
     itusTooltip.setAttribute("role", "tooltip");
     itusTooltip.textContent =
       "internetový Turnajový informačný Univerzálny Systém";
     itusTooltip.style.cssText =
-      "visibility:hidden;position:absolute;right:0;bottom:72px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:10;";
+      "visibility:hidden;position:absolute;right:0;bottom:58px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:10;";
     itus.appendChild(itusTooltip);
     itus.addEventListener("mouseenter", () => {
       itusTooltip.style.visibility = "visible";
@@ -45,14 +45,14 @@ const ensureFooterInfoIcon = () => {
   infoIcon.setAttribute("role", "img");
   infoIcon.setAttribute("aria-label", "Vytvorené s pomocou AI");
   infoIcon.style.cssText =
-    "position:absolute;right:16px;bottom:16px;width:24px;height:24px;border:1px solid currentColor;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;cursor:help;";
+    "position:absolute;right:16px;bottom:7px;width:12px;height:12px;border:1px solid currentColor;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;cursor:help;";
   infoIcon.textContent = "i";
   const tooltip = document.createElement("span");
   tooltip.id = "footer-ai-tooltip";
   tooltip.setAttribute("role", "tooltip");
   tooltip.textContent = "Vytvorené s pomocou AI";
   tooltip.style.cssText =
-    "visibility:hidden;position:absolute;right:0;bottom:32px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:10;";
+    "visibility:hidden;position:absolute;right:0;bottom:15px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:10;";
   infoIcon.appendChild(tooltip);
   infoIcon.addEventListener("mouseenter", () => {
     tooltip.style.visibility = "visible";
@@ -70,7 +70,10 @@ const setFooterLayout = () => {
   footer.style.left = "0";
   footer.style.right = "0";
   footer.style.bottom = "0";
-  footer.style.minHeight = "52px";
+  footer.style.height = "26px";
+  footer.style.minHeight = "26px";
+  footer.style.padding = "4px 16px";
+  footer.style.boxSizing = "border-box";
   footer.style.display = "flex";
   footer.style.alignItems = "center";
   footer.style.justifyContent = "center";
@@ -85,8 +88,9 @@ const setFooterLayout = () => {
   if (yearContainer) {
     yearContainer.style.position = "absolute";
     yearContainer.style.left = "16px";
-    yearContainer.style.bottom = "16px";
+    yearContainer.style.bottom = "4px";
     yearContainer.style.margin = "0";
+    yearContainer.style.lineHeight = "18px";
     yearContainer.style.whiteSpace = "nowrap";
   }
   if (linksContainer) {
@@ -94,6 +98,7 @@ const setFooterLayout = () => {
     linksContainer.style.flexWrap = "nowrap";
     linksContainer.style.gap = "8px";
     linksContainer.style.whiteSpace = "nowrap";
+    linksContainer.style.lineHeight = "18px";
     linksContainer.style.alignItems = "center";
     linksContainer.style.justifyContent = "center";
   }
