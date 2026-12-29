@@ -14,6 +14,11 @@ export function UrlLinkSettings({
   const [tournamentRulesUrl, setTournamentRulesUrl] = React.useState("");
   const [tournamentReglementUrl, setTournamentReglementUrl] =
     React.useState("");
+  const [tournamentRulesVisible, setTournamentRulesVisible] =
+    React.useState(true);
+  const [tournamentReglementVisible, setTournamentReglementVisible] =
+    React.useState(true);
+  const [savingVisibility, setSavingVisibility] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const originalValuesRef = React.useRef({
     tournamentRulesUrl: "",
@@ -43,8 +48,13 @@ export function UrlLinkSettings({
           const data = docSnap.data();
           const loadedRules = data.tournamentRulesUrl || "";
           const loadedReglement = data.tournamentReglementUrl || "";
+          const loadedRulesVisible = data.tournamentRulesVisible !== false;
+          const loadedReglementVisible =
+            data.tournamentReglementVisible !== false;
           setTournamentRulesUrl(loadedRules);
           setTournamentReglementUrl(loadedReglement);
+          setTournamentRulesVisible(loadedRulesVisible);
+          setTournamentReglementVisible(loadedReglementVisible);
           originalValuesRef.current = {
             tournamentRulesUrl: loadedRules,
             tournamentReglementUrl: loadedReglement,
@@ -52,6 +62,8 @@ export function UrlLinkSettings({
         } else {
           setTournamentRulesUrl("");
           setTournamentReglementUrl("");
+          setTournamentRulesVisible(true);
+          setTournamentReglementVisible(true);
           originalValuesRef.current = {
             tournamentRulesUrl: "",
             tournamentReglementUrl: "",
@@ -201,6 +213,83 @@ export function UrlLinkSettings({
       );
     }
   };
+  const handleVisibilityToggle = async (linkType) => {
+    if (!db || savingVisibility) return;
+    const isRules = linkType === "rules";
+    const field = isRules
+      ? "tournamentRulesVisible"
+      : "tournamentReglementVisible";
+    const currentVisible = isRules
+      ? tournamentRulesVisible
+      : tournamentReglementVisible;
+    const newVisible = !currentVisible;
+    const setVisible = isRules
+      ? setTournamentRulesVisible
+      : setTournamentReglementVisible;
+    const label = isRules ? "Pravidlá turnaja" : "Reglement turnaja";
+    setVisible(newVisible);
+    setSavingVisibility(true);
+    try {
+      await setDoc(
+        doc(collection(db, "settings"), "urlLinks"),
+        {
+          [field]: newVisible,
+          updatedAt: Timestamp.fromDate(new Date()),
+        },
+        { merge: true },
+      );
+      showNotification(
+        `Odkaz "${label}" bol ${newVisible ? "zverejnený" : "skrytý"}.`,
+        "success",
+      );
+    } catch (error) {
+      setVisible(currentVisible);
+      showNotification(
+        `Chyba pri zmene viditeľnosti odkazu: ${error.message}`,
+        "error",
+      );
+    } finally {
+      setSavingVisibility(false);
+    }
+  };
+  const ToggleSwitch = ({ isOn, onToggle, disabled }) => {
+    return React.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: onToggle,
+        disabled: disabled,
+        className: `
+          relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2
+          ${isOn ? "bg-green-500" : "bg-gray-300"}
+          ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}
+        `,
+      },
+      React.createElement("span", {
+        className: `
+          inline-block h-4 w-4 transform rounded-full bg-white transition-transform duration-200
+          ${isOn ? "translate-x-6" : "translate-x-1"}
+        `,
+      }),
+    );
+  };
+  const renderVisibilityControl = (isVisible, onToggle) =>
+    React.createElement(
+      "div",
+      { className: "flex items-center gap-3 shrink-0" },
+      React.createElement(
+        "span",
+        {
+          className: `text-sm ${isVisible ? "text-green-600" : "text-red-500"}`,
+        },
+        isVisible ? "Zverejnený" : "Skrytý",
+      ),
+      React.createElement(ToggleSwitch, {
+        isOn: isVisible,
+        onToggle,
+        disabled: savingVisibility,
+      }),
+    );
   if (loading) {
     return React.createElement(
       "div",
@@ -237,14 +326,21 @@ export function UrlLinkSettings({
           },
           "Pravidlá turnaja",
         ),
-        React.createElement("input", {
-          type: "url",
-          value: tournamentRulesUrl,
-          onChange: (e) => setTournamentRulesUrl(e.target.value),
-          className:
-            "w-full px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500",
-          placeholder: "https://...",
-        }),
+        React.createElement(
+          "div",
+          { className: "flex items-center gap-3" },
+          React.createElement("input", {
+            type: "url",
+            value: tournamentRulesUrl,
+            onChange: (e) => setTournamentRulesUrl(e.target.value),
+            className:
+              "flex-1 min-w-0 px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500",
+            placeholder: "https://...",
+          }),
+          renderVisibilityControl(tournamentRulesVisible, () =>
+            handleVisibilityToggle("rules"),
+          ),
+        ),
       ),
       React.createElement(
         "div",
@@ -256,14 +352,21 @@ export function UrlLinkSettings({
           },
           "Reglement turnaja",
         ),
-        React.createElement("input", {
-          type: "url",
-          value: tournamentReglementUrl,
-          onChange: (e) => setTournamentReglementUrl(e.target.value),
-          className:
-            "w-full px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500",
-          placeholder: "https://...",
-        }),
+        React.createElement(
+          "div",
+          { className: "flex items-center gap-3" },
+          React.createElement("input", {
+            type: "url",
+            value: tournamentReglementUrl,
+            onChange: (e) => setTournamentReglementUrl(e.target.value),
+            className:
+              "flex-1 min-w-0 px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500",
+            placeholder: "https://...",
+          }),
+          renderVisibilityControl(tournamentReglementVisible, () =>
+            handleVisibilityToggle("reglement"),
+          ),
+        ),
       ),
       React.createElement(
         "button",

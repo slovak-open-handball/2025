@@ -73,7 +73,12 @@ const setFooterLayout = () => {
   ensureFooterInfoIcon();
 };
 
-const renderFooterLinks = (rulesUrl, reglementUrl) => {
+const renderFooterLinks = (
+  rulesUrl,
+  reglementUrl,
+  rulesVisible = true,
+  reglementVisible = true,
+) => {
   const linksContainer = document.getElementById("footer-links");
   if (!linksContainer) return;
   setFooterLayout();
@@ -81,9 +86,17 @@ const renderFooterLinks = (rulesUrl, reglementUrl) => {
     .querySelectorAll("a, [data-footer-separator]")
     .forEach((element) => element.remove());
   const links = [
-    { label: "Pravidlá turnaja", url: normalizeFooterUrl(rulesUrl) },
-    { label: "Reglement turnaja", url: normalizeFooterUrl(reglementUrl) },
-  ].filter((link) => link.url);
+    {
+      label: "Pravidlá turnaja",
+      url: normalizeFooterUrl(rulesUrl),
+      visible: rulesVisible,
+    },
+    {
+      label: "Reglement turnaja",
+      url: normalizeFooterUrl(reglementUrl),
+      visible: reglementVisible,
+    },
+  ].filter((link) => link.url && link.visible);
   linksContainer.style.display = links.length === 0 ? "none" : "flex";
   links.forEach(({ label, url }, index) => {
     if (index > 0) {
@@ -131,6 +144,8 @@ const loadFooterLinks = async () => {
       renderFooterLinks(
         data.tournamentRulesUrl || "",
         data.tournamentReglementUrl || "",
+        data.tournamentRulesVisible !== false,
+        data.tournamentReglementVisible !== false,
       );
     },
     () => renderFooterLinks("", ""),
