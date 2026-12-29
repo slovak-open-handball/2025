@@ -1177,7 +1177,7 @@ const setupHeaderNavScroll = () => {
   const wrapper = document.createElement("div");
   wrapper.id = "header-nav-scroll-wrapper";
   wrapper.style.cssText =
-    "display:flex;align-items:center;flex:1 1 0%;min-width:0;max-width:100%;";
+    "display:flex;align-items:center;flex:1 1 0%;min-width:0;max-width:100%;margin-left:8px;";
   const scrollBox = document.createElement("div");
   scrollBox.id = "header-nav-scroll";
   scrollBox.style.cssText =
