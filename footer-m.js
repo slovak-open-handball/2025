@@ -29,7 +29,7 @@ const ensureFooterInfoIcon = () => {
     itusTooltip.textContent =
       "internetový Turnajový informačný Univerzálny Systém";
     itusTooltip.style.cssText =
-      "visibility:hidden;position:absolute;right:0;bottom:72px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:10;";
+      "visibility:hidden;position:absolute;right:0;bottom:40px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:10;";
     itus.appendChild(itusTooltip);
     itus.addEventListener("mouseenter", () => {
       itusTooltip.style.visibility = "visible";
@@ -52,7 +52,7 @@ const ensureFooterInfoIcon = () => {
   tooltip.setAttribute("role", "tooltip");
   tooltip.textContent = "Vytvorené s pomocou AI";
   tooltip.style.cssText =
-    "visibility:hidden;position:absolute;right:0;bottom:32px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:10;";
+    "visibility:hidden;position:absolute;right:0;bottom:16px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:10;";
   infoIcon.appendChild(tooltip);
   infoIcon.addEventListener("mouseenter", () => {
     tooltip.style.visibility = "visible";
@@ -74,7 +74,7 @@ const ensureFooterInfoColumn = () => {
     footer.appendChild(column);
   }
   column.style.cssText =
-    "position:absolute;right:8px;top:8px;width:40px;height:24px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;";
+    "position:absolute;right:8px;top:4px;width:40px;height:12px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;";
   if (infoIcon.parentElement !== column) {
     column.appendChild(infoIcon);
   }
@@ -83,8 +83,10 @@ const ensureFooterInfoColumn = () => {
   infoIcon.style.right = "auto";
   infoIcon.style.top = "auto";
   infoIcon.style.bottom = "auto";
-  infoIcon.style.width = "24px";
-  infoIcon.style.height = "24px";
+  infoIcon.style.width = "12px";
+  infoIcon.style.height = "12px";
+  infoIcon.style.fontSize = "10px";
+  infoIcon.style.lineHeight = "12px";
   infoIcon.style.flexShrink = "0";
 };
 
@@ -95,10 +97,10 @@ const setMobileFooterStyles = () => {
   footer.style.left = "0";
   footer.style.right = "0";
   footer.style.bottom = "0";
-  footer.style.height = "auto";
-  footer.style.minHeight = "72px";
+  footer.style.height = "36px";
+  footer.style.minHeight = "36px";
   footer.style.display = "block";
-  footer.style.padding = "8px";
+  footer.style.padding = "4px 8px";
   footer.style.boxSizing = "border-box";
   footer.style.fontSize = "12px";
   footer.style.whiteSpace = "normal";
@@ -111,12 +113,12 @@ const setMobileFooterStyles = () => {
     yearContainer.style.position = "absolute";
     yearContainer.style.left = "8px";
     yearContainer.style.right = "auto";
-    yearContainer.style.top = "40px";
+    yearContainer.style.top = "20px";
     yearContainer.style.bottom = "auto";
     yearContainer.style.width = "40px";
     yearContainer.style.margin = "0";
     yearContainer.style.fontSize = "12px";
-    yearContainer.style.lineHeight = "24px";
+    yearContainer.style.lineHeight = "12px";
     yearContainer.style.textAlign = "left";
     yearContainer.style.whiteSpace = "nowrap";
   }
@@ -126,7 +128,7 @@ const setMobileFooterStyles = () => {
     linksContainer.style.display = "flex";
     linksContainer.style.flexDirection = "column";
     linksContainer.style.flexWrap = "nowrap";
-    linksContainer.style.gap = "8px";
+    linksContainer.style.gap = "4px";
     linksContainer.style.whiteSpace = "nowrap";
     linksContainer.style.alignItems = "stretch";
     linksContainer.style.justifyContent = "flex-start";
@@ -142,9 +144,10 @@ const setMobileFooterStyles = () => {
     itus.style.position = "absolute";
     itus.style.left = "auto";
     itus.style.right = "8px";
-    itus.style.top = "40px";
+    itus.style.top = "20px";
     itus.style.bottom = "auto";
     itus.style.width = "40px";
+    itus.style.lineHeight = "12px";
     itus.style.textAlign = "center";
   }
 };
@@ -191,8 +194,8 @@ const renderFooterLinks = (
     const row = document.createElement("div");
     row.id = rowId;
     row.style.cssText = grid
-      ? `display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;min-height:24px;white-space:nowrap;box-sizing:border-box;padding:${padding};`
-      : `display:flex;align-items:center;justify-content:${centered ? "center" : "flex-start"};gap:8px;min-height:24px;white-space:nowrap;box-sizing:border-box;padding:${padding};`;
+      ? `display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;min-height:12px;line-height:12px;white-space:nowrap;box-sizing:border-box;padding:${padding};`
+      : `display:flex;align-items:center;justify-content:${centered ? "center" : "flex-start"};gap:8px;min-height:12px;line-height:12px;white-space:nowrap;box-sizing:border-box;padding:${padding};`;
     rowLinks.forEach(({ label, url }, index) => {
       if (index > 0 && separated) {
         const separator = document.createElement("span");
