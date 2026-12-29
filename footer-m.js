@@ -67,14 +67,13 @@ const setMobileFooterStyles = () => {
   const footer = document.getElementById("site-footer");
   if (!footer) return;
   footer.style.position = "relative";
-  footer.style.minHeight = "52px";
-  footer.style.display = "flex";
-  footer.style.alignItems = "center";
-  footer.style.justifyContent = "center";
-  footer.style.flexWrap = "nowrap";
-  footer.style.gap = "8px";
+  footer.style.height = "auto";
+  footer.style.minHeight = "72px";
+  footer.style.display = "block";
+  footer.style.padding = "8px 16px";
+  footer.style.boxSizing = "border-box";
   footer.style.fontSize = "12px";
-  footer.style.whiteSpace = "nowrap";
+  footer.style.whiteSpace = "normal";
   const yearContainer = document.getElementById("footer-year")?.parentElement;
   const linksContainer = document.getElementById("footer-links");
   if (yearContainer && yearContainer.parentElement !== footer) {
@@ -83,6 +82,7 @@ const setMobileFooterStyles = () => {
   if (yearContainer) {
     yearContainer.style.position = "absolute";
     yearContainer.style.left = "16px";
+    yearContainer.style.right = "auto";
     yearContainer.style.bottom = "16px";
     yearContainer.style.margin = "0";
     yearContainer.style.fontSize = "12px";
@@ -91,13 +91,35 @@ const setMobileFooterStyles = () => {
   if (linksContainer) {
     linksContainer.style.marginTop = "0";
     linksContainer.style.fontSize = "12px";
+    linksContainer.style.display = "flex";
+    linksContainer.style.flexDirection = "column";
     linksContainer.style.flexWrap = "nowrap";
     linksContainer.style.gap = "8px";
     linksContainer.style.whiteSpace = "nowrap";
-    linksContainer.style.alignItems = "center";
-    linksContainer.style.justifyContent = "center";
+    linksContainer.style.alignItems = "stretch";
+    linksContainer.style.justifyContent = "flex-start";
+    linksContainer.style.width = "100%";
+    linksContainer.style.paddingLeft = "48px";
+    linksContainer.style.paddingRight = "48px";
+    linksContainer.style.boxSizing = "border-box";
   }
   ensureFooterInfoIcon();
+  const infoIcon = document.getElementById("footer-ai-info");
+  if (infoIcon) {
+    infoIcon.style.position = "absolute";
+    infoIcon.style.left = "auto";
+    infoIcon.style.right = "16px";
+    infoIcon.style.top = "8px";
+    infoIcon.style.bottom = "auto";
+  }
+  const itus = document.getElementById("footer-itus");
+  if (itus) {
+    itus.style.position = "absolute";
+    itus.style.left = "auto";
+    itus.style.right = "16px";
+    itus.style.top = "40px";
+    itus.style.bottom = "auto";
+  }
 };
 
 const renderFooterLinks = (
@@ -110,42 +132,52 @@ const renderFooterLinks = (
   const linksContainer = document.getElementById("footer-links");
   if (!linksContainer) return;
   setMobileFooterStyles();
-  linksContainer
-    .querySelectorAll("a, [data-footer-separator]")
-    .forEach((element) => element.remove());
-  const links = [
-    ...additionalLinks.map((link) => ({
+  linksContainer.replaceChildren();
+  const primaryLinks = additionalLinks
+    .map((link) => ({
       ...link,
       url: normalizeFooterUrl(link.url),
-    })),
-    {
-      label: "Pravidlá turnaja",
-      url: normalizeFooterUrl(rulesUrl),
-      visible: rulesVisible,
-    },
+    }))
+    .filter((link) => link.url && link.visible);
+  const secondaryLinks = [
     {
       label: "Reglement turnaja",
       url: normalizeFooterUrl(reglementUrl),
       visible: reglementVisible,
     },
+    {
+      label: "Pravidlá turnaja",
+      url: normalizeFooterUrl(rulesUrl),
+      visible: rulesVisible,
+    },
   ].filter((link) => link.url && link.visible);
-  linksContainer.style.display = links.length === 0 ? "none" : "flex";
-  links.forEach(({ label, url }, index) => {
-    if (index > 0) {
-      const separator = document.createElement("span");
-      separator.textContent = "•";
-      separator.setAttribute("data-footer-separator", "true");
-      separator.setAttribute("aria-hidden", "true");
-      linksContainer.appendChild(separator);
-    }
-    const link = document.createElement("a");
-    link.href = url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.className = "text-blue-300 underline hover:text-blue-200";
-    link.textContent = label;
-    linksContainer.appendChild(link);
-  });
+  linksContainer.style.display =
+    primaryLinks.length + secondaryLinks.length === 0 ? "none" : "flex";
+  const renderRow = (rowLinks, rowId) => {
+    const row = document.createElement("div");
+    row.id = rowId;
+    row.style.cssText =
+      "display:flex;align-items:center;gap:8px;min-height:24px;white-space:nowrap;";
+    rowLinks.forEach(({ label, url }, index) => {
+      if (index > 0) {
+        const separator = document.createElement("span");
+        separator.textContent = "•";
+        separator.setAttribute("data-footer-separator", "true");
+        separator.setAttribute("aria-hidden", "true");
+        row.appendChild(separator);
+      }
+      const link = document.createElement("a");
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.className = "text-blue-300 underline hover:text-blue-200";
+      link.textContent = label;
+      row.appendChild(link);
+    });
+    linksContainer.appendChild(row);
+  };
+  renderRow(primaryLinks, "footer-mobile-primary-row");
+  renderRow(secondaryLinks, "footer-mobile-secondary-row");
 };
 
 const waitForFooterDb = (timeout = 5000) =>
@@ -180,14 +212,14 @@ const loadFooterLinks = async () => {
         data.tournamentReglementVisible !== false,
         [
           {
-            label: "Zväz",
-            url: data.federationUrl || "",
-            visible: data.federationVisible !== false,
-          },
-          {
             label: "Klub",
             url: data.clubUrl || "",
             visible: data.clubVisible !== false,
+          },
+          {
+            label: "Zväz",
+            url: data.federationUrl || "",
+            visible: data.federationVisible !== false,
           },
         ],
       );
