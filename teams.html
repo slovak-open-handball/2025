@@ -186,5 +186,30 @@
         setTimeout(applyDeviceBodyClass, 350),
       );
     </script>
+
+    <div id="footer-placeholder"></div>
+    <script>
+      (async () => {
+        const footerPlaceholder = document.getElementById("footer-placeholder");
+        if (!footerPlaceholder) return;
+        try {
+          const response = await fetch("footer.html");
+          if (!response.ok) throw new Error("Footer sa nepodarilo načítať");
+          footerPlaceholder.innerHTML = await response.text();
+          const start = Date.now();
+          while (!window.deviceInfo && Date.now() - start < 5000) {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+          }
+          const deviceType = window.deviceInfo?.deviceType;
+          const isMobile = deviceType
+            ? ["mobile", "tablet"].includes(deviceType)
+            : /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+          const footerScript = document.createElement("script");
+          footerScript.type = "module";
+          footerScript.src = `${isMobile ? "footer-m.js" : "footer.js"}?v=${Date.now()}`;
+          document.body.appendChild(footerScript);
+        } catch (error) {}
+      })();
+    </script>
   </body>
 </html>
