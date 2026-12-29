@@ -99,8 +99,8 @@ const setMobileFooterStyles = () => {
     linksContainer.style.alignItems = "stretch";
     linksContainer.style.justifyContent = "flex-start";
     linksContainer.style.width = "100%";
-    linksContainer.style.paddingLeft = "48px";
-    linksContainer.style.paddingRight = "48px";
+    linksContainer.style.paddingLeft = "0px";
+    linksContainer.style.paddingRight = "0px";
     linksContainer.style.boxSizing = "border-box";
   }
   ensureFooterInfoIcon();
@@ -153,13 +153,18 @@ const renderFooterLinks = (
   ].filter((link) => link.url && link.visible);
   linksContainer.style.display =
     primaryLinks.length + secondaryLinks.length === 0 ? "none" : "flex";
-  const renderRow = (rowLinks, rowId) => {
+  const renderRow = (rowLinks, rowId, options = {}) => {
+    const {
+      centered = false,
+      separated = true,
+      rightLabel = null,
+      padding = "0",
+    } = options;
     const row = document.createElement("div");
     row.id = rowId;
-    row.style.cssText =
-      "display:flex;align-items:center;gap:8px;min-height:24px;white-space:nowrap;";
+    row.style.cssText = `display:flex;align-items:center;justify-content:${centered ? "center" : "flex-start"};gap:8px;min-height:24px;white-space:nowrap;box-sizing:border-box;padding:${padding};`;
     rowLinks.forEach(({ label, url }, index) => {
-      if (index > 0) {
+      if (index > 0 && separated) {
         const separator = document.createElement("span");
         separator.textContent = "•";
         separator.setAttribute("data-footer-separator", "true");
@@ -172,12 +177,22 @@ const renderFooterLinks = (
       link.rel = "noopener noreferrer";
       link.className = "text-blue-300 underline hover:text-blue-200";
       link.textContent = label;
+      if (label === rightLabel) {
+        link.style.marginLeft = "auto";
+      }
       row.appendChild(link);
     });
     linksContainer.appendChild(row);
   };
-  renderRow(primaryLinks, "footer-mobile-primary-row");
-  renderRow(secondaryLinks, "footer-mobile-secondary-row");
+  renderRow(primaryLinks, "footer-mobile-primary-row", {
+    separated: false,
+    rightLabel: "Zväz",
+    padding: "0 40px 0 0",
+  });
+  renderRow(secondaryLinks, "footer-mobile-secondary-row", {
+    centered: true,
+    padding: "0 48px",
+  });
 };
 
 const waitForFooterDb = (timeout = 5000) =>
