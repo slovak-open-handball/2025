@@ -20,17 +20,15 @@ const ensureFooterSharedTooltip = (footer) => {
     tooltip.id = "footer-info-tooltip";
     tooltip.setAttribute("role", "tooltip");
     tooltip.style.cssText =
-      "visibility:hidden;position:absolute;right:8px;bottom:8px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:10;";
+      "visibility:hidden;position:absolute;right:8px;bottom:8px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:pre-line;pointer-events:none;z-index:10;";
     footer.appendChild(tooltip);
   }
   return tooltip;
 };
 
-const bindFooterTooltip = (element, tooltip, text, right, bottom) => {
+const bindFooterTooltip = (element, tooltip, text) => {
   element.addEventListener("mouseenter", () => {
     tooltip.textContent = text;
-    tooltip.style.right = right;
-    tooltip.style.bottom = bottom;
     tooltip.style.visibility = "visible";
   });
   element.addEventListener("mouseleave", () => {
@@ -52,9 +50,7 @@ const ensureFooterInfoIcon = () => {
     bindFooterTooltip(
       itus,
       tooltip,
-      "internetový Turnajový informačný Univerzálny Systém",
-      "8px",
-      "8px",
+      "internetový\nTurnajový\ninformačný\nUniverzálny\nSystém",
     );
     footer.insertBefore(itus, existingInfoIcon);
   }
@@ -69,9 +65,7 @@ const ensureFooterInfoIcon = () => {
   bindFooterTooltip(
     infoIcon,
     tooltip,
-    "Vytvorené s pomocou AI",
-    "22px",
-    "0px",
+    "Vytvorené\ns pomocou AI",
   );
   footer.appendChild(infoIcon);
 };
