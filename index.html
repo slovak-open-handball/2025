@@ -1,16 +1,6 @@
 <!DOCTYPE html>
 <html lang="sk">
   <head>
-    <script>
-      window.shouldUseMobileView = () => {
-        const ua = navigator.userAgent || "";
-        const isAndroid = /Android/i.test(ua);
-        const isIOS =
-          /iPhone|iPad|iPod/i.test(ua) ||
-          (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1);
-        return window.innerWidth < 1220 && !isAndroid && !isIOS;
-      };
-    </script>
     <link rel="manifest" href="/2025/manifest.json" />
     <meta name="theme-color" content="#f3f4f6" />
     <meta name="apple-mobile-web-app-capable" content="yes" />

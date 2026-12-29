@@ -27,9 +27,6 @@ const detectDeviceInfo = () => {
   } else if (isMobileUA) {
     deviceType = "mobile";
   }
-  if (window.shouldUseMobileView?.()) {
-    deviceType = "mobile";
-  }
   let os = "Neznámy";
   if (/Windows NT 10/i.test(ua)) os = "Windows 10/11";
   else if (/Windows NT 6\.3/i.test(ua)) os = "Windows 8.1";
