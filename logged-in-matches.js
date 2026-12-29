@@ -10328,10 +10328,6 @@ const AddMatchesApp = ({ userProfileData }) => {
                                             return `${matchesCount} zápasov`;
                                           })(),
                                         ),
-                                        React.createElement("span", {
-                                          className:
-                                            "w-2 h-2 bg-green-500 rounded-full flex-shrink-0",
-                                        }),
                                       ),
                                 ),
                               ),
