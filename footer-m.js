@@ -215,7 +215,8 @@ const renderFooterLinks = (
       if (grid) {
         link.style.gridColumn = label === "Pravidlá turnaja" ? "3" : "1";
         link.style.gridRow = "1";
-        link.style.justifySelf = "start";
+        link.style.justifySelf =
+          label === "Pravidlá turnaja" ? "end" : "start";
       }
       if (label === rightLabel) {
         link.style.marginLeft = "auto";
