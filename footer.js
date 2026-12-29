@@ -33,6 +33,8 @@ const setFooterLayout = () => {
     linksContainer.style.flexWrap = "nowrap";
     linksContainer.style.gap = "8px";
     linksContainer.style.whiteSpace = "nowrap";
+    linksContainer.style.alignItems = "center";
+    linksContainer.style.justifyContent = "center";
   }
 };
 
@@ -40,12 +42,17 @@ const renderFooterLinks = (rulesUrl, reglementUrl) => {
   const linksContainer = document.getElementById("footer-links");
   if (!linksContainer) return;
   setFooterLayout();
-  linksContainer.innerHTML = "";
+  const yearContainer = document.getElementById("footer-year")?.parentElement;
+  if (yearContainer && yearContainer.parentElement !== linksContainer) {
+    linksContainer.appendChild(yearContainer);
+  }
+  linksContainer.querySelectorAll("a").forEach((link) => link.remove());
   const links = [
     { label: "Pravidlá turnaja", url: normalizeFooterUrl(rulesUrl) },
     { label: "Reglement turnaja", url: normalizeFooterUrl(reglementUrl) },
   ].filter((link) => link.url);
-  linksContainer.style.display = links.length === 0 ? "none" : "flex";
+  linksContainer.style.display =
+    links.length === 0 && !yearContainer ? "none" : "flex";
   links.forEach(({ label, url }) => {
     const link = document.createElement("a");
     link.href = url;
@@ -53,7 +60,11 @@ const renderFooterLinks = (rulesUrl, reglementUrl) => {
     link.rel = "noopener noreferrer";
     link.className = "text-blue-300 underline hover:text-blue-200";
     link.textContent = label;
-    linksContainer.appendChild(link);
+    if (label === "Pravidlá turnaja" && yearContainer) {
+      linksContainer.insertBefore(link, yearContainer);
+    } else {
+      linksContainer.appendChild(link);
+    }
   });
 };
 
