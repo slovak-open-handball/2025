@@ -13,9 +13,37 @@ const setFooterYear = () => {
 const normalizeFooterUrl = (value) =>
   typeof value === "string" ? value.trim() : "";
 
+const ensureFooterInfoIcon = () => {
+  const footer = document.getElementById("site-footer");
+  if (!footer || document.getElementById("footer-ai-info")) return;
+  const infoIcon = document.createElement("div");
+  infoIcon.id = "footer-ai-info";
+  infoIcon.setAttribute("role", "img");
+  infoIcon.setAttribute("aria-label", "Vytvorené s pomocou AI");
+  infoIcon.style.cssText =
+    "position:absolute;right:16px;bottom:16px;width:24px;height:24px;border:1px solid currentColor;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;cursor:help;";
+  infoIcon.textContent = "i";
+  const tooltip = document.createElement("span");
+  tooltip.id = "footer-ai-tooltip";
+  tooltip.setAttribute("role", "tooltip");
+  tooltip.textContent = "Vytvorené s pomocou AI";
+  tooltip.style.cssText =
+    "visibility:hidden;position:absolute;right:0;bottom:32px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:10;";
+  infoIcon.appendChild(tooltip);
+  infoIcon.addEventListener("mouseenter", () => {
+    tooltip.style.visibility = "visible";
+  });
+  infoIcon.addEventListener("mouseleave", () => {
+    tooltip.style.visibility = "hidden";
+  });
+  footer.appendChild(infoIcon);
+};
+
 const setFooterLayout = () => {
   const footer = document.getElementById("site-footer");
   if (!footer) return;
+  footer.style.position = "relative";
+  footer.style.minHeight = "52px";
   footer.style.display = "flex";
   footer.style.alignItems = "center";
   footer.style.justifyContent = "center";
@@ -23,11 +51,17 @@ const setFooterLayout = () => {
   footer.style.gap = "8px";
   footer.style.whiteSpace = "nowrap";
   const yearContainer = document.getElementById("footer-year")?.parentElement;
+  const linksContainer = document.getElementById("footer-links");
+  if (yearContainer && yearContainer.parentElement !== footer) {
+    footer.appendChild(yearContainer);
+  }
   if (yearContainer) {
+    yearContainer.style.position = "absolute";
+    yearContainer.style.left = "16px";
+    yearContainer.style.bottom = "16px";
     yearContainer.style.margin = "0";
     yearContainer.style.whiteSpace = "nowrap";
   }
-  const linksContainer = document.getElementById("footer-links");
   if (linksContainer) {
     linksContainer.style.marginTop = "0";
     linksContainer.style.flexWrap = "nowrap";
@@ -36,23 +70,19 @@ const setFooterLayout = () => {
     linksContainer.style.alignItems = "center";
     linksContainer.style.justifyContent = "center";
   }
+  ensureFooterInfoIcon();
 };
 
 const renderFooterLinks = (rulesUrl, reglementUrl) => {
   const linksContainer = document.getElementById("footer-links");
   if (!linksContainer) return;
   setFooterLayout();
-  const yearContainer = document.getElementById("footer-year")?.parentElement;
-  if (yearContainer && yearContainer.parentElement !== linksContainer) {
-    linksContainer.appendChild(yearContainer);
-  }
   linksContainer.querySelectorAll("a").forEach((link) => link.remove());
   const links = [
     { label: "Pravidlá turnaja", url: normalizeFooterUrl(rulesUrl) },
     { label: "Reglement turnaja", url: normalizeFooterUrl(reglementUrl) },
   ].filter((link) => link.url);
-  linksContainer.style.display =
-    links.length === 0 && !yearContainer ? "none" : "flex";
+  linksContainer.style.display = links.length === 0 ? "none" : "flex";
   links.forEach(({ label, url }) => {
     const link = document.createElement("a");
     link.href = url;
@@ -60,11 +90,7 @@ const renderFooterLinks = (rulesUrl, reglementUrl) => {
     link.rel = "noopener noreferrer";
     link.className = "text-blue-300 underline hover:text-blue-200";
     link.textContent = label;
-    if (label === "Pravidlá turnaja" && yearContainer) {
-      linksContainer.insertBefore(link, yearContainer);
-    } else {
-      linksContainer.appendChild(link);
-    }
+    linksContainer.appendChild(link);
   });
 };
 
