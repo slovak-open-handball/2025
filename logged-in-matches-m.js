@@ -3612,6 +3612,7 @@ const AssignMatchToBreakModal = ({
                       {
                         className: "font-medium truncate block w-full",
                         style: {
+                          fontSize: "8px",
                           color: backToBackTeamMatchKeys.has(
                             `${match.id}|${match.homeTeamIdentifier}`,
                           )
@@ -3675,6 +3676,7 @@ const AssignMatchToBreakModal = ({
                       {
                         className: "font-medium truncate block w-full",
                         style: {
+                          fontSize: "8px",
                           color: backToBackTeamMatchKeys.has(
                             `${match.id}|${match.awayTeamIdentifier}`,
                           )
@@ -9669,6 +9671,7 @@ const AddMatchesApp = ({ userProfileData }) => {
                                 ? "font-bold"
                                 : "font-medium") + " truncate block w-full",
                             style: {
+                              fontSize: "8px",
                               color:
                                 match.homeBgColor === "#dc2626"
                                   ? "#FFFFFF"
@@ -9730,6 +9733,7 @@ const AddMatchesApp = ({ userProfileData }) => {
                                 ? "font-bold"
                                 : "font-medium") + " truncate block w-full",
                             style: {
+                              fontSize: "8px",
                               color:
                                 match.awayBgColor === "#dc2626"
                                   ? "#FFFFFF"
@@ -11294,6 +11298,7 @@ const AddMatchesApp = ({ userProfileData }) => {
                                                             : "font-medium") +
                                                           " truncate block w-full",
                                                         style: {
+                                                          fontSize: "8px",
                                                           color:
                                                             match.homeBgColor ===
                                                             "#dc2626"
@@ -11369,6 +11374,7 @@ const AddMatchesApp = ({ userProfileData }) => {
                                                             : "font-medium") +
                                                           " truncate block w-full",
                                                         style: {
+                                                          fontSize: "8px",
                                                           color:
                                                             match.awayBgColor ===
                                                             "#dc2626"
