@@ -238,6 +238,16 @@ export function UrlLinkSettings({
         },
         { merge: true },
       );
+      if (sendAdminNotification) {
+        const originalStatus = currentVisible ? "Zverejnený" : "Skrytý";
+        const newStatus = newVisible ? "Zverejnený" : "Skrytý";
+        await sendAdminNotification({
+          type: "updateSettings",
+          data: {
+            changesMade: `Odkaz "${label}" bol zmenený z '${originalStatus}' na '${newStatus}'.`,
+          },
+        });
+      }
       showNotification(
         `Odkaz "${label}" bol ${newVisible ? "zverejnený" : "skrytý"}.`,
         "success",
