@@ -91,7 +91,10 @@ const ensureFooterInfoColumn = () => {
 const setMobileFooterStyles = () => {
   const footer = document.getElementById("site-footer");
   if (!footer) return;
-  footer.style.position = "relative";
+  footer.style.position = "fixed";
+  footer.style.left = "0";
+  footer.style.right = "0";
+  footer.style.bottom = "0";
   footer.style.height = "auto";
   footer.style.minHeight = "72px";
   footer.style.display = "block";
