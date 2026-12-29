@@ -13,9 +13,33 @@ const setFooterYear = () => {
 const normalizeFooterUrl = (value) =>
   typeof value === "string" ? value.trim() : "";
 
+const setFooterLayout = () => {
+  const footer = document.getElementById("site-footer");
+  if (!footer) return;
+  footer.style.display = "flex";
+  footer.style.alignItems = "center";
+  footer.style.justifyContent = "center";
+  footer.style.flexWrap = "nowrap";
+  footer.style.gap = "8px";
+  footer.style.whiteSpace = "nowrap";
+  const yearContainer = document.getElementById("footer-year")?.parentElement;
+  if (yearContainer) {
+    yearContainer.style.margin = "0";
+    yearContainer.style.whiteSpace = "nowrap";
+  }
+  const linksContainer = document.getElementById("footer-links");
+  if (linksContainer) {
+    linksContainer.style.marginTop = "0";
+    linksContainer.style.flexWrap = "nowrap";
+    linksContainer.style.gap = "8px";
+    linksContainer.style.whiteSpace = "nowrap";
+  }
+};
+
 const renderFooterLinks = (rulesUrl, reglementUrl) => {
   const linksContainer = document.getElementById("footer-links");
   if (!linksContainer) return;
+  setFooterLayout();
   linksContainer.innerHTML = "";
   const links = [
     { label: "Pravidlá turnaja", url: normalizeFooterUrl(rulesUrl) },
@@ -68,6 +92,7 @@ const loadFooterLinks = async () => {
 };
 
 const initFooter = () => {
+  setFooterLayout();
   setFooterYear();
   loadFooterLinks();
 };
