@@ -45,7 +45,7 @@ const ensureFooterInfoIcon = () => {
     itusTooltip.textContent =
       "internetový Turnajový informačný Univerzálny Systém";
     itusTooltip.style.cssText =
-      "visibility:hidden;position:absolute;right:0;bottom:58px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:10;";
+      "visibility:hidden;position:absolute;right:0;bottom:18px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:10;";
     itus.appendChild(itusTooltip);
     bindFooterTooltipWithTimeout(itus, itusTooltip);
     footer.insertBefore(itus, existingInfoIcon);
