@@ -960,7 +960,7 @@ const ensureFloatingMenuStyles = () => {
             to   { opacity: 1; }
         }
         #floating-fab {
-            position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+            position: fixed; bottom: 34px; left: 50%; transform: translateX(-50%);
             z-index: 9998; width: 60px; height: 60px; border-radius: 50%;
             border: none; cursor: pointer; display: none; align-items: center; justify-content: center;
             color: #fff; font-size: 26px;
@@ -1010,7 +1010,7 @@ const ensureFloatingMenuStyles = () => {
             transform: rotate(-45deg);
         }
         #floating-menu-items {
-            position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%);
+            position: fixed; bottom: 110px; left: 50%; transform: translateX(-50%);
             z-index: 9997; display: none; flex-direction: column-reverse;
             align-items: center; gap: 8px;
             animation: floatingMenuItemsIn 0.25s ease-out forwards;
@@ -1059,7 +1059,7 @@ const ensureFloatingMenuStyles = () => {
             #floating-menu-items button {
                 min-width: 200px; font-size: 13px; padding: 10px 16px;
             }
-            #floating-fab { width: 54px; height: 54px; font-size: 23px; bottom: 8px; }
+            #floating-fab { width: 54px; height: 54px; font-size: 23px; bottom: 28px; }
             #floating-fab .fab-icon { width: 24px; height: 18px; }
             #floating-fab .fab-icon .bar2 { top: 7.5px; }
             #floating-fab .fab-icon .bar3 { top: 15px; }
@@ -1067,7 +1067,7 @@ const ensureFloatingMenuStyles = () => {
             #floating-fab.active .fab-icon .bar3 {
                 top: 7.5px;
             }
-            #floating-menu-items { bottom: 74px; }
+            #floating-menu-items { bottom: 94px; }
         }
     `;
   document.head.appendChild(style);
