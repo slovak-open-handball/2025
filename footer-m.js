@@ -26,12 +26,20 @@ const ensureFooterSharedTooltip = (footer) => {
   return tooltip;
 };
 
+let footerTooltipHideTimeout = null;
+
 const bindFooterTooltip = (element, tooltip, text) => {
   element.addEventListener("mouseenter", () => {
+    clearTimeout(footerTooltipHideTimeout);
     tooltip.textContent = text;
     tooltip.style.visibility = "visible";
+    footerTooltipHideTimeout = setTimeout(() => {
+      tooltip.style.visibility = "hidden";
+      footerTooltipHideTimeout = null;
+    }, 3000);
   });
   element.addEventListener("mouseleave", () => {
+    clearTimeout(footerTooltipHideTimeout);
     tooltip.style.visibility = "hidden";
   });
 };

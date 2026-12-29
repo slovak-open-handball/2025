@@ -13,6 +13,22 @@ const setFooterYear = () => {
 const normalizeFooterUrl = (value) =>
   typeof value === "string" ? value.trim() : "";
 
+const bindFooterTooltipWithTimeout = (element, tooltip) => {
+  let hideTimeout = null;
+  element.addEventListener("mouseenter", () => {
+    clearTimeout(hideTimeout);
+    tooltip.style.visibility = "visible";
+    hideTimeout = setTimeout(() => {
+      tooltip.style.visibility = "hidden";
+      hideTimeout = null;
+    }, 3000);
+  });
+  element.addEventListener("mouseleave", () => {
+    clearTimeout(hideTimeout);
+    tooltip.style.visibility = "hidden";
+  });
+};
+
 const ensureFooterInfoIcon = () => {
   const footer = document.getElementById("site-footer");
   if (!footer) return;
@@ -31,12 +47,7 @@ const ensureFooterInfoIcon = () => {
     itusTooltip.style.cssText =
       "visibility:hidden;position:absolute;right:0;bottom:58px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:10;";
     itus.appendChild(itusTooltip);
-    itus.addEventListener("mouseenter", () => {
-      itusTooltip.style.visibility = "visible";
-    });
-    itus.addEventListener("mouseleave", () => {
-      itusTooltip.style.visibility = "hidden";
-    });
+    bindFooterTooltipWithTimeout(itus, itusTooltip);
     footer.insertBefore(itus, existingInfoIcon);
   }
   if (existingInfoIcon) return;
@@ -54,12 +65,7 @@ const ensureFooterInfoIcon = () => {
   tooltip.style.cssText =
     "visibility:hidden;position:absolute;right:0;bottom:15px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:10;";
   infoIcon.appendChild(tooltip);
-  infoIcon.addEventListener("mouseenter", () => {
-    tooltip.style.visibility = "visible";
-  });
-  infoIcon.addEventListener("mouseleave", () => {
-    tooltip.style.visibility = "hidden";
-  });
+  bindFooterTooltipWithTimeout(infoIcon, tooltip);
   footer.appendChild(infoIcon);
 };
 
