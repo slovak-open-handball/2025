@@ -229,6 +229,12 @@ const handleLogout = async () => {
 window.handleLogout = handleLogout;
 const openLoginModal = () => {
   if (document.getElementById("login-modal-overlay")) return;
+  const footerPlaceholder = document.getElementById("footer-placeholder");
+  const footerDisplay = footerPlaceholder?.style.display || "";
+  if (footerPlaceholder) footerPlaceholder.style.display = "none";
+  const restoreFooter = () => {
+    if (footerPlaceholder) footerPlaceholder.style.display = footerDisplay;
+  };
   if (!document.getElementById("login-modal-animations")) {
     const styleEl = document.createElement("style");
     styleEl.id = "login-modal-animations";
@@ -303,6 +309,14 @@ const openLoginModal = () => {
   closeBtn.onmouseout = () => (closeBtn.style.background = "rgba(0,0,0,0.08)");
   const iframe = document.createElement("iframe");
   iframe.src = "login";
+  iframe.addEventListener("load", () => {
+    try {
+      const iframeFooter = iframe.contentDocument?.getElementById(
+        "footer-placeholder",
+      );
+      if (iframeFooter) iframeFooter.style.display = "none";
+    } catch (e) {}
+  });
   iframe.style.cssText = `
         width: 100%;
         height: 100%;
@@ -324,6 +338,7 @@ const openLoginModal = () => {
     setTimeout(() => {
       overlay.remove();
       document.body.style.overflow = "";
+      restoreFooter();
     }, 350);
   };
   closeBtn.addEventListener("click", closeModal);
@@ -347,6 +362,7 @@ const openLoginModal = () => {
       setTimeout(() => {
         overlay.remove();
         document.body.style.overflow = "";
+        restoreFooter();
         window.location.reload();
       }, 350);
     }
