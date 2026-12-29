@@ -1,6 +1,16 @@
 <!DOCTYPE html>
 <html lang="sk">
   <head>
+    <script>
+      window.shouldUseMobileView = () => {
+        const ua = navigator.userAgent || "";
+        const isAndroid = /Android/i.test(ua);
+        const isIOS =
+          /iPhone|iPad|iPod/i.test(ua) ||
+          (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+        return window.innerWidth < 1170 && !isAndroid && !isIOS;
+      };
+    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SOH 2025 - Účet</title>
