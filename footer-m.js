@@ -63,6 +63,31 @@ const ensureFooterInfoIcon = () => {
   footer.appendChild(infoIcon);
 };
 
+const ensureFooterInfoColumn = () => {
+  const footer = document.getElementById("site-footer");
+  const infoIcon = document.getElementById("footer-ai-info");
+  if (!footer || !infoIcon) return;
+  let column = document.getElementById("footer-ai-info-column");
+  if (!column) {
+    column = document.createElement("div");
+    column.id = "footer-ai-info-column";
+    footer.appendChild(column);
+  }
+  column.style.cssText =
+    "position:absolute;right:8px;top:8px;width:40px;height:24px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;";
+  if (infoIcon.parentElement !== column) {
+    column.appendChild(infoIcon);
+  }
+  infoIcon.style.position = "relative";
+  infoIcon.style.left = "auto";
+  infoIcon.style.right = "auto";
+  infoIcon.style.top = "auto";
+  infoIcon.style.bottom = "auto";
+  infoIcon.style.width = "24px";
+  infoIcon.style.height = "24px";
+  infoIcon.style.flexShrink = "0";
+};
+
 const setMobileFooterStyles = () => {
   const footer = document.getElementById("site-footer");
   if (!footer) return;
@@ -108,21 +133,16 @@ const setMobileFooterStyles = () => {
     linksContainer.style.boxSizing = "border-box";
   }
   ensureFooterInfoIcon();
-  const infoIcon = document.getElementById("footer-ai-info");
-  if (infoIcon) {
-    infoIcon.style.position = "absolute";
-    infoIcon.style.left = "auto";
-    infoIcon.style.right = "16px";
-    infoIcon.style.top = "8px";
-    infoIcon.style.bottom = "auto";
-  }
+  ensureFooterInfoColumn();
   const itus = document.getElementById("footer-itus");
   if (itus) {
     itus.style.position = "absolute";
     itus.style.left = "auto";
-    itus.style.right = "16px";
+    itus.style.right = "8px";
     itus.style.top = "40px";
     itus.style.bottom = "auto";
+    itus.style.width = "40px";
+    itus.style.textAlign = "center";
   }
 };
 
@@ -191,7 +211,7 @@ const renderFooterLinks = (
   renderRow(primaryLinks, "footer-mobile-primary-row", {
     separated: false,
     rightLabel: "Zväz",
-    padding: "0 40px 0 48px",
+    padding: "0 48px",
   });
   renderRow(secondaryLinks, "footer-mobile-secondary-row", {
     centered: true,
