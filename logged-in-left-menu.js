@@ -17,6 +17,14 @@ const loadLeftMenu = async (userProfileData) => {
       if (!response.ok) throw new Error(`HTTP chyba! Stav: ${response.status}`);
       const menuHtml = await response.text();
       menuPlaceholder.innerHTML = menuHtml;
+      const exportLink = document.getElementById("export-link");
+      if (exportLink && !document.getElementById("left-menu-empty-row")) {
+        const emptyRow = document.createElement("div");
+        emptyRow.id = "left-menu-empty-row";
+        emptyRow.className = "h-14 hidden";
+        emptyRow.setAttribute("aria-hidden", "true");
+        exportLink.insertAdjacentElement("afterend", emptyRow);
+      }
       const db = window.db;
       const userId = userProfileData.id;
       await setupMenuListeners(userProfileData, db, userId);
@@ -386,6 +394,13 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
   };
   updateMenuText();
   await showRoleBasedLinks();
+  const emptyRow = document.getElementById("left-menu-empty-row");
+  if (emptyRow && exportLink) {
+    emptyRow.classList.toggle(
+      "hidden",
+      exportLink.classList.contains("hidden"),
+    );
+  }
   applyMenuState();
   setTimeout(highlightActiveMenuLinkGray, 100);
   menuToggleButton.addEventListener("click", () => {
