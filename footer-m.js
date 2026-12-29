@@ -20,7 +20,7 @@ const ensureFooterSharedTooltip = (footer) => {
     tooltip.id = "footer-info-tooltip";
     tooltip.setAttribute("role", "tooltip");
     tooltip.style.cssText =
-      "visibility:hidden;position:absolute;right:8px;bottom:20px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:pre-line;pointer-events:none;z-index:10;";
+      "visibility:hidden;position:absolute;right:8px;bottom:32px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:pre-line;pointer-events:none;z-index:10;";
     footer.appendChild(tooltip);
   }
   return tooltip;
