@@ -77,13 +77,22 @@ const renderFooterLinks = (rulesUrl, reglementUrl) => {
   const linksContainer = document.getElementById("footer-links");
   if (!linksContainer) return;
   setFooterLayout();
-  linksContainer.querySelectorAll("a").forEach((link) => link.remove());
+  linksContainer
+    .querySelectorAll("a, [data-footer-separator]")
+    .forEach((element) => element.remove());
   const links = [
     { label: "Pravidlá turnaja", url: normalizeFooterUrl(rulesUrl) },
     { label: "Reglement turnaja", url: normalizeFooterUrl(reglementUrl) },
   ].filter((link) => link.url);
   linksContainer.style.display = links.length === 0 ? "none" : "flex";
-  links.forEach(({ label, url }) => {
+  links.forEach(({ label, url }, index) => {
+    if (index > 0) {
+      const separator = document.createElement("span");
+      separator.textContent = "•";
+      separator.setAttribute("data-footer-separator", "true");
+      separator.setAttribute("aria-hidden", "true");
+      linksContainer.appendChild(separator);
+    }
     const link = document.createElement("a");
     link.href = url;
     link.target = "_blank";
