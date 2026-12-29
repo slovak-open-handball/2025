@@ -1205,6 +1205,28 @@ const setupHeaderNavScroll = () => {
         scrollBox.scrollLeft += left;
       }
     });
+    let hoverScrollInterval = null;
+    const scrollOnHover = () => {
+      const left = direction === "left" ? -10 : 10;
+      if (scrollBox.scrollBy) {
+        scrollBox.scrollBy({ left, behavior: "auto" });
+      } else {
+        scrollBox.scrollLeft += left;
+      }
+    };
+    const stopHoverScroll = () => {
+      if (hoverScrollInterval !== null) {
+        clearInterval(hoverScrollInterval);
+        hoverScrollInterval = null;
+      }
+    };
+    button.addEventListener("mouseenter", () => {
+      stopHoverScroll();
+      scrollOnHover();
+      hoverScrollInterval = setInterval(scrollOnHover, 30);
+    });
+    button.addEventListener("mouseleave", stopHoverScroll);
+    button.addEventListener("blur", stopHoverScroll);
     return button;
   };
   const leftArrow = createArrow("left");
