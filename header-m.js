@@ -331,7 +331,7 @@ const getHeaderColorByRole = (role) => {
   return color;
 };
 const getHeaderHoverTextColorByRole = (role) => {
-  const headerColor = getHeaderColorByRole(role);
+  const headerColor = headerRoleColors[role] || "#1D4ED8";
   let hex = headerColor.replace("#", "");
   if (hex.length === 3)
     hex = hex
@@ -716,6 +716,7 @@ const updateHeaderLinks = (userProfileData) => {
   rebuildFloatingMenuItems();
   applyFabColor();
   updateFabVisibility();
+  getHeaderColorByRole(userProfileData?.role);
   const headerElement = document.querySelector("header");
   if (!headerElement) return;
   const authLink = document.getElementById("auth-link");
