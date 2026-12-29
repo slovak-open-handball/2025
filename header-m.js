@@ -969,7 +969,7 @@ const ensureFloatingMenuStyles = () => {
         }
         #floating-fab {
             position: fixed; bottom: 44px; left: 50%; transform: translateX(-50%);
-            z-index: 9998; width: 60px; height: 60px; border-radius: 50%;
+            z-index: 10001; width: 60px; height: 60px; border-radius: 50%;
             border: none; cursor: pointer; display: none; align-items: center; justify-content: center;
             color: #fff; font-size: 26px;
             background: linear-gradient(135deg, #1D4ED8, #3B82F6);
