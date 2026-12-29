@@ -70,7 +70,7 @@ const setMobileFooterStyles = () => {
   footer.style.height = "auto";
   footer.style.minHeight = "72px";
   footer.style.display = "block";
-  footer.style.padding = "8px 16px";
+  footer.style.padding = "8px";
   footer.style.boxSizing = "border-box";
   footer.style.fontSize = "12px";
   footer.style.whiteSpace = "normal";
@@ -81,13 +81,15 @@ const setMobileFooterStyles = () => {
   }
   if (yearContainer) {
     yearContainer.style.position = "absolute";
-    yearContainer.style.left = "16px";
+    yearContainer.style.left = "8px";
     yearContainer.style.right = "auto";
     yearContainer.style.top = "40px";
     yearContainer.style.bottom = "auto";
+    yearContainer.style.width = "40px";
     yearContainer.style.margin = "0";
     yearContainer.style.fontSize = "12px";
     yearContainer.style.lineHeight = "24px";
+    yearContainer.style.textAlign = "left";
     yearContainer.style.whiteSpace = "nowrap";
   }
   if (linksContainer) {
