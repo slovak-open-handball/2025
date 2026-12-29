@@ -1,3 +1,8 @@
+import {
+  doc,
+  onSnapshot,
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
 const setFooterYear = () => {
   const footerYear = document.getElementById("footer-year");
   if (!footerYear) return;
@@ -5,8 +10,70 @@ const setFooterYear = () => {
   footerYear.textContent = yearMatch ? yearMatch[1] : "2025";
 };
 
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", setFooterYear);
-} else {
+const normalizeFooterUrl = (value) =>
+  typeof value === "string" ? value.trim() : "";
+
+const renderFooterLinks = (rulesUrl, reglementUrl) => {
+  const linksContainer = document.getElementById("footer-links");
+  if (!linksContainer) return;
+  linksContainer.innerHTML = "";
+  const links = [
+    { label: "Pravidlá turnaja", url: normalizeFooterUrl(rulesUrl) },
+    { label: "Reglement turnaja", url: normalizeFooterUrl(reglementUrl) },
+  ].filter((link) => link.url);
+  linksContainer.style.display = links.length === 0 ? "none" : "flex";
+  links.forEach(({ label, url }) => {
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.className = "text-blue-300 underline hover:text-blue-200";
+    link.textContent = label;
+    linksContainer.appendChild(link);
+  });
+};
+
+const waitForFooterDb = (timeout = 5000) =>
+  new Promise((resolve) => {
+    if (window.db) return resolve(true);
+    const handler = () => {
+      window.removeEventListener("dbInitialized", handler);
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      window.removeEventListener("dbInitialized", handler);
+      resolve(false);
+    }, timeout);
+    window.addEventListener("dbInitialized", handler);
+  });
+
+const loadFooterLinks = async () => {
+  const dbReady = await waitForFooterDb();
+  if (!dbReady || !window.db) {
+    renderFooterLinks("", "");
+    return;
+  }
+  onSnapshot(
+    doc(window.db, "settings", "urlLinks"),
+    (snapshot) => {
+      const data = snapshot.exists() ? snapshot.data() : {};
+      renderFooterLinks(
+        data.tournamentRulesUrl || "",
+        data.tournamentReglementUrl || "",
+      );
+    },
+    () => renderFooterLinks("", ""),
+  );
+};
+
+const initFooter = () => {
   setFooterYear();
+  loadFooterLinks();
+};
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initFooter);
+} else {
+  initFooter();
 }
