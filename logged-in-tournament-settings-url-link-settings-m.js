@@ -15,13 +15,13 @@ export function UrlLinkSettings({
   const [tournamentReglementUrl, setTournamentReglementUrl] =
     React.useState("");
   const [tournamentRulesVisible, setTournamentRulesVisible] =
-    React.useState(true);
+    React.useState(false);
   const [tournamentReglementVisible, setTournamentReglementVisible] =
-    React.useState(true);
+    React.useState(false);
   const [clubUrl, setClubUrl] = React.useState("");
   const [federationUrl, setFederationUrl] = React.useState("");
-  const [clubVisible, setClubVisible] = React.useState(true);
-  const [federationVisible, setFederationVisible] = React.useState(true);
+  const [clubVisible, setClubVisible] = React.useState(false);
+  const [federationVisible, setFederationVisible] = React.useState(false);
   const [savingVisibility, setSavingVisibility] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const originalValuesRef = React.useRef({
@@ -58,11 +58,11 @@ export function UrlLinkSettings({
           const loadedReglement = data.tournamentReglementUrl || "";
           const loadedClub = data.clubUrl || "";
           const loadedFederation = data.federationUrl || "";
-          const loadedRulesVisible = data.tournamentRulesVisible !== false;
+          const loadedRulesVisible = data.tournamentRulesVisible === true;
           const loadedReglementVisible =
-            data.tournamentReglementVisible !== false;
-          const loadedClubVisible = data.clubVisible !== false;
-          const loadedFederationVisible = data.federationVisible !== false;
+            data.tournamentReglementVisible === true;
+          const loadedClubVisible = data.clubVisible === true;
+          const loadedFederationVisible = data.federationVisible === true;
           setTournamentRulesUrl(loadedRules);
           setTournamentReglementUrl(loadedReglement);
           setClubUrl(loadedClub);
@@ -82,10 +82,10 @@ export function UrlLinkSettings({
           setTournamentReglementUrl("");
           setClubUrl("");
           setFederationUrl("");
-          setTournamentRulesVisible(true);
-          setTournamentReglementVisible(true);
-          setClubVisible(true);
-          setFederationVisible(true);
+          setTournamentRulesVisible(false);
+          setTournamentReglementVisible(false);
+          setClubVisible(false);
+          setFederationVisible(false);
           originalValuesRef.current = {
             tournamentRulesUrl: "",
             tournamentReglementUrl: "",

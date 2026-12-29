@@ -100,8 +100,8 @@ const setFooterLayout = () => {
 const renderFooterLinks = (
   rulesUrl,
   reglementUrl,
-  rulesVisible = true,
-  reglementVisible = true,
+  rulesVisible = false,
+  reglementVisible = false,
   additionalLinks = [],
 ) => {
   const linksContainer = document.getElementById("footer-links");
@@ -173,18 +173,18 @@ const loadFooterLinks = async () => {
       renderFooterLinks(
         data.tournamentRulesUrl || "",
         data.tournamentReglementUrl || "",
-        data.tournamentRulesVisible !== false,
-        data.tournamentReglementVisible !== false,
+        data.tournamentRulesVisible === true,
+        data.tournamentReglementVisible === true,
         [
           {
             label: "Zväz",
             url: data.federationUrl || "",
-            visible: data.federationVisible !== false,
+            visible: data.federationVisible === true,
           },
           {
             label: "Klub",
             url: data.clubUrl || "",
-            visible: data.clubVisible !== false,
+            visible: data.clubVisible === true,
           },
         ],
       );
