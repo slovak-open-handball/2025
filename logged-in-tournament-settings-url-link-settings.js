@@ -18,20 +18,28 @@ export function UrlLinkSettings({
     React.useState(true);
   const [tournamentReglementVisible, setTournamentReglementVisible] =
     React.useState(true);
+  const [clubUrl, setClubUrl] = React.useState("");
+  const [federationUrl, setFederationUrl] = React.useState("");
+  const [clubVisible, setClubVisible] = React.useState(true);
+  const [federationVisible, setFederationVisible] = React.useState(true);
   const [savingVisibility, setSavingVisibility] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const originalValuesRef = React.useRef({
     tournamentRulesUrl: "",
     tournamentReglementUrl: "",
+    clubUrl: "",
+    federationUrl: "",
   });
   const hasUnsavedChangesRef = React.useRef(false);
   React.useEffect(() => {
     const hasChanges =
       tournamentRulesUrl !== originalValuesRef.current.tournamentRulesUrl ||
       tournamentReglementUrl !==
-        originalValuesRef.current.tournamentReglementUrl;
+        originalValuesRef.current.tournamentReglementUrl ||
+      clubUrl !== originalValuesRef.current.clubUrl ||
+      federationUrl !== originalValuesRef.current.federationUrl;
     hasUnsavedChangesRef.current = hasChanges;
-  }, [tournamentRulesUrl, tournamentReglementUrl]);
+  }, [tournamentRulesUrl, tournamentReglementUrl, clubUrl, federationUrl]);
   React.useEffect(() => {
     if (!db) return;
     const docRef = doc(collection(db, "settings"), "urlLinks");
@@ -48,25 +56,41 @@ export function UrlLinkSettings({
           const data = docSnap.data();
           const loadedRules = data.tournamentRulesUrl || "";
           const loadedReglement = data.tournamentReglementUrl || "";
+          const loadedClub = data.clubUrl || "";
+          const loadedFederation = data.federationUrl || "";
           const loadedRulesVisible = data.tournamentRulesVisible !== false;
           const loadedReglementVisible =
             data.tournamentReglementVisible !== false;
+          const loadedClubVisible = data.clubVisible !== false;
+          const loadedFederationVisible = data.federationVisible !== false;
           setTournamentRulesUrl(loadedRules);
           setTournamentReglementUrl(loadedReglement);
+          setClubUrl(loadedClub);
+          setFederationUrl(loadedFederation);
           setTournamentRulesVisible(loadedRulesVisible);
           setTournamentReglementVisible(loadedReglementVisible);
+          setClubVisible(loadedClubVisible);
+          setFederationVisible(loadedFederationVisible);
           originalValuesRef.current = {
             tournamentRulesUrl: loadedRules,
             tournamentReglementUrl: loadedReglement,
+            clubUrl: loadedClub,
+            federationUrl: loadedFederation,
           };
         } else {
           setTournamentRulesUrl("");
           setTournamentReglementUrl("");
+          setClubUrl("");
+          setFederationUrl("");
           setTournamentRulesVisible(true);
           setTournamentReglementVisible(true);
+          setClubVisible(true);
+          setFederationVisible(true);
           originalValuesRef.current = {
             tournamentRulesUrl: "",
             tournamentReglementUrl: "",
+            clubUrl: "",
+            federationUrl: "",
           };
         }
         setLoading(false);
@@ -85,17 +109,21 @@ export function UrlLinkSettings({
     if (!db) return;
     const trimmedRules = tournamentRulesUrl.trim();
     const trimmedReglement = tournamentReglementUrl.trim();
+    const trimmedClub = clubUrl.trim();
+    const trimmedFederation = federationUrl.trim();
     const urlRegex = /^(https?:\/\/)[^\s]+$/i;
-    if (trimmedRules && !urlRegex.test(trimmedRules)) {
+    const urlsToValidate = [
+      { label: "Pravidlá turnaja", value: trimmedRules },
+      { label: "Reglement turnaja", value: trimmedReglement },
+      { label: "Klub", value: trimmedClub },
+      { label: "Zväz", value: trimmedFederation },
+    ];
+    const invalidUrl = urlsToValidate.find(
+      ({ value }) => value && !urlRegex.test(value),
+    );
+    if (invalidUrl) {
       showNotification(
-        "URL adresa pre Pravidlá turnaja musí začínať http:// alebo https://",
-        "error",
-      );
-      return;
-    }
-    if (trimmedReglement && !urlRegex.test(trimmedReglement)) {
-      showNotification(
-        "URL adresa pre Reglement turnaja musí začínať http:// alebo https://",
+        `URL adresa pre ${invalidUrl.label} musí začínať http:// alebo https://`,
         "error",
       );
       return;
@@ -103,6 +131,9 @@ export function UrlLinkSettings({
     const originalRules = originalValuesRef.current.tournamentRulesUrl || "";
     const originalReglement =
       originalValuesRef.current.tournamentReglementUrl || "";
+    const originalClub = originalValuesRef.current.clubUrl || "";
+    const originalFederation =
+      originalValuesRef.current.federationUrl || "";
     try {
       const docRef = doc(collection(db, "settings"), "urlLinks");
       await setDoc(
@@ -110,6 +141,8 @@ export function UrlLinkSettings({
         {
           tournamentRulesUrl: trimmedRules,
           tournamentReglementUrl: trimmedReglement,
+          clubUrl: trimmedClub,
+          federationUrl: trimmedFederation,
           updatedAt: Timestamp.fromDate(new Date()),
         },
         {
@@ -195,6 +228,45 @@ export function UrlLinkSettings({
             );
           }
         }
+        const additionalLinkChanges = [
+          {
+            label: "Klub",
+            original: originalClub,
+            updated: trimmedClub,
+          },
+          {
+            label: "Zväz",
+            original: originalFederation,
+            updated: trimmedFederation,
+          },
+        ];
+        additionalLinkChanges.forEach(({ label, original, updated }) => {
+          if (original === updated) return;
+          const isNew = original === "" && updated !== "";
+          try {
+            if (isNew) {
+              sendAdminNotification({
+                type: "createUrlLink",
+                data: { label, url: updated },
+              });
+            } else {
+              sendAdminNotification({
+                type: "editUrlLink",
+                data: {
+                  originalLabel: label,
+                  originalUrl: original,
+                  newLabel: label,
+                  newUrl: updated,
+                },
+              });
+            }
+          } catch (notifError) {
+            console.error(
+              `[UrlLinkSettings] Chyba pri odosielaní notifikácie (${label}):`,
+              notifError,
+            );
+          }
+        });
       } else {
         console.warn(
           "[UrlLinkSettings] sendAdminNotification nie je k dispozícii!",
@@ -203,6 +275,8 @@ export function UrlLinkSettings({
       originalValuesRef.current = {
         tournamentRulesUrl: trimmedRules,
         tournamentReglementUrl: trimmedReglement,
+        clubUrl: trimmedClub,
+        federationUrl: trimmedFederation,
       };
       showNotification("URL adresy boli úspešne uložené.", "success");
     } catch (error) {
@@ -215,45 +289,62 @@ export function UrlLinkSettings({
   };
   const handleVisibilityToggle = async (linkType) => {
     if (!db || savingVisibility) return;
-    const isRules = linkType === "rules";
-    const field = isRules
-      ? "tournamentRulesVisible"
-      : "tournamentReglementVisible";
-    const currentVisible = isRules
-      ? tournamentRulesVisible
-      : tournamentReglementVisible;
-    const newVisible = !currentVisible;
-    const setVisible = isRules
-      ? setTournamentRulesVisible
-      : setTournamentReglementVisible;
-    const label = isRules ? "Pravidlá turnaja" : "Reglement turnaja";
-    setVisible(newVisible);
+    const links = {
+      rules: {
+        field: "tournamentRulesVisible",
+        currentVisible: tournamentRulesVisible,
+        setVisible: setTournamentRulesVisible,
+        label: "Pravidlá turnaja",
+      },
+      reglement: {
+        field: "tournamentReglementVisible",
+        currentVisible: tournamentReglementVisible,
+        setVisible: setTournamentReglementVisible,
+        label: "Reglement turnaja",
+      },
+      club: {
+        field: "clubVisible",
+        currentVisible: clubVisible,
+        setVisible: setClubVisible,
+        label: "Klub",
+      },
+      federation: {
+        field: "federationVisible",
+        currentVisible: federationVisible,
+        setVisible: setFederationVisible,
+        label: "Zväz",
+      },
+    };
+    const link = links[linkType];
+    if (!link) return;
+    const newVisible = !link.currentVisible;
+    link.setVisible(newVisible);
     setSavingVisibility(true);
     try {
       await setDoc(
         doc(collection(db, "settings"), "urlLinks"),
         {
-          [field]: newVisible,
+          [link.field]: newVisible,
           updatedAt: Timestamp.fromDate(new Date()),
         },
         { merge: true },
       );
       if (sendAdminNotification) {
-        const originalStatus = currentVisible ? "Zverejnený" : "Skrytý";
+        const originalStatus = link.currentVisible ? "Zverejnený" : "Skrytý";
         const newStatus = newVisible ? "Zverejnený" : "Skrytý";
         await sendAdminNotification({
           type: "updateSettings",
           data: {
-            changesMade: `Odkaz "${label}" bol zmenený z '${originalStatus}' na '${newStatus}'.`,
+            changesMade: `Odkaz "${link.label}" bol zmenený z '${originalStatus}' na '${newStatus}'.`,
           },
         });
       }
       showNotification(
-        `Odkaz "${label}" bol ${newVisible ? "zverejnený" : "skrytý"}.`,
+        `Odkaz "${link.label}" bol ${newVisible ? "zverejnený" : "skrytý"}.`,
         "success",
       );
     } catch (error) {
-      setVisible(currentVisible);
+      link.setVisible(link.currentVisible);
       showNotification(
         `Chyba pri zmene viditeľnosti odkazu: ${error.message}`,
         "error",
@@ -375,6 +466,58 @@ export function UrlLinkSettings({
           }),
           renderVisibilityControl(tournamentReglementVisible, () =>
             handleVisibilityToggle("reglement"),
+          ),
+        ),
+      ),
+      React.createElement(
+        "div",
+        null,
+        React.createElement(
+          "label",
+          {
+            className: "block text-sm font-bold text-gray-700 mb-1",
+          },
+          "Klub",
+        ),
+        React.createElement(
+          "div",
+          { className: "flex items-center gap-3" },
+          React.createElement("input", {
+            type: "url",
+            value: clubUrl,
+            onChange: (e) => setClubUrl(e.target.value),
+            className:
+              "flex-1 min-w-0 px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500",
+            placeholder: "https://...",
+          }),
+          renderVisibilityControl(clubVisible, () =>
+            handleVisibilityToggle("club"),
+          ),
+        ),
+      ),
+      React.createElement(
+        "div",
+        null,
+        React.createElement(
+          "label",
+          {
+            className: "block text-sm font-bold text-gray-700 mb-1",
+          },
+          "Zväz",
+        ),
+        React.createElement(
+          "div",
+          { className: "flex items-center gap-3" },
+          React.createElement("input", {
+            type: "url",
+            value: federationUrl,
+            onChange: (e) => setFederationUrl(e.target.value),
+            className:
+              "flex-1 min-w-0 px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500",
+            placeholder: "https://...",
+          }),
+          renderVisibilityControl(federationVisible, () =>
+            handleVisibilityToggle("federation"),
           ),
         ),
       ),
