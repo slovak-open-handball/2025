@@ -361,21 +361,29 @@ const openLoginModal = () => {
   });
 };
 window.openLoginModal = openLoginModal;
+const headerRoleColors = {
+  admin: "#47b3ff",
+  hall: "#b06835",
+  club: "#9333EA",
+  referee: "#007800",
+  volunteer: "#FFAC1C",
+};
+const ensureRoleSpinnerStyles = () => {
+  if (document.getElementById("role-spinner-styles")) return;
+  const style = document.createElement("style");
+  style.id = "role-spinner-styles";
+  style.textContent = `
+    .animate-spin.border-blue-500 {
+      border-color: var(--soh-role-color, #1D4ED8);
+    }
+  `;
+  document.head.appendChild(style);
+};
+ensureRoleSpinnerStyles();
 const getHeaderColorByRole = (role) => {
-  switch (role) {
-    case "admin":
-      return "#47b3ff";
-    case "hall":
-      return "#b06835";
-    case "club":
-      return "#9333EA";
-    case "referee":
-      return "#007800";
-    case "volunteer":
-      return "#FFAC1C";
-    default:
-      return "#1D4ED8";
-  }
+  const color = headerRoleColors[role] || "#1D4ED8";
+  document.documentElement.style.setProperty("--soh-role-color", color);
+  return color;
 };
 const getHeaderHoverTextColorByRole = (role) => {
   const headerColor = getHeaderColorByRole(role);
