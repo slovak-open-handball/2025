@@ -183,16 +183,24 @@ const renderFooterLinks = (
       separated = true,
       rightLabel = null,
       padding = "0",
+      grid = false,
     } = options;
     const row = document.createElement("div");
     row.id = rowId;
-    row.style.cssText = `display:flex;align-items:center;justify-content:${centered ? "center" : "flex-start"};gap:8px;min-height:24px;white-space:nowrap;box-sizing:border-box;padding:${padding};`;
+    row.style.cssText = grid
+      ? `display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;min-height:24px;white-space:nowrap;box-sizing:border-box;padding:${padding};`
+      : `display:flex;align-items:center;justify-content:${centered ? "center" : "flex-start"};gap:8px;min-height:24px;white-space:nowrap;box-sizing:border-box;padding:${padding};`;
     rowLinks.forEach(({ label, url }, index) => {
       if (index > 0 && separated) {
         const separator = document.createElement("span");
         separator.textContent = "•";
         separator.setAttribute("data-footer-separator", "true");
         separator.setAttribute("aria-hidden", "true");
+        if (grid) {
+          separator.style.gridColumn = "2";
+          separator.style.gridRow = "1";
+          separator.style.justifySelf = "center";
+        }
         row.appendChild(separator);
       }
       const link = document.createElement("a");
@@ -201,6 +209,11 @@ const renderFooterLinks = (
       link.rel = "noopener noreferrer";
       link.className = "text-blue-300 underline hover:text-blue-200";
       link.textContent = label;
+      if (grid) {
+        link.style.gridColumn = label === "Pravidlá turnaja" ? "3" : "1";
+        link.style.gridRow = "1";
+        link.style.justifySelf = "start";
+      }
       if (label === rightLabel) {
         link.style.marginLeft = "auto";
       }
@@ -214,7 +227,7 @@ const renderFooterLinks = (
     padding: "0 48px",
   });
   renderRow(secondaryLinks, "footer-mobile-secondary-row", {
-    centered: true,
+    grid: true,
     padding: "0 48px",
   });
 };
