@@ -111,6 +111,10 @@ const renderFooterLinks = (
     .querySelectorAll("a, [data-footer-separator]")
     .forEach((element) => element.remove());
   const links = [
+    ...additionalLinks.map((link) => ({
+      ...link,
+      url: normalizeFooterUrl(link.url),
+    })),
     {
       label: "Pravidlá turnaja",
       url: normalizeFooterUrl(rulesUrl),
@@ -121,10 +125,6 @@ const renderFooterLinks = (
       url: normalizeFooterUrl(reglementUrl),
       visible: reglementVisible,
     },
-    ...additionalLinks.map((link) => ({
-      ...link,
-      url: normalizeFooterUrl(link.url),
-    })),
   ].filter((link) => link.url && link.visible);
   linksContainer.style.display = links.length === 0 ? "none" : "flex";
   links.forEach(({ label, url }, index) => {
@@ -177,14 +177,14 @@ const loadFooterLinks = async () => {
         data.tournamentReglementVisible !== false,
         [
           {
-            label: "Klub",
-            url: data.clubUrl || "",
-            visible: data.clubVisible !== false,
-          },
-          {
             label: "Zväz",
             url: data.federationUrl || "",
             visible: data.federationVisible !== false,
+          },
+          {
+            label: "Klub",
+            url: data.clubUrl || "",
+            visible: data.clubVisible !== false,
           },
         ],
       );
