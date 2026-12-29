@@ -191,7 +191,7 @@ const renderFooterLinks = (
   renderRow(primaryLinks, "footer-mobile-primary-row", {
     separated: false,
     rightLabel: "Zväz",
-    padding: "0 40px 0 0",
+    padding: "0 40px 0 48px",
   });
   renderRow(secondaryLinks, "footer-mobile-secondary-row", {
     centered: true,
