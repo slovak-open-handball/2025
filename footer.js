@@ -15,7 +15,31 @@ const normalizeFooterUrl = (value) =>
 
 const ensureFooterInfoIcon = () => {
   const footer = document.getElementById("site-footer");
-  if (!footer || document.getElementById("footer-ai-info")) return;
+  if (!footer) return;
+  const existingInfoIcon = document.getElementById("footer-ai-info");
+  if (!document.getElementById("footer-itus")) {
+    const itus = document.createElement("span");
+    itus.id = "footer-itus";
+    itus.textContent = "iTiUS";
+    itus.style.cssText =
+      "position:absolute;right:48px;bottom:16px;font-size:14px;font-weight:700;line-height:24px;cursor:help;";
+    const itusTooltip = document.createElement("span");
+    itusTooltip.id = "footer-itus-tooltip";
+    itusTooltip.setAttribute("role", "tooltip");
+    itusTooltip.textContent =
+      "internetový Turnajový informačný Univerzálny Systém";
+    itusTooltip.style.cssText =
+      "visibility:hidden;position:absolute;right:0;bottom:32px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:10;";
+    itus.appendChild(itusTooltip);
+    itus.addEventListener("mouseenter", () => {
+      itusTooltip.style.visibility = "visible";
+    });
+    itus.addEventListener("mouseleave", () => {
+      itusTooltip.style.visibility = "hidden";
+    });
+    footer.insertBefore(itus, existingInfoIcon);
+  }
+  if (existingInfoIcon) return;
   const infoIcon = document.createElement("div");
   infoIcon.id = "footer-ai-info";
   infoIcon.setAttribute("role", "img");
