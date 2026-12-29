@@ -13,9 +13,35 @@ const setFooterYear = () => {
 const normalizeFooterUrl = (value) =>
   typeof value === "string" ? value.trim() : "";
 
+const ensureFooterSharedTooltip = (footer) => {
+  let tooltip = document.getElementById("footer-info-tooltip");
+  if (!tooltip) {
+    tooltip = document.createElement("span");
+    tooltip.id = "footer-info-tooltip";
+    tooltip.setAttribute("role", "tooltip");
+    tooltip.style.cssText =
+      "visibility:hidden;position:absolute;right:8px;bottom:8px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:10;";
+    footer.appendChild(tooltip);
+  }
+  return tooltip;
+};
+
+const bindFooterTooltip = (element, tooltip, text, right, bottom) => {
+  element.addEventListener("mouseenter", () => {
+    tooltip.textContent = text;
+    tooltip.style.right = right;
+    tooltip.style.bottom = bottom;
+    tooltip.style.visibility = "visible";
+  });
+  element.addEventListener("mouseleave", () => {
+    tooltip.style.visibility = "hidden";
+  });
+};
+
 const ensureFooterInfoIcon = () => {
   const footer = document.getElementById("site-footer");
   if (!footer) return;
+  const tooltip = ensureFooterSharedTooltip(footer);
   const existingInfoIcon = document.getElementById("footer-ai-info");
   if (!document.getElementById("footer-itus")) {
     const itus = document.createElement("span");
@@ -23,20 +49,13 @@ const ensureFooterInfoIcon = () => {
     itus.textContent = "iTiUS";
     itus.style.cssText =
       "position:absolute;right:48px;bottom:16px;font-size:12px;font-weight:700;line-height:24px;cursor:help;";
-    const itusTooltip = document.createElement("span");
-    itusTooltip.id = "footer-itus-tooltip";
-    itusTooltip.setAttribute("role", "tooltip");
-    itusTooltip.textContent =
-      "internetový Turnajový informačný Univerzálny Systém";
-    itusTooltip.style.cssText =
-      "visibility:hidden;position:absolute;right:0;bottom:40px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:10;";
-    itus.appendChild(itusTooltip);
-    itus.addEventListener("mouseenter", () => {
-      itusTooltip.style.visibility = "visible";
-    });
-    itus.addEventListener("mouseleave", () => {
-      itusTooltip.style.visibility = "hidden";
-    });
+    bindFooterTooltip(
+      itus,
+      tooltip,
+      "internetový Turnajový informačný Univerzálny Systém",
+      "8px",
+      "8px",
+    );
     footer.insertBefore(itus, existingInfoIcon);
   }
   if (existingInfoIcon) return;
@@ -47,19 +66,13 @@ const ensureFooterInfoIcon = () => {
   infoIcon.style.cssText =
     "position:absolute;right:16px;bottom:16px;width:24px;height:24px;border:1px solid currentColor;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;cursor:help;";
   infoIcon.textContent = "i";
-  const tooltip = document.createElement("span");
-  tooltip.id = "footer-ai-tooltip";
-  tooltip.setAttribute("role", "tooltip");
-  tooltip.textContent = "Vytvorené s pomocou AI";
-  tooltip.style.cssText =
-    "visibility:hidden;position:absolute;right:0;bottom:16px;background:#1f2937;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:10;";
-  infoIcon.appendChild(tooltip);
-  infoIcon.addEventListener("mouseenter", () => {
-    tooltip.style.visibility = "visible";
-  });
-  infoIcon.addEventListener("mouseleave", () => {
-    tooltip.style.visibility = "hidden";
-  });
+  bindFooterTooltip(
+    infoIcon,
+    tooltip,
+    "Vytvorené s pomocou AI",
+    "22px",
+    "0px",
+  );
   footer.appendChild(infoIcon);
 };
 
