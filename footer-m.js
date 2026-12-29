@@ -83,9 +83,11 @@ const setMobileFooterStyles = () => {
     yearContainer.style.position = "absolute";
     yearContainer.style.left = "16px";
     yearContainer.style.right = "auto";
-    yearContainer.style.bottom = "16px";
+    yearContainer.style.top = "40px";
+    yearContainer.style.bottom = "auto";
     yearContainer.style.margin = "0";
     yearContainer.style.fontSize = "12px";
+    yearContainer.style.lineHeight = "24px";
     yearContainer.style.whiteSpace = "nowrap";
   }
   if (linksContainer) {
