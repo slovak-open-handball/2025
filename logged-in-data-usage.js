@@ -275,11 +275,6 @@ const RoleFilterModal = ({
         }),
       ),
       h(
-        "p",
-        { className: "mb-4 text-sm text-gray-600" },
-        "Neoznačené roly znamenajú zobrazenie všetkých používateľov.",
-      ),
-      h(
         "div",
         { className: "flex justify-end" },
         h(
