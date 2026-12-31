@@ -594,7 +594,7 @@ const DataUsageApp = () => {
                         ),
                       ),
                       h("th", { className: "px-4 py-3 font-medium" }, "Stav"),
-                      h("th", { className: "px-4 py-3 font-medium" }, "Prenesené dáta"),
+                      h("th", { className: "px-4 py-3 font-medium" }, "Spotreba dát"),
                       h("th", { className: "px-4 py-3 font-medium" }, "Aktualizované"),
                       h("th", { className: "px-4 py-3 font-medium text-center" }, "Detail"),
                     ),
