@@ -40,6 +40,51 @@ const formatBytes = (value) => {
   return `${formatted} ${units[unitIndex]}`;
 };
 
+const getUsageAxisScale = (maxBytes) => {
+  const units = [
+    { size: 1024 ** 3, label: "GB" },
+    { size: 1024 ** 2, label: "MB" },
+    { size: 1024, label: "kB" },
+    { size: 1, label: "B" },
+  ];
+  const safeMax =
+    Number.isFinite(maxBytes) && maxBytes > 0 ? maxBytes : 0;
+  let unit =
+    safeMax === 0
+      ? units[0]
+      : units.find((candidate) => safeMax >= candidate.size) ||
+        units[units.length - 1];
+  if (safeMax > 0 && unit.size > 1 && safeMax / unit.size < 5) {
+    unit = units[units.indexOf(unit) + 1] || unit;
+  }
+  const maxInUnit = safeMax / unit.size;
+  const factors = [5, 10];
+  while (factors[factors.length - 1] < maxInUnit) {
+    const next = factors[factors.length - 1] * 10;
+    factors.push(next / 2, next);
+  }
+  const minimumFactor = unit.label === "GB" && maxInUnit > 20 ? 10 : 5;
+  const stepFactor =
+    factors.find(
+      (factor) =>
+        factor >= minimumFactor && Math.ceil(maxInUnit / factor) <= 6,
+    ) || factors[factors.length - 1];
+  const roundedMaxInUnit =
+    safeMax === 0
+      ? 20
+      : Math.ceil(maxInUnit / stepFactor) * stepFactor;
+  return {
+    axisStep: stepFactor * unit.size,
+    maxBytes: roundedMaxInUnit * unit.size,
+    formatTick: (value) => {
+      if (value <= 0) return "0 B";
+      return `${(value / unit.size).toLocaleString("sk-SK", {
+        maximumFractionDigits: 0,
+      })} ${unit.label}`;
+    },
+  };
+};
+
 const formatDate = (value) => {
   if (!value) return "—";
   const date = new Date(value);
@@ -112,17 +157,12 @@ const UsageHistoryChart = ({ history, currentDay }) => {
   const chartWidth = width - margin.left - margin.right;
   const chartHeight = height - margin.top - margin.bottom;
   const gigabyte = 1024 ** 3;
-  const defaultMaxBytes = 20 * gigabyte;
   const dataMaxBytes = visibleDays.reduce(
     (maximum, item) => Math.max(maximum, Number(item.totalBytes) || 0),
     0,
   );
-  const axisStep =
-    dataMaxBytes > defaultMaxBytes ? 10 * gigabyte : 5 * gigabyte;
-  const maxBytes = Math.max(
-    defaultMaxBytes,
-    Math.ceil(dataMaxBytes / axisStep) * axisStep,
-  );
+  const { axisStep, maxBytes, formatTick } =
+    getUsageAxisScale(dataMaxBytes);
   const slotWidth = chartWidth / visibleDays.length;
   const barWidth = Math.min(48, slotWidth * 0.6);
   const ticks = [];
@@ -165,7 +205,7 @@ const UsageHistoryChart = ({ history, currentDay }) => {
               fontSize: 11,
               fill: "#6b7280",
             },
-            formatBytes(tick),
+            formatTick(tick),
           ),
         );
       }),
