@@ -681,8 +681,9 @@ const DataUsageApp = () => {
                   className:
                     "px-3 py-2 rounded-md bg-gray-200 text-gray-800 hover:bg-gray-300",
                   onClick: () => setHistoryUserId(null),
+                  "aria-label": "Zavrieť",
                 },
-                "Zavrieť",
+                "X",
               ),
             ),
             h(
