@@ -3,6 +3,7 @@ import {
   increment,
   serverTimestamp,
   setDoc,
+  updateDoc,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import {
   getDayKey,
@@ -606,6 +607,27 @@ if (!window.dataUsageTracker) {
     return data;
   };
 
+  const writeDailyUsage = async (context, day, snapshot, now) => {
+    const reference = doc(
+      context.db,
+      "usersprivate",
+      context.uid,
+      "dataUsage",
+      `day_${day}`,
+    );
+    const data = buildWriteData(day, snapshot, now);
+    try {
+      await updateDoc(reference, data);
+    } catch (error) {
+      const missingDocument =
+        error?.code === "not-found" ||
+        (typeof error?.message === "string" &&
+          error.message.includes("No document to update"));
+      if (!missingDocument) throw error;
+      await setDoc(reference, data, { merge: true });
+    }
+  };
+
   const schedulePersist = () => {
     const context = getContext();
     const state = context ? getState(context) : null;
@@ -679,17 +701,7 @@ if (!window.dataUsageTracker) {
         if (!currentContext || currentContext.uid !== context.uid) {
           return null;
         }
-        await setDoc(
-          doc(
-            context.db,
-            "usersprivate",
-            context.uid,
-            "dataUsage",
-            `day_${day}`,
-          ),
-          buildWriteData(day, snapshot, now),
-          { merge: true },
-        );
+        await writeDailyUsage(context, day, snapshot, now);
         subtractPending(state.pending[day], snapshot);
         persistenceFailed = false;
         persistenceFailures = 0;

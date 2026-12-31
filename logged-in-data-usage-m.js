@@ -9,7 +9,6 @@ import {
   getDayKey,
   getDocumentDay,
   getNextMidnightDelay,
-  getUsageTimestamp,
 } from "./data-usage-utils.js";
 import "./data-usage-tracker.js";
 
@@ -102,12 +101,6 @@ const getUsageAxisScale = (maxBytes, columnUnit = null) => {
   };
 };
 
-const formatDate = (value) => {
-  if (!value) return "—";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("sk-SK");
-};
-
 const getUserName = (user) => {
   const fullName = [user.firstName, user.lastName]
     .filter(Boolean)
@@ -116,26 +109,15 @@ const getUserName = (user) => {
   return fullName || user.email || `Používateľ ${user.id.slice(0, 8)}`;
 };
 
-const hasTableDataChanged = (previous, current) =>
-  previous.name !== current.name ||
-  previous.role !== current.role ||
-  previous.active !== current.active ||
-  previous.totalBytes !== current.totalBytes;
-
 const summarizeUserUsage = (documents, day = getDayKey()) => {
   const result = {
     totalBytes: 0,
     resourceCount: 0,
     unknownCount: 0,
     pageCount: 0,
-    lastUpdated: 0,
     history: getDailyUsage(documents),
   };
   documents.forEach((document) => {
-    result.lastUpdated = Math.max(
-      result.lastUpdated,
-      getUsageTimestamp(document),
-    );
     if (getDocumentDay(document) !== day) return;
     result.pageCount += Number(document.pageCount) || 1;
     result.totalBytes += Number(document.totalBytes) || 0;
@@ -457,16 +439,6 @@ const MobileUserCard = ({ user, onShowHistory }) => {
           formatBytes(user.totalBytes),
         ),
       ),
-      h(
-        "div",
-        { style: { gridColumn: "1 / -1" } },
-        h("div", { className: "text-gray-500" }, "Aktualizované"),
-        h(
-          "div",
-          { className: "mt-1 text-gray-700" },
-          formatDate(user.lastUpdated),
-        ),
-      ),
     ),
   );
 };
@@ -488,7 +460,6 @@ const DataUsageApp = () => {
     const users = new Map();
     const usageDocuments = new Map();
     const failedUsageUsers = new Set();
-    let previousRows = new Map();
     let persistenceFailed = false;
 
     const updateFirestoreWarning = () => {
@@ -523,10 +494,6 @@ const DataUsageApp = () => {
             readFailed: failedUsageUsers.has(user.id),
             ...summarizeUserUsage(documents),
           };
-          const previous = previousRows.get(user.id);
-          if (previous && !hasTableDataChanged(previous, row)) {
-            row.lastUpdated = previous.lastUpdated;
-          }
           return row;
         })
         .filter(Boolean)
@@ -534,7 +501,6 @@ const DataUsageApp = () => {
           if (a.active !== b.active) return a.active ? -1 : 1;
           return a.name.localeCompare(b.name, "sk");
         });
-      previousRows = new Map(rows.map((row) => [row.id, row]));
       setUsersUsage(rows);
       setUsersLoading(false);
       updateFirestoreWarning();
