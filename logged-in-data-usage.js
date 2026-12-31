@@ -1,6 +1,8 @@
 import {
   collection,
   onSnapshot,
+  query,
+  where,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import {
   getDailyUsage,
@@ -191,10 +193,9 @@ const UsageHistoryChart = ({ history, currentDay, columnUnit = null }) => {
       {
         viewBox: `0 0 ${width} ${height}`,
         width: "100%",
-        height: "auto",
         role: "img",
         "aria-label": "Stĺpcový diagram spotreby za dnešok a dva predchádzajúce dni",
-        style: { minWidth: `${width}px` },
+        style: { height: "auto", minWidth: `${width}px` },
       },
       ticks.map((tick) => {
         const y =
@@ -462,6 +463,12 @@ const DataUsageApp = () => {
       clearTimeout(midnightTimer);
       midnightTimer = setTimeout(() => {
         if (cancelled) return;
+        Array.from(usageListeners.keys()).forEach((userId) => {
+          removeUsageListener(userId);
+        });
+        usageDocuments.clear();
+        failedUsageUsers.clear();
+        syncUsageListeners();
         updateRows();
         scheduleMidnightUpdate();
       }, getNextMidnightDelay());
@@ -497,11 +504,19 @@ const DataUsageApp = () => {
       Array.from(failedUsageUsers).forEach((userId) => {
         if (!nextUserIds.has(userId)) failedUsageUsers.delete(userId);
       });
+      const currentDay = getDayKey();
+      const rangeStart = new Date(`${currentDay}T00:00:00`);
+      rangeStart.setDate(rangeStart.getDate() - 2);
+      const rangeStartKey = getDayKey(rangeStart);
       nextUserIds.forEach((userId) => {
         if (usageListeners.has(userId)) return;
         try {
           const unsubscribe = onSnapshot(
-            collection(window.db, "usersprivate", userId, "dataUsage"),
+            query(
+              collection(window.db, "usersprivate", userId, "dataUsage"),
+              where("day", ">=", rangeStartKey),
+              where("day", "<=", currentDay),
+            ),
             (snapshot) => {
               if (cancelled || !users.has(userId)) return;
               usageDocuments.set(
