@@ -229,16 +229,11 @@ const DataUsageApp = () => {
       "div",
       null,
       h("h1", { className: "text-2xl font-bold text-gray-900" }, "Spotreba dát"),
-      h(
-        "p",
-        { className: "mt-1 text-gray-600" },
-        "Odhad prevádzky webovej aplikácie pre administrátora",
-      ),
     ),
     h(
       "div",
       { className: "rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800" },
-      "Toto nie je meranie mobilných dát operátora. Zobrazuje odhad bajtov prenesených resource požiadavkami webovej aplikácie. Merania sa ukladajú do usersprivate/{uid}/dataUsage pre prihláseného používateľa.",
+      "Toto nie je meranie mobilných dát operátora. Zobrazuje odhad bajtov spotrebovaných požiadavkami webovej aplikácie.",
     ),
     firestoreWarning
       ? h(
