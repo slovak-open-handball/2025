@@ -104,13 +104,22 @@ const UsageHistoryChart = ({ history, currentDay }) => {
   const margin = { top: 24, right: 20, bottom: 52, left: 64 };
   const chartWidth = width - margin.left - margin.right;
   const chartHeight = height - margin.top - margin.bottom;
-  const maxBytes = previousDays.reduce(
+  const gigabyte = 1024 ** 3;
+  const axisStep = 5 * gigabyte;
+  const dataMaxBytes = previousDays.reduce(
     (maximum, item) => Math.max(maximum, Number(item.totalBytes) || 0),
-    1,
+    0,
+  );
+  const maxBytes = Math.max(
+    20 * gigabyte,
+    Math.ceil(dataMaxBytes / axisStep) * axisStep,
   );
   const slotWidth = chartWidth / previousDays.length;
   const barWidth = Math.min(48, slotWidth * 0.6);
-  const ticks = [0, 0.25, 0.5, 0.75, 1];
+  const ticks = [];
+  for (let value = 0; value <= maxBytes; value += axisStep) {
+    ticks.push(value);
+  }
   return h(
     "div",
     { className: "overflow-x-auto" },
@@ -125,7 +134,8 @@ const UsageHistoryChart = ({ history, currentDay }) => {
         style: { minWidth: `${width}px` },
       },
       ticks.map((tick) => {
-        const y = margin.top + chartHeight - tick * chartHeight;
+        const y =
+          margin.top + chartHeight - (tick / maxBytes) * chartHeight;
         return h(
           "g",
           { key: `tick-${tick}` },
@@ -146,7 +156,7 @@ const UsageHistoryChart = ({ history, currentDay }) => {
               fontSize: 11,
               fill: "#6b7280",
             },
-            formatBytes(maxBytes * tick),
+            formatBytes(tick),
           ),
         );
       }),
