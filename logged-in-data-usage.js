@@ -1,6 +1,6 @@
 import {
   collection,
-  getDocs,
+  onSnapshot,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import "./data-usage-tracker.js";
 
@@ -67,47 +67,6 @@ const summarizeUserUsage = (documents) => {
   return result;
 };
 
-const loadUsersUsage = async () => {
-  if (!window.db) throw new Error("Databáza nie je dostupná");
-  const usersSnapshot = await getDocs(collection(window.db, "users"));
-  const users = usersSnapshot.docs
-    .map((userDocument) => ({
-      id: userDocument.id,
-      ...userDocument.data(),
-    }))
-    .filter((user) => user.approved === true && user.role !== "anonymous");
-  const rows = await Promise.all(
-    users.map(async (user) => {
-      let documents = [];
-      let readFailed = false;
-      try {
-        const usageSnapshot = await getDocs(
-          collection(window.db, "usersprivate", user.id, "dataUsage"),
-        );
-        documents = usageSnapshot.docs.map((usageDocument) =>
-          usageDocument.data(),
-        );
-      } catch (e) {
-        readFailed = true;
-      }
-      const active =
-        Array.isArray(user.activeSessionIds) && user.activeSessionIds.length > 0;
-      if (!active && documents.length === 0) return null;
-      return {
-        id: user.id,
-        name: getUserName(user),
-        role: user.role || "unknown",
-        active,
-        readFailed,
-        ...summarizeUserUsage(documents),
-      };
-    }),
-  );
-  return rows
-    .filter(Boolean)
-    .sort((a, b) => a.name.localeCompare(b.name, "sk"));
-};
-
 const DataUsageApp = () => {
   const [usersUsage, setUsersUsage] = useState([]);
   const [usersLoading, setUsersLoading] = useState(true);
@@ -116,41 +75,150 @@ const DataUsageApp = () => {
 
   useEffect(() => {
     let cancelled = false;
-    const load = async () => {
+    let unsubscribeUsers = null;
+    const usageUnsubscribes = new Map();
+    const users = new Map();
+    const usageDocuments = new Map();
+    const failedUsageUsers = new Set();
+    let persistenceFailed = false;
+
+    const updateFirestoreWarning = () => {
+      if (cancelled) return;
+      if (persistenceFailed) {
+        setFirestoreWarning(
+          "Ukladanie meraní do Firestore zlyhalo. Skontrolujte Firestore pravidlá.",
+        );
+      } else if (failedUsageUsers.size > 0) {
+        setFirestoreWarning(
+          "Niektoré podkolekcie dataUsage nebolo možné načítať. Skontrolujte Firestore pravidlá.",
+        );
+      } else {
+        setFirestoreWarning("");
+      }
+    };
+
+    const updateRows = () => {
+      if (cancelled) return;
+      const rows = Array.from(users.values())
+        .map((user) => {
+          const documents = usageDocuments.get(user.id) || [];
+          const active =
+            Array.isArray(user.activeSessionIds) &&
+            user.activeSessionIds.length > 0;
+          if (!active && documents.length === 0) return null;
+          return {
+            id: user.id,
+            name: getUserName(user),
+            role: user.role || "unknown",
+            active,
+            readFailed: failedUsageUsers.has(user.id),
+            ...summarizeUserUsage(documents),
+          };
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.name.localeCompare(b.name, "sk"));
+      setUsersUsage(rows);
+      setUsersLoading(false);
+      updateFirestoreWarning();
+    };
+
+    const removeUsageListener = (userId) => {
+      const unsubscribe = usageUnsubscribes.get(userId);
+      if (typeof unsubscribe === "function") unsubscribe();
+      usageUnsubscribes.delete(userId);
+      usageDocuments.delete(userId);
+      failedUsageUsers.delete(userId);
+    };
+
+    const syncUsageListeners = (nextUsers) => {
+      const nextUserIds = new Set(nextUsers.map((user) => user.id));
+      Array.from(usageUnsubscribes.keys()).forEach((userId) => {
+        if (!nextUserIds.has(userId)) removeUsageListener(userId);
+      });
+      Array.from(failedUsageUsers).forEach((userId) => {
+        if (!nextUserIds.has(userId)) failedUsageUsers.delete(userId);
+      });
+      nextUsers.forEach((user) => {
+        if (usageUnsubscribes.has(user.id)) return;
+        try {
+          const unsubscribe = onSnapshot(
+            collection(window.db, "usersprivate", user.id, "dataUsage"),
+            (snapshot) => {
+              if (cancelled || !users.has(user.id)) return;
+              usageDocuments.set(
+                user.id,
+                snapshot.docs.map((usageDocument) => usageDocument.data()),
+              );
+              failedUsageUsers.delete(user.id);
+              updateRows();
+            },
+            () => {
+              if (cancelled || !users.has(user.id)) return;
+              usageDocuments.set(user.id, []);
+              failedUsageUsers.add(user.id);
+              updateRows();
+            },
+          );
+          usageUnsubscribes.set(user.id, unsubscribe);
+        } catch (e) {
+          usageDocuments.set(user.id, []);
+          failedUsageUsers.add(user.id);
+        }
+      });
+    };
+
+    const start = async () => {
       try {
         if (window.dataUsageTracker?.persist) {
           const persisted = await window.dataUsageTracker.persist();
           if (!cancelled) {
-            setFirestoreWarning(
-              persisted === false
-                ? "Ukladanie meraní do Firestore zlyhalo. Skontrolujte Firestore pravidlá."
-                : "",
-            );
+            persistenceFailed = persisted === false;
+            updateFirestoreWarning();
           }
         }
-        const rows = await loadUsersUsage();
-        if (!cancelled) {
-          setUsersUsage(rows);
-          setUsersError("");
-          if (rows.some((row) => row.readFailed)) {
-            setFirestoreWarning(
-              "Niektoré podkolekcie dataUsage nebolo možné načítať. Skontrolujte Firestore pravidlá.",
-            );
-          }
-        }
+        if (cancelled) return;
+        if (!window.db) throw new Error("Databáza nie je dostupná");
+        unsubscribeUsers = onSnapshot(
+          collection(window.db, "users"),
+          (snapshot) => {
+            if (cancelled) return;
+            const nextUsers = snapshot.docs
+              .map((userDocument) => ({
+                id: userDocument.id,
+                ...userDocument.data(),
+              }))
+              .filter(
+                (user) =>
+                  user.approved === true && user.role !== "anonymous",
+              );
+            users.clear();
+            nextUsers.forEach((user) => users.set(user.id, user));
+            syncUsageListeners(nextUsers);
+            setUsersError("");
+            updateRows();
+          },
+          () => {
+            if (!cancelled) {
+              setUsersError("Používateľské dáta sa nepodarilo načítať.");
+              setUsersLoading(false);
+            }
+          },
+        );
       } catch (e) {
         if (!cancelled) {
           setUsersError("Používateľské dáta sa nepodarilo načítať.");
+          setUsersLoading(false);
         }
-      } finally {
-        if (!cancelled) setUsersLoading(false);
       }
     };
-    load();
-    const timer = setTimeout(load, 1500);
+    start();
     return () => {
       cancelled = true;
-      clearTimeout(timer);
+      if (typeof unsubscribeUsers === "function") unsubscribeUsers();
+      usageUnsubscribes.forEach((unsubscribe) => {
+        if (typeof unsubscribe === "function") unsubscribe();
+      });
+      usageUnsubscribes.clear();
     };
   }, []);
 
