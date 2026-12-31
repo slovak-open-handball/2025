@@ -101,6 +101,16 @@ if (!window.dataUsageTracker) {
     return { bytes: 0, known: false };
   };
 
+  const isFirebaseServiceResource = (entry) => {
+    const name = typeof entry?.name === "string" ? entry.name : "";
+    return [
+      "firestore.googleapis.com",
+      "firebaseinstallations.googleapis.com",
+      "identitytoolkit.googleapis.com",
+      "securetoken.googleapis.com",
+    ].some((host) => name.includes(`//${host}/`));
+  };
+
   const addEntry = (page, entry, categoryOverride = null) => {
     const category = categoryOverride || getCategory(entry);
     if (!page.categories[category]) {
@@ -150,6 +160,7 @@ if (!window.dataUsageTracker) {
     }
     const resources = perf.getEntriesByType("resource") || [];
     resources.forEach((entry) => {
+      if (isFirebaseServiceResource(entry)) return;
       if (isFromCurrentDay(entry)) addEntry(page, entry);
     });
     Object.keys(pages).forEach((path) => {
@@ -306,7 +317,8 @@ if (!window.dataUsageTracker) {
 
   if (typeof window.PerformanceObserver === "function") {
     try {
-      const observer = new window.PerformanceObserver(() => {
+      const observer = new window.PerformanceObserver((list) => {
+        if (list.getEntries().every(isFirebaseServiceResource)) return;
         clearTimeout(collectTimer);
         collectTimer = setTimeout(collectAndPersist, 250);
       });

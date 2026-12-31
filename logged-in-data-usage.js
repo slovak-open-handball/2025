@@ -520,15 +520,30 @@ const DataUsageApp = () => {
       });
     };
 
-    const start = async () => {
+    const persistUsage = () => {
+      if (!window.dataUsageTracker?.persist) return;
       try {
-        if (window.dataUsageTracker?.persist) {
-          const persisted = await window.dataUsageTracker.persist();
-          if (!cancelled) {
+        Promise.resolve(window.dataUsageTracker.persist())
+          .then((persisted) => {
+            if (cancelled) return;
             persistenceFailed = persisted === false;
             updateFirestoreWarning();
-          }
-        }
+          })
+          .catch(() => {
+            if (cancelled) return;
+            persistenceFailed = true;
+            updateFirestoreWarning();
+          });
+      } catch (e) {
+        if (cancelled) return;
+        persistenceFailed = true;
+        updateFirestoreWarning();
+      }
+    };
+
+    const start = () => {
+      persistUsage();
+      try {
         if (cancelled) return;
         if (!window.db) throw new Error("Databáza nie je dostupná");
         unsubscribeUsers = onSnapshot(
