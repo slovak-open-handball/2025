@@ -615,7 +615,7 @@ const DataUsageApp = () => {
 
   return h(
     "div",
-    { className: "mx-auto w-full max-w-6xl space-y-4 px-3 sm:space-y-6 sm:px-0" },
+    { className: "mx-auto w-full max-w-6xl space-y-4 px-3 pt-10 sm:space-y-6 sm:px-0" },
     h(
       "div",
       null,
