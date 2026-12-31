@@ -10,7 +10,10 @@ const getVisibilityText = (page, visible = page.visible, lowercase = false) => {
   let text;
   if (page.id === "admin-register") {
     text = visible ? "Povolená" : "Zablokovaná";
-  } else if (page.id === "category-creation") {
+  } else if (
+    page.id === "category-creation" ||
+    page.id === "group-creation"
+  ) {
     text = visible ? "Zobrazená" : "Skrytá";
   } else {
     text = visible ? "Verejná" : "Skrytá";
@@ -47,6 +50,12 @@ function PagesSettings({
       id: "category-creation",
       label: "Vytvorenie kategórií",
       defaultVisible: false,
+      link: null,
+    },
+    {
+      id: "group-creation",
+      label: "Vytvorenie skupín",
+      defaultVisible: true,
       link: null,
     },
     {
@@ -121,7 +130,10 @@ function PagesSettings({
             pagesData.push({
               id: doc.id,
               label: pageDefinition?.label || data.label || doc.id,
-              visible: data.visible !== undefined ? data.visible : false,
+              visible:
+                data.visible !== undefined
+                  ? data.visible
+                  : pageDefinition?.defaultVisible || false,
             });
           });
           const existingIds = new Set(pagesData.map((p) => p.id));

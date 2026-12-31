@@ -47,7 +47,9 @@ const darken = (hex, factor) => {
   return `#${toHex(nr)}${toHex(ng)}${toHex(nb)}`;
 };
 const checkPageVisibility = async (db, pageId) => {
-  const defaultVisible = pageId === "category-creation";
+  const defaultVisible = ["category-creation", "group-creation"].includes(
+    pageId,
+  );
   try {
     const pagesSnapshot = await getDocs(collection(db, "pages"));
     let isVisible = defaultVisible;
@@ -110,7 +112,6 @@ const applyRoleBasedVisibility = async (userProfileData) => {
   });
   if (userProfileData.role === "admin") {
     const showIds = [
-      "add-groups-link",
       "tournament-settings-link",
       "all-registrations-link",
       "all-users-link",
@@ -139,6 +140,18 @@ const applyRoleBasedVisibility = async (userProfileData) => {
           el.classList.remove("hidden");
         } else {
           el.classList.add("hidden");
+        }
+      }
+      const isGroupVisible = await checkPageVisibility(
+        db,
+        "group-creation",
+      );
+      const groupEl = document.getElementById("add-groups-link");
+      if (groupEl) {
+        if (isGroupVisible) {
+          groupEl.classList.remove("hidden");
+        } else {
+          groupEl.classList.add("hidden");
         }
       }
     }

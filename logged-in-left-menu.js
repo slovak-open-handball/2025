@@ -37,7 +37,9 @@ const loadLeftMenu = async (userProfileData) => {
   }
 };
 const checkPageVisibility = async (db, pageId) => {
-  const defaultVisible = pageId === "category-creation";
+  const defaultVisible = ["category-creation", "group-creation"].includes(
+    pageId,
+  );
   try {
     const pageRef = doc(db, "pages", pageId);
     const pageDoc = await getDocs(collection(db, "pages"));
@@ -340,7 +342,6 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
     dataUsageLink?.classList.add("hidden");
     transportLink?.classList.add("hidden");
     if (userProfileData.role === "admin") {
-      addGroupsLink?.classList.remove("hidden");
       tournamentSettingsLink?.classList.remove("hidden");
       allRegistrationsLink?.classList.remove("hidden");
       allUsersLink?.classList.remove("hidden");
@@ -356,6 +357,7 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
       dataUsageLink?.classList.remove("hidden");
       transportLink?.classList.remove("hidden");
       await checkAndShowPageLink(addCategoriesLink, "category-creation");
+      await checkAndShowPageLink(addGroupsLink, "group-creation");
     } else if (userProfileData.role === "club") {
       teamRostersLink?.classList.remove("hidden");
       teamsLink?.classList.remove("hidden");
