@@ -1,7 +1,8 @@
 import {
   doc,
-  setDoc,
+  increment,
   serverTimestamp,
+  setDoc,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import {
   getDayKey,
@@ -9,57 +10,94 @@ import {
   getStartOfDay,
 } from "./data-usage-utils.js";
 
-const DATA_USAGE_STORAGE_KEY = "soh_data_usage_session_v1";
-const DATA_USAGE_TAB_KEY = "soh_data_usage_tab_id";
+const DATA_USAGE_STATE_PREFIX = "soh_data_usage_state_v2_";
+const DATA_USAGE_TAB_KEY = "soh_data_usage_tab_id_v2";
+const DATA_USAGE_THROTTLE_PREFIX = "soh_data_usage_throttle_v2_";
+const DATA_USAGE_PERSIST_INTERVAL_MS = 60 * 60 * 1000;
+const DATA_USAGE_MAX_DAILY_WRITES = 24;
+const DATA_USAGE_RETRY_INTERVAL_MS = 5 * 60 * 1000;
+const DATA_USAGE_MAX_RETRY_INTERVAL_MS = 60 * 60 * 1000;
+const DATA_USAGE_STATE_SAVE_DELAY_MS = 250;
+const DATA_USAGE_PENDING_DAYS = 35;
 
 if (!window.dataUsageTracker) {
-  let pages = {};
+  let stateCacheKey = null;
+  let stateCache = null;
+  let stateSaveTimer = null;
   let collectTimer = null;
+  let persistTimer = null;
+  let persistTimerDue = null;
+  let persistPromise = null;
   let persistenceFailed = false;
+  let persistenceFailures = 0;
+  let retryAt = 0;
   let pageInstanceId = null;
-  let pageInstanceDay = null;
   let midnightTimer = null;
-  let fallbackTabId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  let memoryThrottle = { day: "", lastAt: 0, count: 0 };
+  const fallbackTabId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  const readPages = () => {
-    try {
-      const stored = window.sessionStorage.getItem(DATA_USAGE_STORAGE_KEY);
-      if (!stored) return;
-      const parsed = JSON.parse(stored);
-      if (
-        parsed?.version === 1 &&
-        parsed.pages &&
-        typeof parsed.pages === "object" &&
-        !Array.isArray(parsed.pages)
-      ) {
-        pages = parsed.pages;
-      }
-    } catch (e) {}
+  const asNumber = (value) => {
+    const number = Number(value);
+    return Number.isFinite(number) && number > 0 ? number : 0;
   };
 
-  const savePages = () => {
-    try {
-      window.sessionStorage.setItem(
-        DATA_USAGE_STORAGE_KEY,
-        JSON.stringify({ version: 1, pages }),
-      );
-    } catch (e) {}
+  const createPending = () => ({
+    totalBytes: 0,
+    resourceCount: 0,
+    unknownCount: 0,
+    pageCount: 0,
+    categories: {},
+    lastUpdated: 0,
+  });
+
+  const createState = () => ({
+    version: 2,
+    page: null,
+    pending: {},
+    totals: {},
+  });
+
+  const normalizeCategories = (categories) => {
+    const result = {};
+    Object.entries(
+      categories && typeof categories === "object" ? categories : {},
+    ).forEach(([name, value]) => {
+      result[name] = {
+        bytes: asNumber(value?.bytes),
+        count: asNumber(value?.count),
+        unknownCount: asNumber(value?.unknownCount),
+      };
+    });
+    return result;
   };
 
-  const getPagePath = () =>
-    (window.location?.pathname || "/").replace(/\.html$/, "");
-
-  const getPageInstanceId = () => {
-    if (!pageInstanceId) {
-      const timeOrigin = window.performance?.timeOrigin || Date.now();
-      pageInstanceId = String(timeOrigin).replace(/[^a-zA-Z0-9_-]/g, "_");
-      pageInstanceDay = getDayKey(timeOrigin);
-    }
-    return pageInstanceId;
+  const normalizePending = (value) => {
+    const pending = createPending();
+    if (!value || typeof value !== "object") return pending;
+    pending.totalBytes = asNumber(value.totalBytes);
+    pending.resourceCount = asNumber(value.resourceCount);
+    pending.unknownCount = asNumber(value.unknownCount);
+    pending.pageCount = asNumber(value.pageCount);
+    pending.categories = normalizeCategories(value.categories);
+    pending.lastUpdated = asNumber(value.lastUpdated);
+    return pending;
   };
 
-  const getStoredPageDay = (page) =>
-    page.day || (page.collectedAt ? getDayKey(page.collectedAt) : "");
+  const normalizePage = (value) => {
+    if (!value || typeof value !== "object") return null;
+    return {
+      key: typeof value.key === "string" ? value.key : "",
+      path: typeof value.path === "string" ? value.path : "",
+      day: typeof value.day === "string" ? value.day : "",
+      instanceId:
+        typeof value.instanceId === "string" ? value.instanceId : "",
+      collectedAt: asNumber(value.collectedAt),
+      totalBytes: asNumber(value.totalBytes),
+      resourceCount: asNumber(value.resourceCount),
+      unknownCount: asNumber(value.unknownCount),
+      categories: normalizeCategories(value.categories),
+    };
+  };
 
   const getTabId = () => {
     try {
@@ -73,6 +111,109 @@ if (!window.dataUsageTracker) {
     } catch (e) {
       return fallbackTabId;
     }
+  };
+
+  const getContext = () => {
+    const db = window.db;
+    const user = window.auth?.currentUser;
+    const profile = window.globalUserProfileData;
+    if (
+      !db ||
+      !user?.uid ||
+      window.isLoggingOut === true ||
+      !profile ||
+      profile.approved !== true ||
+      profile.role === "anonymous" ||
+      (profile.id && profile.id !== user.uid)
+    ) {
+      return null;
+    }
+    const uid = user.uid;
+    const tabId = getTabId();
+    return {
+      db,
+      uid,
+      tabId,
+      stateKey: `${DATA_USAGE_STATE_PREFIX}${uid}_${tabId}`,
+      throttleKey: `${DATA_USAGE_THROTTLE_PREFIX}${uid}`,
+    };
+  };
+
+  const readState = (context) => {
+    try {
+      const parsed = JSON.parse(
+        window.localStorage.getItem(context.stateKey),
+      );
+      if (parsed?.version !== 2) return createState();
+      const state = createState();
+      state.page = normalizePage(parsed.page);
+      Object.entries(
+        parsed.pending && typeof parsed.pending === "object"
+          ? parsed.pending
+          : {},
+      ).forEach(([day, value]) => {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+          state.pending[day] = normalizePending(value);
+        }
+      });
+      Object.entries(
+        parsed.totals && typeof parsed.totals === "object"
+          ? parsed.totals
+          : {},
+      ).forEach(([day, value]) => {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+          state.totals[day] = normalizePending(value);
+        }
+      });
+      return state;
+    } catch (e) {
+      return createState();
+    }
+  };
+
+  const getState = (context) => {
+    if (stateCacheKey !== context.stateKey) {
+      stateCacheKey = context.stateKey;
+      stateCache = readState(context);
+    }
+    return stateCache;
+  };
+
+  const saveState = (context, state) => {
+    try {
+      window.localStorage.setItem(context.stateKey, JSON.stringify(state));
+    } catch (e) {}
+  };
+
+  const scheduleStateSave = (context) => {
+    const state = getState(context);
+    clearTimeout(stateSaveTimer);
+    stateSaveTimer = setTimeout(() => {
+      stateSaveTimer = null;
+      if (stateCacheKey === context.stateKey) {
+        saveState(context, state);
+      }
+    }, DATA_USAGE_STATE_SAVE_DELAY_MS);
+  };
+
+  const flushStateSave = () => {
+    clearTimeout(stateSaveTimer);
+    stateSaveTimer = null;
+    if (stateCacheKey) {
+      saveState({ stateKey: stateCacheKey }, stateCache);
+    }
+  };
+
+  const getPagePath = () =>
+    (window.location?.pathname || "/").replace(/\.html$/, "");
+
+  const getPageInstanceId = () => {
+    if (!pageInstanceId) {
+      const timeOrigin = window.performance?.timeOrigin || Date.now();
+      const random = Math.random().toString(36).slice(2);
+      pageInstanceId = `${String(timeOrigin).replace(/[^a-zA-Z0-9_-]/g, "_")}_${random}`;
+    }
+    return pageInstanceId;
   };
 
   const getCategory = (entry) => {
@@ -127,11 +268,12 @@ if (!window.dataUsageTracker) {
     }
   };
 
-  const collectPage = () => {
+  const createPageSnapshot = () => {
     const perf = window.performance;
-    if (!perf || typeof perf.getEntriesByType !== "function") return;
+    if (!perf || typeof perf.getEntriesByType !== "function") return null;
     const now = Date.now();
     const day = getDayKey(now);
+    if (!day) return null;
     const dayStart = getStartOfDay(now);
     const timeOrigin = Number(perf.timeOrigin);
     const isFromCurrentDay = (entry) => {
@@ -146,14 +288,17 @@ if (!window.dataUsageTracker) {
       return timeOrigin + startTime >= dayStart;
     };
     const page = {
+      key: "",
       path: getPagePath(),
       day,
+      instanceId: getPageInstanceId(),
       collectedAt: now,
       totalBytes: 0,
       resourceCount: 0,
       unknownCount: 0,
       categories: {},
     };
+    page.key = `${page.instanceId}_${day}_${encodeURIComponent(page.path)}`;
     const navigationEntries = perf.getEntriesByType("navigation") || [];
     if (navigationEntries[0] && isFromCurrentDay(navigationEntries[0])) {
       addEntry(page, navigationEntries[0], "document");
@@ -163,108 +308,161 @@ if (!window.dataUsageTracker) {
       if (isFirebaseServiceResource(entry)) return;
       if (isFromCurrentDay(entry)) addEntry(page, entry);
     });
-    Object.keys(pages).forEach((path) => {
-      if (getStoredPageDay(pages[path]) !== day) delete pages[path];
-    });
-    pages[page.path] = page;
-    savePages();
+    return page;
   };
 
-  const persistCurrentUserUsage = async () => {
-    const db = window.db;
-    const user = window.auth?.currentUser;
-    const profile = window.globalUserProfileData;
-    if (
-      !db ||
-      !user?.uid ||
-      window.isLoggingOut === true ||
-      !profile ||
-      profile.approved !== true ||
-      profile.role === "anonymous" ||
-      (profile.id && profile.id !== user.uid)
-    ) {
-      return null;
-    }
-    try {
-      const path = getPagePath();
-      const currentDay = getDayKey();
-      if (!pages[path] || getStoredPageDay(pages[path]) !== currentDay) {
-        collectPage();
+  const getDelta = (current, previous) => {
+    const delta = {
+      totalBytes: Math.max(
+        0,
+        asNumber(current.totalBytes) - asNumber(previous?.totalBytes),
+      ),
+      resourceCount: Math.max(
+        0,
+        asNumber(current.resourceCount) -
+          asNumber(previous?.resourceCount),
+      ),
+      unknownCount: Math.max(
+        0,
+        asNumber(current.unknownCount) - asNumber(previous?.unknownCount),
+      ),
+      categories: {},
+    };
+    const names = new Set([
+      ...Object.keys(current.categories || {}),
+      ...Object.keys(previous?.categories || {}),
+    ]);
+    names.forEach((name) => {
+      const currentCategory = current.categories?.[name] || {};
+      const previousCategory = previous?.categories?.[name] || {};
+      const categoryDelta = {
+        bytes: Math.max(
+          0,
+          asNumber(currentCategory.bytes) -
+            asNumber(previousCategory.bytes),
+        ),
+        count: Math.max(
+          0,
+          asNumber(currentCategory.count) -
+            asNumber(previousCategory.count),
+        ),
+        unknownCount: Math.max(
+          0,
+          asNumber(currentCategory.unknownCount) -
+            asNumber(previousCategory.unknownCount),
+        ),
+      };
+      if (
+        categoryDelta.bytes ||
+        categoryDelta.count ||
+        categoryDelta.unknownCount
+      ) {
+        delta.categories[name] = categoryDelta;
       }
-      const page = pages[path];
-      if (!page || getStoredPageDay(page) !== currentDay) return null;
-      const tabId = getTabId();
-      const instanceId = getPageInstanceId();
-      const documentDay = getStoredPageDay(page) || currentDay;
-      const daySuffix =
-        documentDay === pageInstanceDay ? "" : `_day_${documentDay}`;
-      const documentId = `session_${tabId}_time_${instanceId}${daySuffix}_page_${encodeURIComponent(page.path).replace(/%/g, "_")}`;
-      await setDoc(
-        doc(db, "usersprivate", user.uid, "dataUsage", documentId),
-        {
-          path: page.path,
-          day: documentDay,
-          sessionId: tabId,
-          pageInstanceId: instanceId,
-          totalBytes: page.totalBytes,
-          resourceCount: page.resourceCount,
-          unknownCount: page.unknownCount,
-          categories: page.categories,
-          clientUpdatedAt: page.collectedAt,
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true },
-      );
-      persistenceFailed = false;
-      return true;
-    } catch (e) {
-      persistenceFailed = true;
-      return false;
-    }
+    });
+    return delta;
   };
 
-  const collectAndPersist = () => {
-    collectPage();
-    persistCurrentUserUsage();
+  const addDelta = (pending, delta, pageCount, timestamp) => {
+    pending.totalBytes += delta.totalBytes;
+    pending.resourceCount += delta.resourceCount;
+    pending.unknownCount += delta.unknownCount;
+    pending.pageCount += pageCount;
+    pending.lastUpdated = Math.max(pending.lastUpdated, timestamp);
+    Object.entries(delta.categories).forEach(([name, value]) => {
+      if (!pending.categories[name]) {
+        pending.categories[name] = {
+          bytes: 0,
+          count: 0,
+          unknownCount: 0,
+        };
+      }
+      pending.categories[name].bytes += value.bytes;
+      pending.categories[name].count += value.count;
+      pending.categories[name].unknownCount += value.unknownCount;
+    });
+  };
+
+  const hasPendingUsage = (pending) =>
+    asNumber(pending?.totalBytes) > 0 ||
+    asNumber(pending?.resourceCount) > 0 ||
+    asNumber(pending?.unknownCount) > 0;
+
+  const subtractPending = (pending, snapshot) => {
+    ["totalBytes", "resourceCount", "unknownCount", "pageCount"].forEach(
+      (field) => {
+        pending[field] = Math.max(
+          0,
+          asNumber(pending[field]) - asNumber(snapshot[field]),
+        );
+      },
+    );
+    Object.keys(pending.categories).forEach((name) => {
+      const current = pending.categories[name];
+      const removed = snapshot.categories?.[name] || {};
+      current.bytes = Math.max(
+        0,
+        asNumber(current.bytes) - asNumber(removed.bytes),
+      );
+      current.count = Math.max(
+        0,
+        asNumber(current.count) - asNumber(removed.count),
+      );
+      current.unknownCount = Math.max(
+        0,
+        asNumber(current.unknownCount) - asNumber(removed.unknownCount),
+      );
+      if (!current.bytes && !current.count && !current.unknownCount) {
+        delete pending.categories[name];
+      }
+    });
+  };
+
+  const pruneState = (state) => {
+    const cutoff = getDayKey(
+      Date.now() - DATA_USAGE_PENDING_DAYS * 24 * 60 * 60 * 1000,
+    );
+    Object.keys(state.pending).forEach((day) => {
+      if (day < cutoff && !hasPendingUsage(state.pending[day])) {
+        delete state.pending[day];
+      }
+    });
+    Object.keys(state.totals).forEach((day) => {
+      if (day < cutoff) delete state.totals[day];
+    });
+  };
+
+  const collectPage = () => {
+    const context = getContext();
+    if (!context) return null;
+    const page = createPageSnapshot();
+    if (!page) return null;
+    const state = getState(context);
+    const previous =
+      state.page?.instanceId === page.instanceId &&
+      state.page?.day === page.day
+        ? state.page
+        : null;
+    const delta = getDelta(page, previous);
+    const isNewPath =
+      !previous || previous.path !== page.path || previous.day !== page.day;
+    const pending = state.pending[page.day] || createPending();
+    const totals = state.totals[page.day] || createPending();
+    addDelta(pending, delta, isNewPath ? 1 : 0, page.collectedAt);
+    addDelta(totals, delta, isNewPath ? 1 : 0, page.collectedAt);
+    state.pending[page.day] = pending;
+    state.totals[page.day] = totals;
+    state.page = page;
+    pruneState(state);
+    scheduleStateSave(context);
+    return state;
   };
 
   const getSessionUsage = () => {
-    readPages();
-    collectPage();
-    const currentDay = getDayKey();
-    const result = {
-      totalBytes: 0,
-      resourceCount: 0,
-      unknownCount: 0,
-      pageCount: 0,
-      categories: {},
-      lastUpdated: 0,
-    };
-    Object.values(pages).forEach((page) => {
-      if (getStoredPageDay(page) !== currentDay) return;
-      result.pageCount += 1;
-      result.totalBytes += Number(page.totalBytes) || 0;
-      result.resourceCount += Number(page.resourceCount) || 0;
-      result.unknownCount += Number(page.unknownCount) || 0;
-      result.lastUpdated = Math.max(
-        result.lastUpdated,
-        Number(page.collectedAt) || 0,
-      );
-      Object.entries(page.categories || {}).forEach(([category, value]) => {
-        if (!result.categories[category]) {
-          result.categories[category] = {
-            bytes: 0,
-            count: 0,
-            unknownCount: 0,
-          };
-        }
-        result.categories[category].bytes += Number(value.bytes) || 0;
-        result.categories[category].count += Number(value.count) || 0;
-        result.categories[category].unknownCount +=
-          Number(value.unknownCount) || 0;
-      });
-    });
-    return result;
+    const context = getContext();
+    if (!context) return createPending();
+    const state = collectPage() || getState(context);
+    return normalizePending(state.totals[getDayKey()] || createPending());
   };
 
   const getConnectionInfo = () => {
@@ -281,6 +479,247 @@ if (!window.dataUsageTracker) {
     };
   };
 
+  const readThrottle = (context) => {
+    try {
+      const parsed = JSON.parse(
+        window.localStorage.getItem(context.throttleKey),
+      );
+      if (parsed?.version === 2) {
+        return {
+          version: 2,
+          day:
+            typeof parsed.day === "string" ? parsed.day : getDayKey(),
+          lastAt: asNumber(parsed.lastAt),
+          count: asNumber(parsed.count),
+        };
+      }
+    } catch (e) {}
+    return { version: 2, day: getDayKey(), lastAt: 0, count: 0 };
+  };
+
+  const getThrottleForToday = (context) => {
+    const today = getDayKey();
+    const shared = readThrottle(context);
+    const memory =
+      memoryThrottle.day === today ? memoryThrottle : { lastAt: 0, count: 0 };
+    const sharedToday = shared.day === today ? shared : { lastAt: 0, count: 0 };
+    return {
+      version: 2,
+      day: today,
+      lastAt: Math.max(sharedToday.lastAt, memory.lastAt),
+      count: Math.max(sharedToday.count, memory.count),
+    };
+  };
+
+  const writeThrottle = (context, value) => {
+    memoryThrottle = value;
+    try {
+      window.localStorage.setItem(context.throttleKey, JSON.stringify(value));
+    } catch (e) {}
+  };
+
+  const claimPersist = (context, now) => {
+    const throttle = getThrottleForToday(context);
+    if (throttle.count >= DATA_USAGE_MAX_DAILY_WRITES) return false;
+    if (
+      throttle.lastAt > 0 &&
+      now - throttle.lastAt < DATA_USAGE_PERSIST_INTERVAL_MS
+    ) {
+      return false;
+    }
+    writeThrottle(context, {
+      version: 2,
+      day: getDayKey(now),
+      lastAt: now,
+      count: throttle.count + 1,
+    });
+    return true;
+  };
+
+  const getLockKey = (context) => `${context.throttleKey}_lock`;
+
+  const acquirePersistLock = (context) => {
+    try {
+      const now = Date.now();
+      const existing = JSON.parse(
+        window.localStorage.getItem(getLockKey(context)),
+      );
+      if (
+        existing &&
+        existing.owner !== context.tabId &&
+        asNumber(existing.expiresAt) > now
+      ) {
+        return false;
+      }
+      window.localStorage.setItem(
+        getLockKey(context),
+        JSON.stringify({
+          owner: context.tabId,
+          expiresAt: now + 10000,
+        }),
+      );
+      return true;
+    } catch (e) {
+      return true;
+    }
+  };
+
+  const releasePersistLock = (context) => {
+    try {
+      const existing = JSON.parse(
+        window.localStorage.getItem(getLockKey(context)),
+      );
+      if (existing?.owner === context.tabId) {
+        window.localStorage.removeItem(getLockKey(context));
+      }
+    } catch (e) {}
+  };
+
+  const selectPendingDay = (state) =>
+    Object.keys(state.pending)
+      .filter((day) => hasPendingUsage(state.pending[day]))
+      .sort()[0] || null;
+
+  const buildWriteData = (day, snapshot, now) => {
+    const data = {
+      day,
+      clientUpdatedAt: now,
+      updatedAt: serverTimestamp(),
+    };
+    const addIncrement = (target, field, value) => {
+      const number = asNumber(value);
+      if (number > 0) target[field] = increment(number);
+    };
+    addIncrement(data, "totalBytes", snapshot.totalBytes);
+    addIncrement(data, "resourceCount", snapshot.resourceCount);
+    addIncrement(data, "unknownCount", snapshot.unknownCount);
+    addIncrement(data, "pageCount", snapshot.pageCount);
+    const categories = {};
+    Object.entries(snapshot.categories || {}).forEach(([name, value]) => {
+      const category = {};
+      addIncrement(category, "bytes", value.bytes);
+      addIncrement(category, "count", value.count);
+      addIncrement(category, "unknownCount", value.unknownCount);
+      if (Object.keys(category).length > 0) categories[name] = category;
+    });
+    if (Object.keys(categories).length > 0) data.categories = categories;
+    return data;
+  };
+
+  const schedulePersist = () => {
+    const context = getContext();
+    const state = context ? getState(context) : null;
+    const throttle = context ? getThrottleForToday(context) : null;
+    if (
+      !context ||
+      !state ||
+      !selectPendingDay(state) ||
+      throttle.count >= DATA_USAGE_MAX_DAILY_WRITES
+    ) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+      persistTimerDue = null;
+      return;
+    }
+    const now = Date.now();
+    let earliest = now;
+    if (throttle.lastAt > 0) {
+      earliest = Math.max(
+        earliest,
+        throttle.lastAt + DATA_USAGE_PERSIST_INTERVAL_MS,
+      );
+    }
+    if (retryAt > now) earliest = Math.max(earliest, retryAt);
+    const delay = Math.max(0, earliest - now);
+    const due = now + delay;
+    if (
+      persistTimer &&
+      persistTimerDue !== null &&
+      persistTimerDue <= due
+    ) {
+      return;
+    }
+    clearTimeout(persistTimer);
+    persistTimerDue = due;
+    persistTimer = setTimeout(() => {
+      persistTimer = null;
+      persistTimerDue = null;
+      persistCurrentUserUsage();
+    }, delay);
+    if (
+      typeof persistTimer === "object" &&
+      typeof persistTimer.unref === "function"
+    ) {
+      persistTimer.unref();
+    }
+  };
+
+  const persistCurrentUserUsage = async () => {
+    const context = getContext();
+    if (!context) return null;
+    if (persistPromise) return persistPromise;
+    collectPage();
+    const state = getState(context);
+    const day = selectPendingDay(state);
+    if (!day || !acquirePersistLock(context)) {
+      schedulePersist();
+      return null;
+    }
+    const now = Date.now();
+    if (!claimPersist(context, now)) {
+      releasePersistLock(context);
+      schedulePersist();
+      return null;
+    }
+    const snapshot = normalizePending(state.pending[day]);
+    persistPromise = (async () => {
+      await Promise.resolve();
+      try {
+        const currentContext = getContext();
+        if (!currentContext || currentContext.uid !== context.uid) {
+          return null;
+        }
+        await setDoc(
+          doc(
+            context.db,
+            "usersprivate",
+            context.uid,
+            "dataUsage",
+            `day_${day}`,
+          ),
+          buildWriteData(day, snapshot, now),
+          { merge: true },
+        );
+        subtractPending(state.pending[day], snapshot);
+        persistenceFailed = false;
+        persistenceFailures = 0;
+        retryAt = 0;
+        saveState(context, state);
+        return true;
+      } catch (e) {
+        persistenceFailed = true;
+        persistenceFailures += 1;
+        retryAt =
+          Date.now() +
+          Math.min(
+            DATA_USAGE_RETRY_INTERVAL_MS * 2 ** (persistenceFailures - 1),
+            DATA_USAGE_MAX_RETRY_INTERVAL_MS,
+          );
+        return false;
+      } finally {
+        releasePersistLock(context);
+        persistPromise = null;
+        schedulePersist();
+      }
+    })();
+    return persistPromise;
+  };
+
+  const handleActivity = () => {
+    collectPage();
+    schedulePersist();
+  };
+
   window.dataUsageTracker = {
     refresh: getSessionUsage,
     getConnectionInfo,
@@ -295,7 +734,7 @@ if (!window.dataUsageTracker) {
     clearTimeout(midnightTimer);
     midnightTimer = setTimeout(() => {
       if (!window.dataUsageTracker) return;
-      collectAndPersist();
+      handleActivity();
       scheduleMidnightReset();
     }, getNextMidnightDelay());
     if (
@@ -306,13 +745,23 @@ if (!window.dataUsageTracker) {
     }
   };
 
-  readPages();
-  collectAndPersist();
+  handleActivity();
   scheduleMidnightReset();
-  window.addEventListener("load", collectAndPersist);
-  window.addEventListener("pageshow", collectAndPersist);
+  window.addEventListener("load", handleActivity);
+  window.addEventListener("pageshow", handleActivity);
   window.addEventListener("globalDataUpdated", (event) => {
-    if (event.detail) collectAndPersist();
+    if (event.detail) {
+      handleActivity();
+    } else {
+      flushStateSave();
+      clearTimeout(persistTimer);
+      persistTimer = null;
+      persistTimerDue = null;
+    }
+  });
+  window.addEventListener("pagehide", flushStateSave);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) flushStateSave();
   });
 
   if (typeof window.PerformanceObserver === "function") {
@@ -320,7 +769,10 @@ if (!window.dataUsageTracker) {
       const observer = new window.PerformanceObserver((list) => {
         if (list.getEntries().every(isFirebaseServiceResource)) return;
         clearTimeout(collectTimer);
-        collectTimer = setTimeout(collectAndPersist, 250);
+        collectTimer = setTimeout(() => {
+          collectTimer = null;
+          handleActivity();
+        }, 250);
       });
       observer.observe({ type: "resource", buffered: true });
     } catch (e) {}

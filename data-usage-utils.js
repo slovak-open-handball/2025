@@ -76,11 +76,13 @@ export const getDailyUsage = (documents = []) => {
       totalBytes: 0,
       resourceCount: 0,
       unknownCount: 0,
+      pageCount: 0,
       lastUpdated: 0,
     };
     current.totalBytes += Number(document.totalBytes) || 0;
     current.resourceCount += Number(document.resourceCount) || 0;
     current.unknownCount += Number(document.unknownCount) || 0;
+    current.pageCount += Number(document.pageCount) || 1;
     current.lastUpdated = Math.max(current.lastUpdated, timestamp);
     days.set(day, current);
   });

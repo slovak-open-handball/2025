@@ -137,7 +137,7 @@ const summarizeUserUsage = (documents, day = getDayKey()) => {
       getUsageTimestamp(document),
     );
     if (getDocumentDay(document) !== day) return;
-    result.pageCount += 1;
+    result.pageCount += Number(document.pageCount) || 1;
     result.totalBytes += Number(document.totalBytes) || 0;
     result.resourceCount += Number(document.resourceCount) || 0;
     result.unknownCount += Number(document.unknownCount) || 0;
