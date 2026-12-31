@@ -89,8 +89,15 @@ const formatDayLabel = (day) => {
 };
 
 const UsageHistoryChart = ({ history, currentDay }) => {
+  const currentDate = new Date(`${currentDay}T00:00:00`);
+  const rangeStart = new Date(currentDate);
+  rangeStart.setDate(rangeStart.getDate() - 3);
+  const rangeStartKey = getDayKey(rangeStart);
   const previousDays = history.filter(
-    (item) => item.day && item.day < currentDay,
+    (item) =>
+      item.day &&
+      item.day < currentDay &&
+      item.day >= rangeStartKey,
   );
   if (previousDays.length === 0) {
     return h(
@@ -704,7 +711,7 @@ const DataUsageApp = () => {
             h(
               "p",
               { className: "mb-4 text-sm text-gray-600" },
-              "Zobrazuje sa spotreba predchádzajúcich dní. Dnešná spotreba sa resetuje o polnoci.",
+              "Zobrazuje sa spotreba za posledné 3 predchádzajúce dni. Dnešná spotreba sa resetuje o polnoci.",
             ),
             h(UsageHistoryChart, {
               history: historyUser.history || [],
