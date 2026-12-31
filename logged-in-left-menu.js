@@ -92,6 +92,7 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
   const cateringLink = document.getElementById("catering-link");
   const teamsLink = document.getElementById("teams-link");
   const exportLink = document.getElementById("export-link");
+  const dataUsageLink = document.getElementById("data-usage-link");
   const transportLink = document.getElementById("transport-link");
   if (!leftMenu || !menuToggleButton || menuTexts.length === 0 || !menuSpacer)
     return;
@@ -241,6 +242,8 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
           currentPath.includes("notifications")) ||
         (href === "logged-in-catering" && currentPath.includes("catering")) ||
         (href === "logged-in-export" && currentPath.includes("export")) ||
+        (href === "logged-in-data-usage" &&
+          currentPath.includes("data-usage")) ||
         (href === "logged-in-transport" && currentPath.includes("transport")) ||
         (href === "logged-in-teams" && currentPath.endsWith("logged-in-teams"));
       if (isActive) {
@@ -334,6 +337,7 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
     cateringLink?.classList.add("hidden");
     teamsLink?.classList.add("hidden");
     exportLink?.classList.add("hidden");
+    dataUsageLink?.classList.add("hidden");
     transportLink?.classList.add("hidden");
     if (userProfileData.role === "admin") {
       addGroupsLink?.classList.remove("hidden");
@@ -349,6 +353,7 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
       matchesHallLink?.classList.add("hidden");
       cateringLink?.classList.remove("hidden");
       exportLink?.classList.remove("hidden");
+      dataUsageLink?.classList.remove("hidden");
       transportLink?.classList.remove("hidden");
       await checkAndShowPageLink(addCategoriesLink, "category-creation");
     } else if (userProfileData.role === "club") {
@@ -369,6 +374,7 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
       matchesLink?.classList.add("hidden");
       cateringLink?.classList.add("hidden");
       exportLink?.classList.add("hidden");
+      dataUsageLink?.classList.add("hidden");
       transportLink?.classList.add("hidden");
     }
   };

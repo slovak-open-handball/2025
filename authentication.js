@@ -1,3 +1,5 @@
+import "./data-usage-tracker.js";
+
 window.isGlobalAuthReady = false;
 window.globalUserProfileData = null;
 window.auth = null;
@@ -1187,6 +1189,7 @@ const roleAccess = {
     "logged-in-users",
     "logged-in-notifications",
     "logged-in-export",
+    "logged-in-data-usage",
   ],
   club: ["logged-in-my-data", "logged-in-rosters", "logged-in-teams"],
   hall: ["logged-in-my-data", "logged-in-matches-hall"],

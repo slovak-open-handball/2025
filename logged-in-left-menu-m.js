@@ -101,6 +101,7 @@ const applyRoleBasedVisibility = async (userProfileData) => {
     "catering-link",
     "teams-link",
     "export-link",
+    "data-usage-link",
     "transport-link",
   ];
   allIds.forEach((id) => {
@@ -120,6 +121,7 @@ const applyRoleBasedVisibility = async (userProfileData) => {
       "matches-link",
       "catering-link",
       "export-link",
+      "data-usage-link",
       "transport-link",
     ];
     showIds.forEach((id) => {
@@ -551,6 +553,8 @@ const getMatchKeysForSourceId = (sourceId, href) => {
       return ["matches-hall"];
     case "catering-link":
       return ["catering"];
+    case "data-usage-link":
+      return ["data-usage"];
     case "export-link":
       return ["export"];
     case "transport-link":
