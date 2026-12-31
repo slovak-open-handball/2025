@@ -156,7 +156,6 @@ const UsageHistoryChart = ({ history, currentDay }) => {
   const margin = { top: 24, right: 20, bottom: 52, left: 64 };
   const chartWidth = width - margin.left - margin.right;
   const chartHeight = height - margin.top - margin.bottom;
-  const gigabyte = 1024 ** 3;
   const dataMaxBytes = visibleDays.reduce(
     (maximum, item) => Math.max(maximum, Number(item.totalBytes) || 0),
     0,
@@ -217,7 +216,7 @@ const UsageHistoryChart = ({ history, currentDay }) => {
           margin.left + index * slotWidth + (slotWidth - barWidth) / 2;
         const y = margin.top + chartHeight - barHeight;
         const centerX = margin.left + index * slotWidth + slotWidth / 2;
-        const hasInsideLabel = value > 1.5 * gigabyte;
+        const hasInsideLabel = value < maxBytes / 2;
         return h(
           "g",
           { key: item.day },
