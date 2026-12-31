@@ -112,13 +112,15 @@ const UsageHistoryChart = ({ history, currentDay }) => {
   const chartWidth = width - margin.left - margin.right;
   const chartHeight = height - margin.top - margin.bottom;
   const gigabyte = 1024 ** 3;
-  const axisStep = 5 * gigabyte;
+  const defaultMaxBytes = 20 * gigabyte;
   const dataMaxBytes = visibleDays.reduce(
     (maximum, item) => Math.max(maximum, Number(item.totalBytes) || 0),
     0,
   );
+  const axisStep =
+    dataMaxBytes > defaultMaxBytes ? 10 * gigabyte : 5 * gigabyte;
   const maxBytes = Math.max(
-    20 * gigabyte,
+    defaultMaxBytes,
     Math.ceil(dataMaxBytes / axisStep) * axisStep,
   );
   const slotWidth = chartWidth / visibleDays.length;
