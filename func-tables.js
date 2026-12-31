@@ -2484,7 +2484,7 @@ let isTeamNameReplacerInitialized = false;
   async function importFirebaseModules() {
     try {
       const module =
-        await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+        await import("./firestore.js");
       window.firebaseModules = {
         collection: module.collection,
         query: module.query,

@@ -8,7 +8,7 @@ import {
   onSnapshot,
   updateDoc,
   deleteField,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 if (window.parent && window.parent !== window) {
   const style = document.createElement("style");
   style.textContent = `

@@ -176,7 +176,7 @@ import {
   arrayRemove,
   serverTimestamp,
   deleteField,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 import {
   initializeAppCheck,
   ReCaptchaEnterpriseProvider,

@@ -11,7 +11,7 @@ import {
   where,
   orderBy,
   deleteDoc,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 const { useState, useEffect, useRef } = React;
 const formatMatchDateTime = (timestamp) => {
   if (!timestamp) return null;

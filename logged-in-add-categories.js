@@ -9,7 +9,7 @@ import {
   deleteField,
   updateDoc,
   arrayUnion,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 function showLocalNotification(message, type = "success") {
   let notificationElement = document.getElementById("local-notification");

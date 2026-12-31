@@ -5,7 +5,7 @@ import {
   collection,
   getDocs,
   updateDoc,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 let shouldShowTeamBubbles = true;
 let unsubscribeUserSettings = null;
 let customTooltip = null;

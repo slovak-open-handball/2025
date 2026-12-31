@@ -3,7 +3,7 @@ import {
   onSnapshot,
   setDoc,
   updateDoc,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 const parseTshirtSize = (size) => {
   const trimmedSize = size.trim().toUpperCase();
   const childSizeMatch = trimmedSize.match(/^(\d+)\s*-\s*(\d+)$/);

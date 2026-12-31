@@ -11,7 +11,7 @@ import {
   serverTimestamp,
   addDoc,
   deleteField,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 import { countryDialCodes } from "./countryDialCodes.js";
 const removeSensitiveFieldsFromTeams = (teamsObj) => {
   if (!teamsObj) return teamsObj;

@@ -4,7 +4,7 @@ import {
   onSnapshot,
   collection,
   getDocs,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 const { useState, useEffect, useRef } = React;
 window.showGlobalNotification = (message, type = "success") => {
   let notificationElement = document.getElementById("global-notification");

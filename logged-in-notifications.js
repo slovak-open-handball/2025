@@ -16,7 +16,7 @@ import {
   arrayRemove,
   getDoc,
   getDocs,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 function ToggleSection({ label, checked, onChange, disabled }) {
   return React.createElement(CustomToggle, {
     checked,

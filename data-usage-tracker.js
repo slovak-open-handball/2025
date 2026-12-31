@@ -29,6 +29,7 @@ if (!window.dataUsageTracker) {
   let persistTimer = null;
   let persistTimerDue = null;
   let persistPromise = null;
+  let forcePersistRequested = false;
   let persistenceFailed = false;
   let persistenceFailures = 0;
   let retryAt = 0;
@@ -537,6 +538,16 @@ if (!window.dataUsageTracker) {
     return true;
   };
 
+  const recordPersistAttempt = (context, now, countAttempt = true) => {
+    const throttle = getThrottleForToday(context);
+    writeThrottle(context, {
+      version: 2,
+      day: getDayKey(now),
+      lastAt: now,
+      count: countAttempt ? throttle.count + 1 : throttle.count,
+    });
+  };
+
   const getLockKey = (context) => `${context.throttleKey}_lock`;
 
   const acquirePersistLock = (context) => {
@@ -676,22 +687,36 @@ if (!window.dataUsageTracker) {
     }
   };
 
-  const persistCurrentUserUsage = async () => {
+  const persistCurrentUserUsage = async (options = {}) => {
+    const force = options?.force === true;
     const context = getContext();
     if (!context) return null;
-    if (persistPromise) return persistPromise;
+    if (persistPromise) {
+      if (force) forcePersistRequested = true;
+      return persistPromise;
+    }
     collectPage();
     const state = getState(context);
     const day = selectPendingDay(state);
-    if (!day || !acquirePersistLock(context)) {
+    if (!day) {
       schedulePersist();
       return null;
     }
     const now = Date.now();
-    if (!claimPersist(context, now)) {
-      releasePersistLock(context);
-      schedulePersist();
-      return null;
+    let lockAcquired = false;
+    if (force) {
+      recordPersistAttempt(context, now, false);
+    } else {
+      if (!acquirePersistLock(context)) {
+        schedulePersist();
+        return null;
+      }
+      lockAcquired = true;
+      if (!claimPersist(context, now)) {
+        releasePersistLock(context);
+        schedulePersist();
+        return null;
+      }
     }
     const snapshot = normalizePending(state.pending[day]);
     persistPromise = (async () => {
@@ -719,9 +744,14 @@ if (!window.dataUsageTracker) {
           );
         return false;
       } finally {
-        releasePersistLock(context);
+        if (lockAcquired) releasePersistLock(context);
         persistPromise = null;
-        schedulePersist();
+        if (forcePersistRequested) {
+          forcePersistRequested = false;
+          persistCurrentUserUsage({ force: true });
+        } else {
+          schedulePersist();
+        }
       }
     })();
     return persistPromise;
@@ -729,15 +759,23 @@ if (!window.dataUsageTracker) {
 
   const handleActivity = () => {
     collectPage();
+    if (window.__dataUsageWritePending && getContext()) {
+      window.__dataUsageWritePending = false;
+      clearTimeout(persistTimer);
+      persistTimer = null;
+      persistTimerDue = null;
+      persistCurrentUserUsage({ force: true });
+      return;
+    }
     schedulePersist();
   };
 
   window.dataUsageTracker = {
     refresh: getSessionUsage,
     getConnectionInfo,
-    persist: async () => {
+    persist: async (options) => {
       collectPage();
-      return persistCurrentUserUsage();
+      return persistCurrentUserUsage(options);
     },
     getPersistenceStatus: () => ({ failed: persistenceFailed }),
   };
@@ -758,6 +796,13 @@ if (!window.dataUsageTracker) {
   };
 
   handleActivity();
+  if (window.__dataUsageWritePending && getContext()) {
+    window.__dataUsageWritePending = false;
+    clearTimeout(persistTimer);
+    persistTimer = null;
+    persistTimerDue = null;
+    persistCurrentUserUsage({ force: true });
+  }
   scheduleMidnightReset();
   window.addEventListener("load", handleActivity);
   window.addEventListener("pageshow", handleActivity);

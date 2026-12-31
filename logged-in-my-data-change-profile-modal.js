@@ -13,7 +13,7 @@ import {
   setDoc,
   collection,
   addDoc,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 import { countryDialCodes } from "./countryDialCodes.js";
 const { useState, useEffect, useRef } = React;
 const lightenColor = (hex, percent) => {

@@ -5,7 +5,7 @@ import {
   collection,
   Timestamp,
   deleteField,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 const MIN_TEAMS_FOR_SS_TRANSFER = 2;
 const cleanCategory = (cat) =>
   String(cat || "")

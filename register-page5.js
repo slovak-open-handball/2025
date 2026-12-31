@@ -9,7 +9,7 @@ import {
   setDoc,
   Timestamp,
   getDocs,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 function NotificationModal({ message, onClose, type = "info" }) {
   const [show, setShow] = React.useState(false);
   const timerRef = React.useRef(null);

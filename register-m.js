@@ -25,7 +25,7 @@ import {
   setDoc,
   serverTimestamp,
   Timestamp,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 const formatToDatetimeLocal = (date) => {
   if (!date || !(date instanceof Date) || isNaN(date.getTime())) return "";
   const day = date.getDate().toString().padStart(2, "0");

@@ -9,7 +9,7 @@ import {
   query,
   where,
   Timestamp,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 const createTableSettingsChangeNotification = async (
   actionType,
   changesArray,

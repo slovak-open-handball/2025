@@ -1,7 +1,7 @@
 import {
   collection,
   getDocs,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 const waitForDb = (timeoutMs = 15000, intervalMs = 200) => {
   return new Promise((resolve, reject) => {
     if (window.db) {

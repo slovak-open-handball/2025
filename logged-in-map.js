@@ -10,7 +10,7 @@ import {
   deleteDoc,
   GeoPoint,
   setDoc,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 const { useState, useEffect, useRef, useCallback, useMemo } = React;
 const leafletCSS = document.createElement("link");

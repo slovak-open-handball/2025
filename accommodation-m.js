@@ -2,7 +2,7 @@ import {
   collection,
   doc,
   onSnapshot,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 const { useState, useEffect } = React;
 const waitForDb = (timeoutMs = 10000) => {
   return new Promise((resolve, reject) => {

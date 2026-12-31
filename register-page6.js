@@ -1,7 +1,7 @@
 import {
   doc,
   onSnapshot,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 function ToggleSwitch({ isOn, handleToggle, disabled }) {
   const bgColorClass = isOn ? "bg-green-500" : "bg-red-500";
   const togglePositionClass = isOn ? "translate-x-full" : "translate-x-0";

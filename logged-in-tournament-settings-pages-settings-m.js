@@ -5,7 +5,7 @@ import {
   setDoc,
   onSnapshot,
   Timestamp,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 const getVisibilityText = (page, visible = page.visible, lowercase = false) => {
   let text;
   if (page.id === "admin-register") {

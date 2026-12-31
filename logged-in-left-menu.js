@@ -7,7 +7,7 @@ import {
   query,
   where,
   getDocs,
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "./firestore.js";
 const loadLeftMenu = async (userProfileData) => {
   if (userProfileData && userProfileData.id) {
     const menuPlaceholder = document.getElementById("menu-placeholder");

@@ -2,7 +2,7 @@
   async function loadFirebaseModules() {
     try {
       const module =
-        await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+        await import("./firestore.js");
       return {
         doc: module.doc,
         onSnapshot: module.onSnapshot,
