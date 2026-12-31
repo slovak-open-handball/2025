@@ -1,5 +1,6 @@
 import {
   collection,
+  collectionGroup,
   onSnapshot,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import {
@@ -23,30 +24,39 @@ const roleLabels = {
   referee: "Rozhodca",
 };
 
+const usageUnits = [
+  { size: 1, label: "B" },
+  { size: 1024, label: "kB" },
+  { size: 1024 ** 2, label: "MB" },
+  { size: 1024 ** 3, label: "GB" },
+];
+
+const getUsageUnit = (value) => {
+  const bytes = Number(value);
+  if (!Number.isFinite(bytes) || bytes <= 0) return usageUnits[0];
+  return usageUnits[
+    Math.max(
+      0,
+      Math.min(
+        Math.floor(Math.log(bytes) / Math.log(1024)),
+        usageUnits.length - 1,
+      ),
+    )
+  ];
+};
+
 const formatBytes = (value) => {
   const bytes = Number(value);
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  const units = ["B", "kB", "MB", "GB"];
-  const unitIndex = Math.max(
-    0,
-    Math.min(
-      Math.floor(Math.log(bytes) / Math.log(1024)),
-      units.length - 1,
-    ),
-  );
-  const formatted = (bytes / 1024 ** unitIndex).toLocaleString("sk-SK", {
-    maximumFractionDigits: unitIndex === 0 && bytes >= 1 ? 0 : 2,
+  const unit = getUsageUnit(bytes);
+  const formatted = (bytes / unit.size).toLocaleString("sk-SK", {
+    maximumFractionDigits: unit.label === "B" && bytes >= 1 ? 0 : 2,
   });
-  return `${formatted} ${units[unitIndex]}`;
+  return `${formatted} ${unit.label}`;
 };
 
-const getUsageAxisScale = (maxBytes) => {
-  const units = [
-    { size: 1024 ** 3, label: "GB" },
-    { size: 1024 ** 2, label: "MB" },
-    { size: 1024, label: "kB" },
-    { size: 1, label: "B" },
-  ];
+const getUsageAxisScale = (maxBytes, columnUnit = null) => {
+  const units = [...usageUnits].reverse();
   const safeMax =
     Number.isFinite(maxBytes) && maxBytes > 0 ? maxBytes : 0;
   let unit =
@@ -56,6 +66,12 @@ const getUsageAxisScale = (maxBytes) => {
         units[units.length - 1];
   if (safeMax > 0 && unit.size > 1 && safeMax / unit.size < 5) {
     unit = units[units.indexOf(unit) + 1] || unit;
+  }
+  if (columnUnit) {
+    const dataUnit = getUsageUnit(safeMax);
+    const largerUnit =
+      dataUnit.size >= columnUnit.size ? dataUnit : columnUnit;
+    if (largerUnit.size > unit.size) unit = largerUnit;
   }
   const maxInUnit = safeMax / unit.size;
   const factors = [5, 10];
@@ -133,7 +149,7 @@ const formatDayLabel = (day) => {
   return `${date}.${month}.${year}`;
 };
 
-const UsageHistoryChart = ({ history, currentDay }) => {
+const UsageHistoryChart = ({ history, currentDay, columnUnit = null }) => {
   const currentDate = new Date(`${currentDay}T00:00:00`);
   const rangeStart = new Date(currentDate);
   rangeStart.setDate(rangeStart.getDate() - 2);
@@ -161,7 +177,7 @@ const UsageHistoryChart = ({ history, currentDay }) => {
     0,
   );
   const { axisStep, maxBytes, formatTick } =
-    getUsageAxisScale(dataMaxBytes);
+    getUsageAxisScale(dataMaxBytes, columnUnit);
   const slotWidth = chartWidth / visibleDays.length;
   const barWidth = Math.min(48, slotWidth * 0.6);
   const ticks = [];
@@ -385,8 +401,9 @@ const DataUsageApp = () => {
   useEffect(() => {
     let cancelled = false;
     let unsubscribeUsers = null;
+    let unsubscribeUsage = null;
+    let usageListenerStarted = false;
     let midnightTimer = null;
-    const usageUnsubscribes = new Map();
     const users = new Map();
     const usageDocuments = new Map();
     const failedUsageUsers = new Set();
@@ -458,49 +475,45 @@ const DataUsageApp = () => {
       }
     };
 
-    const removeUsageListener = (userId) => {
-      const unsubscribe = usageUnsubscribes.get(userId);
-      if (typeof unsubscribe === "function") unsubscribe();
-      usageUnsubscribes.delete(userId);
-      usageDocuments.delete(userId);
-      failedUsageUsers.delete(userId);
+    const handleUsageError = () => {
+      if (cancelled) return;
+      usageDocuments.clear();
+      failedUsageUsers.clear();
+      users.forEach((_, userId) => failedUsageUsers.add(userId));
+      updateRows();
     };
 
-    const syncUsageListeners = (nextUsers) => {
-      const nextUserIds = new Set(nextUsers.map((user) => user.id));
-      Array.from(usageUnsubscribes.keys()).forEach((userId) => {
-        if (!nextUserIds.has(userId)) removeUsageListener(userId);
-      });
-      Array.from(failedUsageUsers).forEach((userId) => {
-        if (!nextUserIds.has(userId)) failedUsageUsers.delete(userId);
-      });
-      nextUsers.forEach((user) => {
-        if (usageUnsubscribes.has(user.id)) return;
-        try {
-          const unsubscribe = onSnapshot(
-            collection(window.db, "usersprivate", user.id, "dataUsage"),
-            (snapshot) => {
-              if (cancelled || !users.has(user.id)) return;
-              usageDocuments.set(
-                user.id,
-                snapshot.docs.map((usageDocument) => usageDocument.data()),
-              );
-              failedUsageUsers.delete(user.id);
-              updateRows();
-            },
-            () => {
-              if (cancelled || !users.has(user.id)) return;
-              usageDocuments.set(user.id, []);
-              failedUsageUsers.add(user.id);
-              updateRows();
-            },
-          );
-          usageUnsubscribes.set(user.id, unsubscribe);
-        } catch (e) {
-          usageDocuments.set(user.id, []);
-          failedUsageUsers.add(user.id);
-        }
-      });
+    const startUsageListener = () => {
+      if (usageListenerStarted || cancelled) return;
+      usageListenerStarted = true;
+      try {
+        unsubscribeUsage = onSnapshot(
+          collectionGroup(window.db, "dataUsage"),
+          (snapshot) => {
+            if (cancelled) return;
+            usageDocuments.clear();
+            snapshot.docs.forEach((usageDocument) => {
+              const pathParts = usageDocument.ref?.path?.split("/") || [];
+              if (
+                pathParts[0] !== "usersprivate" ||
+                pathParts[2] !== "dataUsage" ||
+                !pathParts[1]
+              ) {
+                return;
+              }
+              const userId = pathParts[1];
+              const documents = usageDocuments.get(userId) || [];
+              documents.push(usageDocument.data());
+              usageDocuments.set(userId, documents);
+            });
+            failedUsageUsers.clear();
+            updateRows();
+          },
+          handleUsageError,
+        );
+      } catch (e) {
+        handleUsageError();
+      }
     };
 
     const start = async () => {
@@ -529,7 +542,10 @@ const DataUsageApp = () => {
               );
             users.clear();
             nextUsers.forEach((user) => users.set(user.id, user));
-            syncUsageListeners(nextUsers);
+            Array.from(failedUsageUsers).forEach((userId) => {
+              if (!users.has(userId)) failedUsageUsers.delete(userId);
+            });
+            startUsageListener();
             setUsersError("");
             updateRows();
           },
@@ -553,10 +569,7 @@ const DataUsageApp = () => {
       cancelled = true;
       clearTimeout(midnightTimer);
       if (typeof unsubscribeUsers === "function") unsubscribeUsers();
-      usageUnsubscribes.forEach((unsubscribe) => {
-        if (typeof unsubscribe === "function") unsubscribe();
-      });
-      usageUnsubscribes.clear();
+      if (typeof unsubscribeUsage === "function") unsubscribeUsage();
     };
   }, []);
 
@@ -757,6 +770,7 @@ const DataUsageApp = () => {
             h(UsageHistoryChart, {
               history: historyUser.history || [],
               currentDay: getDayKey(),
+              columnUnit: getUsageUnit(historyUser.totalBytes),
             }),
           ),
         )
