@@ -120,6 +120,13 @@ const renderFooterLinks = (
 ) => {
   const linksContainer = document.getElementById("footer-links");
   if (!linksContainer) return;
+  if (window.hideFooterUrlLinks) {
+    linksContainer
+      .querySelectorAll("a, [data-footer-separator]")
+      .forEach((element) => element.remove());
+    linksContainer.style.display = "none";
+    return;
+  }
   setFooterLayout();
   linksContainer
     .querySelectorAll("a, [data-footer-separator]")
@@ -175,6 +182,10 @@ const waitForFooterDb = (timeout = 5000) =>
   });
 
 const loadFooterLinks = async () => {
+  if (window.hideFooterUrlLinks) {
+    renderFooterLinks("", "");
+    return;
+  }
   const dbReady = await waitForFooterDb();
   if (!dbReady || !window.db) {
     renderFooterLinks("", "");

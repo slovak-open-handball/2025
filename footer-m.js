@@ -176,6 +176,11 @@ const renderFooterLinks = (
 ) => {
   const linksContainer = document.getElementById("footer-links");
   if (!linksContainer) return;
+  if (window.hideFooterUrlLinks) {
+    linksContainer.replaceChildren();
+    linksContainer.style.display = "none";
+    return;
+  }
   setMobileFooterStyles();
   linksContainer.replaceChildren();
   const primaryLinks = additionalLinks
@@ -270,6 +275,10 @@ const waitForFooterDb = (timeout = 5000) =>
   });
 
 const loadFooterLinks = async () => {
+  if (window.hideFooterUrlLinks) {
+    renderFooterLinks("", "");
+    return;
+  }
   const dbReady = await waitForFooterDb();
   if (!dbReady || !window.db) {
     renderFooterLinks("", "");
