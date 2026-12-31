@@ -158,6 +158,7 @@ const UsageHistoryChart = ({ history, currentDay }) => {
           margin.left + index * slotWidth + (slotWidth - barWidth) / 2;
         const y = margin.top + chartHeight - barHeight;
         const centerX = margin.left + index * slotWidth + slotWidth / 2;
+        const hasInsideLabel = barHeight >= 18;
         return h(
           "g",
           { key: item.day },
@@ -193,10 +194,14 @@ const UsageHistoryChart = ({ history, currentDay }) => {
                 "text",
                 {
                   x: centerX,
-                  y: Math.max(14, y - 6),
+                  y: hasInsideLabel
+                    ? margin.top + chartHeight - 6
+                    : Math.max(14, y - 6),
                   textAnchor: "middle",
                   fontSize: 10,
-                  fill: "#374151",
+                  fill: hasInsideLabel ? "#ffffff" : "#374151",
+                  fontWeight: hasInsideLabel ? 600 : 400,
+                  pointerEvents: "none",
                 },
                 formatBytes(value),
               )
