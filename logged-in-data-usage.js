@@ -91,29 +91,29 @@ const formatDayLabel = (day) => {
 const UsageHistoryChart = ({ history, currentDay }) => {
   const currentDate = new Date(`${currentDay}T00:00:00`);
   const rangeStart = new Date(currentDate);
-  rangeStart.setDate(rangeStart.getDate() - 3);
+  rangeStart.setDate(rangeStart.getDate() - 2);
   const rangeStartKey = getDayKey(rangeStart);
-  const previousDays = history.filter(
+  const visibleDays = history.filter(
     (item) =>
       item.day &&
-      item.day < currentDay &&
+      item.day <= currentDay &&
       item.day >= rangeStartKey,
   );
-  if (previousDays.length === 0) {
+  if (visibleDays.length === 0) {
     return h(
       "p",
       { className: "p-4 text-gray-500" },
-      "Zatiaľ nie je uložená spotreba predchádzajúcich dní.",
+      "Zatiaľ nie je uložená spotreba za zobrazené dni.",
     );
   }
-  const width = Math.max(360, previousDays.length * 90);
+  const width = Math.max(360, visibleDays.length * 90);
   const height = 260;
   const margin = { top: 24, right: 20, bottom: 52, left: 64 };
   const chartWidth = width - margin.left - margin.right;
   const chartHeight = height - margin.top - margin.bottom;
   const gigabyte = 1024 ** 3;
   const axisStep = 5 * gigabyte;
-  const dataMaxBytes = previousDays.reduce(
+  const dataMaxBytes = visibleDays.reduce(
     (maximum, item) => Math.max(maximum, Number(item.totalBytes) || 0),
     0,
   );
@@ -121,7 +121,7 @@ const UsageHistoryChart = ({ history, currentDay }) => {
     20 * gigabyte,
     Math.ceil(dataMaxBytes / axisStep) * axisStep,
   );
-  const slotWidth = chartWidth / previousDays.length;
+  const slotWidth = chartWidth / visibleDays.length;
   const barWidth = Math.min(48, slotWidth * 0.6);
   const ticks = [];
   for (let value = 0; value <= maxBytes; value += axisStep) {
@@ -137,7 +137,7 @@ const UsageHistoryChart = ({ history, currentDay }) => {
         width: "100%",
         height: "auto",
         role: "img",
-        "aria-label": "Stĺpcový diagram spotreby predchádzajúcich dní",
+        "aria-label": "Stĺpcový diagram spotreby za dnešok a dva predchádzajúce dni",
         style: { minWidth: `${width}px` },
       },
       ticks.map((tick) => {
@@ -167,7 +167,7 @@ const UsageHistoryChart = ({ history, currentDay }) => {
           ),
         );
       }),
-      previousDays.map((item, index) => {
+      visibleDays.map((item, index) => {
         const value = Number(item.totalBytes) || 0;
         const barHeight =
           value > 0 ? Math.max(2, (value / maxBytes) * chartHeight) : 0;
@@ -711,7 +711,7 @@ const DataUsageApp = () => {
             h(
               "p",
               { className: "mb-4 text-sm text-gray-600" },
-              "Zobrazuje sa spotreba za posledné 3 predchádzajúce dni. Dnešná spotreba sa resetuje o polnoci.",
+              "Zobrazuje sa spotreba za dnešok a dva predchádzajúce dni. Dnešná spotreba sa resetuje o polnoci.",
             ),
             h(UsageHistoryChart, {
               history: historyUser.history || [],
