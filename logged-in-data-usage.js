@@ -44,6 +44,12 @@ const getUserName = (user) => {
   return fullName || user.email || `Používateľ ${user.id.slice(0, 8)}`;
 };
 
+const hasTableDataChanged = (previous, current) =>
+  previous.name !== current.name ||
+  previous.role !== current.role ||
+  previous.active !== current.active ||
+  previous.totalBytes !== current.totalBytes;
+
 const summarizeUserUsage = (documents) => {
   const result = {
     totalBytes: 0,
@@ -80,6 +86,7 @@ const DataUsageApp = () => {
     const users = new Map();
     const usageDocuments = new Map();
     const failedUsageUsers = new Set();
+    let previousRows = new Map();
     let persistenceFailed = false;
 
     const updateFirestoreWarning = () => {
@@ -106,7 +113,7 @@ const DataUsageApp = () => {
             Array.isArray(user.activeSessionIds) &&
             user.activeSessionIds.length > 0;
           if (!active && documents.length === 0) return null;
-          return {
+          const row = {
             id: user.id,
             name: getUserName(user),
             role: user.role || "unknown",
@@ -114,9 +121,15 @@ const DataUsageApp = () => {
             readFailed: failedUsageUsers.has(user.id),
             ...summarizeUserUsage(documents),
           };
+          const previous = previousRows.get(user.id);
+          if (previous && !hasTableDataChanged(previous, row)) {
+            row.lastUpdated = previous.lastUpdated;
+          }
+          return row;
         })
         .filter(Boolean)
         .sort((a, b) => a.name.localeCompare(b.name, "sk"));
+      previousRows = new Map(rows.map((row) => [row.id, row]));
       setUsersUsage(rows);
       setUsersLoading(false);
       updateFirestoreWarning();
