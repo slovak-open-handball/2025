@@ -1,0 +1,797 @@
+import {
+  collection,
+  onSnapshot,
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import {
+  getDailyUsage,
+  getDayKey,
+  getDocumentDay,
+  getNextMidnightDelay,
+  getUsageTimestamp,
+} from "./data-usage-utils.js";
+import "./data-usage-tracker.js";
+
+const h = (...args) => window.React.createElement(...args);
+const useState = (...args) => window.React.useState(...args);
+const useEffect = (...args) => window.React.useEffect(...args);
+
+const roleLabels = {
+  admin: "Administrátor",
+  club: "Klub",
+  hall: "Hala",
+  volunteer: "Dobrovoľník",
+  referee: "Rozhodca",
+};
+
+const formatBytes = (value) => {
+  const bytes = Number(value);
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  const units = ["B", "kB", "MB", "GB"];
+  const unitIndex = Math.max(
+    0,
+    Math.min(
+      Math.floor(Math.log(bytes) / Math.log(1024)),
+      units.length - 1,
+    ),
+  );
+  const formatted = (bytes / 1024 ** unitIndex).toLocaleString("sk-SK", {
+    maximumFractionDigits: unitIndex === 0 && bytes >= 1 ? 0 : 2,
+  });
+  return `${formatted} ${units[unitIndex]}`;
+};
+
+const formatDate = (value) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("sk-SK");
+};
+
+const getUserName = (user) => {
+  const fullName = [user.firstName, user.lastName]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+  return fullName || user.email || `Používateľ ${user.id.slice(0, 8)}`;
+};
+
+const hasTableDataChanged = (previous, current) =>
+  previous.name !== current.name ||
+  previous.role !== current.role ||
+  previous.active !== current.active ||
+  previous.totalBytes !== current.totalBytes;
+
+const summarizeUserUsage = (documents, day = getDayKey()) => {
+  const result = {
+    totalBytes: 0,
+    resourceCount: 0,
+    unknownCount: 0,
+    pageCount: 0,
+    lastUpdated: 0,
+    history: getDailyUsage(documents),
+  };
+  documents.forEach((document) => {
+    result.lastUpdated = Math.max(
+      result.lastUpdated,
+      getUsageTimestamp(document),
+    );
+    if (getDocumentDay(document) !== day) return;
+    result.pageCount += 1;
+    result.totalBytes += Number(document.totalBytes) || 0;
+    result.resourceCount += Number(document.resourceCount) || 0;
+    result.unknownCount += Number(document.unknownCount) || 0;
+  });
+  return result;
+};
+
+const formatDayLabel = (day) => {
+  const [year, month, date] = day.split("-");
+  return `${date}.${month}.${year}`;
+};
+
+const UsageHistoryChart = ({ history, currentDay }) => {
+  const currentDate = new Date(`${currentDay}T00:00:00`);
+  const rangeStart = new Date(currentDate);
+  rangeStart.setDate(rangeStart.getDate() - 2);
+  const rangeStartKey = getDayKey(rangeStart);
+  const visibleDays = history.filter(
+    (item) =>
+      item.day &&
+      item.day <= currentDay &&
+      item.day >= rangeStartKey,
+  );
+  if (visibleDays.length === 0) {
+    return h(
+      "p",
+      { className: "p-3 text-sm text-gray-500" },
+      "Zatiaľ nie je uložená spotreba za zobrazené dni.",
+    );
+  }
+  const width = Math.max(260, visibleDays.length * 72);
+  const height = 220;
+  const margin = { top: 20, right: 12, bottom: 48, left: 48 };
+  const chartWidth = width - margin.left - margin.right;
+  const chartHeight = height - margin.top - margin.bottom;
+  const gigabyte = 1024 ** 3;
+  const axisStep = 5 * gigabyte;
+  const dataMaxBytes = visibleDays.reduce(
+    (maximum, item) => Math.max(maximum, Number(item.totalBytes) || 0),
+    0,
+  );
+  const maxBytes = Math.max(
+    20 * gigabyte,
+    Math.ceil(dataMaxBytes / axisStep) * axisStep,
+  );
+  const slotWidth = chartWidth / visibleDays.length;
+  const barWidth = Math.min(36, slotWidth * 0.6);
+  const ticks = [];
+  for (let value = 0; value <= maxBytes; value += axisStep) {
+    ticks.push(value);
+  }
+  return h(
+    "div",
+    { className: "overflow-x-auto" },
+    h(
+      "svg",
+      {
+        viewBox: `0 0 ${width} ${height}`,
+        width: "100%",
+        height: "auto",
+        role: "img",
+        "aria-label": "Stĺpcový diagram spotreby za dnešok a dva predchádzajúce dni",
+        style: { minWidth: `${width}px` },
+      },
+      ticks.map((tick) => {
+        const y =
+          margin.top + chartHeight - (tick / maxBytes) * chartHeight;
+        return h(
+          "g",
+          { key: `tick-${tick}` },
+          h("line", {
+            x1: margin.left,
+            x2: width - margin.right,
+            y1: y,
+            y2: y,
+            stroke: "#e5e7eb",
+            strokeWidth: 1,
+          }),
+          h(
+            "text",
+            {
+              x: margin.left - 6,
+              y: y + 4,
+              textAnchor: "end",
+              fontSize: 9,
+              fill: "#6b7280",
+            },
+            formatBytes(tick),
+          ),
+        );
+      }),
+      visibleDays.map((item, index) => {
+        const value = Number(item.totalBytes) || 0;
+        const barHeight =
+          value > 0 ? Math.max(2, (value / maxBytes) * chartHeight) : 0;
+        const x =
+          margin.left + index * slotWidth + (slotWidth - barWidth) / 2;
+        const y = margin.top + chartHeight - barHeight;
+        const centerX = margin.left + index * slotWidth + slotWidth / 2;
+        const hasInsideLabel = value > 1.5 * gigabyte;
+        return h(
+          "g",
+          { key: item.day },
+          h(
+            "rect",
+            {
+              x,
+              y,
+              width: barWidth,
+              height: barHeight,
+              fill: "#3b82f6",
+              rx: 3,
+            },
+            h(
+              "title",
+              null,
+              `${formatDayLabel(item.day)}: ${formatBytes(value)}`,
+            ),
+          ),
+          h(
+            "text",
+            {
+              x: centerX,
+              y: margin.top + chartHeight + 20,
+              textAnchor: "middle",
+              fontSize: 9,
+              fill: "#4b5563",
+            },
+            formatDayLabel(item.day),
+          ),
+          value > 0
+            ? h(
+                "text",
+                {
+                  x: centerX,
+                  y: hasInsideLabel
+                    ? margin.top + chartHeight - 5
+                    : Math.max(12, y - 5),
+                  textAnchor: "middle",
+                  fontSize: 9,
+                  fill: hasInsideLabel ? "#ffffff" : "#374151",
+                  fontWeight: hasInsideLabel ? 600 : 400,
+                  pointerEvents: "none",
+                },
+                formatBytes(value),
+              )
+            : null,
+        );
+      }),
+    ),
+  );
+};
+
+const RoleFilterModal = ({
+  onClose,
+  onApplyFilter,
+  initialRoles = [],
+  roleOptions = [],
+}) => {
+  const [selectedRoles, setSelectedRoles] = useState(initialRoles);
+  const handleRoleChange = (role) => {
+    setSelectedRoles((previousRoles) =>
+      previousRoles.includes(role)
+        ? previousRoles.filter((item) => item !== role)
+        : [...previousRoles, role],
+    );
+  };
+  const handleApply = () => {
+    onApplyFilter(selectedRoles);
+    onClose();
+  };
+  const handleClear = () => {
+    onApplyFilter([]);
+    onClose();
+  };
+  return h(
+    "div",
+    {
+      className:
+        "fixed inset-0 z-50 flex items-center justify-center bg-gray-600 bg-opacity-50 p-3 sm:p-4",
+      onClick: (event) => {
+        if (event.target === event.currentTarget) onClose();
+      },
+    },
+    h(
+      "div",
+      {
+        className:
+          "bg-white rounded-lg shadow-xl w-full max-w-md p-4 max-h-[90vh] overflow-y-auto",
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": "Filtrovať podľa roly",
+      },
+      h(
+        "h2",
+        { className: "text-lg font-semibold text-gray-900 mb-3" },
+        "Filtrovať podľa roly",
+      ),
+      h(
+        "div",
+        { className: "mb-3" },
+        roleOptions.map((role, index) => {
+          const inputId = `data-usage-role-filter-${index}`;
+          return h(
+            "div",
+            { key: role, className: "flex items-center mb-2" },
+            h("input", {
+              type: "checkbox",
+              id: inputId,
+              checked: selectedRoles.includes(role),
+              onChange: () => handleRoleChange(role),
+              className: "h-4 w-4 text-indigo-600",
+            }),
+            h(
+              "label",
+              { htmlFor: inputId, className: "ml-2 text-gray-700" },
+              roleLabels[role] || role,
+            ),
+          );
+        }),
+      ),
+      h(
+        "div",
+        { className: "flex flex-wrap justify-end gap-2" },
+        h(
+          "button",
+          {
+            type: "button",
+            className: "bg-red-500 text-white px-3 py-2 rounded-md text-sm",
+            onClick: handleClear,
+          },
+          "Vymazať filter",
+        ),
+        h(
+          "button",
+          {
+            type: "button",
+            className: "bg-gray-300 text-gray-800 px-3 py-2 rounded-md text-sm",
+            onClick: onClose,
+          },
+          "Zrušiť",
+        ),
+        h(
+          "button",
+          {
+            type: "button",
+            className:
+              "bg-indigo-600 text-white px-3 py-2 rounded-md text-sm hover:bg-indigo-700",
+            onClick: handleApply,
+          },
+          "Potvrdiť",
+        ),
+      ),
+    ),
+  );
+};
+
+const MobileUserCard = ({ user, onShowHistory }) => {
+  const statusLabel = user.active ? "Aktívny" : "Neaktívny";
+  return h(
+    "article",
+    { className: "p-3" },
+    h(
+      "div",
+      { className: "flex items-start justify-between gap-2" },
+      h(
+        "div",
+        { className: "min-w-0" },
+        h(
+          "div",
+          { className: "font-medium text-gray-900 break-words" },
+          user.name,
+        ),
+        h(
+          "div",
+          { className: "mt-1 text-xs text-gray-600" },
+          roleLabels[user.role] || user.role,
+        ),
+      ),
+      h(
+        "button",
+        {
+          type: "button",
+          className:
+            "inline-flex items-center justify-center w-8 h-8 flex-shrink-0 rounded-full border border-blue-500 text-blue-600 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500",
+          title: "Zobraziť spotrebu podľa dní",
+          "aria-label": `Zobraziť spotrebu podľa dní pre ${user.name}`,
+          "aria-haspopup": "dialog",
+          onClick: onShowHistory,
+        },
+        "i",
+      ),
+    ),
+    h(
+      "div",
+      { className: "mt-3 grid grid-cols-2 gap-2 text-xs" },
+      h(
+        "div",
+        null,
+        h("div", { className: "text-gray-500" }, "Stav"),
+        h(
+          "div",
+          { className: "mt-1 flex items-center gap-2" },
+          h("span", {
+            title: statusLabel,
+            "aria-label": statusLabel,
+            className: "inline-block w-3 h-3 rounded-full flex-shrink-0",
+            style: {
+              backgroundColor: user.active ? "#22c55e" : "#ef4444",
+            },
+          }),
+          h("span", null, statusLabel),
+        ),
+      ),
+      h(
+        "div",
+        null,
+        h("div", { className: "text-gray-500" }, "Spotreba dát"),
+        h(
+          "div",
+          { className: "mt-1 font-semibold text-gray-900" },
+          formatBytes(user.totalBytes),
+        ),
+      ),
+      h(
+        "div",
+        { style: { gridColumn: "1 / -1" } },
+        h("div", { className: "text-gray-500" }, "Aktualizované"),
+        h(
+          "div",
+          { className: "mt-1 text-gray-700" },
+          formatDate(user.lastUpdated),
+        ),
+      ),
+    ),
+  );
+};
+
+const DataUsageApp = () => {
+  const [usersUsage, setUsersUsage] = useState([]);
+  const [usersLoading, setUsersLoading] = useState(true);
+  const [usersError, setUsersError] = useState("");
+  const [firestoreWarning, setFirestoreWarning] = useState("");
+  const [roleFilter, setRoleFilter] = useState([]);
+  const [historyUserId, setHistoryUserId] = useState(null);
+  const [showRoleFilter, setShowRoleFilter] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    let unsubscribeUsers = null;
+    let midnightTimer = null;
+    const usageUnsubscribes = new Map();
+    const users = new Map();
+    const usageDocuments = new Map();
+    const failedUsageUsers = new Set();
+    let previousRows = new Map();
+    let persistenceFailed = false;
+
+    const updateFirestoreWarning = () => {
+      if (cancelled) return;
+      if (persistenceFailed) {
+        setFirestoreWarning(
+          "Ukladanie meraní do Firestore zlyhalo. Skontrolujte Firestore pravidlá.",
+        );
+      } else if (failedUsageUsers.size > 0) {
+        setFirestoreWarning(
+          "Niektoré podkolekcie dataUsage nebolo možné načítať. Skontrolujte Firestore pravidlá.",
+        );
+      } else {
+        setFirestoreWarning("");
+      }
+    };
+
+    const updateRows = () => {
+      if (cancelled) return;
+      const rows = Array.from(users.values())
+        .map((user) => {
+          const documents = usageDocuments.get(user.id) || [];
+          const active =
+            Array.isArray(user.activeSessionIds) &&
+            user.activeSessionIds.length > 0;
+          if (!active && documents.length === 0) return null;
+          const row = {
+            id: user.id,
+            name: getUserName(user),
+            role: user.role || "unknown",
+            active,
+            readFailed: failedUsageUsers.has(user.id),
+            ...summarizeUserUsage(documents),
+          };
+          const previous = previousRows.get(user.id);
+          if (previous && !hasTableDataChanged(previous, row)) {
+            row.lastUpdated = previous.lastUpdated;
+          }
+          return row;
+        })
+        .filter(Boolean)
+        .sort((a, b) => {
+          if (a.active !== b.active) return a.active ? -1 : 1;
+          return a.name.localeCompare(b.name, "sk");
+        });
+      previousRows = new Map(rows.map((row) => [row.id, row]));
+      setUsersUsage(rows);
+      setUsersLoading(false);
+      updateFirestoreWarning();
+    };
+
+    const scheduleMidnightUpdate = () => {
+      if (cancelled) return;
+      clearTimeout(midnightTimer);
+      midnightTimer = setTimeout(() => {
+        if (cancelled) return;
+        updateRows();
+        scheduleMidnightUpdate();
+      }, getNextMidnightDelay());
+      if (
+        typeof midnightTimer === "object" &&
+        typeof midnightTimer.unref === "function"
+      ) {
+        midnightTimer.unref();
+      }
+    };
+
+    const removeUsageListener = (userId) => {
+      const unsubscribe = usageUnsubscribes.get(userId);
+      if (typeof unsubscribe === "function") unsubscribe();
+      usageUnsubscribes.delete(userId);
+      usageDocuments.delete(userId);
+      failedUsageUsers.delete(userId);
+    };
+
+    const syncUsageListeners = (nextUsers) => {
+      const nextUserIds = new Set(nextUsers.map((user) => user.id));
+      Array.from(usageUnsubscribes.keys()).forEach((userId) => {
+        if (!nextUserIds.has(userId)) removeUsageListener(userId);
+      });
+      Array.from(failedUsageUsers).forEach((userId) => {
+        if (!nextUserIds.has(userId)) failedUsageUsers.delete(userId);
+      });
+      nextUsers.forEach((user) => {
+        if (usageUnsubscribes.has(user.id)) return;
+        try {
+          const unsubscribe = onSnapshot(
+            collection(window.db, "usersprivate", user.id, "dataUsage"),
+            (snapshot) => {
+              if (cancelled || !users.has(user.id)) return;
+              usageDocuments.set(
+                user.id,
+                snapshot.docs.map((usageDocument) => usageDocument.data()),
+              );
+              failedUsageUsers.delete(user.id);
+              updateRows();
+            },
+            () => {
+              if (cancelled || !users.has(user.id)) return;
+              usageDocuments.set(user.id, []);
+              failedUsageUsers.add(user.id);
+              updateRows();
+            },
+          );
+          usageUnsubscribes.set(user.id, unsubscribe);
+        } catch (e) {
+          usageDocuments.set(user.id, []);
+          failedUsageUsers.add(user.id);
+        }
+      });
+    };
+
+    const start = async () => {
+      try {
+        if (window.dataUsageTracker?.persist) {
+          const persisted = await window.dataUsageTracker.persist();
+          if (!cancelled) {
+            persistenceFailed = persisted === false;
+            updateFirestoreWarning();
+          }
+        }
+        if (cancelled) return;
+        if (!window.db) throw new Error("Databáza nie je dostupná");
+        unsubscribeUsers = onSnapshot(
+          collection(window.db, "users"),
+          (snapshot) => {
+            if (cancelled) return;
+            const nextUsers = snapshot.docs
+              .map((userDocument) => ({
+                id: userDocument.id,
+                ...userDocument.data(),
+              }))
+              .filter(
+                (user) =>
+                  user.approved === true && user.role !== "anonymous",
+              );
+            users.clear();
+            nextUsers.forEach((user) => users.set(user.id, user));
+            syncUsageListeners(nextUsers);
+            setUsersError("");
+            updateRows();
+          },
+          () => {
+            if (!cancelled) {
+              setUsersError("Používateľské dáta sa nepodarilo načítať.");
+              setUsersLoading(false);
+            }
+          },
+        );
+      } catch (e) {
+        if (!cancelled) {
+          setUsersError("Používateľské dáta sa nepodarilo načítať.");
+          setUsersLoading(false);
+        }
+      }
+    };
+    start();
+    scheduleMidnightUpdate();
+    return () => {
+      cancelled = true;
+      clearTimeout(midnightTimer);
+      if (typeof unsubscribeUsers === "function") unsubscribeUsers();
+      usageUnsubscribes.forEach((unsubscribe) => {
+        if (typeof unsubscribe === "function") unsubscribe();
+      });
+      usageUnsubscribes.clear();
+    };
+  }, []);
+
+  const filteredUsersUsage =
+    roleFilter.length === 0
+      ? usersUsage
+      : usersUsage.filter((user) => roleFilter.includes(user.role));
+  const roleOptions = Array.from(
+    new Set([...Object.keys(roleLabels), ...usersUsage.map((user) => user.role)]),
+  );
+  const historyUser =
+    usersUsage.find((user) => user.id === historyUserId) || null;
+
+  return h(
+    "div",
+    { className: "mx-auto w-full max-w-6xl space-y-4 px-3 sm:space-y-6 sm:px-0" },
+    h(
+      "div",
+      null,
+      h(
+        "h1",
+        { className: "text-xl font-bold text-gray-900 sm:text-2xl" },
+        "Spotreba dát",
+      ),
+    ),
+    h(
+      "div",
+      {
+        className:
+          "rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800 sm:p-4 sm:text-sm",
+      },
+      "Toto nie je meranie mobilných dát operátora. Zobrazuje odhad bajtov spotrebovaných požiadavkami webovej aplikácie.",
+    ),
+    firestoreWarning
+      ? h(
+          "div",
+          {
+            className:
+              "rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 sm:p-4 sm:text-sm",
+          },
+          firestoreWarning,
+        )
+      : null,
+    h(
+      "div",
+      { className: "overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm" },
+      h(
+        "div",
+        { className: "border-b border-gray-200 p-3 sm:p-4" },
+        h(
+          "div",
+          { className: "flex items-center justify-between gap-2" },
+          h(
+            "h2",
+            { className: "text-base font-semibold text-gray-900 sm:text-lg" },
+            "Spotreba podľa používateľov",
+          ),
+          h(
+            "button",
+            {
+              type: "button",
+              className:
+                "inline-flex items-center gap-1 flex-shrink-0 rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700",
+              onClick: () => setShowRoleFilter(true),
+              "aria-haspopup": "dialog",
+              title: "Kliknutím otvoríte filter rolí",
+            },
+            h(
+              "span",
+              { className: "inline-flex items-center gap-1" },
+              "Rola",
+              roleFilter.length > 0
+                ? h(
+                    "span",
+                    { className: "text-xs text-blue-600" },
+                    `(${roleFilter.length})`,
+                  )
+                : null,
+            ),
+          ),
+        ),
+      ),
+      usersLoading
+        ? h("p", { className: "p-3 text-sm text-gray-500" }, "Načítavam používateľov...")
+        : usersError
+          ? h("p", { className: "p-3 text-sm text-red-700" }, usersError)
+          : filteredUsersUsage.length === 0
+            ? h(
+                "p",
+                { className: "p-3 text-sm text-gray-500" },
+                usersUsage.length === 0
+                  ? "Žiadni aktívni používatelia ani uložené merania."
+                  : "Pre vybrané roly neboli nájdení žiadni používatelia.",
+              )
+            : h(
+                "div",
+                { className: "divide-y divide-gray-100" },
+                filteredUsersUsage.map((user) =>
+                  h(MobileUserCard, {
+                    key: user.id,
+                    user,
+                    onShowHistory: () => setHistoryUserId(user.id),
+                  }),
+                ),
+              ),
+    ),
+    showRoleFilter
+      ? h(RoleFilterModal, {
+          onClose: () => setShowRoleFilter(false),
+          onApplyFilter: setRoleFilter,
+          initialRoles: roleFilter,
+          roleOptions,
+        })
+      : null,
+    historyUser
+      ? h(
+          "div",
+          {
+            className:
+              "fixed inset-0 z-50 flex items-center justify-center bg-gray-600 bg-opacity-50 p-3 sm:p-4",
+            onClick: (event) => {
+              if (event.target === event.currentTarget) setHistoryUserId(null);
+            },
+          },
+          h(
+            "div",
+            {
+              className:
+                "bg-white rounded-lg shadow-xl w-full max-w-2xl p-4 max-h-[90vh] overflow-y-auto",
+              role: "dialog",
+              "aria-modal": "true",
+              "aria-label": `Spotreba podľa dní – ${historyUser.name}`,
+            },
+            h(
+              "div",
+              { className: "flex items-start justify-between gap-2 mb-3" },
+              h(
+                "h2",
+                { className: "text-lg font-semibold text-gray-900 break-words" },
+                `Spotreba podľa dní – ${historyUser.name}`,
+              ),
+              h(
+                "button",
+                {
+                  type: "button",
+                  className:
+                    "px-3 py-2 rounded-md bg-gray-200 text-gray-800 hover:bg-gray-300 flex-shrink-0",
+                  onClick: () => setHistoryUserId(null),
+                  "aria-label": "Zavrieť",
+                },
+                "X",
+              ),
+            ),
+            h(
+              "p",
+              { className: "mb-3 text-xs text-gray-600" },
+              "Zobrazuje sa spotreba za dnešok a dva predchádzajúce dni. Dnešná spotreba sa resetuje o polnoci.",
+            ),
+            h(UsageHistoryChart, {
+              history: historyUser.history || [],
+              currentDay: getDayKey(),
+            }),
+          ),
+        )
+      : null,
+  );
+};
+
+const dataUsageRoot = document.getElementById("data-usage-root");
+let dataUsageRootInstance = null;
+
+const initializeDataUsageApp = () => {
+  if (
+    !dataUsageRoot ||
+    !window.isGlobalAuthReady ||
+    !window.globalUserProfileData
+  )
+    return;
+  if (
+    window.globalUserProfileData.role !== "admin" ||
+    window.globalUserProfileData.approved !== true
+  ) {
+    dataUsageRoot.innerHTML =
+      '<div class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">Nemáte oprávnenie na zobrazenie tejto stránky.</div>';
+    window.removeEventListener("globalDataUpdated", initializeDataUsageApp);
+    return;
+  }
+  if (dataUsageRootInstance || !window.React || !window.ReactDOM) return;
+  dataUsageRootInstance = window.ReactDOM.createRoot(dataUsageRoot);
+  dataUsageRootInstance.render(h(DataUsageApp));
+  window.removeEventListener("globalDataUpdated", initializeDataUsageApp);
+};
+
+window.addEventListener("globalDataUpdated", initializeDataUsageApp);
+if (window.isGlobalAuthReady && window.globalUserProfileData) {
+  initializeDataUsageApp();
+}

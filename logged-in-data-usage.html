@@ -134,7 +134,10 @@
           mode === "mobile"
             ? "logged-in-left-menu-m.js"
             : "logged-in-left-menu.js";
-        const dataUsageSrc = "logged-in-data-usage.js";
+        const dataUsageSrc =
+          mode === "mobile"
+            ? "logged-in-data-usage-m.js"
+            : "logged-in-data-usage.js";
         try {
           await loadScript(headerSrc);
           await loadScript(menuSrc);
