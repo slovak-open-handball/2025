@@ -78,6 +78,7 @@ const DataUsageApp = () => {
   const [usersLoading, setUsersLoading] = useState(true);
   const [usersError, setUsersError] = useState("");
   const [firestoreWarning, setFirestoreWarning] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
 
   useEffect(() => {
     let cancelled = false;
@@ -128,7 +129,10 @@ const DataUsageApp = () => {
           return row;
         })
         .filter(Boolean)
-        .sort((a, b) => a.name.localeCompare(b.name, "sk"));
+        .sort((a, b) => {
+          if (a.active !== b.active) return a.active ? -1 : 1;
+          return a.name.localeCompare(b.name, "sk");
+        });
       previousRows = new Map(rows.map((row) => [row.id, row]));
       setUsersUsage(rows);
       setUsersLoading(false);
@@ -235,6 +239,14 @@ const DataUsageApp = () => {
     };
   }, []);
 
+  const filteredUsersUsage =
+    roleFilter === "all"
+      ? usersUsage
+      : usersUsage.filter((user) => user.role === roleFilter);
+  const roleOptions = Array.from(
+    new Set([...Object.keys(roleLabels), ...usersUsage.map((user) => user.role)]),
+  );
+
   return h(
     "div",
     { className: "mx-auto max-w-6xl space-y-6" },
@@ -260,15 +272,47 @@ const DataUsageApp = () => {
       { className: "overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm" },
       h(
         "div",
-        { className: "border-b border-gray-200 p-4" },
+        {
+          className:
+            "border-b border-gray-200 p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
+        },
         h("h2", { className: "text-lg font-semibold text-gray-900" }, "Spotreba podľa používateľov"),
+        h(
+          "label",
+          { className: "flex items-center gap-2 text-sm text-gray-700" },
+          "Rola",
+          h(
+            "select",
+            {
+              className:
+                "rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500",
+              value: roleFilter,
+              onChange: (event) => setRoleFilter(event.target.value),
+              "aria-label": "Filtruj tabuľku podľa role",
+            },
+            h("option", { value: "all" }, "Všetky roly"),
+            roleOptions.map((role) =>
+              h(
+                "option",
+                { key: role, value: role },
+                roleLabels[role] || role,
+              ),
+            ),
+          ),
+        ),
       ),
       usersLoading
         ? h("p", { className: "p-4 text-gray-500" }, "Načítavam používateľov...")
         : usersError
           ? h("p", { className: "p-4 text-red-700" }, usersError)
-          : usersUsage.length === 0
-            ? h("p", { className: "p-4 text-gray-500" }, "Žiadni aktívni používatelia ani uložené merania.")
+          : filteredUsersUsage.length === 0
+            ? h(
+                "p",
+                { className: "p-4 text-gray-500" },
+                usersUsage.length === 0
+                  ? "Žiadni aktívni používatelia ani uložené merania."
+                  : "Pre vybranú rolu neboli nájdení žiadni používatelia.",
+              )
             : h(
                 "div",
                 { className: "overflow-x-auto" },
@@ -291,7 +335,7 @@ const DataUsageApp = () => {
                   h(
                     "tbody",
                     null,
-                    usersUsage.map((user) =>
+                    filteredUsersUsage.map((user) =>
                       h(
                         "tr",
                         { key: user.id, className: "border-t border-gray-100" },
