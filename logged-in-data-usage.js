@@ -8,17 +8,6 @@ const h = (...args) => window.React.createElement(...args);
 const useState = (...args) => window.React.useState(...args);
 const useEffect = (...args) => window.React.useEffect(...args);
 
-const categoryLabels = {
-  document: "Dokumenty",
-  script: "Skripty",
-  styles: "Štýly",
-  image: "Obrázky",
-  fonts: "Písma",
-  api: "API požiadavky",
-  beacon: "Beacon",
-  other: "Ostatné",
-};
-
 const roleLabels = {
   admin: "Administrátor",
   club: "Klub",
@@ -40,9 +29,6 @@ const formatBytes = (value) => {
   });
   return `${formatted} ${units[unitIndex]}`;
 };
-
-const formatCount = (value) =>
-  (Number(value) || 0).toLocaleString("sk-SK");
 
 const formatDate = (value) => {
   if (!value) return "—";
@@ -122,40 +108,11 @@ const loadUsersUsage = async () => {
     .sort((a, b) => a.name.localeCompare(b.name, "sk"));
 };
 
-const MetricCard = ({ label, value }) =>
-  h(
-    "div",
-    { className: "bg-white rounded-xl border border-gray-200 p-4 shadow-sm" },
-    h("p", { className: "text-sm text-gray-500" }, label),
-    h("p", { className: "mt-2 text-2xl font-semibold text-gray-900" }, value),
-  );
-
 const DataUsageApp = () => {
-  const [usage, setUsage] = useState(null);
-  const [connection, setConnection] = useState(null);
-  const [error, setError] = useState("");
   const [usersUsage, setUsersUsage] = useState([]);
   const [usersLoading, setUsersLoading] = useState(true);
   const [usersError, setUsersError] = useState("");
   const [firestoreWarning, setFirestoreWarning] = useState("");
-
-  useEffect(() => {
-    const update = () => {
-      try {
-        if (!window.dataUsageTracker) {
-          throw new Error("Tracker nie je dostupný");
-        }
-        setUsage(window.dataUsageTracker.refresh());
-        setConnection(window.dataUsageTracker.getConnectionInfo());
-        setError("");
-      } catch (e) {
-        setError("Odhad spotreby sa nepodarilo načítať.");
-      }
-    };
-    update();
-    const timer = setTimeout(update, 1500);
-    return () => clearTimeout(timer);
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -197,32 +154,6 @@ const DataUsageApp = () => {
     };
   }, []);
 
-  if (error) {
-    return h(
-      "div",
-      { className: "rounded-lg border border-red-200 bg-red-50 p-4 text-red-700" },
-      error,
-    );
-  }
-
-  if (!usage) {
-    return h(
-      "div",
-      { className: "flex justify-center py-16" },
-      h("div", {
-        className:
-          "animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500",
-      }),
-    );
-  }
-
-  const categories = Object.entries(usage.categories || {}).sort(
-    (a, b) => (b[1].bytes || 0) - (a[1].bytes || 0),
-  );
-  const connectionText = connection
-    ? `${connection.effectiveType || "neznámy"}${connection.downlink !== null ? ` · odhad ${connection.downlink} Mb/s` : ""}${connection.saveData ? " · úspora dát zapnutá" : ""}`
-    : null;
-
   return h(
     "div",
     { className: "mx-auto max-w-6xl space-y-6" },
@@ -241,33 +172,6 @@ const DataUsageApp = () => {
       { className: "rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800" },
       "Toto nie je meranie mobilných dát operátora. Zobrazuje odhad bajtov prenesených resource požiadavkami webovej aplikácie. Merania sa ukladajú do usersprivate/{uid}/dataUsage pre prihláseného používateľa.",
     ),
-    h(
-      "div",
-      { className: "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-2" },
-      h(MetricCard, {
-        label: "Odhad prenesených dát v tejto karte",
-        value: formatBytes(usage.totalBytes),
-      }),
-      h(MetricCard, {
-        label: "Merané položky",
-        value: formatCount(usage.resourceCount),
-      }),
-      h(MetricCard, {
-        label: "Neznáme veľkosti",
-        value: formatCount(usage.unknownCount),
-      }),
-      h(MetricCard, {
-        label: "Stránky v relácii",
-        value: formatCount(usage.pageCount),
-      }),
-    ),
-    connectionText
-      ? h(
-          "div",
-          { className: "rounded-lg border border-gray-200 bg-white p-4 text-sm text-gray-700" },
-          `Pripojenie: ${connectionText}`,
-        )
-      : null,
     firestoreWarning
       ? h(
           "div",
@@ -305,8 +209,6 @@ const DataUsageApp = () => {
                       h("th", { className: "px-4 py-3 font-medium" }, "Rola"),
                       h("th", { className: "px-4 py-3 font-medium" }, "Stav"),
                       h("th", { className: "px-4 py-3 font-medium" }, "Prenesené dáta"),
-                      h("th", { className: "px-4 py-3 font-medium" }, "Položky"),
-                      h("th", { className: "px-4 py-3 font-medium" }, "Neznáme"),
                       h("th", { className: "px-4 py-3 font-medium" }, "Aktualizované"),
                     ),
                   ),
@@ -321,8 +223,6 @@ const DataUsageApp = () => {
                         h("td", { className: "px-4 py-3" }, roleLabels[user.role] || user.role),
                         h("td", { className: "px-4 py-3" }, user.active ? "Aktívny" : "Neaktívny"),
                         h("td", { className: "px-4 py-3" }, formatBytes(user.totalBytes)),
-                        h("td", { className: "px-4 py-3" }, formatCount(user.resourceCount)),
-                        h("td", { className: "px-4 py-3" }, formatCount(user.unknownCount)),
                         h("td", { className: "px-4 py-3" }, formatDate(user.lastUpdated)),
                       ),
                     ),
@@ -331,52 +231,9 @@ const DataUsageApp = () => {
               ),
     ),
     h(
-      "div",
-      { className: "overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm" },
-      h("div", { className: "border-b border-gray-200 p-4" },
-        h("h2", { className: "text-lg font-semibold text-gray-900" }, "Rozdelenie podľa typu v tejto karte"),
-      ),
-      categories.length
-        ? h(
-            "div",
-            { className: "overflow-x-auto" },
-            h(
-              "table",
-              { className: "w-full text-left text-sm" },
-              h(
-                "thead",
-                { className: "bg-gray-50 text-gray-600" },
-                h(
-                  "tr",
-                  null,
-                  h("th", { className: "px-4 py-3 font-medium" }, "Typ"),
-                  h("th", { className: "px-4 py-3 font-medium" }, "Odhad bajtov"),
-                  h("th", { className: "px-4 py-3 font-medium" }, "Počet"),
-                  h("th", { className: "px-4 py-3 font-medium" }, "Neznáme"),
-                ),
-              ),
-              h(
-                "tbody",
-                null,
-                categories.map(([category, values]) =>
-                  h(
-                    "tr",
-                    { key: category, className: "border-t border-gray-100" },
-                    h("td", { className: "px-4 py-3" }, categoryLabels[category] || category),
-                    h("td", { className: "px-4 py-3" }, formatBytes(values.bytes)),
-                    h("td", { className: "px-4 py-3" }, formatCount(values.count)),
-                    h("td", { className: "px-4 py-3" }, formatCount(values.unknownCount)),
-                  ),
-                ),
-              ),
-            ),
-          )
-        : h("p", { className: "p-4 text-gray-500" }, "Zatiaľ nie sú k dispozícii žiadne merania."),
-    ),
-    h(
       "p",
       { className: "text-xs text-gray-500" },
-      "Lokálny prehľad používa sessionStorage. Agregované merania sa ukladajú do usersprivate/{uid}/dataUsage. Pre zobrazenie všetkých používateľov musia Firestore pravidlá umožniť adminovi čítanie tejto podkolekcie.",
+      "Merania sa ukladajú do usersprivate/{uid}/dataUsage. Pre zobrazenie všetkých používateľov musia Firestore pravidlá umožniť adminovi čítanie tejto podkolekcie.",
     ),
   );
 };
