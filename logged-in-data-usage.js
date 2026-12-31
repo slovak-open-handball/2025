@@ -1,6 +1,5 @@
 import {
   collection,
-  collectionGroup,
   onSnapshot,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import {
@@ -401,8 +400,7 @@ const DataUsageApp = () => {
   useEffect(() => {
     let cancelled = false;
     let unsubscribeUsers = null;
-    let unsubscribeUsage = null;
-    let usageListenerStarted = false;
+    const usageListeners = new Map();
     let midnightTimer = null;
     const users = new Map();
     const usageDocuments = new Map();
@@ -475,45 +473,51 @@ const DataUsageApp = () => {
       }
     };
 
-    const handleUsageError = () => {
-      if (cancelled) return;
-      usageDocuments.clear();
-      failedUsageUsers.clear();
-      users.forEach((_, userId) => failedUsageUsers.add(userId));
+    const removeUsageListener = (userId) => {
+      const unsubscribe = usageListeners.get(userId);
+      if (typeof unsubscribe === "function") unsubscribe();
+      usageListeners.delete(userId);
+      usageDocuments.delete(userId);
+      failedUsageUsers.delete(userId);
+    };
+
+    const handleUsageError = (userId) => {
+      if (cancelled || !users.has(userId)) return;
+      usageDocuments.set(userId, []);
+      failedUsageUsers.add(userId);
       updateRows();
     };
 
-    const startUsageListener = () => {
-      if (usageListenerStarted || cancelled) return;
-      usageListenerStarted = true;
-      try {
-        unsubscribeUsage = onSnapshot(
-          collectionGroup(window.db, "dataUsage"),
-          (snapshot) => {
-            if (cancelled) return;
-            usageDocuments.clear();
-            snapshot.docs.forEach((usageDocument) => {
-              const pathParts = usageDocument.ref?.path?.split("/") || [];
-              if (
-                pathParts[0] !== "usersprivate" ||
-                pathParts[2] !== "dataUsage" ||
-                !pathParts[1]
-              ) {
-                return;
-              }
-              const userId = pathParts[1];
-              const documents = usageDocuments.get(userId) || [];
-              documents.push(usageDocument.data());
-              usageDocuments.set(userId, documents);
-            });
-            failedUsageUsers.clear();
-            updateRows();
-          },
-          handleUsageError,
-        );
-      } catch (e) {
-        handleUsageError();
-      }
+    const syncUsageListeners = () => {
+      if (cancelled) return;
+      const nextUserIds = new Set(users.keys());
+      Array.from(usageListeners.keys()).forEach((userId) => {
+        if (!nextUserIds.has(userId)) removeUsageListener(userId);
+      });
+      Array.from(failedUsageUsers).forEach((userId) => {
+        if (!nextUserIds.has(userId)) failedUsageUsers.delete(userId);
+      });
+      nextUserIds.forEach((userId) => {
+        if (usageListeners.has(userId)) return;
+        try {
+          const unsubscribe = onSnapshot(
+            collection(window.db, "usersprivate", userId, "dataUsage"),
+            (snapshot) => {
+              if (cancelled || !users.has(userId)) return;
+              usageDocuments.set(
+                userId,
+                snapshot.docs.map((usageDocument) => usageDocument.data()),
+              );
+              failedUsageUsers.delete(userId);
+              updateRows();
+            },
+            () => handleUsageError(userId),
+          );
+          usageListeners.set(userId, unsubscribe);
+        } catch (e) {
+          handleUsageError(userId);
+        }
+      });
     };
 
     const start = async () => {
@@ -542,10 +546,7 @@ const DataUsageApp = () => {
               );
             users.clear();
             nextUsers.forEach((user) => users.set(user.id, user));
-            Array.from(failedUsageUsers).forEach((userId) => {
-              if (!users.has(userId)) failedUsageUsers.delete(userId);
-            });
-            startUsageListener();
+            syncUsageListeners();
             setUsersError("");
             updateRows();
           },
@@ -569,7 +570,10 @@ const DataUsageApp = () => {
       cancelled = true;
       clearTimeout(midnightTimer);
       if (typeof unsubscribeUsers === "function") unsubscribeUsers();
-      if (typeof unsubscribeUsage === "function") unsubscribeUsage();
+      usageListeners.forEach((unsubscribe) => {
+        if (typeof unsubscribe === "function") unsubscribe();
+      });
+      usageListeners.clear();
     };
   }, []);
 
