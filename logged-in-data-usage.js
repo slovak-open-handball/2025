@@ -216,7 +216,7 @@ const UsageHistoryChart = ({ history, currentDay }) => {
           margin.left + index * slotWidth + (slotWidth - barWidth) / 2;
         const y = margin.top + chartHeight - barHeight;
         const centerX = margin.left + index * slotWidth + slotWidth / 2;
-        const hasInsideLabel = value < maxBytes / 2;
+        const hasInsideLabel = value > maxBytes / 2;
         return h(
           "g",
           { key: item.day },
