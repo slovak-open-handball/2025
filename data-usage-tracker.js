@@ -1,8 +1,18 @@
+import {
+  doc,
+  setDoc,
+  serverTimestamp,
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
 const DATA_USAGE_STORAGE_KEY = "soh_data_usage_session_v1";
+const DATA_USAGE_TAB_KEY = "soh_data_usage_tab_id";
 
 if (!window.dataUsageTracker) {
   let pages = {};
   let collectTimer = null;
+  let persistenceFailed = false;
+  let pageInstanceId = null;
+  let fallbackTabId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
   const readPages = () => {
     try {
@@ -31,6 +41,29 @@ if (!window.dataUsageTracker) {
 
   const getPagePath = () =>
     (window.location?.pathname || "/").replace(/\.html$/, "");
+
+  const getPageInstanceId = () => {
+    if (!pageInstanceId) {
+      pageInstanceId = String(
+        window.performance?.timeOrigin || Date.now(),
+      ).replace(/[^a-zA-Z0-9_-]/g, "_");
+    }
+    return pageInstanceId;
+  };
+
+  const getTabId = () => {
+    try {
+      const existing = window.sessionStorage.getItem(DATA_USAGE_TAB_KEY);
+      if (existing) return existing;
+      const id =
+        window.crypto?.randomUUID?.() ||
+        `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      window.sessionStorage.setItem(DATA_USAGE_TAB_KEY, id);
+      return id;
+    } catch (e) {
+      return fallbackTabId;
+    }
+  };
 
   const getCategory = (entry) => {
     const type = entry.initiatorType || "";
@@ -95,6 +128,55 @@ if (!window.dataUsageTracker) {
     savePages();
   };
 
+  const persistCurrentUserUsage = async () => {
+    const db = window.db;
+    const user = window.auth?.currentUser;
+    const profile = window.globalUserProfileData;
+    if (
+      !db ||
+      !user?.uid ||
+      window.isLoggingOut === true ||
+      !profile ||
+      profile.approved !== true ||
+      profile.role === "anonymous" ||
+      (profile.id && profile.id !== user.uid)
+    ) {
+      return null;
+    }
+    try {
+      if (!pages[getPagePath()]) collectPage();
+      const page = pages[getPagePath()];
+      if (!page) return null;
+      const tabId = getTabId();
+      const documentId = `session_${tabId}_time_${getPageInstanceId()}_page_${encodeURIComponent(page.path).replace(/%/g, "_")}`;
+      await setDoc(
+        doc(db, "usersprivate", user.uid, "dataUsage", documentId),
+        {
+          path: page.path,
+          sessionId: tabId,
+          pageInstanceId: getPageInstanceId(),
+          totalBytes: page.totalBytes,
+          resourceCount: page.resourceCount,
+          unknownCount: page.unknownCount,
+          categories: page.categories,
+          clientUpdatedAt: page.collectedAt,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+      persistenceFailed = false;
+      return true;
+    } catch (e) {
+      persistenceFailed = true;
+      return false;
+    }
+  };
+
+  const collectAndPersist = () => {
+    collectPage();
+    persistCurrentUserUsage();
+  };
+
   const getSessionUsage = () => {
     readPages();
     collectPage();
@@ -149,18 +231,26 @@ if (!window.dataUsageTracker) {
   window.dataUsageTracker = {
     refresh: getSessionUsage,
     getConnectionInfo,
+    persist: async () => {
+      collectPage();
+      return persistCurrentUserUsage();
+    },
+    getPersistenceStatus: () => ({ failed: persistenceFailed }),
   };
 
   readPages();
-  collectPage();
-  window.addEventListener("load", collectPage);
-  window.addEventListener("pageshow", collectPage);
+  collectAndPersist();
+  window.addEventListener("load", collectAndPersist);
+  window.addEventListener("pageshow", collectAndPersist);
+  window.addEventListener("globalDataUpdated", (event) => {
+    if (event.detail) collectAndPersist();
+  });
 
   if (typeof window.PerformanceObserver === "function") {
     try {
       const observer = new window.PerformanceObserver(() => {
         clearTimeout(collectTimer);
-        collectTimer = setTimeout(collectPage, 250);
+        collectTimer = setTimeout(collectAndPersist, 250);
       });
       observer.observe({ type: "resource", buffered: true });
     } catch (e) {}
