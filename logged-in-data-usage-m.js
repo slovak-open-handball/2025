@@ -1,10 +1,8 @@
 import {
   collection,
-  getDocs,
   onSnapshot,
   query,
   where,
-  writeBatch,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import {
   getDailyUsage,
@@ -486,9 +484,6 @@ const DataUsageApp = () => {
     let cancelled = false;
     let unsubscribeUsers = null;
     const usageListeners = new Map();
-    const cleanupStartedUsers = new Set();
-    let cleanupFailed = false;
-    let cleanupQueue = Promise.resolve();
     let midnightTimer = null;
     const users = new Map();
     const usageDocuments = new Map();
@@ -501,10 +496,6 @@ const DataUsageApp = () => {
       if (persistenceFailed) {
         setFirestoreWarning(
           "Ukladanie meraní do Firestore zlyhalo. Skontrolujte Firestore pravidlá.",
-        );
-      } else if (cleanupFailed) {
-        setFirestoreWarning(
-          "Staré záznamy spotreby sa nepodarilo odstrániť. Skontrolujte Firestore pravidlá.",
         );
       } else if (failedUsageUsers.size > 0) {
         setFirestoreWarning(
@@ -586,37 +577,6 @@ const DataUsageApp = () => {
       updateRows();
     };
 
-    const cleanupOldUsage = (userId, rangeStartKey) => {
-      if (cancelled || cleanupStartedUsers.has(userId)) return;
-      cleanupStartedUsers.add(userId);
-      cleanupQueue = cleanupQueue.then(async () => {
-        if (cancelled) return;
-        try {
-          const oldUsageSnapshot = await getDocs(
-            query(
-              collection(window.db, "usersprivate", userId, "dataUsage"),
-              where("day", "<", rangeStartKey),
-            ),
-          );
-          if (cancelled) return;
-          const oldDocuments = oldUsageSnapshot.docs;
-          for (let index = 0; index < oldDocuments.length; index += 400) {
-            if (cancelled) return;
-            const batch = writeBatch(window.db);
-            oldDocuments
-              .slice(index, index + 400)
-              .forEach((usageDocument) => batch.delete(usageDocument.ref));
-            await batch.commit();
-          }
-        } catch (e) {
-          if (!cancelled) {
-            cleanupFailed = true;
-            updateFirestoreWarning();
-          }
-        }
-      });
-    };
-
     const syncUsageListeners = () => {
       if (cancelled) return;
       const nextUserIds = new Set(users.keys());
@@ -696,10 +656,6 @@ const DataUsageApp = () => {
             users.clear();
             nextUsers.forEach((user) => users.set(user.id, user));
             syncUsageListeners();
-            const { rangeStartKey } = getUsageRange();
-            snapshot.docs.forEach((userDocument) => {
-              cleanupOldUsage(userDocument.id, rangeStartKey);
-            });
             setUsersError("");
             updateRows();
           },
