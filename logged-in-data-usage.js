@@ -230,11 +230,6 @@ const DataUsageApp = () => {
                 ),
               ),
     ),
-    h(
-      "p",
-      { className: "text-xs text-gray-500" },
-      "Merania sa ukladajú do usersprivate/{uid}/dataUsage. Pre zobrazenie všetkých používateľov musia Firestore pravidlá umožniť adminovi čítanie tejto podkolekcie.",
-    ),
   );
 };
 
