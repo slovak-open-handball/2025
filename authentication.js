@@ -1,5 +1,7 @@
 import "./data-usage-tracker.js";
 
+import "./modal-close.js";
+
 window.isGlobalAuthReady = false;
 window.globalUserProfileData = null;
 window.auth = null;
