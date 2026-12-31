@@ -260,7 +260,7 @@ const UsageHistoryChart = ({ history, currentDay, columnUnit = null }) => {
             "text",
             {
               x: centerX,
-              y: margin.top + chartHeight + 22,
+              y: margin.top + chartHeight + 32,
               textAnchor: "middle",
               fontSize: 11,
               fill: "#4b5563",
