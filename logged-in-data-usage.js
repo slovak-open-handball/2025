@@ -207,13 +207,122 @@ const UsageHistoryChart = ({ history, currentDay }) => {
   );
 };
 
+const RoleFilterModal = ({
+  onClose,
+  onApplyFilter,
+  initialRoles = [],
+  roleOptions = [],
+}) => {
+  const [selectedRoles, setSelectedRoles] = useState(initialRoles);
+  const handleRoleChange = (role) => {
+    setSelectedRoles((previousRoles) =>
+      previousRoles.includes(role)
+        ? previousRoles.filter((item) => item !== role)
+        : [...previousRoles, role],
+    );
+  };
+  const handleApply = () => {
+    onApplyFilter(selectedRoles);
+    onClose();
+  };
+  const handleClear = () => {
+    onApplyFilter([]);
+    onClose();
+  };
+  return h(
+    "div",
+    {
+      className:
+        "fixed inset-0 z-50 flex items-center justify-center bg-gray-600 bg-opacity-50 p-4",
+      onClick: (event) => {
+        if (event.target === event.currentTarget) onClose();
+      },
+    },
+    h(
+      "div",
+      {
+        className: "bg-white rounded-lg shadow-xl w-full max-w-md p-6",
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": "Filtrovať podľa roly",
+      },
+      h(
+        "h2",
+        { className: "text-xl font-semibold text-gray-900 mb-4" },
+        "Filtrovať podľa roly",
+      ),
+      h(
+        "div",
+        { className: "mb-4" },
+        roleOptions.map((role, index) => {
+          const inputId = `data-usage-role-filter-${index}`;
+          return h(
+            "div",
+            { key: role, className: "flex items-center mb-2" },
+            h("input", {
+              type: "checkbox",
+              id: inputId,
+              checked: selectedRoles.includes(role),
+              onChange: () => handleRoleChange(role),
+              className: "h-4 w-4 text-indigo-600",
+            }),
+            h(
+              "label",
+              { htmlFor: inputId, className: "ml-2 text-gray-700" },
+              roleLabels[role] || role,
+            ),
+          );
+        }),
+      ),
+      h(
+        "p",
+        { className: "mb-4 text-sm text-gray-600" },
+        "Neoznačené roly znamenajú zobrazenie všetkých používateľov.",
+      ),
+      h(
+        "div",
+        { className: "flex justify-end" },
+        h(
+          "button",
+          {
+            type: "button",
+            className: "bg-red-500 text-white px-4 py-2 rounded-md mr-2",
+            onClick: handleClear,
+          },
+          "Vymazať filter",
+        ),
+        h(
+          "button",
+          {
+            type: "button",
+            className: "bg-gray-300 text-gray-800 px-4 py-2 rounded-md mr-2",
+            onClick: onClose,
+          },
+          "Zrušiť",
+        ),
+        h(
+          "button",
+          {
+            type: "button",
+            className:
+              "bg-indigo-600 text-white px-4 py-2 rounded-md hover:bg-indigo-700",
+            onClick: handleApply,
+          },
+          "Potvrdiť",
+        ),
+      ),
+    ),
+  );
+};
+
 const DataUsageApp = () => {
   const [usersUsage, setUsersUsage] = useState([]);
   const [usersLoading, setUsersLoading] = useState(true);
   const [usersError, setUsersError] = useState("");
   const [firestoreWarning, setFirestoreWarning] = useState("");
-  const [roleFilter, setRoleFilter] = useState("all");
+  const [roleFilter, setRoleFilter] = useState([]);
   const [historyUserId, setHistoryUserId] = useState(null);
+  const [showRoleFilter, setShowRoleFilter] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -394,9 +503,9 @@ const DataUsageApp = () => {
   }, []);
 
   const filteredUsersUsage =
-    roleFilter === "all"
+    roleFilter.length === 0
       ? usersUsage
-      : usersUsage.filter((user) => user.role === roleFilter);
+      : usersUsage.filter((user) => roleFilter.includes(user.role));
   const roleOptions = Array.from(
     new Set([...Object.keys(roleLabels), ...usersUsage.map((user) => user.role)]),
   );
@@ -428,34 +537,8 @@ const DataUsageApp = () => {
       { className: "overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm" },
       h(
         "div",
-        {
-          className:
-            "border-b border-gray-200 p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
-        },
+        { className: "border-b border-gray-200 p-4" },
         h("h2", { className: "text-lg font-semibold text-gray-900" }, "Spotreba podľa používateľov"),
-        h(
-          "label",
-          { className: "flex items-center gap-2 text-sm text-gray-700" },
-          "Rola",
-          h(
-            "select",
-            {
-              className:
-                "rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500",
-              value: roleFilter,
-              onChange: (event) => setRoleFilter(event.target.value),
-              "aria-label": "Filtruj tabuľku podľa role",
-            },
-            h("option", { value: "all" }, "Všetky roly"),
-            roleOptions.map((role) =>
-              h(
-                "option",
-                { key: role, value: role },
-                roleLabels[role] || role,
-              ),
-            ),
-          ),
-        ),
       ),
       usersLoading
         ? h("p", { className: "p-4 text-gray-500" }, "Načítavam používateľov...")
@@ -467,7 +550,7 @@ const DataUsageApp = () => {
                 { className: "p-4 text-gray-500" },
                 usersUsage.length === 0
                   ? "Žiadni aktívni používatelia ani uložené merania."
-                  : "Pre vybranú rolu neboli nájdení žiadni používatelia.",
+                  : "Pre vybrané roly neboli nájdení žiadni používatelia.",
               )
             : h(
                 "div",
@@ -482,7 +565,34 @@ const DataUsageApp = () => {
                       "tr",
                       null,
                       h("th", { className: "px-4 py-3 font-medium" }, "Používateľ"),
-                      h("th", { className: "px-4 py-3 font-medium" }, "Rola"),
+                      h(
+                        "th",
+                        {
+                          className: "px-4 py-3 font-medium cursor-pointer",
+                          onClick: () => setShowRoleFilter(true),
+                          onKeyDown: (event) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              setShowRoleFilter(true);
+                            }
+                          },
+                          tabIndex: 0,
+                          "aria-haspopup": "dialog",
+                          title: "Kliknutím otvoríte filter rolí",
+                        },
+                        h(
+                          "span",
+                          { className: "inline-flex items-center gap-1" },
+                          "Rola",
+                          roleFilter.length > 0
+                            ? h(
+                                "span",
+                                { className: "text-xs text-blue-600" },
+                                `(${roleFilter.length})`,
+                              )
+                            : null,
+                        ),
+                      ),
                       h("th", { className: "px-4 py-3 font-medium" }, "Stav"),
                       h("th", { className: "px-4 py-3 font-medium" }, "Prenesené dáta"),
                       h("th", { className: "px-4 py-3 font-medium" }, "Aktualizované"),
@@ -535,6 +645,14 @@ const DataUsageApp = () => {
                 ),
               ),
     ),
+    showRoleFilter
+      ? h(RoleFilterModal, {
+          onClose: () => setShowRoleFilter(false),
+          onApplyFilter: setRoleFilter,
+          initialRoles: roleFilter,
+          roleOptions,
+        })
+      : null,
     historyUser
       ? h(
           "div",
