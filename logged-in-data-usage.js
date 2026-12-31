@@ -2,6 +2,13 @@ import {
   collection,
   onSnapshot,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import {
+  getDailyUsage,
+  getDayKey,
+  getDocumentDay,
+  getNextMidnightDelay,
+  getUsageTimestamp,
+} from "./data-usage-utils.js";
 import "./data-usage-tracker.js";
 
 const h = (...args) => window.React.createElement(...args);
@@ -20,12 +27,15 @@ const formatBytes = (value) => {
   const bytes = Number(value);
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
   const units = ["B", "kB", "MB", "GB"];
-  const unitIndex = Math.min(
-    Math.floor(Math.log(bytes) / Math.log(1024)),
-    units.length - 1,
+  const unitIndex = Math.max(
+    0,
+    Math.min(
+      Math.floor(Math.log(bytes) / Math.log(1024)),
+      units.length - 1,
+    ),
   );
   const formatted = (bytes / 1024 ** unitIndex).toLocaleString("sk-SK", {
-    maximumFractionDigits: unitIndex === 0 ? 0 : 2,
+    maximumFractionDigits: unitIndex === 0 && bytes >= 1 ? 0 : 2,
   });
   return `${formatted} ${units[unitIndex]}`;
 };
@@ -50,27 +60,151 @@ const hasTableDataChanged = (previous, current) =>
   previous.active !== current.active ||
   previous.totalBytes !== current.totalBytes;
 
-const summarizeUserUsage = (documents) => {
+const summarizeUserUsage = (documents, day = getDayKey()) => {
   const result = {
     totalBytes: 0,
     resourceCount: 0,
     unknownCount: 0,
-    pageCount: documents.length,
+    pageCount: 0,
     lastUpdated: 0,
+    history: getDailyUsage(documents),
   };
   documents.forEach((document) => {
+    result.lastUpdated = Math.max(
+      result.lastUpdated,
+      getUsageTimestamp(document),
+    );
+    if (getDocumentDay(document) !== day) return;
+    result.pageCount += 1;
     result.totalBytes += Number(document.totalBytes) || 0;
     result.resourceCount += Number(document.resourceCount) || 0;
     result.unknownCount += Number(document.unknownCount) || 0;
-    const updatedAt = document.updatedAt?.seconds
-      ? document.updatedAt.seconds * 1000
-      : 0;
-    result.lastUpdated = Math.max(
-      result.lastUpdated,
-      Number(document.clientUpdatedAt) || updatedAt,
-    );
   });
   return result;
+};
+
+const formatDayLabel = (day) => {
+  const [year, month, date] = day.split("-");
+  return `${date}.${month}.${year}`;
+};
+
+const UsageHistoryChart = ({ history, currentDay }) => {
+  const previousDays = history.filter(
+    (item) => item.day && item.day < currentDay,
+  );
+  if (previousDays.length === 0) {
+    return h(
+      "p",
+      { className: "p-4 text-gray-500" },
+      "Zatiaľ nie je uložená spotreba predchádzajúcich dní.",
+    );
+  }
+  const width = Math.max(360, previousDays.length * 90);
+  const height = 260;
+  const margin = { top: 24, right: 20, bottom: 52, left: 64 };
+  const chartWidth = width - margin.left - margin.right;
+  const chartHeight = height - margin.top - margin.bottom;
+  const maxBytes = previousDays.reduce(
+    (maximum, item) => Math.max(maximum, Number(item.totalBytes) || 0),
+    1,
+  );
+  const slotWidth = chartWidth / previousDays.length;
+  const barWidth = Math.min(48, slotWidth * 0.6);
+  const ticks = [0, 0.25, 0.5, 0.75, 1];
+  return h(
+    "div",
+    { className: "overflow-x-auto" },
+    h(
+      "svg",
+      {
+        viewBox: `0 0 ${width} ${height}`,
+        width: "100%",
+        height: "auto",
+        role: "img",
+        "aria-label": "Stĺpcový diagram spotreby predchádzajúcich dní",
+        style: { minWidth: `${width}px` },
+      },
+      ticks.map((tick) => {
+        const y = margin.top + chartHeight - tick * chartHeight;
+        return h(
+          "g",
+          { key: `tick-${tick}` },
+          h("line", {
+            x1: margin.left,
+            x2: width - margin.right,
+            y1: y,
+            y2: y,
+            stroke: "#e5e7eb",
+            strokeWidth: 1,
+          }),
+          h(
+            "text",
+            {
+              x: margin.left - 8,
+              y: y + 4,
+              textAnchor: "end",
+              fontSize: 11,
+              fill: "#6b7280",
+            },
+            formatBytes(maxBytes * tick),
+          ),
+        );
+      }),
+      previousDays.map((item, index) => {
+        const value = Number(item.totalBytes) || 0;
+        const barHeight =
+          value > 0 ? Math.max(2, (value / maxBytes) * chartHeight) : 0;
+        const x =
+          margin.left + index * slotWidth + (slotWidth - barWidth) / 2;
+        const y = margin.top + chartHeight - barHeight;
+        const centerX = margin.left + index * slotWidth + slotWidth / 2;
+        return h(
+          "g",
+          { key: item.day },
+          h(
+            "rect",
+            {
+              x,
+              y,
+              width: barWidth,
+              height: barHeight,
+              fill: "#3b82f6",
+              rx: 3,
+            },
+            h(
+              "title",
+              null,
+              `${formatDayLabel(item.day)}: ${formatBytes(value)}`,
+            ),
+          ),
+          h(
+            "text",
+            {
+              x: centerX,
+              y: margin.top + chartHeight + 22,
+              textAnchor: "middle",
+              fontSize: 11,
+              fill: "#4b5563",
+            },
+            formatDayLabel(item.day),
+          ),
+          value > 0
+            ? h(
+                "text",
+                {
+                  x: centerX,
+                  y: Math.max(14, y - 6),
+                  textAnchor: "middle",
+                  fontSize: 10,
+                  fill: "#374151",
+                },
+                formatBytes(value),
+              )
+            : null,
+        );
+      }),
+    ),
+  );
 };
 
 const DataUsageApp = () => {
@@ -79,10 +213,12 @@ const DataUsageApp = () => {
   const [usersError, setUsersError] = useState("");
   const [firestoreWarning, setFirestoreWarning] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
+  const [historyUserId, setHistoryUserId] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
     let unsubscribeUsers = null;
+    let midnightTimer = null;
     const usageUnsubscribes = new Map();
     const users = new Map();
     const usageDocuments = new Map();
@@ -137,6 +273,22 @@ const DataUsageApp = () => {
       setUsersUsage(rows);
       setUsersLoading(false);
       updateFirestoreWarning();
+    };
+
+    const scheduleMidnightUpdate = () => {
+      if (cancelled) return;
+      clearTimeout(midnightTimer);
+      midnightTimer = setTimeout(() => {
+        if (cancelled) return;
+        updateRows();
+        scheduleMidnightUpdate();
+      }, getNextMidnightDelay());
+      if (
+        typeof midnightTimer === "object" &&
+        typeof midnightTimer.unref === "function"
+      ) {
+        midnightTimer.unref();
+      }
     };
 
     const removeUsageListener = (userId) => {
@@ -229,8 +381,10 @@ const DataUsageApp = () => {
       }
     };
     start();
+    scheduleMidnightUpdate();
     return () => {
       cancelled = true;
+      clearTimeout(midnightTimer);
       if (typeof unsubscribeUsers === "function") unsubscribeUsers();
       usageUnsubscribes.forEach((unsubscribe) => {
         if (typeof unsubscribe === "function") unsubscribe();
@@ -246,6 +400,8 @@ const DataUsageApp = () => {
   const roleOptions = Array.from(
     new Set([...Object.keys(roleLabels), ...usersUsage.map((user) => user.role)]),
   );
+  const historyUser =
+    usersUsage.find((user) => user.id === historyUserId) || null;
 
   return h(
     "div",
@@ -330,6 +486,7 @@ const DataUsageApp = () => {
                       h("th", { className: "px-4 py-3 font-medium" }, "Stav"),
                       h("th", { className: "px-4 py-3 font-medium" }, "Prenesené dáta"),
                       h("th", { className: "px-4 py-3 font-medium" }, "Aktualizované"),
+                      h("th", { className: "px-4 py-3 font-medium text-center" }, "Detail"),
                     ),
                   ),
                   h(
@@ -355,12 +512,78 @@ const DataUsageApp = () => {
                         ),
                         h("td", { className: "px-4 py-3" }, formatBytes(user.totalBytes)),
                         h("td", { className: "px-4 py-3" }, formatDate(user.lastUpdated)),
+                        h(
+                          "td",
+                          { className: "px-4 py-3 text-center" },
+                          h(
+                            "button",
+                            {
+                              type: "button",
+                              className:
+                                "inline-flex items-center justify-center w-6 h-6 rounded-full border border-blue-500 text-blue-600 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500",
+                              title: "Zobraziť spotrebu podľa dní",
+                              "aria-label": `Zobraziť spotrebu podľa dní pre ${user.name}`,
+                              "aria-haspopup": "dialog",
+                              onClick: () => setHistoryUserId(user.id),
+                            },
+                            "i",
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
     ),
+    historyUser
+      ? h(
+          "div",
+          {
+            className:
+              "fixed inset-0 z-50 flex items-center justify-center bg-gray-600 bg-opacity-50 p-4",
+            onClick: (event) => {
+              if (event.target === event.currentTarget) setHistoryUserId(null);
+            },
+          },
+          h(
+            "div",
+            {
+              className: "bg-white rounded-lg shadow-xl w-full max-w-2xl p-6",
+              role: "dialog",
+              "aria-modal": "true",
+              "aria-label": `Spotreba podľa dní – ${historyUser.name}`,
+            },
+            h(
+              "div",
+              { className: "flex justify-between items-center mb-4" },
+              h(
+                "h2",
+                { className: "text-xl font-semibold text-gray-900" },
+                `Spotreba podľa dní – ${historyUser.name}`,
+              ),
+              h(
+                "button",
+                {
+                  type: "button",
+                  className:
+                    "px-3 py-2 rounded-md bg-gray-200 text-gray-800 hover:bg-gray-300",
+                  onClick: () => setHistoryUserId(null),
+                },
+                "Zavrieť",
+              ),
+            ),
+            h(
+              "p",
+              { className: "mb-4 text-sm text-gray-600" },
+              "Zobrazuje sa spotreba predchádzajúcich dní. Dnešná spotreba sa resetuje o polnoci.",
+            ),
+            h(UsageHistoryChart, {
+              history: historyUser.history || [],
+              currentDay: getDayKey(),
+            }),
+          ),
+        )
+      : null,
   );
 };
 

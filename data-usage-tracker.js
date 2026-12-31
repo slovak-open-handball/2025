@@ -3,6 +3,11 @@ import {
   setDoc,
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import {
+  getDayKey,
+  getNextMidnightDelay,
+  getStartOfDay,
+} from "./data-usage-utils.js";
 
 const DATA_USAGE_STORAGE_KEY = "soh_data_usage_session_v1";
 const DATA_USAGE_TAB_KEY = "soh_data_usage_tab_id";
@@ -12,6 +17,8 @@ if (!window.dataUsageTracker) {
   let collectTimer = null;
   let persistenceFailed = false;
   let pageInstanceId = null;
+  let pageInstanceDay = null;
+  let midnightTimer = null;
   let fallbackTabId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
   const readPages = () => {
@@ -44,12 +51,15 @@ if (!window.dataUsageTracker) {
 
   const getPageInstanceId = () => {
     if (!pageInstanceId) {
-      pageInstanceId = String(
-        window.performance?.timeOrigin || Date.now(),
-      ).replace(/[^a-zA-Z0-9_-]/g, "_");
+      const timeOrigin = window.performance?.timeOrigin || Date.now();
+      pageInstanceId = String(timeOrigin).replace(/[^a-zA-Z0-9_-]/g, "_");
+      pageInstanceDay = getDayKey(timeOrigin);
     }
     return pageInstanceId;
   };
+
+  const getStoredPageDay = (page) =>
+    page.day || (page.collectedAt ? getDayKey(page.collectedAt) : "");
 
   const getTabId = () => {
     try {
@@ -110,20 +120,41 @@ if (!window.dataUsageTracker) {
   const collectPage = () => {
     const perf = window.performance;
     if (!perf || typeof perf.getEntriesByType !== "function") return;
+    const now = Date.now();
+    const day = getDayKey(now);
+    const dayStart = getStartOfDay(now);
+    const timeOrigin = Number(perf.timeOrigin);
+    const isFromCurrentDay = (entry) => {
+      const startTime = Number(entry?.startTime);
+      if (
+        !Number.isFinite(startTime) ||
+        !Number.isFinite(timeOrigin) ||
+        timeOrigin <= 0
+      ) {
+        return true;
+      }
+      return timeOrigin + startTime >= dayStart;
+    };
     const page = {
       path: getPagePath(),
-      collectedAt: Date.now(),
+      day,
+      collectedAt: now,
       totalBytes: 0,
       resourceCount: 0,
       unknownCount: 0,
       categories: {},
     };
     const navigationEntries = perf.getEntriesByType("navigation") || [];
-    if (navigationEntries[0]) {
+    if (navigationEntries[0] && isFromCurrentDay(navigationEntries[0])) {
       addEntry(page, navigationEntries[0], "document");
     }
     const resources = perf.getEntriesByType("resource") || [];
-    resources.forEach((entry) => addEntry(page, entry));
+    resources.forEach((entry) => {
+      if (isFromCurrentDay(entry)) addEntry(page, entry);
+    });
+    Object.keys(pages).forEach((path) => {
+      if (getStoredPageDay(pages[path]) !== day) delete pages[path];
+    });
     pages[page.path] = page;
     savePages();
   };
@@ -144,17 +175,26 @@ if (!window.dataUsageTracker) {
       return null;
     }
     try {
-      if (!pages[getPagePath()]) collectPage();
-      const page = pages[getPagePath()];
-      if (!page) return null;
+      const path = getPagePath();
+      const currentDay = getDayKey();
+      if (!pages[path] || getStoredPageDay(pages[path]) !== currentDay) {
+        collectPage();
+      }
+      const page = pages[path];
+      if (!page || getStoredPageDay(page) !== currentDay) return null;
       const tabId = getTabId();
-      const documentId = `session_${tabId}_time_${getPageInstanceId()}_page_${encodeURIComponent(page.path).replace(/%/g, "_")}`;
+      const instanceId = getPageInstanceId();
+      const documentDay = getStoredPageDay(page) || currentDay;
+      const daySuffix =
+        documentDay === pageInstanceDay ? "" : `_day_${documentDay}`;
+      const documentId = `session_${tabId}_time_${instanceId}${daySuffix}_page_${encodeURIComponent(page.path).replace(/%/g, "_")}`;
       await setDoc(
         doc(db, "usersprivate", user.uid, "dataUsage", documentId),
         {
           path: page.path,
+          day: documentDay,
           sessionId: tabId,
-          pageInstanceId: getPageInstanceId(),
+          pageInstanceId: instanceId,
           totalBytes: page.totalBytes,
           resourceCount: page.resourceCount,
           unknownCount: page.unknownCount,
@@ -180,6 +220,7 @@ if (!window.dataUsageTracker) {
   const getSessionUsage = () => {
     readPages();
     collectPage();
+    const currentDay = getDayKey();
     const result = {
       totalBytes: 0,
       resourceCount: 0,
@@ -189,6 +230,7 @@ if (!window.dataUsageTracker) {
       lastUpdated: 0,
     };
     Object.values(pages).forEach((page) => {
+      if (getStoredPageDay(page) !== currentDay) return;
       result.pageCount += 1;
       result.totalBytes += Number(page.totalBytes) || 0;
       result.resourceCount += Number(page.resourceCount) || 0;
@@ -238,8 +280,24 @@ if (!window.dataUsageTracker) {
     getPersistenceStatus: () => ({ failed: persistenceFailed }),
   };
 
+  const scheduleMidnightReset = () => {
+    clearTimeout(midnightTimer);
+    midnightTimer = setTimeout(() => {
+      if (!window.dataUsageTracker) return;
+      collectAndPersist();
+      scheduleMidnightReset();
+    }, getNextMidnightDelay());
+    if (
+      typeof midnightTimer === "object" &&
+      typeof midnightTimer.unref === "function"
+    ) {
+      midnightTimer.unref();
+    }
+  };
+
   readPages();
   collectAndPersist();
+  scheduleMidnightReset();
   window.addEventListener("load", collectAndPersist);
   window.addEventListener("pageshow", collectAndPersist);
   window.addEventListener("globalDataUpdated", (event) => {
