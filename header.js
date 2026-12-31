@@ -183,21 +183,23 @@ const handleLogout = async () => {
     const auth = getAuth();
     const user = auth.currentUser;
     if (user) {
-      const db = window.db || getFirestore(auth.app);
-      let sessionId = null;
       try {
-        sessionId =
-          typeof window.getSessionId === "function"
-            ? window.getSessionId()
-            : localStorage.getItem("soh_session_id");
-      } catch (e) {}
-      const logoutData = {
-        lastLogoutAt: Timestamp.now(),
-      };
-      if (sessionId) {
-        logoutData.activeSessionIds = arrayRemove(sessionId);
-      }
-      await setDoc(doc(db, "users", user.uid), logoutData, { merge: true });
+        const db = window.db || getFirestore(auth.app);
+        let sessionId = null;
+        try {
+          sessionId =
+            typeof window.getSessionId === "function"
+              ? window.getSessionId()
+              : localStorage.getItem("soh_session_id");
+        } catch (e) {}
+        const logoutData = {
+          lastLogoutAt: Timestamp.now(),
+        };
+        if (sessionId) {
+          logoutData.activeSessionIds = arrayRemove(sessionId);
+        }
+        await setDoc(doc(db, "users", user.uid), logoutData, { merge: true });
+      } catch (error) {}
     }
     await new Promise((resolve) => setTimeout(resolve, 300));
     await signOut(auth);
