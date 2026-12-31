@@ -297,7 +297,18 @@ const DataUsageApp = () => {
                         { key: user.id, className: "border-t border-gray-100" },
                         h("td", { className: "px-4 py-3 font-medium" }, user.name),
                         h("td", { className: "px-4 py-3" }, roleLabels[user.role] || user.role),
-                        h("td", { className: "px-4 py-3" }, user.active ? "Aktívny" : "Neaktívny"),
+                        h(
+                          "td",
+                          { className: "px-4 py-3" },
+                          h("span", {
+                            title: user.active ? "Aktívny" : "Neaktívny",
+                            "aria-label": user.active ? "Aktívny" : "Neaktívny",
+                            className: "inline-block w-3 h-3 rounded-full",
+                            style: {
+                              backgroundColor: user.active ? "#22c55e" : "#ef4444",
+                            },
+                          }),
+                        ),
                         h("td", { className: "px-4 py-3" }, formatBytes(user.totalBytes)),
                         h("td", { className: "px-4 py-3" }, formatDate(user.lastUpdated)),
                       ),
