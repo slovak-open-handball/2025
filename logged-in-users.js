@@ -306,9 +306,15 @@ function ChangeRoleModal({ user, onClose, onRoleChange }) {
     ),
   );
 }
-function AssignHallModal({ user, onClose, onAssign }) {
+const getAccommodationDisplay = (user) =>
+  user.accommodationId
+    ? user.accommodationName || "Neznáma ubytovňa"
+    : "Žiadna priradená ubytovňa";
+function AssignPlaceModal({ user, onClose, onAssign, accommodation = false }) {
   const [halls, setHalls] = useState([]);
-  const [selectedHallId, setSelectedHallId] = useState(user.hallId || "");
+  const [selectedHallId, setSelectedHallId] = useState(
+    accommodation ? user.accommodationId || "" : user.hallId || "",
+  );
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     const fetchHalls = async () => {
@@ -320,7 +326,7 @@ function AssignHallModal({ user, onClose, onAssign }) {
         const hallsList = [];
         querySnapshot.forEach((doc) => {
           const data = doc.data();
-          if (data.type === "sportova_hala") {
+          if (data.type === (accommodation ? "ubytovanie" : "sportova_hala")) {
             hallsList.push({
               id: doc.id,
               name: data.name || "Neznámy názov",
@@ -362,7 +368,7 @@ function AssignHallModal({ user, onClose, onAssign }) {
         {
           className: "text-2xl font-bold mb-4",
         },
-        `Priradiť halu pre ${user.firstName} ${user.lastName}`,
+        `Priradiť ${accommodation ? "ubytovňu" : "halu"} pre ${user.firstName} ${user.lastName}`,
       ),
       loading
         ? React.createElement(
@@ -386,7 +392,9 @@ function AssignHallModal({ user, onClose, onAssign }) {
                   {
                     className: "text-gray-500 text-center py-4",
                   },
-                  "Žiadne športové haly nie sú k dispozícii",
+                  accommodation
+                    ? "Žiadne ubytovne nie sú k dispozícii"
+                    : "Žiadne športové haly nie sú k dispozícii",
                 )
               : React.createElement(
                   "div",
@@ -403,7 +411,7 @@ function AssignHallModal({ user, onClose, onAssign }) {
                     React.createElement("input", {
                       type: "radio",
                       id: "no-hall",
-                      name: "hall",
+                      name: accommodation ? "accommodation" : "hall",
                       value: "",
                       checked: selectedHallId === "",
                       onChange: () => setSelectedHallId(""),
@@ -415,7 +423,7 @@ function AssignHallModal({ user, onClose, onAssign }) {
                         htmlFor: "no-hall",
                         className: "text-gray-700",
                       },
-                      "Žiadna hala",
+                      accommodation ? "Žiadna ubytovňa" : "Žiadna hala",
                     ),
                   ),
                   halls.map((hall) =>
@@ -429,7 +437,7 @@ function AssignHallModal({ user, onClose, onAssign }) {
                       React.createElement("input", {
                         type: "radio",
                         id: hall.id,
-                        name: "hall",
+                        name: accommodation ? "accommodation" : "hall",
                         value: hall.id,
                         checked: selectedHallId === hall.id,
                         onChange: () => setSelectedHallId(hall.id),
@@ -439,7 +447,7 @@ function AssignHallModal({ user, onClose, onAssign }) {
                         "label",
                         {
                           htmlFor: hall.id,
-                          className: "text-gray-700",
+                          className: `text-gray-700 ${accommodation && selectedHallId === hall.id ? "font-bold" : ""}`,
                         },
                         hall.name,
                       ),
@@ -774,6 +782,8 @@ function UsersManagementApp() {
   const [userToEdit, setUserToEdit] = useState(null);
   const [userToDelete, setUserToDelete] = useState(null);
   const [userToAssignHall, setUserToAssignHall] = useState(null);
+  const [userToAssignAccommodation, setUserToAssignAccommodation] =
+    useState(null);
   const [userToRemoteLogout, setUserToRemoteLogout] = useState(null);
   const [oldestAdminId, setOldestAdminId] = useState(null);
   const [showFilterModal, setShowFilterModal] = useState(false);
@@ -1112,6 +1122,56 @@ function UsersManagementApp() {
     } catch (error) {
       setNotification({
         message: "Nepodarilo sa priradiť halu.",
+        type: "error",
+      });
+    }
+  };
+  const handleAssignAccommodation = async (userToUpdate, accommodationId) => {
+    try {
+      const userDocRef = doc(db, `users`, userToUpdate.id);
+      const oldAccommodationId = userToUpdate.accommodationId || "žiadna";
+      let accommodationNameForLog = accommodationId
+        ? "Neznáma ubytovňa"
+        : "žiadna";
+      let accommodationTypeForLog = "";
+      if (accommodationId) {
+        try {
+          const accommodationDoc = await getDoc(
+            doc(db, "places", accommodationId),
+          );
+          if (accommodationDoc.exists()) {
+            const accommodationData = accommodationDoc.data();
+            accommodationNameForLog =
+              accommodationData.name || "Neznáma ubytovňa";
+            accommodationTypeForLog = accommodationData.accommodationType || "";
+          }
+        } catch (error) {}
+      }
+      const updateData = {};
+      if (accommodationId) {
+        updateData.accommodationId = accommodationId;
+        updateData.accommodationName = accommodationNameForLog;
+        updateData.accommodationType = accommodationTypeForLog;
+      } else {
+        updateData.accommodationId = deleteField();
+        updateData.accommodationName = deleteField();
+        updateData.accommodationType = deleteField();
+      }
+      await updateDoc(userDocRef, updateData);
+      const oldAccommodationName =
+        oldAccommodationId === "žiadna"
+          ? "žiadna"
+          : userToUpdate.accommodationName || oldAccommodationId;
+      setNotification({
+        message: `Ubytovňa bola ${accommodationId ? "priradená" : "odstránená"} pre používateľa ${userToUpdate.firstName} ${userToUpdate.lastName}.`,
+        type: "success",
+      });
+      await logChanges([
+        `Zmena priradenej ubytovne pre ${userToUpdate.firstName} ${userToUpdate.lastName} z: '${oldAccommodationName}' na: '${accommodationNameForLog}'`,
+      ]);
+    } catch (error) {
+      setNotification({
+        message: "Nepodarilo sa priradiť ubytovňu.",
         type: "error",
       });
     }
@@ -1555,7 +1615,11 @@ function UsersManagementApp() {
                   className:
                     "px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider",
                 },
-                selectedRoles.length > 0 ? "Názov haly" : "Úprava údajov",
+                selectedRoles.length === 1 && selectedRoles[0] === "hostel"
+                  ? "Názov ubytovne"
+                  : selectedRoles.length > 0
+                    ? "Názov haly"
+                    : "Úprava údajov",
               ),
             window.isCurrentUserAdmin &&
               React.createElement(
@@ -1595,6 +1659,7 @@ function UsersManagementApp() {
             ].includes(user.role);
             const canEditRosterDeadline = ["club"].includes(user.role);
             const isHall = user.role === "hall";
+            const isHostel = user.role === "hostel";
             const isOnline = getLoginStatus(user);
             const lastLoginDate = toDateSafe(user.lastLoginAt);
             const lastLogoutDate = getLastLogoutDate(user);
@@ -1676,16 +1741,42 @@ function UsersManagementApp() {
                 React.createElement(
                   "td",
                   {
-                    className: `px-6 py-4 whitespace-nowrap text-sm text-gray-500 ${canEditDataDeadline ? "cursor-pointer hover:bg-gray-50" : ""}`,
-                    onClick: () =>
-                      canEditDataDeadline &&
-                      handleEditDateClick(
-                        user,
-                        "dataEditDeadline",
-                        user.dataEditDeadline,
-                      ),
+                    className: `px-6 py-4 whitespace-nowrap text-sm text-gray-500 ${canEditDataDeadline && !isHostel ? "cursor-pointer hover:bg-gray-50" : ""}`,
+                    onClick: !isHostel
+                      ? () =>
+                          canEditDataDeadline &&
+                          handleEditDateClick(
+                            user,
+                            "dataEditDeadline",
+                            user.dataEditDeadline,
+                          )
+                      : undefined,
                   },
-                  formatDate(user.dataEditDeadline),
+                  isHostel
+                    ? React.createElement(
+                        React.Fragment,
+                        null,
+                        React.createElement(
+                          "div",
+                          { className: "font-medium" },
+                          getAccommodationDisplay(user),
+                        ),
+                        React.createElement(
+                          "div",
+                          {
+                            className: `text-xs mt-1 ${canEditDataDeadline ? "cursor-pointer hover:text-gray-700" : ""}`,
+                            onClick: () =>
+                              canEditDataDeadline &&
+                              handleEditDateClick(
+                                user,
+                                "dataEditDeadline",
+                                user.dataEditDeadline,
+                              ),
+                          },
+                          formatDate(user.dataEditDeadline),
+                        ),
+                      )
+                    : formatDate(user.dataEditDeadline),
                 ),
               window.isCurrentUserAdmin &&
                 !isHall &&
@@ -1760,6 +1851,20 @@ function UsersManagementApp() {
                         ),
                       window.isCurrentUserAdmin &&
                         isNotCurrentUser &&
+                        user.role === "hostel" &&
+                        React.createElement(
+                          "button",
+                          {
+                            onClick: () => setUserToAssignAccommodation(user),
+                            className:
+                              "bg-green-600 text-white px-4 py-2 rounded-full shadow-md hover:bg-green-700 transition-colors duration-200 ease-in-out mr-2",
+                          },
+                          user.accommodationId
+                            ? "Upraviť ubytovňu"
+                            : "Priradiť ubytovňu",
+                        ),
+                      window.isCurrentUserAdmin &&
+                        isNotCurrentUser &&
                         user.role === "hall" &&
                         React.createElement(
                           "button",
@@ -1810,10 +1915,17 @@ function UsersManagementApp() {
         onRoleChange: handleChangeRole,
       }),
     userToAssignHall &&
-      React.createElement(AssignHallModal, {
+      React.createElement(AssignPlaceModal, {
         user: userToAssignHall,
         onClose: () => setUserToAssignHall(null),
         onAssign: handleAssignHall,
+      }),
+    userToAssignAccommodation &&
+      React.createElement(AssignPlaceModal, {
+        user: userToAssignAccommodation,
+        accommodation: true,
+        onClose: () => setUserToAssignAccommodation(null),
+        onAssign: handleAssignAccommodation,
       }),
     userToDelete &&
       React.createElement(ConfirmationModal, {
