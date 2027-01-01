@@ -501,6 +501,10 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
       return anyChange;
     };
     const setupEventsListener = (matchIdsArray) => {
+      console.error(
+        "DIAG setupEventsListener, matchIds:",
+        matchIdsArray.length,
+      );
       if (eventsUnsubscribe) {
         try {
           eventsUnsubscribe();
@@ -545,7 +549,14 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
         const listener = onSnapshot(
           eventsQuery,
           (eventsSnapshot) => {
+            console.error(
+              "DIAG chunk listener, chunk:",
+              chunkIndex,
+              "docs:",
+              eventsSnapshot.size,
+            );
             const hasChange = updateLocalEventsCache(eventsSnapshot);
+            console.error("DIAG chunk", chunkIndex, "hasChange:", hasChange);
             if (!hasChange) {
               return;
             }
@@ -972,6 +983,10 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
       eventsQuery,
       (snapshot) => {
         if (isCancelled) return;
+        console.error(
+          "DIAG global events snapshot, docs:",
+          snapshot.size,
+        );
         scheduleGlobalRemap();
       },
       (error) => {},
