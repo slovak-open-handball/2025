@@ -541,14 +541,14 @@ function PagesSettings({
       {
         key: `${page.id}-registration-limit`,
         className:
-          "flex items-center gap-2 px-2.5 pb-2.5 sm:px-4 sm:pb-4",
+          "flex items-center gap-2 px-2.5 pb-2.5 sm:px-4 sm:pb-4 -mt-1 sm:-mt-2",
         style: { borderTopWidth: 0 },
       },
       React.createElement(
         "label",
         {
           htmlFor: `${page.id}-registration-limit`,
-          className: "text-[11px] sm:text-sm text-gray-700",
+          className: "text-[10px] sm:text-xs text-gray-700 ml-2.5 sm:ml-4",
         },
         "Povolený počet registrácií:",
       ),

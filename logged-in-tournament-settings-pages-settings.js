@@ -539,14 +539,14 @@ function PagesSettings({
       "div",
       {
         key: `${page.id}-registration-limit`,
-        className: "flex items-center gap-3 px-4 pb-4",
+        className: "flex items-center gap-3 px-4 pb-4 -mt-2",
         style: { borderTopWidth: 0 },
       },
       React.createElement(
         "label",
         {
           htmlFor: `${page.id}-registration-limit`,
-          className: "text-sm text-gray-700",
+          className: "text-xs text-gray-700 ml-4",
         },
         "Povolený počet registrácií:",
       ),
