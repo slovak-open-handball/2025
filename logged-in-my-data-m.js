@@ -101,7 +101,7 @@ const ProfileSection = ({
         return "#b06835";
       case "club":
         return "#9333EA";
-      case "referee":
+      case "hostel":
         return "#007800";
       case "volunteer":
         return "#FFAC1C";
@@ -118,8 +118,8 @@ const ProfileSection = ({
         return "Super administrátor";
       case "club":
         return "Klub";
-      case "referee":
-        return "Rozhodca";
+      case "hostel":
+        return "Ubytovňa";
       case "volunteer":
         return "Dobrovoľník";
       case "hall":
@@ -540,7 +540,7 @@ const ProfileSection = ({
   if (
     userProfileData.role !== "admin" &&
     userProfileData.role !== "hall" &&
-    userProfileData.role !== "referee" &&
+    userProfileData.role !== "hostel" &&
     userProfileData.role !== "volunteer"
   ) {
     const address = userProfileData.address || {};
@@ -984,7 +984,7 @@ const MyDataApp = ({ userProfileData: initialUserProfileData }) => {
         return "#b06835";
       case "club":
         return "#9333EA";
-      case "referee":
+      case "hostel":
         return "#007800";
       case "volunteer":
         return "#FFAC1C";

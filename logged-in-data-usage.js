@@ -21,7 +21,7 @@ const roleLabels = {
   club: "Klub",
   hall: "Hala",
   volunteer: "Dobrovoľník",
-  referee: "Rozhodca",
+  hostel: "Ubytovňa",
 };
 
 const usageUnits = [

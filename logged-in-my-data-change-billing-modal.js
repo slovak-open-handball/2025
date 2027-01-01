@@ -18,7 +18,7 @@ export const ChangeBillingModal = ({
   if (
     userProfileData?.role === "admin" ||
     userProfileData?.role === "hall" ||
-    userProfileData?.role === "referee" ||
+    userProfileData?.role === "hostel" ||
     userProfileData?.role === "volunteer"
   ) {
     return null;

@@ -244,7 +244,7 @@ function ChangeRoleModal({ user, onClose, onRoleChange }) {
         {
           className: "mb-4",
         },
-        ["admin", "club", "hall", "referee", "volunteer"].map((role) =>
+        ["admin", "club", "hall", "hostel", "volunteer"].map((role) =>
           React.createElement(
             "div",
             {
@@ -271,8 +271,8 @@ function ChangeRoleModal({ user, onClose, onRoleChange }) {
                 ? "Administrátor"
                 : role === "hall"
                   ? "Športová hala"
-                  : role === "referee"
-                    ? "Rozhodca"
+                  : role === "hostel"
+                    ? "Ubytovňa"
                     : role === "volunteer"
                       ? "Dobrovoľník"
                       : "Klub",
@@ -585,18 +585,18 @@ function FilterRolesModal({ onClose, onApplyFilter, initialRoles }) {
           },
           React.createElement("input", {
             type: "checkbox",
-            id: "filter-referee",
-            checked: selectedRoles.includes("referee"),
-            onChange: () => handleRoleChange("referee"),
+            id: "filter-hostel",
+            checked: selectedRoles.includes("hostel"),
+            onChange: () => handleRoleChange("hostel"),
             className: "form-checkbox h-4 w-4 text-indigo-600",
           }),
           React.createElement(
             "label",
             {
-              htmlFor: "filter-referee",
+              htmlFor: "filter-hostel",
               className: "ml-2 text-gray-700",
             },
-            "Rozhodca",
+            "Ubytovňa",
           ),
         ),
         React.createElement(
@@ -824,8 +824,8 @@ function UsersManagementApp() {
         return "Klub";
       case "hall":
         return "Športová hala";
-      case "referee":
-        return "Rozhodca";
+      case "hostel":
+        return "Ubytovňa";
       case "volunteer":
         return "Dobrovoľník";
       default:
@@ -928,7 +928,7 @@ function UsersManagementApp() {
                 }
               } else if (
                 userData.role === "club" ||
-                userData.role === "referee" ||
+                userData.role === "hostel" ||
                 userData.role === "volunteer"
               ) {
                 const updateData = {};
@@ -1057,7 +1057,7 @@ function UsersManagementApp() {
       } else if (newRole === "club") {
         updateData.dataEditDeadline = defaultDeadlines.dataEditDeadline;
         updateData.rosterEditDeadline = defaultDeadlines.rosterEditDeadline;
-      } else if (newRole === "referee" || newRole === "volunteer") {
+      } else if (newRole === "hostel" || newRole === "volunteer") {
         updateData.dataEditDeadline = defaultDeadlines.dataEditDeadline;
         updateData.rosterEditDeadline = deleteField();
       }
@@ -1302,7 +1302,7 @@ function UsersManagementApp() {
         return "#b06835";
       case "club":
         return "#9333EA";
-      case "referee":
+      case "hostel":
         return "#007800";
       case "volunteer":
         return "#FFAC1C";
@@ -1325,8 +1325,8 @@ function UsersManagementApp() {
         return "Športová hala";
       case "club":
         return "Klub";
-      case "referee":
-        return "Rozhodca";
+      case "hostel":
+        return "Ubytovňa";
       case "volunteer":
         return "Dobrovoľník";
       default:
@@ -1573,7 +1573,7 @@ function UsersManagementApp() {
               user.role === "admin";
             const canEditDataDeadline = [
               "club",
-              "referee",
+              "hostel",
               "volunteer",
             ].includes(user.role);
             const canEditRosterDeadline = ["club"].includes(user.role);

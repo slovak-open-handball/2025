@@ -367,7 +367,7 @@ const headerRoleColors = {
   admin: "#47b3ff",
   hall: "#b06835",
   club: "#9333EA",
-  referee: "#007800",
+  hostel: "#007800",
   volunteer: "#FFAC1C",
 };
 const ensureRoleSpinnerStyles = () => {
@@ -609,7 +609,7 @@ const roleAccess = {
   club: ["logged-in-my-data", "logged-in-rosters", "logged-in-teams"],
   hall: ["logged-in-my-data", "logged-in-matches-hall"],
   volunteer: ["logged-in-my-data"],
-  referee: ["logged-in-my-data"],
+  hostel: ["logged-in-my-data"],
 };
 const hasAccessToPage = (userRole, currentPage) => {
   if (!userRole || !currentPage) return false;
@@ -709,7 +709,7 @@ const getHoverColorByRole = (role) => {
       return "#fef3e2";
     case "club":
       return "#f3e5f5";
-    case "referee":
+    case "hostel":
       return "#e8f5e9";
     case "volunteer":
       return "#fff3e0";

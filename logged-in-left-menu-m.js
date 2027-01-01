@@ -22,7 +22,7 @@ const getColorForRole = (role) => {
       return "#b06835";
     case "club":
       return "#9333EA";
-    case "referee":
+    case "hostel":
       return "#007800";
     case "volunteer":
       return "#FFAC1C";

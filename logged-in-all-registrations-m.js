@@ -4913,8 +4913,8 @@ const translateRole = (role) => {
       return "Dobrovoľník";
     case "hall":
       return "Hala";
-    case "referee":
-      return "Rozhodca";
+    case "hostel":
+      return "Ubytovňa";
     default:
       return role;
   }
@@ -5911,8 +5911,8 @@ function AllRegistrationsApp() {
           label: "Hala",
         },
         {
-          value: "referee",
-          label: "Rozhodca",
+          value: "hostel",
+          label: "Ubytovňa",
         },
       ];
       setUniqueColumnValues(roleValues);
@@ -7993,8 +7993,8 @@ function AllRegistrationsApp() {
           return "Administrátor";
         case "volunteer":
           return "Dobrovoľník";
-        case "referee":
-          return "Rozhodca";
+        case "hostel":
+          return "Ubytovňa";
         default:
           return value;
       }
