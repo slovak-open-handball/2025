@@ -162,7 +162,7 @@ const formatPostalCode = (value) => {
 const callGoogleAppsScript = async (data) => {
   try {
     await fetch(
-      "https://script.google.com/macros/s/AKfycbwYROR2fU0s4bVri_CTOMOTNeNi4tE0YxeekgtJncr-fPvGCGo3igXJfZlJR4Vq1Gwz4g/exec",
+      "https://script.google.com/macros/s/AKfycbyVr9E1f0nVA2UVBNq9nLGXnk2vzqnjKwbTS1OhYPXs1QErcjWfI5zviZN4fiymNcAe6w/exec",
       {
         method: "POST",
         mode: "no-cors",

@@ -1,7 +1,7 @@
 const RECAPTCHA_SITE_KEY = window.recaptchaSiteKey;
 let recaptchaWidgetId = null;
 const GOOGLE_APPS_SCRIPT_URL =
-  "https://script.google.com/macros/s/AKfycbwTVpPBsLAmMn7qlA9UzRbJZ-2WkVI8MBgDhB9FGt_qsyrmBptSUCmiwelZppj7bR_pPw/exec";
+  "https://script.google.com/macros/s/AKfycbyVr9E1f0nVA2UVBNq9nLGXnk2vzqnjKwbTS1OhYPXs1QErcjWfI5zviZN4fiymNcAe6w/exec";
 import {
   Page1Form,
   PasswordInput,
