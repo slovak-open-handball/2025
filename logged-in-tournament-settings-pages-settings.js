@@ -728,7 +728,13 @@ function PagesSettings({
                   React.createElement(ToggleSwitch, {
                     isOn: page.visible,
                     onToggle: () => handleToggleVisibility(page.id),
-                    disabled: saving,
+                    disabled:
+                      saving ||
+                      ((page.id === "admin-register" ||
+                        page.id === "hostel-register") &&
+                        page.registrationLimit !== null &&
+                        page.registrationLimit !== undefined &&
+                        Number(page.registrationLimit) <= 0),
                   }),
                 ),
               ),
