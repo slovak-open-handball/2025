@@ -8,7 +8,7 @@ import {
 } from "./firestore.js";
 const getVisibilityText = (page, visible = page.visible, lowercase = false) => {
   let text;
-  if (page.id === "admin-register") {
+  if (page.id === "admin-register" || page.id === "hostel-register") {
     text = visible ? "Povolená" : "Zablokovaná";
   } else if (
     page.id === "category-creation" ||
@@ -37,6 +37,12 @@ function PagesSettings({
     {
       id: "admin-register",
       label: "Registrácia administrátora",
+      defaultVisible: false,
+      link: null,
+    },
+    {
+      id: "hostel-register",
+      label: "Registrácia ubytovne",
       defaultVisible: false,
       link: null,
     },

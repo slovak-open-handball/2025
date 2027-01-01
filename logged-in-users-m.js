@@ -1128,7 +1128,7 @@ function UsersManagementApp() {
       setUserToDelete(null);
     }
   };
-  const sendApprovalEmail = async (userEmail) => {
+  const sendApprovalEmail = async (user) => {
     if (!googleScriptUrl_for_email) {
       setNotification({
         message: "Chyba: URL skriptu nebola nájdená.",
@@ -1137,12 +1137,23 @@ function UsersManagementApp() {
       return;
     }
     try {
+      const isHostel = user.role === "hostel";
       const payload = {
-        action: "sendAdminApprovalEmail",
-        email: userEmail,
-        firstName: users.find((u) => u.email === userEmail)?.firstName,
-        lastName: users.find((u) => u.email === userEmail)?.lastName,
+        action: isHostel
+          ? "sendHostelApprovalEmail"
+          : "sendAdminApprovalEmail",
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
       };
+      if (isHostel) {
+        payload.isAdmin = false;
+        payload.isHostel = true;
+        payload.role = "hostel";
+        payload.accommodationId = user.accommodationId;
+        payload.accommodationName = user.accommodationName;
+        payload.accommodationType = user.accommodationType;
+      }
       await fetch(googleScriptUrl_for_email, {
         method: "POST",
         mode: "no-cors",
@@ -1153,7 +1164,7 @@ function UsersManagementApp() {
         body: JSON.stringify(payload),
       });
       setNotification({
-        message: `E-mail o schválení bol odoslaný na ${userEmail}.`,
+        message: `E-mail o schválení bol odoslaný na ${user.email}.`,
         type: "success",
       });
     } catch (error) {
@@ -1163,35 +1174,43 @@ function UsersManagementApp() {
       });
     }
   };
-  const handleApproveAdmin = async (userId, userEmail) => {
+  const handleApproveUser = async (user) => {
     try {
-      const userDocRef = doc(db, `users`, userId);
-      const adminCountRef = doc(db, `settings`, `adminCount`);
+      const userDocRef = doc(db, `users`, user.id);
       await updateDoc(userDocRef, {
         approved: true,
       });
-      const adminCountSnap = await getDoc(adminCountRef);
-      if (adminCountSnap.exists())
-        await updateDoc(adminCountRef, {
-          count: increment(1),
-        });
-      else
-        await setDoc(adminCountRef, {
-          count: 1,
-        });
-      await sendApprovalEmail(userEmail);
+      if (user.role === "admin") {
+        const adminCountRef = doc(db, `settings`, `adminCount`);
+        const adminCountSnap = await getDoc(adminCountRef);
+        if (adminCountSnap.exists())
+          await updateDoc(adminCountRef, {
+            count: increment(1),
+          });
+        else
+          await setDoc(adminCountRef, {
+            count: 1,
+          });
+      }
+      await sendApprovalEmail(user);
+      const isHostel = user.role === "hostel";
       setNotification({
-        message: `Admin bol schválený a e-mail bol odoslaný.`,
+        message: isHostel
+          ? "Ubytovňa bola schválená a e-mail bol odoslaný."
+          : "Admin bol schválený a e-mail bol odoslaný.",
         type: "success",
       });
-      const userToApprove = users.find((u) => u.id === userId);
-      if (userToApprove)
-        await logChanges([
-          `Schválenie admina: ${userToApprove.firstName} ${userToApprove.lastName}.`,
-        ]);
+      await logChanges([
+        isHostel
+          ? `Schválenie ubytovne: ${user.firstName} ${user.lastName}.`
+          : `Schválenie admina: ${user.firstName} ${user.lastName}.`,
+      ]);
     } catch (error) {
       setNotification({
-        message: "Nepodarilo sa schváliť admina.",
+        message:
+          user.role === "hostel"
+            ? "Nepodarilo sa schváliť ubytovňu."
+            : "Nepodarilo sa schváliť admina.",
         type: "error",
       });
     }
@@ -1581,12 +1600,12 @@ function UsersManagementApp() {
                       "Upraviť rolu",
                     ),
                   window.isCurrentUserAdmin &&
-                    user.role === "admin" &&
+                    (user.role === "admin" || user.role === "hostel") &&
                     !user.approved &&
                     React.createElement(
                       "button",
                       {
-                        onClick: () => handleApproveAdmin(user.id, user.email),
+                        onClick: () => handleApproveUser(user),
                         className:
                           "flex-1 min-w-[100px] bg-green-500 text-white px-3 py-2 rounded-md text-sm font-medium hover:bg-green-600",
                       },

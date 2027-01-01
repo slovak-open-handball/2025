@@ -12,6 +12,7 @@ window.as = null;
 window.EmailAuthProvider = null;
 window.verifyBeforeUpdateEmail = null;
 window.isRegisteringAdmin = false;
+window.isRegisteringHostel = false;
 const detectDeviceInfo = () => {
   const ua = navigator.userAgent || "";
   const platform = navigator.platform || "";
@@ -401,6 +402,7 @@ const isOnRegistrationPage = () => {
   const registrationPages = [
     "register",
     "admin-register",
+    "hostel-register",
     "volunteer-register",
   ];
   const result = registrationPages.includes(fileName);
@@ -615,7 +617,7 @@ const checkPageVisibilityForUser = async (pageName, userProfileData) => {
   if (
     userProfileData &&
     userProfileData.role === "admin" &&
-    !["admin-register", "volunteer-register"].includes(pageName)
+    !["admin-register", "hostel-register", "volunteer-register"].includes(pageName)
   ) {
     return true;
   }
@@ -658,7 +660,7 @@ const redirectHiddenRegistrationPage = async () => {
     return false;
   }
   const fileName = getFileNameFromPath(window.location.pathname);
-  if (!["admin-register", "volunteer-register"].includes(fileName)) {
+  if (!["admin-register", "hostel-register", "volunteer-register"].includes(fileName)) {
     return false;
   }
   const settings = await loadPageVisibilitySettings();
@@ -686,7 +688,10 @@ const redirectHiddenRegistrationPage = async () => {
       return false;
     }
   }
-  if (fileName === "volunteer-register" && settings[fileName] !== true) {
+  if (
+    (fileName === "volunteer-register" || fileName === "hostel-register") &&
+    settings[fileName] !== true
+  ) {
     window.location.href = `${appBasePath}/index`;
     return true;
   }
@@ -708,7 +713,7 @@ const checkCurrentPageVisibility = async () => {
   if (
     isReallyLoggedIn() &&
     window.globalUserProfileData?.role === "admin" &&
-    !["admin-register", "volunteer-register"].includes(fileName)
+    !["admin-register", "hostel-register", "volunteer-register"].includes(fileName)
   ) {
     return;
   }
@@ -934,8 +939,10 @@ const handleAuthState = async () => {
                   return;
                 }
                 if (
-                  window.isRegisteringAdmin &&
-                  userProfileData.role === "admin" &&
+                  ((window.isRegisteringAdmin &&
+                    userProfileData.role === "admin") ||
+                    (window.isRegisteringHostel &&
+                      userProfileData.role === "hostel")) &&
                   (userProfileData.approved === false ||
                     userProfileData.approved === true)
                 ) {
@@ -945,11 +952,17 @@ const handleAuthState = async () => {
                       detail: userProfileData,
                     }),
                   );
-                  checkRegistrationTimer(userProfileData);
+                  if (
+                    window.isRegisteringAdmin &&
+                    userProfileData.role === "admin"
+                  ) {
+                    checkRegistrationTimer(userProfileData);
+                  }
                   return;
                 }
                 if (
-                  userProfileData.role === "admin" &&
+                  (userProfileData.role === "admin" ||
+                    userProfileData.role === "hostel") &&
                   userProfileData.approved === false
                 ) {
                   recordLogout(auth.currentUser).finally(() => {
@@ -964,7 +977,10 @@ const handleAuthState = async () => {
                         window.location.search,
                       ).get("redirect");
                       const loginParams = new URLSearchParams({
-                        status: "unapproved_admin",
+                        status:
+                          userProfileData.role === "hostel"
+                            ? "unapproved_hostel"
+                            : "unapproved_admin",
                       });
                       if (redirect) {
                         loginParams.set("redirect", redirect);
@@ -1155,6 +1171,7 @@ const appBasePath = getAppBasePath();
 const publicPages = [
   "account",
   "admin-register",
+  "hostel-register",
   "index",
   "login",
   "register",
@@ -1173,6 +1190,7 @@ const guestOnlyPages = [
   "login",
   "register",
   "admin-register",
+  "hostel-register",
   "volunteer-register",
 ];
 const roleAccess = {

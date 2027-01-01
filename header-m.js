@@ -516,7 +516,7 @@ const updateNavigationLinks = () => {
       isVisible =
         pageConfig?.visible !== false && accommodationVisibility === true;
     }
-    if (pageId === "volunteer-register" && isReallyLoggedIn()) {
+    if ((pageId === "volunteer-register" || pageId === "hostel-register") && isReallyLoggedIn()) {
       isVisible = false;
     }
     if (pageId === "tables") {
@@ -615,7 +615,7 @@ const checkCurrentPageAccess = () => {
   if (
     isReallyLoggedIn() &&
     window.globalUserProfileData?.role === "admin" &&
-    ["admin-register", "volunteer-register"].includes(currentPage)
+    ["admin-register", "hostel-register", "volunteer-register"].includes(currentPage)
   ) {
     if (pagesVisibility[currentPage]?.visible === false) {
       window.location.href = "index";

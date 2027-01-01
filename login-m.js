@@ -333,9 +333,11 @@ const App = () => {
   React.useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
     const status = urlParams.get("status");
-    if (status === "unapproved_admin") {
+    if (status === "unapproved_admin" || status === "unapproved_hostel") {
       setUnapprovedAdminMessage(
-        "Váš účet bol zaregistrovaný ako administrátorský. Prosím, počkajte na schválenie. O stave vášho účtu vás budeme informovať.",
+        status === "unapproved_hostel"
+          ? "Váš účet bol zaregistrovaný ako ubytovňa. Prosím, počkajte na schválenie. O stave vášho účtu vás budeme informovať."
+          : "Váš účet bol zaregistrovaný ako administrátorský. Prosím, počkajte na schválenie. O stave vášho účtu vás budeme informovať.",
       );
       const timer = setTimeout(() => {
         setUnapprovedAdminMessage("");
