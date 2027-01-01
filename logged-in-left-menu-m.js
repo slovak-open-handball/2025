@@ -98,6 +98,7 @@ const applyRoleBasedVisibility = async (userProfileData) => {
     "teams-in-groups-link",
     "map-link",
     "teams-accommodation-link",
+    "teams-in-hostel-link",
     "matches-link",
     "matches-hall-link",
     "catering-link",
@@ -163,6 +164,9 @@ const applyRoleBasedVisibility = async (userProfileData) => {
   } else if (userProfileData.role === "hall") {
     const matchesHallLink = document.getElementById("matches-hall-link");
     if (matchesHallLink) matchesHallLink.classList.remove("hidden");
+  } else if (userProfileData.role === "hostel") {
+    const teamsInHostelLink = document.getElementById("teams-in-hostel-link");
+    if (teamsInHostelLink) teamsInHostelLink.classList.remove("hidden");
   }
 };
 const updateUnreadBadge = (count) => {
@@ -560,6 +564,8 @@ const getMatchKeysForSourceId = (sourceId, href) => {
       return ["map"];
     case "teams-accommodation-link":
       return ["teams-in-accommodation"];
+    case "teams-in-hostel-link":
+      return ["teams-in-hostel"];
     case "matches-link":
       return ["matches"];
     case "matches-hall-link":

@@ -89,6 +89,7 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
   const teamsAccommodationLink = document.getElementById(
     "teams-accommodation-link",
   );
+  const teamsInHostelLink = document.getElementById("teams-in-hostel-link");
   const matchesLink = document.getElementById("matches-link");
   const matchesHallLink = document.getElementById("matches-hall-link");
   const cateringLink = document.getElementById("catering-link");
@@ -234,6 +235,8 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
           currentPath.includes("add-groups")) ||
         (href === "logged-in-teams-in-accommodation" &&
           currentPath.includes("teams-in-accommodation")) ||
+        (href === "logged-in-teams-in-hostel" &&
+          currentPath.includes("teams-in-hostel")) ||
         (href === "logged-in-map" && currentPath.includes("map")) ||
         (href === "logged-in-tournament-settings" &&
           currentPath.includes("logged-in-tournament-settings")) ||
@@ -334,6 +337,7 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
     teamsInGroupsLink?.classList.add("hidden");
     mapLink?.classList.add("hidden");
     teamsAccommodationLink?.classList.add("hidden");
+    teamsInHostelLink?.classList.add("hidden");
     matchesLink?.classList.add("hidden");
     matchesHallLink?.classList.add("hidden");
     cateringLink?.classList.add("hidden");
@@ -363,6 +367,8 @@ const setupMenuListeners = async (userProfileData, db, userId) => {
       teamsLink?.classList.remove("hidden");
     } else if (userProfileData.role === "hall") {
       matchesHallLink?.classList.remove("hidden");
+    } else if (userProfileData.role === "hostel") {
+      teamsInHostelLink?.classList.remove("hidden");
     }
     if (userProfileData.role !== "admin") {
       addGroupsLink?.classList.add("hidden");

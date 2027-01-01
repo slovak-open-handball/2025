@@ -1,0 +1,534 @@
+import { collection, onSnapshot } from "./firestore.js";
+
+const { useState, useEffect, useMemo } = React;
+const isMobile = true;
+
+const memberGroups = [
+  ["playerDetails", "players", "Hráč"],
+  ["womenTeamMemberDetails", "womenTeamMembers", "Realizačný tím (žena)"],
+  ["menTeamMemberDetails", "menTeamMembers", "Realizačný tím (muž)"],
+  ["driverDetailsMale", "driversMale", "Šofér (muž)"],
+  ["driverDetailsFemale", "driversFemale", "Šofér (žena)"],
+];
+
+const formatPostalCode = (value) => {
+  if (!value) return "";
+  const raw = String(value).trim();
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length === 5) {
+    return `${digits.slice(0, 3)} ${digits.slice(3)}`;
+  }
+  return raw;
+};
+
+const formatAddress = (address) => {
+  if (!address) return "-";
+  if (typeof address === "string") return address || "-";
+  const street = [address.street, address.houseNumber]
+    .filter(Boolean)
+    .join(" ");
+  const city = [formatPostalCode(address.postalCode), address.city]
+    .filter(Boolean)
+    .join(" ");
+  return [street, city, address.country].filter(Boolean).join(", ") || "-";
+};
+
+const formatDateOfBirth = (value) => {
+  if (!value) return "-";
+  if (typeof value === "string") {
+    const dateOnly = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (dateOnly) {
+      return `${dateOnly[3]}. ${dateOnly[2]}. ${dateOnly[1]}`;
+    }
+  }
+  let date;
+  if (typeof value.toDate === "function") {
+    date = value.toDate();
+  } else if (value instanceof Date) {
+    date = value;
+  } else if (typeof value.seconds === "number") {
+    date = new Date(value.seconds * 1000);
+  } else {
+    date = new Date(value);
+  }
+  if (!date || typeof date.getTime !== "function" || isNaN(date.getTime())) {
+    return String(value);
+  }
+  return `${String(date.getDate()).padStart(2, "0")}. ${String(
+    date.getMonth() + 1,
+  ).padStart(2, "0")}. ${date.getFullYear()}`;
+};
+
+const getTeamMembers = (team, privateTeam = {}) => {
+  const members = [];
+  memberGroups.forEach(([teamKey, privateKey, type]) => {
+    const teamMembers = Array.isArray(team[teamKey]) ? team[teamKey] : [];
+    const privateMembers =
+      privateTeam && Array.isArray(privateTeam[privateKey])
+        ? privateTeam[privateKey]
+        : [];
+    teamMembers.forEach((member, index) => {
+      const privateMember = privateMembers[index] || {};
+      const privateAddress = privateMember.address || privateMember._address;
+      const hasPrivateAddress =
+        privateAddress &&
+        typeof privateAddress === "object" &&
+        Object.keys(privateAddress).length > 0;
+      members.push({
+        ...member,
+        type,
+        dateOfBirth:
+          privateMember.dateOfBirth ||
+          member.dateOfBirth ||
+          member._dateOfBirth ||
+          "",
+        address: hasPrivateAddress
+          ? privateAddress
+          : member.address || member._address || null,
+      });
+    });
+  });
+  return members;
+};
+
+const isTeamInAccommodation = (team, place) => {
+  if (!place) return false;
+  const accommodation = team.accommodation || {};
+  const type = String(accommodation.type || "").trim().toLowerCase();
+  if (type === "bez ubytovania") return false;
+  const accommodationId =
+    accommodation.id ||
+    accommodation.accommodationId ||
+    accommodation.placeId ||
+    team.accommodationId ||
+    "";
+  const accommodationName = String(
+    accommodation.name || team.accommodationName || "",
+  ).trim();
+  const placeId = place.id || "";
+  const placeName = String(place.name || "").trim();
+  return Boolean(
+    (placeId && accommodationId && placeId === accommodationId) ||
+      (placeName && accommodationName && placeName === accommodationName),
+  );
+};
+
+const buildTeams = (users, privateUsers, place) => {
+  if (!place) return [];
+  const privateUsersById = new Map(
+    privateUsers.map((privateUser) => [privateUser.id, privateUser]),
+  );
+  const teams = [];
+  users.forEach((user) => {
+    if (!user.teams || typeof user.teams !== "object") return;
+    const privateUser = privateUsersById.get(user.id) || {};
+    Object.entries(user.teams).forEach(([category, teamArray]) => {
+      if (!Array.isArray(teamArray)) return;
+      teamArray.forEach((team, teamIndex) => {
+        if (
+          !team ||
+          typeof team !== "object" ||
+          !isTeamInAccommodation(team, place)
+        ) {
+          return;
+        }
+        const privateTeam =
+          privateUser.persons?.[`${category}_team${teamIndex + 1}`] || {};
+        teams.push({
+          key: `${user.id}-${category}-${teamIndex}`,
+          userId: user.id,
+          category,
+          teamIndex,
+          teamName: String(team.teamName || "Bez názvu").trim(),
+          clubName: user.billing?.clubName || user.displayName || "",
+          members: getTeamMembers(team, privateTeam),
+        });
+      });
+    });
+  });
+  return teams.sort((a, b) => {
+    const categoryCompare = a.category.localeCompare(b.category, "sk", {
+      sensitivity: "base",
+    });
+    return categoryCompare !== 0
+      ? categoryCompare
+      : a.teamName.localeCompare(b.teamName, "sk", { sensitivity: "base" });
+  });
+};
+
+const LoadingScreen = () =>
+  React.createElement(
+    "div",
+    { className: "flex justify-center items-center pt-16" },
+    React.createElement("div", {
+      className: "animate-spin rounded-full h-16 w-16 border-b-4 border-green-700",
+    }),
+  );
+
+const TeamDetailModal = ({ team, onClose }) => {
+  if (!team) return null;
+  const headers = ["Typ člena", "Meno", "Priezvisko", "Dátum narodenia", "Adresa"];
+  const cellClass = isMobile
+    ? "px-2 py-2 text-xs text-gray-700 align-top"
+    : "px-4 py-3 text-sm text-gray-700 align-top";
+  return React.createElement(
+    "div",
+    {
+      className:
+        "fixed inset-0 z-50 flex items-center justify-center bg-gray-900 bg-opacity-50 p-2 sm:p-4",
+      onClick: (event) => {
+        if (event.target === event.currentTarget) onClose();
+      },
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-label": `Detail tímu ${team.teamName}`,
+    },
+    React.createElement(
+      "div",
+      {
+        className:
+          "bg-white rounded-lg shadow-xl w-full max-w-6xl max-h-[90vh] flex flex-col",
+      },
+      React.createElement(
+        "div",
+        {
+          className:
+            "flex justify-between items-start border-b border-gray-200 px-4 py-3",
+        },
+        React.createElement(
+          "div",
+          null,
+          React.createElement(
+            "h2",
+            { className: "text-lg font-bold text-gray-800" },
+            `Detail tímu: ${team.teamName}`,
+          ),
+          React.createElement(
+            "p",
+            { className: "text-sm text-gray-600 mt-1" },
+            [team.category, team.clubName].filter(Boolean).join(" • "),
+          ),
+        ),
+        React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: onClose,
+            className:
+              "text-gray-500 hover:text-gray-800 text-2xl leading-none focus:outline-none",
+            "aria-label": "Zavrieť detail tímu",
+          },
+          "×",
+        ),
+      ),
+      React.createElement(
+        "div",
+        { className: "overflow-auto p-4" },
+        team.members.length === 0
+          ? React.createElement(
+              "p",
+              { className: "text-center text-gray-600 py-6" },
+              "Tím nemá žiadnych členov.",
+            )
+          : React.createElement(
+              "table",
+              { className: "min-w-full divide-y divide-gray-200" },
+              React.createElement(
+                "thead",
+                { className: "bg-gray-50" },
+                React.createElement(
+                  "tr",
+                  null,
+                  headers.map((header) =>
+                    React.createElement(
+                      "th",
+                      {
+                        key: header,
+                        className: `${cellClass} text-left font-semibold text-gray-600`,
+                      },
+                      header,
+                    ),
+                  ),
+                ),
+              ),
+              React.createElement(
+                "tbody",
+                { className: "divide-y divide-gray-200" },
+                team.members.map((member, index) => {
+                  const values = [
+                    member.type || "-",
+                    member.firstName || "-",
+                    member.lastName || "-",
+                    formatDateOfBirth(member.dateOfBirth),
+                    formatAddress(member.address),
+                  ];
+                  return React.createElement(
+                    "tr",
+                    { key: `${member.type}-${index}` },
+                    values.map((value, cellIndex) =>
+                      React.createElement(
+                        "td",
+                        { key: cellIndex, className: cellClass },
+                        value,
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ),
+      ),
+    ),
+  );
+};
+
+const TeamCard = ({ team, onOpen }) =>
+  React.createElement(
+    "div",
+    {
+      className:
+        "bg-white rounded-lg shadow-md border-l-4 border-green-700 p-4 flex flex-col justify-between",
+    },
+    React.createElement(
+      "div",
+      null,
+      React.createElement(
+        "h2",
+        { className: "text-lg font-bold text-gray-800" },
+        team.teamName,
+      ),
+      React.createElement(
+        "p",
+        { className: "text-sm text-gray-600 mt-1" },
+        [team.category, team.clubName].filter(Boolean).join(" • "),
+      ),
+      React.createElement(
+        "p",
+        { className: "text-sm text-gray-600 mt-3" },
+        `Počet členov: ${team.members.length}`,
+      ),
+    ),
+    React.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: onOpen,
+        className:
+          "mt-4 px-4 py-2 rounded-full bg-green-700 text-white text-sm font-semibold hover:bg-green-800 focus:outline-none focus:ring-2 focus:ring-green-700 self-start",
+        "aria-label": `Zobraziť detail tímu ${team.teamName}`,
+      },
+      "Detaily tímu",
+    ),
+  );
+
+const TeamsInHostelApp = ({ userProfileData }) => {
+  const db = window.db;
+  const isHostel =
+    userProfileData?.role === "hostel" && userProfileData?.approved === true;
+  const accommodationId = userProfileData?.accommodationId || "";
+  const accommodationName = userProfileData?.accommodationName || "";
+  const [usersData, setUsersData] = useState([]);
+  const [privateUsersData, setPrivateUsersData] = useState([]);
+  const [placesData, setPlacesData] = useState([]);
+  const [usersLoaded, setUsersLoaded] = useState(false);
+  const [privateLoaded, setPrivateLoaded] = useState(false);
+  const [placesLoaded, setPlacesLoaded] = useState(false);
+  const [dataError, setDataError] = useState("");
+  const [selectedTeamKey, setSelectedTeamKey] = useState(null);
+
+  useEffect(() => {
+    setUsersLoaded(false);
+    setPrivateLoaded(false);
+    setPlacesLoaded(false);
+    setUsersData([]);
+    setPrivateUsersData([]);
+    setPlacesData([]);
+    setSelectedTeamKey(null);
+    setDataError("");
+    if (!isHostel) return;
+    if (!db) {
+      setDataError("Databáza nie je pripojená.");
+      setUsersLoaded(true);
+      setPrivateLoaded(true);
+      setPlacesLoaded(true);
+      return;
+    }
+    const unsubscribeUsers = onSnapshot(
+      collection(db, "users"),
+      (snapshot) => {
+        setUsersData(
+          snapshot.docs.map((userDoc) => ({
+            id: userDoc.id,
+            ...userDoc.data(),
+          })),
+        );
+        setUsersLoaded(true);
+      },
+      () => {
+        setDataError("Nepodarilo sa načítať tímy.");
+        setUsersLoaded(true);
+      },
+    );
+    const unsubscribePrivate = onSnapshot(
+      collection(db, "usersprivate"),
+      (snapshot) => {
+        setPrivateUsersData(
+          snapshot.docs.map((privateDoc) => ({
+            id: privateDoc.id,
+            ...privateDoc.data(),
+          })),
+        );
+        setPrivateLoaded(true);
+      },
+      () => {
+        setDataError("Nepodarilo sa načítať osobné údaje členov.");
+        setPrivateLoaded(true);
+      },
+    );
+    const unsubscribePlaces = onSnapshot(
+      collection(db, "places"),
+      (snapshot) => {
+        const places = [];
+        snapshot.forEach((placeDoc) => {
+          places.push({ id: placeDoc.id, ...placeDoc.data() });
+        });
+        setPlacesData(places);
+        setPlacesLoaded(true);
+      },
+      () => {
+        setDataError("Nepodarilo sa načítať ubytovne.");
+        setPlacesLoaded(true);
+      },
+    );
+    return () => {
+      unsubscribeUsers();
+      unsubscribePrivate();
+      unsubscribePlaces();
+    };
+  }, [db, isHostel, accommodationId, accommodationName]);
+
+  const currentPlace = useMemo(() => {
+    if (!accommodationId && !accommodationName) return null;
+    return (
+      placesData.find((place) => place.id === accommodationId) ||
+      placesData.find((place) => place.name === accommodationName) || {
+        id: accommodationId,
+        name: accommodationName,
+      }
+    );
+  }, [placesData, accommodationId, accommodationName]);
+
+  const teams = useMemo(
+    () => buildTeams(usersData, privateUsersData, currentPlace),
+    [usersData, privateUsersData, currentPlace],
+  );
+  const selectedTeam = teams.find((team) => team.key === selectedTeamKey) || null;
+  const isLoading =
+    isHostel && (!usersLoaded || !privateLoaded || !placesLoaded);
+
+  if (!isHostel) {
+    return React.createElement(
+      "div",
+      { className: "p-4 md:p-8" },
+      React.createElement(
+        "div",
+        { className: "bg-white rounded-lg shadow-md p-6 text-gray-700" },
+        "Prístup k tejto stránke majú iba používatelia typu ubytovňa.",
+      ),
+    );
+  }
+
+  if (isLoading) return React.createElement(LoadingScreen);
+
+  const placeName =
+    currentPlace?.name || accommodationName || "Nepriradená ubytovňa";
+
+  return React.createElement(
+    "div",
+    { className: isMobile ? "p-3" : "p-4 md:p-8" },
+    React.createElement(
+      "div",
+      { className: "mb-6" },
+      React.createElement(
+        "h1",
+        { className: "text-2xl font-bold text-gray-800" },
+        "Tímy v ubytovni",
+      ),
+      React.createElement(
+        "p",
+        { className: "text-gray-600 mt-2" },
+        `Ubytovňa: ${placeName}`,
+      ),
+    ),
+    dataError &&
+      React.createElement(
+        "div",
+        {
+          className:
+            "bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4",
+          role: "alert",
+        },
+        dataError,
+      ),
+    !currentPlace
+      ? React.createElement(
+          "div",
+          { className: "bg-white rounded-lg shadow-md p-6 text-gray-600" },
+          "Ubytovňa nie je priradená k vášmu účtu.",
+        )
+      : teams.length === 0
+        ? React.createElement(
+            "div",
+            { className: "bg-white rounded-lg shadow-md p-6 text-gray-600" },
+            "V tejto ubytovni zatiaľ nie sú priradené žiadne tímy.",
+          )
+        : React.createElement(
+            "div",
+            {
+              className: isMobile
+                ? "grid grid-cols-1 gap-3"
+                : "grid grid-cols-1 md:grid-cols-2 gap-4",
+            },
+            teams.map((team) =>
+              React.createElement(TeamCard, {
+                key: team.key,
+                team,
+                onOpen: () => setSelectedTeamKey(team.key),
+              }),
+            ),
+          ),
+    selectedTeam &&
+      React.createElement(TeamDetailModal, {
+        team: selectedTeam,
+        onClose: () => setSelectedTeamKey(null),
+      }),
+  );
+};
+
+let teamsInHostelRoot = null;
+const renderTeamsInHostel = (userProfileData) => {
+  const rootElement = document.getElementById("root");
+  if (
+    !rootElement ||
+    typeof ReactDOM === "undefined" ||
+    typeof React === "undefined"
+  ) {
+    return;
+  }
+  if (!teamsInHostelRoot) {
+    teamsInHostelRoot = ReactDOM.createRoot(rootElement);
+  }
+  teamsInHostelRoot.render(
+    userProfileData
+      ? React.createElement(TeamsInHostelApp, { userProfileData })
+      : React.createElement(LoadingScreen),
+  );
+};
+const handleDataUpdateAndRender = (event) => {
+  renderTeamsInHostel(event.detail);
+};
+window.addEventListener("globalDataUpdated", handleDataUpdateAndRender);
+if (window.globalUserProfileData) {
+  handleDataUpdateAndRender({ detail: window.globalUserProfileData });
+} else {
+  renderTeamsInHostel(null);
+}
