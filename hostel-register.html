@@ -15,6 +15,9 @@
         font-family: "Inter", sans-serif;
         margin: 0;
       }
+      body.device-desktop {
+        padding-top: 64px;
+      }
       .modal {
         position: fixed;
         z-index: 100;
@@ -51,47 +54,169 @@
   <body class="bg-gray-100">
     <div id="header-placeholder"></div>
     <div id="root"></div>
+    <div id="footer-placeholder"></div>
     <script src="clear-console.js"></script>
     <script type="module" src="authentication.js"></script>
-    <script type="module" src="hostel-register.js"></script>
-    <script>
-      function loadHeader() {
+    <script type="module">
+      const STORAGE_KEY = "soh_device_mode";
+      const getDeviceModeFromInfo = () => {
         const deviceType = window.deviceInfo?.deviceType;
-        const isMobile = deviceType
-          ? ["mobile", "tablet"].includes(deviceType)
-          : /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-        const headerScript = document.createElement("script");
-        headerScript.type = "module";
-        headerScript.src = `${isMobile ? "header-m.js" : "header.js"}?v=${Date.now()}`;
-        document.body.appendChild(headerScript);
-      }
-      window.onload = function () {
-        loadHeader();
-        const renderApp = () => {
-          if (typeof React === "undefined" || typeof ReactDOM === "undefined") {
-            document.getElementById("root").innerHTML =
-              '<div style="color: red; text-align: center; padding: 20px;">Error loading application. Please try again later.</div>';
-            return;
-          }
-          if (typeof App === "undefined") {
-            document.getElementById("root").innerHTML =
-              '<div style="color: red; text-align: center; padding: 20px;">Error loading application component.</div>';
-            return;
-          }
-          if (!window.isGlobalAuthReady) {
-            setTimeout(renderApp, 100);
-            return;
-          }
-          const root = ReactDOM.createRoot(document.getElementById("root"));
-          root.render(React.createElement(App, null));
-        };
-        renderApp();
+        if (deviceType) {
+          return ["mobile", "tablet"].includes(deviceType)
+            ? "mobile"
+            : "desktop";
+        }
+        return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+          ? "mobile"
+          : "desktop";
       };
+      const getCurrentMode = () => {
+        const stored = sessionStorage.getItem(STORAGE_KEY);
+        if (stored === "mobile" || stored === "desktop") return stored;
+        return getDeviceModeFromInfo();
+      };
+      let loadedScripts = [];
+      let currentLoadedMode = null;
+      let isLoading = false;
+      const removeLoadedScripts = () => {
+        loadedScripts.forEach((script) => {
+          try {
+            script.remove();
+          } catch (error) {}
+        });
+        loadedScripts = [];
+      };
+      const loadScript = (src) =>
+        new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.type = "module";
+          script.src = `${src}?v=${Date.now()}`;
+          script.onload = () => resolve(script);
+          script.onerror = () =>
+            reject(new Error(`Nepodarilo sa načítať ${src}`));
+          document.body.appendChild(script);
+          loadedScripts.push(script);
+        });
+      const loadFooter = async (mode) => {
+        const footerPlaceholder = document.getElementById("footer-placeholder");
+        if (!footerPlaceholder) return;
+        try {
+          const response = await fetch("footer.html");
+          if (response.ok) {
+            footerPlaceholder.innerHTML = await response.text();
+          }
+        } catch (error) {}
+        await loadScript(mode === "mobile" ? "footer-m.js" : "footer.js");
+      };
+      const renderApp = () =>
+        new Promise((resolve, reject) => {
+          const start = Date.now();
+          const tick = () => {
+            const rootElement = document.getElementById("root");
+            if (
+              rootElement &&
+              typeof React !== "undefined" &&
+              typeof ReactDOM !== "undefined" &&
+              typeof window.App !== "undefined" &&
+              window.isGlobalAuthReady
+            ) {
+              rootElement.innerHTML = "";
+              ReactDOM.createRoot(rootElement).render(
+                React.createElement(window.App, null),
+              );
+              resolve();
+            } else if (Date.now() - start < 10000) {
+              setTimeout(tick, 100);
+            } else {
+              reject(new Error("Aplikácia sa nepodarila načítať."));
+            }
+          };
+          tick();
+        });
+      const loadModulesForMode = async (mode) => {
+        if (isLoading || mode === currentLoadedMode) return;
+        isLoading = true;
+        currentLoadedMode = mode;
+        try {
+          removeLoadedScripts();
+          await loadScript(mode === "mobile" ? "header-m.js" : "header.js");
+          await loadFooter(mode);
+          await loadScript(
+            mode === "mobile" ? "hostel-register-m.js" : "hostel-register.js",
+          );
+          await renderApp();
+        } catch (error) {
+          currentLoadedMode = null;
+          removeLoadedScripts();
+          const rootElement = document.getElementById("root");
+          if (rootElement) {
+            rootElement.innerHTML =
+              '<div style="color: red; text-align: center; padding: 20px;">Chyba pri načítaní aplikácie. Skúste stránku obnoviť.</div>';
+          }
+        } finally {
+          isLoading = false;
+        }
+      };
+      const reloadForMode = (newMode) => {
+        const stored = sessionStorage.getItem(STORAGE_KEY);
+        if (stored === newMode) return;
+        sessionStorage.setItem(STORAGE_KEY, newMode);
+        setTimeout(() => {
+          window.location.reload();
+        }, 150);
+      };
+      (function watchDeviceInfo() {
+        let deviceInfo = window.deviceInfo;
+        try {
+          Object.defineProperty(window, "deviceInfo", {
+            configurable: true,
+            get() {
+              return deviceInfo;
+            },
+            set(newValue) {
+              deviceInfo = newValue;
+              if (!newValue) return;
+              const newMode = ["mobile", "tablet"].includes(
+                newValue.deviceType,
+              )
+                ? "mobile"
+                : "desktop";
+              if (currentLoadedMode && newMode !== currentLoadedMode) {
+                reloadForMode(newMode);
+              }
+            },
+          });
+        } catch (error) {}
+      })();
+      const waitForDeviceInfo = (timeout = 5000) => {
+        const start = Date.now();
+        const tick = () => {
+          if (window.deviceInfo) {
+            const mode = getCurrentMode();
+            const stored = sessionStorage.getItem(STORAGE_KEY);
+            const actualMode = getDeviceModeFromInfo();
+            if (stored && stored !== actualMode) {
+              sessionStorage.removeItem(STORAGE_KEY);
+              loadModulesForMode(actualMode);
+              return;
+            }
+            loadModulesForMode(mode);
+          } else if (Date.now() - start < timeout) {
+            setTimeout(tick, 50);
+          } else {
+            loadModulesForMode(getDeviceModeFromInfo());
+          }
+        };
+        tick();
+      };
+      waitForDeviceInfo();
     </script>
     <script type="module">
       const applyDeviceBodyClass = () => {
-        const t = window.deviceInfo?.deviceType || "desktop";
-        const mode = t === "mobile" || t === "tablet" ? "mobile" : "desktop";
+        const deviceType = window.deviceInfo?.deviceType || "desktop";
+        const mode = ["mobile", "tablet"].includes(deviceType)
+          ? "mobile"
+          : "desktop";
         document.body.classList.toggle("device-mobile", mode === "mobile");
         document.body.classList.toggle("device-desktop", mode === "desktop");
       };
@@ -112,31 +237,6 @@
       window.addEventListener("resize", () =>
         setTimeout(applyDeviceBodyClass, 350),
       );
-    </script>
-
-    <div id="footer-placeholder"></div>
-    <script>
-      (async () => {
-        const footerPlaceholder = document.getElementById("footer-placeholder");
-        if (!footerPlaceholder) return;
-        try {
-          const response = await fetch("footer.html");
-          if (!response.ok) throw new Error("Footer sa nepodarilo načítať");
-          footerPlaceholder.innerHTML = await response.text();
-          const start = Date.now();
-          while (!window.deviceInfo && Date.now() - start < 5000) {
-            await new Promise((resolve) => setTimeout(resolve, 50));
-          }
-          const deviceType = window.deviceInfo?.deviceType;
-          const isMobile = deviceType
-            ? ["mobile", "tablet"].includes(deviceType)
-            : /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-          const footerScript = document.createElement("script");
-          footerScript.type = "module";
-          footerScript.src = `${isMobile ? "footer-m.js" : "footer.js"}?v=${Date.now()}`;
-          document.body.appendChild(footerScript);
-        } catch (error) {}
-      })();
     </script>
   </body>
 </html>
