@@ -423,7 +423,9 @@ function PagesSettings({
         },
         { merge: true },
       );
-      const changeDescription = `Zmena povoleného počtu z '${originalValue}' na '${registrationLimit ?? ""}'`;
+      const registrationType =
+        pageId === "admin-register" ? "administrátora" : "ubytovne";
+      const changeDescription = `Zmena povoleného počtu registrácii pre ${registrationType} z '${originalValue}' na '${registrationLimit ?? ""}'`;
       if (sendAdminNotification) {
         try {
           await sendAdminNotification({
