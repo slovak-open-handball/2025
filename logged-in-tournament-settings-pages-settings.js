@@ -387,7 +387,7 @@ function PagesSettings({
       "";
     const normalizedValue = String(value).trim();
     const registrationLimit =
-      normalizedValue === "" ? null : Number(normalizedValue);
+      normalizedValue === "" ? 0 : Number(normalizedValue);
     if (
       registrationLimit !== null &&
       (!Number.isInteger(registrationLimit) ||
@@ -556,7 +556,7 @@ function PagesSettings({
         min: 0,
         max: 99,
         step: 1,
-        value: page.registrationLimit ?? "",
+        value: page.registrationLimit ?? 0,
         onFocus: () => {
           registrationLimitOriginalValues.current[page.id] =
             page.registrationLimit ?? "";
@@ -569,7 +569,6 @@ function PagesSettings({
           if (event.key === "Enter") event.currentTarget.blur();
         },
         disabled: saving,
-        placeholder: "Neobmedzené",
         className:
           "ml-auto w-12 shrink-0 border border-gray-300 rounded-lg px-2 py-1 text-xs text-gray-700",
       }),
