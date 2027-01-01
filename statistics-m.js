@@ -1149,7 +1149,7 @@ const RostersTable = ({ isRostersVisible }) => {
       (snapshot) => {
         const progress = {};
         categories.forEach((category) => {
-          progress[category.name] = { played: 0, total: 0 };
+          progress[category.name] = { played: 0, total: 0, goals: 0 };
         });
         snapshot.forEach((matchDoc) => {
           const match = matchDoc.data();
@@ -1168,6 +1168,20 @@ const RostersTable = ({ isRostersVisible }) => {
             progress[category.name].total += 1;
             if (match.status === "completed") {
               progress[category.name].played += 1;
+            }
+            const homeScore = Number(match.homeScore);
+            const awayScore = Number(match.awayScore);
+            const hasScore =
+              match.homeScore !== "" &&
+              match.homeScore !== null &&
+              match.homeScore !== undefined &&
+              match.awayScore !== "" &&
+              match.awayScore !== null &&
+              match.awayScore !== undefined &&
+              Number.isFinite(homeScore) &&
+              Number.isFinite(awayScore);
+            if (hasScore) {
+              progress[category.name].goals += homeScore + awayScore;
             }
           });
         });
@@ -1484,6 +1498,34 @@ const RostersTable = ({ isRostersVisible }) => {
     selectedCategory,
     cachedDisplayMembers,
   ]);
+  const categoryEventTotals = useMemo(() => {
+    const totals = {
+      goals: 0,
+      convertedPenalties: 0,
+      missedPenalties: 0,
+      yellowCards: 0,
+      redCards: 0,
+      blueCards: 0,
+      exclusions: 0,
+    };
+    if (!selectedCategory || allMembersData.length === 0) return totals;
+    allMembersData
+      .filter((member) => member.categoryNameDisplay === selectedCategory)
+      .forEach((member) => {
+        const key = `${member.teamNameDisplay}_${member.categoryNameDisplay}`;
+        const teamStats = allStatsData[key] || {};
+        const memberKey = `${member.type}_${member.originalIndex}`;
+        const stats = teamStats[memberKey] || {};
+        totals.goals += Number(stats.goals || 0);
+        totals.convertedPenalties += Number(stats.convertedPenalties || 0);
+        totals.missedPenalties += Number(stats.missedPenalties || 0);
+        totals.yellowCards += Number(stats.yellowCards || 0);
+        totals.redCards += Number(stats.redCards || 0);
+        totals.blueCards += Number(stats.blueCards || 0);
+        totals.exclusions += Number(stats.exclusions || 0);
+      });
+    return totals;
+  }, [allMembersData, allStatsData, selectedCategory]);
   useEffect(() => {
     const timer = setTimeout(updateTableHeight, 100);
     return () => clearTimeout(timer);
@@ -1591,11 +1633,40 @@ const RostersTable = ({ isRostersVisible }) => {
       return React.createElement(
         "div",
         {
-          className: "flex flex-wrap justify-center gap-4 py-4 mb-4 w-fit max-w-full mx-auto",
+          className: "flex flex-col items-center gap-4 py-4 mb-4 w-full",
         },
-        categories.map((category) =>
-          renderMatchProgressCircle(category, true),
-        ),
+        categories.map((category) => {
+          const { goals = 0 } = matchProgressByCategory[category.name] || {};
+          return React.createElement(
+            "div",
+            {
+              key: category.name,
+              className:
+                "flex items-center justify-center gap-4 w-full max-w-sm",
+            },
+            renderMatchProgressCircle(category, true),
+            React.createElement(
+              "div",
+              {
+                className: "flex flex-col items-center min-w-16",
+              },
+              React.createElement(
+                "span",
+                {
+                  className: "text-2xl font-bold text-gray-800",
+                },
+                String(goals),
+              ),
+              React.createElement(
+                "span",
+                {
+                  className: "text-xs text-gray-500",
+                },
+                "gólov",
+              ),
+            ),
+          );
+        }),
       );
     }
     if (!selectedCategory) return null;
@@ -1603,12 +1674,52 @@ const RostersTable = ({ isRostersVisible }) => {
       (category) => category.name === selectedCategory,
     );
     if (!selected) return null;
+    const totals = categoryEventTotals;
+    const totalPenalties =
+      totals.convertedPenalties + totals.missedPenalties;
     return React.createElement(
       "div",
       {
-        className: "flex justify-center py-4 mb-4 w-fit max-w-full mx-auto",
+        className:
+          "flex flex-wrap items-center justify-center gap-4 py-4 mb-4 w-fit max-w-full mx-auto",
       },
       renderMatchProgressCircle(selected),
+      React.createElement(
+        "div",
+        {
+          className: "flex flex-col gap-1 text-sm",
+        },
+        React.createElement(
+          "span",
+          { className: "font-bold text-gray-800" },
+          `Góly: ${totals.goals}`,
+        ),
+        React.createElement(
+          "span",
+          { className: "text-gray-600" },
+          `7m: ${totals.convertedPenalties}/${totalPenalties}`,
+        ),
+        React.createElement(
+          "span",
+          { className: "text-gray-600" },
+          `ŽK: ${totals.yellowCards}`,
+        ),
+        React.createElement(
+          "span",
+          { className: "text-gray-600" },
+          `ČK: ${totals.redCards}`,
+        ),
+        React.createElement(
+          "span",
+          { className: "text-gray-600" },
+          `MK: ${totals.blueCards}`,
+        ),
+        React.createElement(
+          "span",
+          { className: "text-gray-600" },
+          `Vylúčenia: ${totals.exclusions}`,
+        ),
+      ),
     );
   };
   const renderTable = () => {
