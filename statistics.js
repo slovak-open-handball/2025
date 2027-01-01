@@ -1677,6 +1677,17 @@ const RostersTable = ({ isRostersVisible }) => {
     const totals = categoryEventTotals;
     const totalPenalties =
       totals.convertedPenalties + totals.missedPenalties;
+    const renderStatIcon = (iconClass, value) =>
+      React.createElement(
+        "div",
+        { className: "flex flex-col items-center" },
+        React.createElement("i", { className: iconClass }),
+        React.createElement(
+          "span",
+          { className: "text-xs mt-0.5 font-semibold text-gray-700" },
+          String(value),
+        ),
+      );
     return React.createElement(
       "div",
       {
@@ -1685,38 +1696,30 @@ const RostersTable = ({ isRostersVisible }) => {
       renderMatchProgressCircle(selected),
       React.createElement(
         "div",
-        {
-          className: "flex flex-col gap-1 text-sm",
-        },
-        React.createElement(
-          "span",
-          { className: "font-bold text-gray-800" },
-          `Góly: ${totals.goals}`,
+        { className: "flex flex-row items-center gap-3" },
+        renderStatIcon(
+          "fa-solid fa-futbol text-green-600 text-sm",
+          totals.goals,
         ),
-        React.createElement(
-          "span",
-          { className: "text-gray-600" },
-          `7m: ${totals.convertedPenalties}/${totalPenalties}`,
+        renderStatIcon(
+          "fa-solid fa-futbol text-teal-500 text-sm",
+          `${totals.convertedPenalties}/${totalPenalties}`,
         ),
-        React.createElement(
-          "span",
-          { className: "text-gray-600" },
-          `ŽK: ${totals.yellowCards}`,
+        renderStatIcon(
+          "fa-solid fa-square text-yellow-500 text-sm",
+          totals.yellowCards,
         ),
-        React.createElement(
-          "span",
-          { className: "text-gray-600" },
-          `ČK: ${totals.redCards}`,
+        renderStatIcon(
+          "fa-solid fa-square text-red-600 text-sm",
+          totals.redCards,
         ),
-        React.createElement(
-          "span",
-          { className: "text-gray-600" },
-          `MK: ${totals.blueCards}`,
+        renderStatIcon(
+          "fa-solid fa-square text-blue-500 text-sm",
+          totals.blueCards,
         ),
-        React.createElement(
-          "span",
-          { className: "text-gray-600" },
-          `Vylúčenia: ${totals.exclusions}`,
+        renderStatIcon(
+          "fa-solid fa-clock text-orange-500 text-sm",
+          totals.exclusions,
         ),
       ),
     );
