@@ -1035,7 +1035,8 @@ const MyDataApp = ({ userProfileData: initialUserProfileData }) => {
       userProfileData: userProfileData,
       roleColor: roleColor,
       onlyAllowPasswordChange: isPasswordChangeOnlyMode,
-      allowEmailChange: userProfileData.role === "hostel",
+      allowEmailChange:
+        userProfileData.role === "hostel" && !isPasswordChangeOnlyMode,
       privateData: privateData,
     }),
     React.createElement(ChangeBillingModal, {
