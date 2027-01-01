@@ -1,6 +1,5 @@
 import {
   collection,
-  getDocs,
   doc,
   setDoc,
   onSnapshot,
@@ -114,61 +113,72 @@ function PagesSettings({
   };
   useEffect(() => {
     if (!db) return;
-    const fetchPages = async () => {
-      try {
-        setLoading(true);
-        const pagesRef = collection(db, "pages");
-        const pagesSnapshot = await getDocs(pagesRef);
-        if (pagesSnapshot.empty) {
-          const defaultPages = PAGE_DEFINITIONS.map((page) => ({
-            id: page.id,
-            label: page.label,
-            visible: page.defaultVisible || false,
-            registrationLimit: null,
-          }));
-          setPages(defaultPages);
-        } else {
-          const pagesData = [];
-          pagesSnapshot.forEach((doc) => {
-            const data = doc.data();
-            const pageDefinition = PAGE_DEFINITIONS.find(
-              (page) => page.id === doc.id,
-            );
-            pagesData.push({
-              id: doc.id,
-              label: pageDefinition?.label || data.label || doc.id,
-              visible:
-                data.visible !== undefined
-                  ? data.visible
-                  : pageDefinition?.defaultVisible || false,
-              registrationLimit: data.registrationLimit ?? null,
+    setLoading(true);
+    const pagesRef = collection(db, "pages");
+    const unsubscribe = onSnapshot(
+      pagesRef,
+      (pagesSnapshot) => {
+        try {
+          if (pagesSnapshot.empty) {
+            const defaultPages = PAGE_DEFINITIONS.map((page) => ({
+              id: page.id,
+              label: page.label,
+              visible: page.defaultVisible || false,
+              registrationLimit: null,
+            }));
+            setPages(defaultPages);
+          } else {
+            const pagesData = [];
+            pagesSnapshot.forEach((doc) => {
+              const data = doc.data();
+              const pageDefinition = PAGE_DEFINITIONS.find(
+                (page) => page.id === doc.id,
+              );
+              pagesData.push({
+                id: doc.id,
+                label: pageDefinition?.label || data.label || doc.id,
+                visible:
+                  data.visible !== undefined
+                    ? data.visible
+                    : pageDefinition?.defaultVisible || false,
+                registrationLimit: data.registrationLimit ?? null,
+              });
             });
-          });
-          const existingIds = new Set(pagesData.map((p) => p.id));
-          const missingPages = PAGE_DEFINITIONS.filter(
-            (p) => !existingIds.has(p.id),
-          ).map((p) => ({
-            id: p.id,
-            label: p.label,
-            visible: p.defaultVisible || false,
-            registrationLimit: null,
-          }));
-          const allPages = [...pagesData, ...missingPages];
-          const sortedPages = sortPagesByDefinition(allPages);
-          setPages(sortedPages);
+            const existingIds = new Set(pagesData.map((p) => p.id));
+            const missingPages = PAGE_DEFINITIONS.filter(
+              (p) => !existingIds.has(p.id),
+            ).map((p) => ({
+              id: p.id,
+              label: p.label,
+              visible: p.defaultVisible || false,
+              registrationLimit: null,
+            }));
+            const allPages = [...pagesData, ...missingPages];
+            const sortedPages = sortPagesByDefinition(allPages);
+            setPages(sortedPages);
+          }
+        } catch (error) {
+          if (showNotification) {
+            showNotification(
+              `Chyba pri načítaní nastavení stránok: ${error.message}`,
+              "error",
+            );
+          }
+        } finally {
+          setLoading(false);
         }
-      } catch (error) {
+      },
+      (error) => {
+        setLoading(false);
         if (showNotification) {
           showNotification(
             `Chyba pri načítaní nastavení stránok: ${error.message}`,
             "error",
           );
         }
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchPages();
+      },
+    );
+    return () => unsubscribe();
   }, [db, showNotification]);
   useEffect(() => {
     if (!db) return;
