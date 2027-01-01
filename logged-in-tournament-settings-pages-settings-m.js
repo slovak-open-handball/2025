@@ -573,7 +573,7 @@ function PagesSettings({
         disabled: saving,
         placeholder: "Neobmedzené",
         className:
-          "ml-auto w-16 shrink-0 border border-gray-300 rounded-lg px-2 py-1.5 text-xs sm:text-sm text-gray-700",
+          "ml-auto w-12 shrink-0 border border-gray-300 rounded-lg px-1.5 py-1 text-[10px] sm:text-xs text-gray-700",
       }),
     );
   };
