@@ -193,6 +193,7 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
     let unsub = null;
     const loadRoster = () => {
       const handleMembersUpdate = (members) => {
+        console.error("DIAG roster snapshot, members:", members.length);
         setRosterData((prev) =>
           JSON.stringify(prev) === JSON.stringify(members) ? prev : members,
         );
@@ -237,6 +238,10 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
     return teamNameToCheck.includes(categoryNameToCheck);
   };
   useEffect(() => {
+    console.error(
+      "DIAG main effect START, rosterData:",
+      rosterData ? rosterData.length : "null",
+    );
     if (!rosterData || rosterData.length === 0 || !window.db) {
       setMembersStats({});
       if (onStatsUpdate) onStatsUpdate(teamName, {});
@@ -991,6 +996,7 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
       (error) => {},
     );
     return () => {
+      console.error("DIAG main effect CLEANUP");
       isCancelled = true;
       pendingSnapshot = null;
       if (retryTimeoutId) {
