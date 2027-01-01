@@ -32,6 +32,7 @@ function PagesSettings({
   const [accommodationTypes, setAccommodationTypes] = useState([]);
   const [globalIsPublic, setGlobalIsPublic] = useState(false);
   const [isUpdatingPublic, setIsUpdatingPublic] = useState(false);
+  const registrationLimitOriginalValues = React.useRef({});
   const PAGE_DEFINITIONS = [
     {
       id: "admin-register",
@@ -380,6 +381,10 @@ function PagesSettings({
   const handleRegistrationLimitSave = async (pageId, value) => {
     const pageToUpdate = pages.find((p) => p.id === pageId);
     if (!pageToUpdate || !db) return;
+    const originalValue =
+      registrationLimitOriginalValues.current[pageId] ??
+      pageToUpdate.registrationLimit ??
+      "";
     const normalizedValue = String(value).trim();
     const registrationLimit =
       normalizedValue === "" ? null : Number(normalizedValue);
@@ -387,10 +392,8 @@ function PagesSettings({
       registrationLimit !== null &&
       (!Number.isInteger(registrationLimit) || registrationLimit < 0)
     ) {
-      handleRegistrationLimitChange(
-        pageId,
-        pageToUpdate.registrationLimit ?? "",
-      );
+      handleRegistrationLimitChange(pageId, originalValue);
+      delete registrationLimitOriginalValues.current[pageId];
       if (showNotification) {
         showNotification(
           "Počet registrácií musí byť nezáporné celé číslo.",
@@ -420,6 +423,24 @@ function PagesSettings({
         },
         { merge: true },
       );
+      const registrationType =
+        pageId === "admin-register" ? "administrátora" : "ubytovne";
+      const changeDescription = `Zmena povoleneho počtu registrácii pre ${registrationType} z '${originalValue}' na '${registrationLimit ?? ""}'`;
+      if (sendAdminNotification) {
+        try {
+          await sendAdminNotification({
+            type: "updateSettings",
+            data: { changesMade: changeDescription },
+          });
+        } catch (notificationError) {
+          if (showNotification) {
+            showNotification(
+              `Upozornenie sa nepodarilo uložiť: ${notificationError.message}`,
+              "error",
+            );
+          }
+        }
+      }
       if (showNotification) {
         showNotification(
           `Počet registrácií pre "${pageToUpdate.label}" bol uložený.`,
@@ -432,7 +453,7 @@ function PagesSettings({
           page.id === pageId
             ? {
                 ...page,
-                registrationLimit: pageToUpdate.registrationLimit,
+                registrationLimit: originalValue,
                 visible: pageToUpdate.visible,
               }
             : page,
@@ -445,6 +466,7 @@ function PagesSettings({
         );
       }
     } finally {
+      delete registrationLimitOriginalValues.current[pageId];
       setSaving(false);
     }
   };
@@ -531,6 +553,10 @@ function PagesSettings({
         min: 0,
         step: 1,
         value: page.registrationLimit ?? "",
+        onFocus: () => {
+          registrationLimitOriginalValues.current[page.id] =
+            page.registrationLimit ?? "";
+        },
         onChange: (event) =>
           handleRegistrationLimitChange(page.id, event.target.value),
         onBlur: (event) =>
