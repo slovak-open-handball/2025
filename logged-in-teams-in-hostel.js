@@ -1,4 +1,12 @@
-import { collection, doc, getDoc, onSnapshot, setDoc } from "./firestore.js";
+import {
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  onSnapshot,
+  serverTimestamp,
+  setDoc,
+} from "./firestore.js";
 
 const { useState, useEffect, useMemo } = React;
 const isMobile = false;
@@ -626,6 +634,47 @@ const TeamsInHostelApp = ({ userProfileData }) => {
         }
         return [...current, updatedPrivateUser];
       });
+
+      const statusLabel =
+        teamStatusFields.find(([statusField]) => statusField === field)?.[1] ||
+        field;
+      const currentUserEmail =
+        privateData.email || userProfileData.email || null;
+      const currentUserName =
+        `${userProfileData.firstName || ""} ${userProfileData.lastName || ""}`.trim() ||
+        currentPlace.name ||
+        accommodationName ||
+        hostelUserId;
+      const message = `Tím ${team.teamName} (${team.category}) v ubytovni ${
+        currentPlace.name || accommodationName
+      }: ${statusLabel} – ${checked === true ? "zaškrtnuté" : "odškrtnuté"}.`;
+      try {
+        await addDoc(collection(db, "notifications"), {
+          userEmail: currentUserEmail || "",
+          performedBy: currentUserEmail || hostelUserId,
+          userId: hostelUserId,
+          userName: currentUserName,
+          recipientId: "all_admins",
+          read: false,
+          changes: [message],
+          message,
+          timestamp: serverTimestamp(),
+          actionType: "hostel_team_status_changed",
+          relatedTeamId: team.key,
+          relatedUserId: team.userId,
+          relatedCategory: team.category,
+          relatedAccommodation: currentPlace.name || accommodationName,
+          teamName: team.teamName,
+          accommodationName: currentPlace.name || accommodationName,
+          field,
+          oldValue: team[field] === true,
+          newValue: checked === true,
+        });
+      } catch (notificationError) {
+        setDataError(
+          "Stav tímu sa uložil, ale upozornenie sa nepodarilo vytvoriť.",
+        );
+      }
     } catch (error) {
       setDataError("Nepodarilo sa uložiť zmenu stavu tímu.");
     } finally {
