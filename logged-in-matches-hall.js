@@ -1196,6 +1196,8 @@ const TeamMembersList = ({
     );
   }
   const displayTeamName = mappedName !== teamName ? mappedName : teamName;
+  const showStatsColumns =
+    !matchStatus || matchStatus === "scheduled" || matchStatus === "completed";
   const sortedPlayers = [...members.filter((m) => m.type === "Hráč")].sort(
     (a, b) => {
       const aNum =
