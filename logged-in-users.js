@@ -786,7 +786,7 @@ function UsersManagementApp() {
   const [dateToEditType, setDateToEditType] = useState("");
   const [dateToEditCurrentValue, setDateToEditCurrentValue] = useState(null);
   const googleScriptUrl_for_email =
-    "https://script.google.com/macros/s/AKfycbyVr9E1f0nVA2UVBNq9nLGXnk2vzqnjKwbTS1OhYPXs1QErcjWfI5zviZN4fiymNcAe6w/exec";
+    "https://script.google.com/macros/s/AKfycbx7_Bz9yEKegZpq5oFb_HohifBGr12DbW5XaEQP2IsyFafuQk1JSovr4325KjSGwg/exec";
   const db = window.db;
   const appId = window.appId;
   const auth = window.auth;

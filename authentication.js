@@ -183,7 +183,7 @@ import {
   ReCaptchaEnterpriseProvider,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app-check.js";
 import { _a1, _a2 } from "./z.js";
-const GOOGLE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyVr9E1f0nVA2UVBNq9nLGXnk2vzqnjKwbTS1OhYPXs1QErcjWfI5zviZN4fiymNcAe6w/exec";
+const GOOGLE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx7_Bz9yEKegZpq5oFb_HohifBGr12DbW5XaEQP2IsyFafuQk1JSovr4325KjSGwg/exec";
 let app;
 let db;
 let auth;
