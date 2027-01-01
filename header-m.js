@@ -593,6 +593,13 @@ const checkCurrentPageAccess = () => {
   const currentPath = window.location.pathname;
   const currentPage = currentPath.split("/").pop().replace(/\.html$/, "");
 
+  if (
+    (currentPage === "admin-register" && window.isRegisteringAdmin) ||
+    (currentPage === "hostel-register" && window.isRegisteringHostel)
+  ) {
+    return true;
+  }
+
   if (currentPage.startsWith("logged-in-")) {
     if (
       currentPage === "logged-in-my-data" &&

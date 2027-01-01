@@ -124,6 +124,7 @@ function PagesSettings({
             id: page.id,
             label: page.label,
             visible: page.defaultVisible || false,
+            registrationLimit: null,
           }));
           setPages(defaultPages);
         } else {
@@ -140,6 +141,7 @@ function PagesSettings({
                 data.visible !== undefined
                   ? data.visible
                   : pageDefinition?.defaultVisible || false,
+              registrationLimit: data.registrationLimit ?? null,
             });
           });
           const existingIds = new Set(pagesData.map((p) => p.id));
@@ -149,6 +151,7 @@ function PagesSettings({
             id: p.id,
             label: p.label,
             visible: p.defaultVisible || false,
+            registrationLimit: null,
           }));
           const allPages = [...pagesData, ...missingPages];
           const sortedPages = sortPagesByDefinition(allPages);
@@ -265,7 +268,15 @@ function PagesSettings({
   const handleToggleVisibility = async (pageId) => {
     const pageToUpdate = pages.find((p) => p.id === pageId);
     if (!pageToUpdate) return;
-    const newVisible = !pageToUpdate.visible;
+    const registrationLimit = pageToUpdate.registrationLimit;
+    const registrationLimitReached =
+      (pageId === "admin-register" || pageId === "hostel-register") &&
+      registrationLimit !== null &&
+      registrationLimit !== undefined &&
+      Number(registrationLimit) <= 0;
+    const newVisible = registrationLimitReached
+      ? false
+      : !pageToUpdate.visible;
     setPages((prevPages) => {
       const updatedPages = prevPages.map((page) =>
         page.id === pageId
@@ -347,6 +358,86 @@ function PagesSettings({
       setSaving(false);
     }
   };
+  const handleRegistrationLimitChange = (pageId, value) => {
+    setPages((prevPages) =>
+      prevPages.map((page) =>
+        page.id === pageId
+          ? { ...page, registrationLimit: value }
+          : page,
+      ),
+    );
+  };
+  const handleRegistrationLimitSave = async (pageId, value) => {
+    const pageToUpdate = pages.find((p) => p.id === pageId);
+    if (!pageToUpdate || !db) return;
+    const normalizedValue = String(value).trim();
+    const registrationLimit =
+      normalizedValue === "" ? null : Number(normalizedValue);
+    if (
+      registrationLimit !== null &&
+      (!Number.isInteger(registrationLimit) || registrationLimit < 0)
+    ) {
+      handleRegistrationLimitChange(
+        pageId,
+        pageToUpdate.registrationLimit ?? "",
+      );
+      if (showNotification) {
+        showNotification(
+          "Počet registrácií musí byť nezáporné celé číslo.",
+          "error",
+        );
+      }
+      return;
+    }
+    const newVisible =
+      registrationLimit === 0 ? false : pageToUpdate.visible;
+    setPages((prevPages) =>
+      prevPages.map((page) =>
+        page.id === pageId
+          ? { ...page, registrationLimit, visible: newVisible }
+          : page,
+      ),
+    );
+    try {
+      setSaving(true);
+      await setDoc(
+        doc(db, "pages", pageId),
+        {
+          label: pageToUpdate.label,
+          registrationLimit,
+          visible: newVisible,
+          updatedAt: Timestamp.fromDate(new Date()),
+        },
+        { merge: true },
+      );
+      if (showNotification) {
+        showNotification(
+          `Počet registrácií pre "${pageToUpdate.label}" bol uložený.`,
+          "success",
+        );
+      }
+    } catch (error) {
+      setPages((prevPages) =>
+        prevPages.map((page) =>
+          page.id === pageId
+            ? {
+                ...page,
+                registrationLimit: pageToUpdate.registrationLimit,
+                visible: pageToUpdate.visible,
+              }
+            : page,
+        ),
+      );
+      if (showNotification) {
+        showNotification(
+          `Chyba pri ukladaní počtu registrácií: ${error.message}`,
+          "error",
+        );
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
   const ToggleSwitch = ({ isOn, onToggle, disabled }) => {
     return React.createElement(
       "button",
@@ -407,6 +498,46 @@ function PagesSettings({
         }),
       ),
     );
+  const renderRegistrationLimitInput = (page) => {
+    if (page.id !== "admin-register" && page.id !== "hostel-register") {
+      return null;
+    }
+    return React.createElement(
+      "div",
+      {
+        key: `${page.id}-registration-limit`,
+        className:
+          "flex items-center gap-2 px-2.5 pb-2.5 sm:px-4 sm:pb-4",
+      },
+      React.createElement(
+        "label",
+        {
+          htmlFor: `${page.id}-registration-limit`,
+          className: "text-[11px] sm:text-sm text-gray-700",
+        },
+        "Povolený počet registrácií:",
+      ),
+      React.createElement("input", {
+        id: `${page.id}-registration-limit`,
+        type: "number",
+        min: 0,
+        step: 1,
+        value: page.registrationLimit ?? "",
+        onChange: (event) =>
+          handleRegistrationLimitChange(page.id, event.target.value),
+        onBlur: (event) =>
+          handleRegistrationLimitSave(page.id, event.target.value),
+        onKeyDown: (event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+        },
+        disabled: saving,
+        placeholder: "Neobmedzené",
+        className:
+          "border border-gray-300 rounded-lg px-2 py-1.5 text-xs sm:text-sm text-gray-700",
+        style: { width: "110px" },
+      }),
+    );
+  };
   if (loading) {
     return React.createElement(
       "div",
@@ -507,6 +638,7 @@ function PagesSettings({
               }),
             ),
           ),
+          renderRegistrationLimitInput(page),
           page.id === "map" && renderAccommodationRow(),
         ]),
       ),

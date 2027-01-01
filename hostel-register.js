@@ -254,6 +254,7 @@ function App() {
   const isAuthReady = window.isGlobalAuthReady;
   const [pageLoading, setPageLoading] = React.useState(true);
   const [pageVisible, setPageVisible] = React.useState(false);
+  const [registrationLimit, setRegistrationLimit] = React.useState(null);
   const recaptchaWidgetIdRef = React.useRef(null);
   const phoneInputRef = React.useRef(null);
   const [formSubmitting, setFormSubmitting] = React.useState(false);
@@ -312,19 +313,35 @@ function App() {
   React.useEffect(() => {
     if (auth && db && isAuthReady) {
       setPageLoading(false);
-      window.location.href = auth.currentUser
-        ? "logged-in-my-data"
-        : "index";
+      if (window.isRegisteringHostel) return;
+      if (auth.currentUser) {
+        window.location.href = "logged-in-my-data";
+      } else if (
+        registrationLimit !== null &&
+        (!Number.isFinite(registrationLimit) || registrationLimit <= 0)
+      ) {
+        window.location.href = "index";
+      }
     }
-  }, [auth, db, isAuthReady]);
+  }, [auth, db, isAuthReady, registrationLimit]);
 
   React.useEffect(() => {
     if (!db || !isAuthReady) return;
     const unsubscribe = onSnapshot(
       doc(db, "pages", "hostel-register"),
       (docSnap) => {
+        const data = docSnap.exists() ? docSnap.data() : {};
+        const limit = data.registrationLimit;
+        const numericLimit = Number(limit);
+        setRegistrationLimit(
+          limit === undefined || limit === null ? null : numericLimit,
+        );
         setPageVisible(
-          docSnap.exists() && docSnap.data().visible === true,
+          docSnap.exists() &&
+            data.visible === true &&
+            (limit === undefined ||
+              limit === null ||
+              (Number.isFinite(numericLimit) && numericLimit > 0)),
         );
       },
       () => setPageVisible(false),
@@ -610,6 +627,14 @@ function App() {
       setErrorMessage("Firebase Auth alebo Firestore nie je inicializovaný.");
       return;
     }
+    if (
+      registrationLimit !== null &&
+      (!Number.isFinite(registrationLimit) || registrationLimit <= 0)
+    ) {
+      setPageVisible(false);
+      setErrorMessage("Registrácia ubytovne je uzavretá.");
+      return;
+    }
     if (!dataEditDeadline) {
       setErrorMessage(
         "Dátum na úpravu údajov sa načítava alebo nie je nastavený. Skúste to prosím neskôr.",
@@ -693,6 +718,20 @@ function App() {
         email,
         contactPhoneNumber: fullPhoneNumber,
       });
+      if (registrationLimit !== null) {
+        const newRegistrationLimit = Math.max(0, registrationLimit - 1);
+        await setDoc(
+          doc(db, "pages", "hostel-register"),
+          {
+            registrationLimit: newRegistrationLimit,
+            visible: newRegistrationLimit > 0,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true },
+        );
+        setRegistrationLimit(newRegistrationLimit);
+        setPageVisible(newRegistrationLimit > 0);
+      }
       try {
         await fetch(GOOGLE_APPS_SCRIPT_URL, {
           method: "POST",
@@ -759,6 +798,8 @@ function App() {
   };
 
   const isFormValid =
+    (registrationLimit === null ||
+      (Number.isFinite(registrationLimit) && registrationLimit > 0)) &&
     selectedAccommodation !== null &&
     registeredAccommodationIds !== null &&
     !registeredAccommodationIds?.[selectedAccommodation?.id] &&
@@ -794,7 +835,7 @@ function App() {
     accommodations.some(
       (item) => registeredAccommodationIds[item.id] !== true,
     );
-  if (!pageVisible) return null;
+  if (!pageVisible && !successMessage) return null;
   if (successMessage) {
     return React.createElement(
       "div",

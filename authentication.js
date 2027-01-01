@@ -663,6 +663,12 @@ const redirectHiddenRegistrationPage = async () => {
   if (!["admin-register", "hostel-register", "volunteer-register"].includes(fileName)) {
     return false;
   }
+  if (
+    (fileName === "admin-register" && window.isRegisteringAdmin) ||
+    (fileName === "hostel-register" && window.isRegisteringHostel)
+  ) {
+    return false;
+  }
   const settings = await loadPageVisibilitySettings();
   if (!settings) {
     return false;
@@ -710,6 +716,12 @@ const checkCurrentPageVisibility = async () => {
   }
   const currentPath = window.location.pathname;
   const fileName = getFileNameFromPath(currentPath);
+  if (
+    (fileName === "admin-register" && window.isRegisteringAdmin) ||
+    (fileName === "hostel-register" && window.isRegisteringHostel)
+  ) {
+    return;
+  }
   if (
     isReallyLoggedIn() &&
     window.globalUserProfileData?.role === "admin" &&

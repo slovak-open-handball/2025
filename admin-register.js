@@ -257,6 +257,7 @@ function App() {
   const isAuthReady = window.isGlobalAuthReady;
   const [pageLoading, setPageLoading] = React.useState(true);
   const [pageVisible, setPageVisible] = React.useState(false);
+  const [registrationLimit, setRegistrationLimit] = React.useState(null);
   const recaptchaWidgetIdRef = React.useRef(null);
   const [formSubmitting, setFormSubmitting] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState("");
@@ -315,8 +316,18 @@ function App() {
     const unsubscribe = onSnapshot(
       pageRef,
       (docSnap) => {
+        const data = docSnap.exists() ? docSnap.data() : {};
+        const limit = data.registrationLimit;
+        const numericLimit = Number(limit);
+        setRegistrationLimit(
+          limit === undefined || limit === null ? null : numericLimit,
+        );
         setPageVisible(
-          docSnap.exists() && docSnap.data().visible === true,
+          docSnap.exists() &&
+            data.visible === true &&
+            (limit === undefined ||
+              limit === null ||
+              (Number.isFinite(numericLimit) && numericLimit > 0)),
         );
       },
       () => setPageVisible(false),
@@ -398,6 +409,14 @@ function App() {
       return;
     }
     if (
+      registrationLimit !== null &&
+      (!Number.isFinite(registrationLimit) || registrationLimit <= 0)
+    ) {
+      setPageVisible(false);
+      setErrorMessage("Registrácia administrátora je uzavretá.");
+      return;
+    }
+    if (
       !firstName.trim() ||
       !lastName.trim() ||
       !email.trim() ||
@@ -470,6 +489,20 @@ function App() {
             });
           }
         }
+        if (registrationLimit !== null) {
+          const newRegistrationLimit = Math.max(0, registrationLimit - 1);
+          await setDoc(
+            doc(db, "pages", "admin-register"),
+            {
+              registrationLimit: newRegistrationLimit,
+              visible: newRegistrationLimit > 0,
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true },
+          );
+          setRegistrationLimit(newRegistrationLimit);
+          setPageVisible(newRegistrationLimit > 0);
+        }
         try {
           const payload = {
             action: "sendRegistrationEmail",
@@ -541,6 +574,8 @@ function App() {
     }
   };
   const isFormValid =
+    (registrationLimit === null ||
+      (Number.isFinite(registrationLimit) && registrationLimit > 0)) &&
     firstName.trim() !== "" &&
     lastName.trim() !== "" &&
     email.trim() !== "" &&
@@ -562,7 +597,7 @@ function App() {
       ),
     );
   }
-  if (!pageVisible) {
+  if (!pageVisible && !successMessage) {
     return null;
   }
   if (successMessage) {
