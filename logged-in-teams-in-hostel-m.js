@@ -296,6 +296,7 @@ const TeamRow = ({ team, onOpen }) => {
   return React.createElement(
     "tr",
     null,
+    React.createElement("td", { className: cellClass }, team.category || "-"),
     React.createElement(
       "td",
       { className: cellClass },
@@ -304,11 +305,13 @@ const TeamRow = ({ team, onOpen }) => {
         { className: "font-semibold text-gray-800" },
         team.teamName,
       ),
-      React.createElement(
-        "div",
-        { className: "text-gray-600 mt-1" },
-        [team.category, team.clubName].filter(Boolean).join(" • "),
-      ),
+      team.clubName
+        ? React.createElement(
+            "div",
+            { className: "text-gray-600 mt-1" },
+            team.clubName,
+          )
+        : null,
     ),
     React.createElement(
       "td",
@@ -365,7 +368,7 @@ const TeamList = ({ teams, onOpenTeam }) => {
         React.createElement(
           "tr",
           null,
-          ["Tím", "Realizačný tím", "Detail"].map((header) =>
+          ["Kategória", "Tím", "Realizačný tím", "Detail"].map((header) =>
             React.createElement(
               "th",
               {
