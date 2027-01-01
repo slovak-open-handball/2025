@@ -546,7 +546,7 @@ const TeamList = ({ teams, onOpenTeam, onToggleStatus, savingTeamKey }) => {
   });
   const filterButtons = [
     { key: "arrival", label: "iba príchod na ubytovňu" },
-    { key: "notRegistered", label: "zaevidovaný odškrtnutý" },
+    { key: "notRegistered", label: "nezaevidovaný" },
   ];
   const toggleFilter = (filter) =>
     setActiveFilters((current) => ({
