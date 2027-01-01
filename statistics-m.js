@@ -186,6 +186,8 @@ const forceUpdateUI = () => {
 window.forceUpdateUI = forceUpdateUI;
 const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
   const [rosterData, setRosterData] = useState([]);
+  const rosterDataRef = useRef([]);
+  const [rosterReady, setRosterReady] = useState(false);
   const [unsubscribe, setUnsubscribe] = useState(null);
   const [membersStats, setMembersStats] = useState({});
   useEffect(() => {
@@ -193,6 +195,8 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
     let unsub = null;
     const loadRoster = () => {
       const handleMembersUpdate = (members) => {
+        rosterDataRef.current = members;
+        if (members.length > 0) setRosterReady(true);
         setRosterData((prev) =>
           JSON.stringify(prev) === JSON.stringify(members) ? prev : members,
         );
@@ -237,11 +241,7 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
     return teamNameToCheck.includes(categoryNameToCheck);
   };
   useEffect(() => {
-    if (!rosterData || rosterData.length === 0 || !window.db) {
-      setMembersStats({});
-      if (onStatsUpdate) onStatsUpdate(teamName, {});
-      return;
-    }
+    if (!window.db || !rosterReady) return;
     const currentTeamName = teamName;
     const currentCategoryName = categoryName;
     if (!currentTeamName || !currentCategoryName) {
@@ -341,7 +341,7 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
     const calculateStatsFromEvents = (eventsSnapshot) => {
       const stats = {};
       const statsByDbKey = new Map();
-      rosterData.forEach((member) => {
+      rosterDataRef.current.forEach((member) => {
         const memberKey = `${member.type}_${member.originalIndex}`;
         stats[memberKey] = {
           goals: 0,
@@ -511,7 +511,7 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
       }
       if (matchIdsArray.length === 0) {
         const emptyStats = {};
-        rosterData.forEach((member) => {
+        rosterDataRef.current.forEach((member) => {
           const memberKey = `${member.type}_${member.originalIndex}`;
           emptyStats[memberKey] = {
             goals: 0,
@@ -1022,7 +1022,7 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
       localEventsCache.clear();
       lastEventsHash = "";
     };
-  }, [rosterData, teamName, categoryName]);
+  }, [rosterReady, teamName, categoryName]);
   return null;
 };
 const ROSTERS_CACHE_KEY = "rosters_table_cache_v1";

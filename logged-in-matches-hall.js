@@ -1118,9 +1118,7 @@ const TeamMembersList = ({
             };
             const eventsRef = collection(window.db, "matchEvents");
             await addDoc(eventsRef, eventData);
-          } catch (err) {
-            console.error("DIAGNOSTIKA: Ulozenie udalosti zlyhalo:", err);
-          }
+          } catch (err) {}
         }
       }
       return;
@@ -2246,9 +2244,7 @@ const MatchTimer = React.forwardRef(
           const eventsRef = collection(window.db, "matchEvents");
           await addDoc(eventsRef, eventData);
           savedEvents.push(selectedAction);
-        } catch (err) {
-          console.error("DIAGNOSTIKA: Ulozenie udalosti zlyhalo:", err);
-        }
+        } catch (err) {}
       }
       if (savedEvents.length > 0) {
         setSelectedActions(new Set());

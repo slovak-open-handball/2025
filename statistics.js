@@ -186,6 +186,8 @@ const forceUpdateUI = () => {
 window.forceUpdateUI = forceUpdateUI;
 const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
   const [rosterData, setRosterData] = useState([]);
+  const rosterDataRef = useRef([]);
+  const [rosterReady, setRosterReady] = useState(false);
   const [unsubscribe, setUnsubscribe] = useState(null);
   const [membersStats, setMembersStats] = useState({});
   useEffect(() => {
@@ -193,7 +195,8 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
     let unsub = null;
     const loadRoster = () => {
       const handleMembersUpdate = (members) => {
-        console.error("DIAG roster snapshot, members:", members.length);
+        rosterDataRef.current = members;
+        if (members.length > 0) setRosterReady(true);
         setRosterData((prev) =>
           JSON.stringify(prev) === JSON.stringify(members) ? prev : members,
         );
@@ -238,15 +241,7 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
     return teamNameToCheck.includes(categoryNameToCheck);
   };
   useEffect(() => {
-    console.error(
-      "DIAG main effect START, rosterData:",
-      rosterData ? rosterData.length : "null",
-    );
-    if (!rosterData || rosterData.length === 0 || !window.db) {
-      setMembersStats({});
-      if (onStatsUpdate) onStatsUpdate(teamName, {});
-      return;
-    }
+    if (!window.db || !rosterReady) return;
     const currentTeamName = teamName;
     const currentCategoryName = categoryName;
     if (!currentTeamName || !currentCategoryName) {
@@ -346,7 +341,7 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
     const calculateStatsFromEvents = (eventsSnapshot) => {
       const stats = {};
       const statsByDbKey = new Map();
-      rosterData.forEach((member) => {
+      rosterDataRef.current.forEach((member) => {
         const memberKey = `${member.type}_${member.originalIndex}`;
         stats[memberKey] = {
           goals: 0,
@@ -508,10 +503,6 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
       return anyChange;
     };
     const setupEventsListener = (matchIdsArray) => {
-      console.error(
-        "DIAG setupEventsListener, matchIds:",
-        matchIdsArray.length,
-      );
       if (eventsUnsubscribe) {
         try {
           eventsUnsubscribe();
@@ -520,7 +511,7 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
       }
       if (matchIdsArray.length === 0) {
         const emptyStats = {};
-        rosterData.forEach((member) => {
+        rosterDataRef.current.forEach((member) => {
           const memberKey = `${member.type}_${member.originalIndex}`;
           emptyStats[memberKey] = {
             goals: 0,
@@ -556,14 +547,7 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
         const listener = onSnapshot(
           eventsQuery,
           (eventsSnapshot) => {
-            console.error(
-              "DIAG chunk listener, chunk:",
-              chunkIndex,
-              "docs:",
-              eventsSnapshot.size,
-            );
             const hasChange = updateLocalEventsCache(eventsSnapshot);
-            console.error("DIAG chunk", chunkIndex, "hasChange:", hasChange);
             if (!hasChange) {
               return;
             }
@@ -987,16 +971,11 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
       eventsQuery,
       (snapshot) => {
         if (isCancelled) return;
-        console.error(
-          "DIAG global events snapshot, docs:",
-          snapshot.size,
-        );
         scheduleGlobalRemap();
       },
       (error) => {},
     );
     return () => {
-      console.error("DIAG main effect CLEANUP");
       isCancelled = true;
       pendingSnapshot = null;
       if (retryTimeoutId) {
@@ -1043,7 +1022,7 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
       localEventsCache.clear();
       lastEventsHash = "";
     };
-  }, [rosterData, teamName, categoryName]);
+  }, [rosterReady, teamName, categoryName]);
   return null;
 };
 const ROSTERS_CACHE_KEY = "rosters_table_cache_v1";
