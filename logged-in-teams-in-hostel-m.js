@@ -46,6 +46,20 @@ const formatAddress = (address) => {
   return [street, city, address.country].filter(Boolean).join(", ") || "-";
 };
 
+const getAddressColumnValues = (address) => {
+  if (!address) return ["-", "-", "-", "-", "-"];
+  if (typeof address === "string") {
+    return [address || "-", "-", "-", "-", "-"];
+  }
+  return [
+    address.street || "-",
+    address.houseNumber || "-",
+    formatPostalCode(address.postalCode) || "-",
+    address.city || "-",
+    address.country || "-",
+  ];
+};
+
 const formatDateOfBirth = (value) => {
   if (!value) return "-";
   if (typeof value === "string") {
@@ -72,7 +86,7 @@ const formatDateOfBirth = (value) => {
   ).padStart(2, "0")}. ${date.getFullYear()}`;
 };
 
-const getTeamMembers = (team, privateTeam = {}) => {
+const getTeamMembers = (team, privateTeam = {}, teamStatus = {}) => {
   const members = [];
   memberGroups.forEach(([teamKey, privateKey, type]) => {
     const teamMembers = Array.isArray(team[teamKey]) ? team[teamKey] : [];
@@ -87,9 +101,12 @@ const getTeamMembers = (team, privateTeam = {}) => {
         privateAddress &&
         typeof privateAddress === "object" &&
         Object.keys(privateAddress).length > 0;
+      const memberKey = `${teamKey}-${index}`;
       members.push({
         ...member,
         type,
+        memberKey,
+        checked: teamStatus.memberChecked?.[memberKey] === true,
         dateOfBirth:
           privateMember.dateOfBirth ||
           member.dateOfBirth ||
@@ -103,6 +120,9 @@ const getTeamMembers = (team, privateTeam = {}) => {
   });
   return members;
 };
+
+const areAllMembersChecked = (members) =>
+  members.length > 0 && members.every((member) => member.checked === true);
 
 const getRealizationTeamMembers = (team) =>
   team.members.filter(
@@ -167,7 +187,7 @@ const buildTeams = (users, privateUsers, place, hostelUserId = "") => {
           clubName: user.billing?.clubName || user.displayName || "",
           hostelArrival: teamStatus.hostelArrival === true,
           hostelRegistered: teamStatus.hostelRegistered === true,
-          members: getTeamMembers(team, privateTeam),
+          members: getTeamMembers(team, privateTeam, teamStatus),
         });
       });
     });
@@ -191,9 +211,28 @@ const LoadingScreen = () =>
     }),
   );
 
-const TeamDetailModal = ({ team, onClose }) => {
+const TeamDetailModal = ({
+  team,
+  onClose,
+  onToggleMember,
+  onToggleStatus,
+  saving,
+}) => {
+  const [separateAddressColumns, setSeparateAddressColumns] = useState(false);
   if (!team) return null;
-  const headers = ["Typ člena", "Meno", "Priezvisko", "Dátum narodenia", "Adresa"];
+  const allMembersChecked = areAllMembersChecked(team.members);
+  const baseHeaders = ["Typ člena", "Meno", "Priezvisko", "Dátum narodenia"];
+  const headers = separateAddressColumns
+    ? [
+        ...baseHeaders,
+        "Ulica",
+        "Číslo domu",
+        "PSČ",
+        "Mesto",
+        "Štát",
+        "Zaškrtnuté",
+      ]
+    : [...baseHeaders, "Adresa", "Zaškrtnuté"];
   const cellClass = isMobile
     ? "px-1 py-1 text-[10px] text-gray-700 align-top"
     : "px-2 py-2 text-xs text-gray-700 align-top";
@@ -250,6 +289,29 @@ const TeamDetailModal = ({ team, onClose }) => {
       React.createElement(
         "div",
         { className: "overflow-auto p-2" },
+        React.createElement(
+          "div",
+          { className: "flex justify-end mb-2" },
+          React.createElement(
+            "label",
+            {
+              className:
+                "flex items-center gap-1 text-xs text-gray-700 cursor-pointer",
+            },
+            React.createElement("input", {
+              type: "checkbox",
+              checked: separateAddressColumns,
+              onChange: (event) =>
+                setSeparateAddressColumns(event.target.checked),
+              className: "h-3 w-3 text-green-700 focus:ring-green-700",
+            }),
+            React.createElement(
+              "span",
+              null,
+              "Adresa v samostatných stĺpcoch",
+            ),
+          ),
+        ),
         team.members.length === 0
           ? React.createElement(
               "p",
@@ -280,17 +342,20 @@ const TeamDetailModal = ({ team, onClose }) => {
               React.createElement(
                 "tbody",
                 { className: "divide-y divide-gray-200" },
-                team.members.map((member, index) => {
+                team.members.map((member) => {
+                  const addressValues = separateAddressColumns
+                    ? getAddressColumnValues(member.address)
+                    : [formatAddress(member.address)];
                   const values = [
                     member.type || "-",
                     member.firstName || "-",
                     member.lastName || "-",
                     formatDateOfBirth(member.dateOfBirth),
-                    formatAddress(member.address),
+                    ...addressValues,
                   ];
                   return React.createElement(
                     "tr",
-                    { key: `${member.type}-${index}` },
+                    { key: member.memberKey },
                     values.map((value, cellIndex) =>
                       React.createElement(
                         "td",
@@ -298,10 +363,39 @@ const TeamDetailModal = ({ team, onClose }) => {
                         value,
                       ),
                     ),
+                    React.createElement(
+                      "td",
+                      { className: cellClass },
+                      React.createElement("input", {
+                        type: "checkbox",
+                        checked: member.checked === true,
+                        onChange: (event) =>
+                          onToggleMember(team, member, event.target.checked),
+                        disabled: saving,
+                        className:
+                          "h-3 w-3 text-green-700 focus:ring-green-700",
+                        "aria-label": `Zaškrtnuté – ${member.firstName || ""} ${member.lastName || ""}`.trim(),
+                      }),
+                    ),
                   );
                 }),
               ),
             ),
+      ),
+      React.createElement(
+        "div",
+        { className: "flex justify-end border-t border-gray-200 px-2 py-2" },
+        React.createElement(TeamStatusCheckbox, {
+          team,
+          field: "hostelRegistered",
+          label: "Zaevidovaný",
+          onToggle: onToggleStatus,
+          disabled: saving || !allMembersChecked,
+          checked: allMembersChecked && team.hostelRegistered === true,
+          disabledReason: !allMembersChecked
+            ? "Najprv zaškrtnite všetkých členov tímu."
+            : "",
+        }),
       ),
     ),
   );
@@ -313,6 +407,8 @@ const TeamStatusCheckbox = ({
   label,
   onToggle,
   disabled,
+  checked,
+  disabledReason,
 }) => {
   const labelClass = isMobile
     ? "flex items-center gap-1 text-[10px] text-gray-700"
@@ -322,13 +418,16 @@ const TeamStatusCheckbox = ({
     : "h-4 w-4 text-green-700 focus:ring-green-700";
   return React.createElement(
     "label",
-    { className: labelClass },
+    {
+      className: `${labelClass} ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`,
+      title: disabled && disabledReason ? disabledReason : undefined,
+    },
     React.createElement("input", {
       type: "checkbox",
-      checked: team[field] === true,
+      checked: checked === undefined ? team[field] === true : checked,
       onChange: (event) => onToggle(team, field, event.target.checked),
       disabled,
-      className: checkboxClass,
+      className: `${checkboxClass} ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`,
       "aria-label": `${label} – ${team.teamName}`,
     }),
     React.createElement("span", null, label),
@@ -337,6 +436,7 @@ const TeamStatusCheckbox = ({
 
 const TeamRow = ({ team, onOpen, onToggleStatus, saving }) => {
   const realizationMembers = getRealizationTeamMembers(team);
+  const allMembersChecked = areAllMembersChecked(team.members);
   const cellClass = isMobile
     ? "px-1 py-1 text-[10px] text-gray-700 align-top"
     : "px-2 py-2 text-xs text-gray-700 align-top";
@@ -388,7 +488,16 @@ const TeamRow = ({ team, onOpen, onToggleStatus, saving }) => {
             field,
             label,
             onToggle: onToggleStatus,
-            disabled: saving,
+            disabled:
+              saving || (field === "hostelRegistered" && !allMembersChecked),
+            checked:
+              field === "hostelRegistered"
+                ? allMembersChecked && team[field] === true
+                : undefined,
+            disabledReason:
+              field === "hostelRegistered" && !allMembersChecked
+                ? "Najprv zaškrtnite všetkých členov tímu v detaile."
+                : "",
           }),
         ),
       ),
@@ -563,14 +672,30 @@ const TeamsInHostelApp = ({ userProfileData }) => {
   );
   const selectedTeam = teams.find((team) => team.key === selectedTeamKey) || null;
 
-  const handleTeamStatusChange = async (team, field, checked) => {
+  const handleTeamStatusChange = async (
+    team,
+    field,
+    checked,
+    member = null,
+  ) => {
+    const isMemberUpdate = member !== null;
     if (
       !isHostel ||
       !db ||
       !currentPlace ||
       !hostelUserId ||
-      !teamStatusFields.some(([statusField]) => statusField === field) ||
-      team[field] === checked
+      (!isMemberUpdate &&
+        !teamStatusFields.some(([statusField]) => statusField === field)) ||
+      (!isMemberUpdate &&
+        field === "hostelRegistered" &&
+        !areAllMembersChecked(team.members)) ||
+      (!isMemberUpdate && team[field] === checked) ||
+      (isMemberUpdate &&
+        (!member.memberKey ||
+          !team.members.some(
+            (teamMember) => teamMember.memberKey === member.memberKey,
+          )) ||
+        member.checked === checked)
     ) {
       return;
     }
@@ -601,14 +726,35 @@ const TeamsInHostelApp = ({ userProfileData }) => {
         : {};
       const statusMap = privateData.hostelTeamStatus || {};
       const currentStatus = statusMap[team.key] || {};
+      let updatedStatus;
+      let allMembersChecked = false;
+      if (isMemberUpdate) {
+        allMembersChecked =
+          team.members.length > 0 &&
+          team.members.every((teamMember) =>
+            teamMember.memberKey === member.memberKey
+              ? checked === true
+              : teamMember.checked === true,
+          );
+        updatedStatus = {
+          ...currentStatus,
+          memberChecked: {
+            ...(currentStatus.memberChecked || {}),
+            [member.memberKey]: checked === true,
+          },
+          hostelRegistered: allMembersChecked,
+        };
+      } else {
+        updatedStatus = {
+          ...currentStatus,
+          [field]: checked === true,
+        };
+      }
       await setDoc(
         doc(db, "usersprivate", hostelUserId),
         {
           hostelTeamStatus: {
-            [team.key]: {
-              ...currentStatus,
-              [field]: checked === true,
-            },
+            [team.key]: updatedStatus,
           },
         },
         { merge: true },
@@ -616,12 +762,23 @@ const TeamsInHostelApp = ({ userProfileData }) => {
       setPrivateUsersData((current) => {
         const existing = current.find((item) => item.id === hostelUserId);
         const currentStatusMap = existing?.hostelTeamStatus || statusMap;
+        const existingStatus = currentStatusMap[team.key] || currentStatus;
+        const nextStatus = isMemberUpdate
+          ? {
+              ...existingStatus,
+              memberChecked: {
+                ...(existingStatus.memberChecked || {}),
+                [member.memberKey]: checked === true,
+              },
+              hostelRegistered: allMembersChecked,
+            }
+          : {
+              ...existingStatus,
+              [field]: checked === true,
+            };
         const updatedStatusMap = {
           ...currentStatusMap,
-          [team.key]: {
-            ...(currentStatusMap[team.key] || currentStatus),
-            [field]: checked === true,
-          },
+          [team.key]: nextStatus,
         };
         const updatedPrivateUser = {
           ...(existing || { id: hostelUserId }),
@@ -635,45 +792,55 @@ const TeamsInHostelApp = ({ userProfileData }) => {
         return [...current, updatedPrivateUser];
       });
 
-      const statusLabel =
-        teamStatusFields.find(([statusField]) => statusField === field)?.[1] ||
-        field;
-      const currentUserEmail =
-        privateData.email || userProfileData.email || null;
-      const currentUserName =
-        `${userProfileData.firstName || ""} ${userProfileData.lastName || ""}`.trim() ||
-        currentPlace.name ||
-        accommodationName ||
-        hostelUserId;
-      const message = `Tím ${team.teamName} (${team.category}) v ubytovni ${
-        currentPlace.name || accommodationName
-      }: ${statusLabel} – ${checked === true ? "zaškrtnuté" : "odškrtnuté"}.`;
-      try {
-        await addDoc(collection(db, "notifications"), {
-          userEmail: currentUserEmail || "",
-          performedBy: currentUserEmail || hostelUserId,
-          userId: hostelUserId,
-          userName: currentUserName,
-          recipientId: "all_admins",
-          read: false,
-          changes: [message],
-          message,
-          timestamp: serverTimestamp(),
-          actionType: "hostel_team_status_changed",
-          relatedTeamId: team.key,
-          relatedUserId: team.userId,
-          relatedCategory: team.category,
-          relatedAccommodation: currentPlace.name || accommodationName,
-          teamName: team.teamName,
-          accommodationName: currentPlace.name || accommodationName,
-          field,
-          oldValue: team[field] === true,
-          newValue: checked === true,
-        });
-      } catch (notificationError) {
-        setDataError(
-          "Stav tímu sa uložil, ale upozornenie sa nepodarilo vytvoriť.",
-        );
+      const notificationField = isMemberUpdate ? "hostelRegistered" : field;
+      const oldValue = isMemberUpdate
+        ? team.hostelRegistered === true
+        : team[field] === true;
+      const newValue = isMemberUpdate
+        ? updatedStatus.hostelRegistered === true
+        : checked === true;
+      if (oldValue !== newValue) {
+        const statusLabel =
+          teamStatusFields.find(
+            ([statusField]) => statusField === notificationField,
+          )?.[1] || notificationField;
+        const currentUserEmail =
+          privateData.email || userProfileData.email || null;
+        const currentUserName =
+          `${userProfileData.firstName || ""} ${userProfileData.lastName || ""}`.trim() ||
+          currentPlace.name ||
+          accommodationName ||
+          hostelUserId;
+        const message = `Tím ${team.teamName} (${team.category}) v ubytovni ${
+          currentPlace.name || accommodationName
+        }: ${statusLabel} – ${newValue ? "zaškrtnuté" : "odškrtnuté"}.`;
+        try {
+          await addDoc(collection(db, "notifications"), {
+            userEmail: currentUserEmail || "",
+            performedBy: currentUserEmail || hostelUserId,
+            userId: hostelUserId,
+            userName: currentUserName,
+            recipientId: "all_admins",
+            read: false,
+            changes: [message],
+            message,
+            timestamp: serverTimestamp(),
+            actionType: "hostel_team_status_changed",
+            relatedTeamId: team.key,
+            relatedUserId: team.userId,
+            relatedCategory: team.category,
+            relatedAccommodation: currentPlace.name || accommodationName,
+            teamName: team.teamName,
+            accommodationName: currentPlace.name || accommodationName,
+            field: notificationField,
+            oldValue,
+            newValue,
+          });
+        } catch (notificationError) {
+          setDataError(
+            "Stav tímu sa uložil, ale upozornenie sa nepodarilo vytvoriť.",
+          );
+        }
       }
     } catch (error) {
       setDataError("Nepodarilo sa uložiť zmenu stavu tímu.");
@@ -751,6 +918,10 @@ const TeamsInHostelApp = ({ userProfileData }) => {
       React.createElement(TeamDetailModal, {
         team: selectedTeam,
         onClose: () => setSelectedTeamKey(null),
+        onToggleMember: (team, member, checked) =>
+          handleTeamStatusChange(team, "memberChecked", checked, member),
+        onToggleStatus: handleTeamStatusChange,
+        saving: savingTeamKey === selectedTeam.key,
       }),
   );
 };
