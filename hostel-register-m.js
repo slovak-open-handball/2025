@@ -812,7 +812,7 @@ function App() {
     },
     React.createElement("path", { d: "m6 9 6 6 6-6" }),
   );
-  const buttonClasses = `font-bold w-32 h-8 text-xs rounded-lg focus:outline-none focus:shadow-outline transition-colors duration-200 ${formSubmitting || !isFormValid ? "bg-white text-blue-500 border border-blue-500 cursor-not-allowed" : "bg-blue-500 hover:bg-blue-700 text-white"}`;
+  const buttonClasses = `font-bold py-2 px-4 rounded-lg focus:outline-none focus:shadow-outline w-full transition-colors duration-200 ${formSubmitting || !isFormValid ? "bg-white text-blue-500 border border-blue-500 cursor-not-allowed" : "bg-blue-500 hover:bg-blue-700 text-white"}`;
 
   return React.createElement(
     "div",
@@ -1074,7 +1074,7 @@ function App() {
           React.createElement(
             "div",
             {
-              className: "flex justify-end mt-6",
+              className: "flex justify-end mt-6 w-full",
             },
             React.createElement(
               "button",
