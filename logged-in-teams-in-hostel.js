@@ -98,6 +98,7 @@ const getTeamMembers = (team, privateTeam = {}, teamStatus = {}) => {
         ? privateTeam[privateKey]
         : [];
     teamMembers.forEach((member, index) => {
+      if (member.accommodation?.type === "bez ubytovania") return;
       const privateMember = privateMembers[index] || {};
       const privateAddress = privateMember.address || privateMember._address;
       const hasPrivateAddress =
