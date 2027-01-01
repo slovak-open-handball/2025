@@ -193,7 +193,9 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
     let unsub = null;
     const loadRoster = () => {
       const handleMembersUpdate = (members) => {
-        setRosterData(members);
+        setRosterData((prev) =>
+          JSON.stringify(prev) === JSON.stringify(members) ? prev : members,
+        );
       };
       try {
         unsub = loadTeamMembers(teamName, categoryName, handleMembersUpdate);
@@ -1270,7 +1272,11 @@ const RostersTable = ({ isRostersVisible }) => {
             );
           }
         });
-        setAllTeams(userTeamsList);
+        setAllTeams((prev) =>
+          JSON.stringify(prev) === JSON.stringify(userTeamsList)
+            ? prev
+            : userTeamsList,
+        );
       },
     );
     return () => {
@@ -1362,7 +1368,12 @@ const RostersTable = ({ isRostersVisible }) => {
           loadedCount++;
         }
         if (loadedCount === totalTeams) {
-          setAllMembersData(Array.from(membersMap.values()));
+          const newMembers = Array.from(membersMap.values());
+          setAllMembersData((prev) =>
+            JSON.stringify(prev) === JSON.stringify(newMembers)
+              ? prev
+              : newMembers,
+          );
         }
       };
       try {
@@ -1378,7 +1389,12 @@ const RostersTable = ({ isRostersVisible }) => {
           loadedCount++;
         }
         if (loadedCount === totalTeams) {
-          setAllMembersData(Array.from(membersMap.values()));
+          const newMembers = Array.from(membersMap.values());
+          setAllMembersData((prev) =>
+            JSON.stringify(prev) === JSON.stringify(newMembers)
+              ? prev
+              : newMembers,
+          );
         }
       }
     });
