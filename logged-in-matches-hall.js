@@ -1196,8 +1196,6 @@ const TeamMembersList = ({
     );
   }
   const displayTeamName = mappedName !== teamName ? mappedName : teamName;
-  const showStatsColumns =
-    !matchStatus || matchStatus === "scheduled" || matchStatus === "completed";
   const sortedPlayers = [...members.filter((m) => m.type === "Hráč")].sort(
     (a, b) => {
       const aNum =
@@ -1686,7 +1684,7 @@ const TeamMembersList = ({
                 React.createElement(
                   "td",
                   {
-                    colSpan: showStatsColumns ? 9 : 3,
+                    colSpan: 9,
                     className: "px-2 py-1 text-center",
                   },
                   React.createElement(
