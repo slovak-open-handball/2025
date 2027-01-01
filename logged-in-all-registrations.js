@@ -1797,6 +1797,10 @@ function TeamDetailsContent({
           const memberKey = `${member.originalArray}-${member.originalIndex}`;
           const isRegistered =
             teamHostelStatus.memberChecked?.[memberKey] === true;
+          const memberAccommodationStatus = getAccommodationStatus(member);
+          const hasMemberAccommodation =
+            memberAccommodationStatus !== "bez ubytovania" &&
+            memberAccommodationStatus !== "-";
           return React.createElement(
             "tr",
             {
@@ -1935,10 +1939,11 @@ function TeamDetailsContent({
               {
                 className: "px-4 py-2 whitespace-nowrap min-w-max",
               },
-              React.createElement(MemberStatusCircles, {
-                arrival: hasTeamArrival,
-                registered: isRegistered,
-              }),
+              hasMemberAccommodation &&
+                React.createElement(MemberStatusCircles, {
+                  arrival: hasTeamArrival,
+                  registered: isRegistered,
+                }),
             ),
             mealDates.map((date) =>
               React.createElement(

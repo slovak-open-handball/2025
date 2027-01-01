@@ -1843,7 +1843,8 @@ function TeamDetailsContent({
                 accommodationStatus,
               ),
         ),
-        (hasTeamArrival || isRegistered) &&
+        hasAccommodation &&
+          (hasTeamArrival || isRegistered) &&
           detailRow(
             "",
             React.createElement(MemberStatusCircles, {
