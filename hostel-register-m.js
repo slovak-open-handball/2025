@@ -31,7 +31,7 @@ function PasswordInput({
   const EyeIcon = React.createElement(
     "svg",
     {
-      className: "h-4 w-4 text-gray-500",
+      className: "h-5 w-5 text-gray-500",
       fill: "none",
       viewBox: "0 0 24 24",
       stroke: "currentColor",
@@ -52,7 +52,7 @@ function PasswordInput({
   const EyeOffIcon = React.createElement(
     "svg",
     {
-      className: "h-4 w-4 text-gray-500",
+      className: "h-5 w-5 text-gray-500",
       fill: "none",
       viewBox: "0 0 24 24",
       stroke: "currentColor",
@@ -78,29 +78,37 @@ function PasswordInput({
       strokeWidth: "2",
     }),
   );
-  const borderClass = "border-gray-300";
   return React.createElement(
     "div",
     {
-      className: "mb-2",
+      className: "mb-4",
     },
     React.createElement(
       "label",
       {
-        className: "block text-gray-700 text-xs font-bold mb-1",
+        className: "block text-gray-700 text-xs font-bold mb-2",
         htmlFor: id,
       },
       label,
+      React.createElement(
+        "sup",
+        {
+          className: "text-red-500 text-[10px] ml-1",
+        },
+        "*",
+      ),
     ),
     React.createElement(
       "div",
       {
-        className: "relative",
+        className:
+          "relative shadow border rounded-lg w-full focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500 transition-all duration-200",
       },
       React.createElement("input", {
         type: showPassword ? "text" : "password",
         id: id,
-        className: `shadow appearance-none border ${borderClass} rounded-lg w-full py-1 px-1.5 text-gray-700 text-xs leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500 pr-8`,
+        className:
+          "w-full py-1 px-1.5 text-gray-700 leading-tight focus:outline-none bg-white border-none rounded-none",
         value: value,
         onChange: onChange,
         onCopy: (e) => e.preventDefault(),
@@ -128,13 +136,19 @@ function PasswordInput({
       React.createElement(
         "div",
         {
-          className: `text-[10px] italic mt-0.5 text-gray-600`,
+          className: "text-gray-600 text-[10px] italic mt-1",
         },
-        "Heslo musí obsahovať:",
+        React.createElement(
+          "p",
+          {
+            className: "font-semibold mb-1",
+          },
+          "Heslo musí obsahovať:",
+        ),
         React.createElement(
           "ul",
           {
-            className: "list-none pl-3",
+            className: "list-none pl-0",
           },
           React.createElement(
             "li",
@@ -144,7 +158,7 @@ function PasswordInput({
             React.createElement(
               "span",
               {
-                className: "mr-1",
+                className: "mr-2",
               },
               validationStatus.minLength ? "✔" : "•",
             ),
@@ -158,7 +172,7 @@ function PasswordInput({
             React.createElement(
               "span",
               {
-                className: "mr-1",
+                className: "mr-2",
               },
               validationStatus.hasUpperCase ? "✔" : "•",
             ),
@@ -172,7 +186,7 @@ function PasswordInput({
             React.createElement(
               "span",
               {
-                className: "mr-1",
+                className: "mr-2",
               },
               validationStatus.hasLowerCase ? "✔" : "•",
             ),
@@ -186,7 +200,7 @@ function PasswordInput({
             React.createElement(
               "span",
               {
-                className: "mr-1",
+                className: "mr-2",
               },
               validationStatus.hasNumber ? "✔" : "•",
             ),
@@ -234,7 +248,7 @@ function NotificationModal({ message, onClose, type = "info" }) {
   return React.createElement(
     "div",
     {
-      className: `fixed bottom-2 right-2 ${bgColorClass} text-white p-2 rounded-lg text-xs shadow-lg transition-transform transform ${show ? "translate-y-0 opacity-100" : "translate-y-full opacity-0"}`,
+      className: `fixed top-14 right-4 ${bgColorClass} text-white p-4 rounded-lg shadow-lg transition-transform transform ${show ? "translate-y-0 opacity-100" : "translate-y-full opacity-0"}`,
       style: {
         zIndex: 1000,
       },
@@ -767,15 +781,44 @@ function App() {
   }
 
   const inputClasses =
-    "shadow appearance-none border rounded-lg w-full py-1 px-1.5 text-gray-700 text-xs leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500";
-  const labelClasses = "block text-gray-700 text-xs font-bold mb-1";
-  const buttonClasses = `font-bold py-1.5 px-3 text-xs rounded-lg focus:outline-none focus:shadow-outline w-full transition-colors duration-200 ${formSubmitting || !isFormValid ? "bg-white text-green-500 border border-green-500 cursor-not-allowed" : "bg-green-500 hover:bg-green-700 text-white"}`;
+    "w-full py-1 px-1.5 text-gray-700 leading-tight focus:outline-none bg-white border-none rounded-none";
+  const inputWrapperClasses =
+    "shadow border rounded-lg w-full focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500 transition-all duration-200";
+  const withInputWrapper = (input) =>
+    React.createElement(
+      "div",
+      { className: inputWrapperClasses },
+      input,
+    );
+  const labelClasses = "block text-gray-700 text-xs font-bold mb-2";
+  const requiredMark = React.createElement(
+    "sup",
+    { className: "text-red-500 text-[10px] ml-1" },
+    "*",
+  );
+  const chevronDown = React.createElement(
+    "svg",
+    {
+      xmlns: "http://www.w3.org/2000/svg",
+      width: "24",
+      height: "24",
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "2",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      className: "lucide lucide-chevron-down h-5 w-5 ml-2",
+    },
+    React.createElement("path", { d: "m6 9 6 6 6-6" }),
+  );
+  const buttonClasses = `font-bold w-32 h-8 text-xs rounded-lg focus:outline-none focus:shadow-outline transition-colors duration-200 ${formSubmitting || !isFormValid ? "bg-white text-blue-500 border border-blue-500 cursor-not-allowed" : "bg-blue-500 hover:bg-blue-700 text-white"}`;
 
   return React.createElement(
     "div",
     {
       className:
-        "min-h-screen bg-gray-100 flex flex-col items-center font-inter overflow-y-auto",
+        "min-h-screen flex flex-col justify-start bg-gray-100 items-center p-4",
     },
     errorMessage &&
       React.createElement(NotificationModal, {
@@ -785,10 +828,13 @@ function App() {
       }),
     React.createElement(
       "div",
-      { className: "w-full max-w-md mt-4 mb-4 p-2" },
+      { className: "w-full max-w-md" },
       React.createElement(
         "div",
-        { className: "bg-white p-4 rounded-lg shadow-xl w-full" },
+        {
+          className: "bg-white rounded-lg shadow-md w-full p-8",
+          style: { paddingBottom: "100px" },
+        },
         errorMessage &&
           React.createElement(
             "div",
@@ -801,21 +847,24 @@ function App() {
           ),
         React.createElement(
           "h1",
-          { className: "text-xl font-bold text-center text-gray-800 mb-3" },
+          { className: "text-lg font-bold mb-6 text-center text-gray-800" },
           "Registrácia ubytovne",
         ),
         React.createElement(
           "form",
-          { onSubmit: handleRegisterHostel, className: "space-y-2" },
+          { onSubmit: handleRegisterHostel, className: "space-y-4" },
           React.createElement(
             "div",
-            null,
+            {
+              className: "border-t border-gray-200 pt-2 mt-4",
+            },
             React.createElement(
               "label",
               { className: labelClasses, htmlFor: "reg-accommodation" },
               "Ubytovňa",
+              requiredMark,
             ),
-            React.createElement(
+            withInputWrapper(React.createElement(
               "select",
               {
                 id: "reg-accommodation",
@@ -840,7 +889,7 @@ function App() {
                   item.name,
                 ),
               ),
-            ),
+            )),
             accommodationsError &&
               React.createElement(
                 "p",
@@ -858,13 +907,16 @@ function App() {
           ),
           React.createElement(
             "div",
-            null,
+            {
+              className: "mb-4",
+            },
             React.createElement(
               "label",
               { className: labelClasses, htmlFor: "reg-first-name" },
               "Meno",
+              requiredMark,
             ),
-            React.createElement("input", {
+            withInputWrapper(React.createElement("input", {
               type: "text",
               id: "reg-first-name",
               className: inputClasses,
@@ -874,17 +926,20 @@ function App() {
               placeholder: "Zadajte svoje meno",
               autoComplete: "given-name",
               disabled: formSubmitting,
-            }),
+            })),
           ),
           React.createElement(
             "div",
-            null,
+            {
+              className: "mb-4",
+            },
             React.createElement(
               "label",
               { className: labelClasses, htmlFor: "reg-last-name" },
               "Priezvisko",
+              requiredMark,
             ),
-            React.createElement("input", {
+            withInputWrapper(React.createElement("input", {
               type: "text",
               id: "reg-last-name",
               className: inputClasses,
@@ -894,15 +949,18 @@ function App() {
               placeholder: "Zadajte svoje priezvisko",
               autoComplete: "family-name",
               disabled: formSubmitting,
-            }),
+            })),
           ),
           React.createElement(
             "div",
-            null,
+            {
+              className: "mb-4",
+            },
             React.createElement(
               "label",
               { className: labelClasses, htmlFor: "contactPhoneNumber" },
               "Telefónne číslo",
+              requiredMark,
             ),
             React.createElement(
               "div",
@@ -915,19 +973,19 @@ function App() {
                 {
                   type: "button",
                   className:
-                    "bg-white text-gray-800 font-bold py-1 px-1.5 text-xs rounded-l-lg focus:outline-none flex-shrink-0 flex items-center",
+                    "bg-white text-gray-800 font-bold py-1 px-1.5 rounded-l-lg focus:outline-none flex-shrink-0 flex items-center",
                   onClick: () => setIsCountryCodeModalOpen(true),
                   disabled: formSubmitting,
                   "aria-label": "Zmeniť predvoľbu",
                 },
                 selectedCountryDialCode || "+XXX",
-                React.createElement("span", { className: "ml-1" }, "▾"),
+                chevronDown,
               ),
               React.createElement("input", {
                 type: "tel",
                 id: "contactPhoneNumber",
                 className:
-                  "w-full py-1 px-1.5 text-gray-700 text-xs leading-tight focus:outline-none bg-white rounded-r-lg flex-grow min-w-0 border-none rounded-none",
+                  "w-full py-1 px-1.5 text-gray-700 leading-tight focus:outline-none bg-white rounded-r-lg flex-grow min-w-0 border-none rounded-none",
                 value: contactPhoneNumber,
                 onChange: handlePhoneNumberInputChange,
                 onKeyDown: handlePhoneNumberKeyDown,
@@ -941,13 +999,16 @@ function App() {
           ),
           React.createElement(
             "div",
-            null,
+            {
+              className: "mb-4",
+            },
             React.createElement(
               "label",
               { className: labelClasses, htmlFor: "reg-email" },
               "E-mailová adresa",
+              requiredMark,
             ),
-            React.createElement("input", {
+            withInputWrapper(React.createElement("input", {
               type: "email",
               id: "reg-email",
               className: `${inputClasses} ${emailTouched && email.trim() !== "" && !validateEmail(email) ? "border-red-500" : ""}`,
@@ -958,7 +1019,7 @@ function App() {
               placeholder: "Zadajte svoju e-mailovú adresu",
               autoComplete: "email",
               disabled: formSubmitting,
-            }),
+            })),
             emailTouched &&
               email.trim() !== "" &&
               !validateEmail(email) &&
@@ -1011,13 +1072,19 @@ function App() {
               "Heslá sa nezhodujú",
             ),
           React.createElement(
-            "button",
+            "div",
             {
-              type: "submit",
-              className: buttonClasses,
-              disabled: formSubmitting || !isFormValid,
+              className: "flex justify-end mt-6",
             },
-            formSubmitting ? "Registrujem..." : "Registrovať",
+            React.createElement(
+              "button",
+              {
+                type: "submit",
+                className: buttonClasses,
+                disabled: formSubmitting || !isFormValid,
+              },
+              formSubmitting ? "Registrujem..." : "Registrovať",
+            ),
           ),
         ),
         React.createElement(CountryCodeModal, {
