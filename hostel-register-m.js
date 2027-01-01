@@ -793,6 +793,12 @@ function App() {
       ),
     );
   }
+  const allAccommodationsRegistered =
+    accommodations.length > 0 &&
+    registeredAccommodationIds !== null &&
+    accommodations.every(
+      (item) => registeredAccommodationIds[item.id] === true,
+    );
   if (!pageVisible) return null;
   if (successMessage) {
     return React.createElement(
@@ -822,6 +828,24 @@ function App() {
             "Presmerovanie na prihlasovaciu stránku (20s)...",
           ),
         ),
+      ),
+    );
+  }
+
+  if (allAccommodationsRegistered) {
+    return React.createElement(
+      "div",
+      {
+        className:
+          "min-h-screen flex flex-col justify-center bg-gray-100 items-center p-4",
+      },
+      React.createElement(
+        "div",
+        {
+          className: "bg-white rounded-lg shadow-md w-full max-w-md p-8 text-center",
+          role: "status",
+        },
+        "Všetky ubytovne sú už registrované",
       ),
     );
   }
