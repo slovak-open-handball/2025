@@ -312,6 +312,9 @@ function App() {
   React.useEffect(() => {
     if (auth && db && isAuthReady) {
       setPageLoading(false);
+      window.location.href = auth.currentUser
+        ? "logged-in-my-data"
+        : "index";
     }
   }, [auth, db, isAuthReady]);
 
