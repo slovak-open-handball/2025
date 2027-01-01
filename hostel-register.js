@@ -7,6 +7,7 @@ import {
   serverTimestamp,
   onSnapshot,
 } from "./firestore.js";
+import { CountryCodeModal } from "./register-page1.js";
 const RECAPTCHA_SITE_KEY = window.recaptchaSiteKey;
 const GOOGLE_APPS_SCRIPT_URL =
   "https://script.google.com/macros/s/AKfycbx7_Bz9yEKegZpq5oFb_HohifBGr12DbW5XaEQP2IsyFafuQk1JSovr4325KjSGwg/exec";
@@ -253,6 +254,7 @@ function App() {
   const [pageLoading, setPageLoading] = React.useState(true);
   const [pageVisible, setPageVisible] = React.useState(false);
   const recaptchaWidgetIdRef = React.useRef(null);
+  const phoneInputRef = React.useRef(null);
   const [formSubmitting, setFormSubmitting] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState("");
   const [successMessage, setSuccessMessage] = React.useState("");
@@ -261,6 +263,11 @@ function App() {
   const [confirmPassword, setConfirmPassword] = React.useState("");
   const [firstName, setFirstName] = React.useState("");
   const [lastName, setLastName] = React.useState("");
+  const [contactPhoneNumber, setContactPhoneNumber] = React.useState("");
+  const [selectedCountryDialCode, setSelectedCountryDialCode] =
+    React.useState("+421");
+  const [isCountryCodeModalOpen, setIsCountryCodeModalOpen] =
+    React.useState(false);
   const [showPasswordReg, setShowPasswordReg] = React.useState(false);
   const [showConfirmPasswordReg, setShowConfirmPasswordReg] =
     React.useState(false);
@@ -418,6 +425,105 @@ function App() {
     return value.substring(lastDotIndex + 1).length >= 2;
   };
 
+  const getFormattedCursorPos = (rawCursorPos, newFormattedValue) => {
+    if (rawCursorPos === 0) {
+      return 0;
+    }
+    let currentRawDigits = 0;
+    let formattedPos = 0;
+    for (let i = 0; i < newFormattedValue.length; i++) {
+      if (newFormattedValue[i] !== " ") {
+        currentRawDigits++;
+      }
+      formattedPos = i + 1;
+      if (currentRawDigits === rawCursorPos) {
+        if (
+          formattedPos < newFormattedValue.length &&
+          newFormattedValue[formattedPos] === " " &&
+          (formattedPos + 1) % 4 === 0
+        ) {
+          return formattedPos + 1;
+        }
+        return formattedPos;
+      }
+    }
+    return newFormattedValue.length;
+  };
+
+  const handlePhoneNumberInputChange = (event) => {
+    const input = event.target;
+    const originalValue = input.value;
+    const originalCursorPos = input.selectionStart;
+    let originalCleanedCursorPos = 0;
+    for (let i = 0; i < originalCursorPos; i++) {
+      if (originalValue[i] >= "0" && originalValue[i] <= "9") {
+        originalCleanedCursorPos++;
+      }
+    }
+    const newCleanedValue = originalValue.replace(/\D/g, "");
+    let newFormattedValue = "";
+    for (let i = 0; i < newCleanedValue.length; i++) {
+      newFormattedValue += newCleanedValue[i];
+      if ((i + 1) % 3 === 0 && i + 1 < newCleanedValue.length) {
+        newFormattedValue += " ";
+      }
+    }
+    setContactPhoneNumber(newFormattedValue);
+    setTimeout(() => {
+      if (phoneInputRef.current) {
+        const newCursorFormattedPos = getFormattedCursorPos(
+          originalCleanedCursorPos,
+          newFormattedValue,
+        );
+        phoneInputRef.current.setSelectionRange(
+          newCursorFormattedPos,
+          newCursorFormattedPos,
+        );
+      }
+    }, 0);
+  };
+
+  const handlePhoneNumberKeyDown = (event) => {
+    const input = event.target;
+    const value = input.value;
+    const cursorPosition = input.selectionStart;
+    if (event.key === "Backspace") {
+      if (
+        cursorPosition > 0 &&
+        cursorPosition % 4 === 0 &&
+        value.charAt(cursorPosition - 1) === " "
+      ) {
+        event.preventDefault();
+        const newValue =
+          value.substring(0, cursorPosition - 2) +
+          value.substring(cursorPosition);
+        handlePhoneNumberInputChange({
+          target: {
+            id: "contactPhoneNumber",
+            value: newValue,
+            selectionStart: cursorPosition - 2,
+            selectionEnd: cursorPosition - 2,
+          },
+        });
+      }
+    } else if (event.key === "Delete") {
+      if (cursorPosition < value.length) {
+        event.preventDefault();
+        const newValue =
+          value.substring(0, cursorPosition) +
+          value.substring(cursorPosition + 1);
+        handlePhoneNumberInputChange({
+          target: {
+            id: "contactPhoneNumber",
+            value: newValue,
+            selectionStart: cursorPosition,
+            selectionEnd: cursorPosition,
+          },
+        });
+      }
+    }
+  };
+
   React.useEffect(() => {
     const status = validatePassword(password);
     setPasswordValidationStatus(status);
@@ -440,6 +546,7 @@ function App() {
       !selectedAccommodation ||
       !firstName.trim() ||
       !lastName.trim() ||
+      !contactPhoneNumber.trim() ||
       !email.trim() ||
       !password ||
       !confirmPassword
@@ -471,6 +578,7 @@ function App() {
     setSuccessMessage("");
     window.isRegisteringHostel = true;
     let emailError = "";
+    const fullPhoneNumber = `${selectedCountryDialCode} ${contactPhoneNumber}`;
     try {
       const userCredential = await createUserWithEmailAndPassword(
         auth,
@@ -496,6 +604,7 @@ function App() {
       );
       await setDoc(doc(db, "usersprivate", userCredential.user.uid), {
         email,
+        contactPhoneNumber: fullPhoneNumber,
       });
       try {
         await fetch(GOOGLE_APPS_SCRIPT_URL, {
@@ -510,6 +619,7 @@ function App() {
             role: "hostel",
             firstName: firstName.trim(),
             lastName: lastName.trim(),
+            contactPhoneNumber: fullPhoneNumber,
             accommodationId: selectedAccommodation.id,
             accommodationName: selectedAccommodation.name,
             accommodationType: selectedAccommodation.accommodationType || "",
@@ -565,6 +675,7 @@ function App() {
     selectedAccommodation !== null &&
     firstName.trim() !== "" &&
     lastName.trim() !== "" &&
+    contactPhoneNumber.trim() !== "" &&
     email.trim() !== "" &&
     validateEmail(email) &&
     passwordValidationStatus.isValid &&
@@ -749,6 +860,49 @@ function App() {
             null,
             React.createElement(
               "label",
+              { className: labelClasses, htmlFor: "contactPhoneNumber" },
+              "Telefónne číslo",
+            ),
+            React.createElement(
+              "div",
+              {
+                className:
+                  "flex shadow border rounded-lg focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500 transition-all duration-200",
+              },
+              React.createElement(
+                "button",
+                {
+                  type: "button",
+                  className:
+                    "bg-white text-gray-800 font-bold py-2 px-3 rounded-l-lg focus:outline-none flex-shrink-0 flex items-center",
+                  onClick: () => setIsCountryCodeModalOpen(true),
+                  disabled: formSubmitting,
+                  "aria-label": "Zmeniť predvoľbu",
+                },
+                selectedCountryDialCode || "+XXX",
+                React.createElement("span", { className: "ml-2" }, "▾"),
+              ),
+              React.createElement("input", {
+                type: "tel",
+                id: "contactPhoneNumber",
+                className:
+                  "w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none bg-white rounded-r-lg flex-grow min-w-0 border-none rounded-none",
+                value: contactPhoneNumber,
+                onChange: handlePhoneNumberInputChange,
+                onKeyDown: handlePhoneNumberKeyDown,
+                ref: phoneInputRef,
+                required: true,
+                placeholder: "Zadajte telefónne číslo",
+                autoComplete: "tel",
+                disabled: formSubmitting,
+              }),
+            ),
+          ),
+          React.createElement(
+            "div",
+            null,
+            React.createElement(
+              "label",
               { className: labelClasses, htmlFor: "reg-email" },
               "E-mailová adresa",
             ),
@@ -825,6 +979,13 @@ function App() {
             formSubmitting ? "Registrujem..." : "Registrovať",
           ),
         ),
+        React.createElement(CountryCodeModal, {
+          isOpen: isCountryCodeModalOpen,
+          onClose: () => setIsCountryCodeModalOpen(false),
+          onSelect: setSelectedCountryDialCode,
+          selectedCode: selectedCountryDialCode,
+          disabled: formSubmitting,
+        }),
       ),
     ),
   );

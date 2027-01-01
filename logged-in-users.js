@@ -986,11 +986,14 @@ function UsersManagementApp() {
             usersList.map(async (u) => {
               try {
                 const privateDoc = await getDoc(doc(db, "usersprivate", u.id));
-                u.email = privateDoc.exists()
-                  ? privateDoc.data().email || ""
-                  : "";
+                const privateData = privateDoc.exists()
+                  ? privateDoc.data()
+                  : {};
+                u.email = privateData.email || "";
+                u.contactPhoneNumber = privateData.contactPhoneNumber || "";
               } catch (e) {
                 u.email = "";
+                u.contactPhoneNumber = "";
               }
             }),
           );
@@ -1311,6 +1314,7 @@ function UsersManagementApp() {
         payload.accommodationId = user.accommodationId;
         payload.accommodationName = user.accommodationName;
         payload.accommodationType = user.accommodationType;
+        payload.contactPhoneNumber = user.contactPhoneNumber;
       }
       const response = await fetch(googleScriptUrl_for_email, {
         method: "POST",
