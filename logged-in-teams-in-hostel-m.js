@@ -147,12 +147,12 @@ const buildTeams = (users, privateUsers, place) => {
     });
   });
   return teams.sort((a, b) => {
-    const categoryCompare = a.category.localeCompare(b.category, "sk", {
+    const teamNameCompare = a.teamName.localeCompare(b.teamName, "sk", {
       sensitivity: "base",
     });
-    return categoryCompare !== 0
-      ? categoryCompare
-      : a.teamName.localeCompare(b.teamName, "sk", { sensitivity: "base" });
+    return teamNameCompare !== 0
+      ? teamNameCompare
+      : a.category.localeCompare(b.category, "sk", { sensitivity: "base" });
   });
 };
 
