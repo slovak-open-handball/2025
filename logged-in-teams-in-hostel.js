@@ -10,6 +10,7 @@ import {
 
 const { useState, useEffect, useMemo } = React;
 const isMobile = false;
+const hostelCheckboxStyle = { accentColor: "#007800" };
 
 const memberGroups = [
   ["playerDetails", "players", "Hráč"],
@@ -300,6 +301,7 @@ const TeamDetailModal = ({
             },
             React.createElement("input", {
               type: "checkbox",
+              style: hostelCheckboxStyle,
               checked: separateAddressColumns,
               onChange: (event) =>
                 setSeparateAddressColumns(event.target.checked),
@@ -368,6 +370,7 @@ const TeamDetailModal = ({
                       { className: cellClass },
                       React.createElement("input", {
                         type: "checkbox",
+                        style: hostelCheckboxStyle,
                         checked: member.checked === true,
                         onChange: (event) =>
                           onToggleMember(team, member, event.target.checked),
@@ -424,6 +427,7 @@ const TeamStatusCheckbox = ({
     },
     React.createElement("input", {
       type: "checkbox",
+      style: hostelCheckboxStyle,
       checked: checked === undefined ? team[field] === true : checked,
       onChange: (event) => onToggle(team, field, event.target.checked),
       disabled,
