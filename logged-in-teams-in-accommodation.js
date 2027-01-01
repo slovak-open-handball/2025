@@ -891,7 +891,7 @@ const TeamsAccommApp = ({ userProfileData }) => {
                 React.createElement("span", {
                   className: "inline-block h-4 w-4 rounded-full transition-transform",
                   style: {
-                    backgroundColor: "#22c55e",
+                    backgroundColor: "#47b3ff",
                     transform:
                       viewMode === "category"
                         ? "translateX(44px)"
