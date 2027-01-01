@@ -242,21 +242,28 @@
       (async () => {
         const footerPlaceholder = document.getElementById("footer-placeholder");
         if (!footerPlaceholder) return;
+        const start = Date.now();
+        while (!window.deviceInfo && Date.now() - start < 5000) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        const storedMode = sessionStorage.getItem("soh_device_mode");
+        const deviceType = window.deviceInfo?.deviceType;
+        const isMobile = storedMode
+          ? storedMode === "mobile"
+          : deviceType
+            ? ["mobile", "tablet"].includes(deviceType)
+            : /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+        if (!isMobile) {
+          footerPlaceholder.remove();
+          return;
+        }
         try {
           const response = await fetch("footer.html");
           if (!response.ok) throw new Error("Footer sa nepodarilo načítať");
           footerPlaceholder.innerHTML = await response.text();
-          const start = Date.now();
-          while (!window.deviceInfo && Date.now() - start < 5000) {
-            await new Promise((resolve) => setTimeout(resolve, 50));
-          }
-          const deviceType = window.deviceInfo?.deviceType;
-          const isMobile = deviceType
-            ? ["mobile", "tablet"].includes(deviceType)
-            : /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
           const footerScript = document.createElement("script");
           footerScript.type = "module";
-          footerScript.src = `${isMobile ? "footer-m.js" : "footer.js"}?v=${Date.now()}`;
+          footerScript.src = `footer-m.js?v=${Date.now()}`;
           document.body.appendChild(footerScript);
         } catch (error) {}
       })();
