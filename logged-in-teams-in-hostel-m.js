@@ -166,7 +166,7 @@ const buildTeams = (users, privateUsers, place) => {
 const LoadingScreen = () =>
   React.createElement(
     "div",
-    { className: "flex justify-center items-center pt-16" },
+    { className: "flex justify-center items-center pt-8" },
     React.createElement("div", {
       className: "animate-spin rounded-full h-32 w-32 border-b-4 border-blue-500",
     }),
@@ -176,13 +176,13 @@ const TeamDetailModal = ({ team, onClose }) => {
   if (!team) return null;
   const headers = ["Typ člena", "Meno", "Priezvisko", "Dátum narodenia", "Adresa"];
   const cellClass = isMobile
-    ? "px-2 py-2 text-xs text-gray-700 align-top"
-    : "px-4 py-3 text-sm text-gray-700 align-top";
+    ? "px-1 py-1 text-[10px] text-gray-700 align-top"
+    : "px-2 py-2 text-xs text-gray-700 align-top";
   return React.createElement(
     "div",
     {
       className:
-        "fixed inset-0 z-50 flex items-center justify-center bg-gray-900 bg-opacity-50 p-2 sm:p-4",
+        "fixed inset-0 z-50 flex items-center justify-center bg-gray-900 bg-opacity-50 p-1 sm:p-2",
       onClick: (event) => {
         if (event.target === event.currentTarget) onClose();
       },
@@ -200,19 +200,19 @@ const TeamDetailModal = ({ team, onClose }) => {
         "div",
         {
           className:
-            "flex justify-between items-start border-b border-gray-200 px-4 py-3",
+            "flex justify-between items-start border-b border-gray-200 px-2 py-2",
         },
         React.createElement(
           "div",
           null,
           React.createElement(
             "h2",
-            { className: "text-lg font-bold text-gray-800" },
+            { className: "text-base font-bold text-gray-800" },
             `Detail tímu: ${team.teamName}`,
           ),
           React.createElement(
             "p",
-            { className: "text-sm text-gray-600 mt-1" },
+            { className: "text-xs text-gray-600 mt-0" },
             [team.category, team.clubName].filter(Boolean).join(" • "),
           ),
         ),
@@ -222,7 +222,7 @@ const TeamDetailModal = ({ team, onClose }) => {
             type: "button",
             onClick: onClose,
             className:
-              "text-gray-500 hover:text-gray-800 text-2xl leading-none focus:outline-none",
+              "text-gray-500 hover:text-gray-800 text-xl leading-none focus:outline-none",
             "aria-label": "Zavrieť detail tímu",
           },
           "×",
@@ -230,11 +230,11 @@ const TeamDetailModal = ({ team, onClose }) => {
       ),
       React.createElement(
         "div",
-        { className: "overflow-auto p-4" },
+        { className: "overflow-auto p-2" },
         team.members.length === 0
           ? React.createElement(
               "p",
-              { className: "text-center text-gray-600 py-6" },
+              { className: "text-center text-gray-600 py-3" },
               "Tím nemá žiadnych členov.",
             )
           : React.createElement(
@@ -291,8 +291,8 @@ const TeamDetailModal = ({ team, onClose }) => {
 const TeamRow = ({ team, onOpen }) => {
   const realizationMembers = getRealizationTeamMembers(team);
   const cellClass = isMobile
-    ? "px-2 py-2 text-xs text-gray-700 align-top"
-    : "px-4 py-3 text-sm text-gray-700 align-top";
+    ? "px-1 py-1 text-[10px] text-gray-700 align-top"
+    : "px-2 py-2 text-xs text-gray-700 align-top";
   return React.createElement(
     "tr",
     null,
@@ -313,7 +313,7 @@ const TeamRow = ({ team, onOpen }) => {
       realizationMembers.length > 0
         ? React.createElement(
             "div",
-            { className: "space-y-1" },
+            { className: "space-y-0" },
             realizationMembers.map((member, index) =>
               React.createElement(
                 "div",
@@ -337,7 +337,7 @@ const TeamRow = ({ team, onOpen }) => {
           type: "button",
           onClick: onOpen,
           className:
-            "px-3 py-1.5 rounded-full bg-green-700 text-white text-xs font-semibold hover:bg-green-800 focus:outline-none focus:ring-2 focus:ring-green-700",
+            "px-2 py-1 rounded-full bg-green-700 text-white text-[10px] font-semibold hover:bg-green-800 focus:outline-none focus:ring-2 focus:ring-green-700",
           "aria-label": `Zobraziť detail tímu ${team.teamName}`,
         },
         "Detail tímu",
@@ -348,8 +348,8 @@ const TeamRow = ({ team, onOpen }) => {
 
 const TeamList = ({ teams, onOpenTeam }) => {
   const cellClass = isMobile
-    ? "px-2 py-2 text-xs"
-    : "px-4 py-3 text-sm";
+    ? "px-1 py-1 text-[10px]"
+    : "px-2 py-2 text-xs";
   return React.createElement(
     "div",
     { className: "bg-white rounded-lg shadow-md overflow-x-auto" },
@@ -497,10 +497,10 @@ const TeamsInHostelApp = ({ userProfileData }) => {
   if (!isHostel) {
     return React.createElement(
       "div",
-      { className: "p-4 md:p-8" },
+      { className: "p-2 md:p-4" },
       React.createElement(
         "div",
-        { className: "bg-white rounded-lg shadow-md p-6 text-gray-700" },
+        { className: "bg-white rounded-lg shadow-md p-3 text-gray-700 text-xs" },
         "Prístup k tejto stránke majú iba používatelia typu ubytovňa.",
       ),
     );
@@ -513,18 +513,18 @@ const TeamsInHostelApp = ({ userProfileData }) => {
 
   return React.createElement(
     "div",
-    { className: isMobile ? "p-3" : "p-4 md:p-8" },
+    { className: isMobile ? "p-2" : "p-2 md:p-4" },
     React.createElement(
       "div",
-      { className: "mb-6" },
+      { className: "mb-3" },
       React.createElement(
         "h1",
-        { className: "text-2xl font-bold text-gray-800" },
+        { className: "text-xl font-bold text-gray-800" },
         "Tímy v ubytovni",
       ),
       React.createElement(
         "p",
-        { className: "text-gray-600 mt-2" },
+        { className: "text-gray-600 mt-1 text-xs" },
         `Ubytovňa: ${placeName}`,
       ),
     ),
@@ -533,7 +533,7 @@ const TeamsInHostelApp = ({ userProfileData }) => {
         "div",
         {
           className:
-            "bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4",
+            "bg-red-100 border border-red-400 text-red-700 px-2 py-2 rounded mb-2 text-xs",
           role: "alert",
         },
         dataError,
@@ -541,13 +541,13 @@ const TeamsInHostelApp = ({ userProfileData }) => {
     !currentPlace
       ? React.createElement(
           "div",
-          { className: "bg-white rounded-lg shadow-md p-6 text-gray-600" },
+          { className: "bg-white rounded-lg shadow-md p-3 text-gray-600 text-xs" },
           "Ubytovňa nie je priradená k vášmu účtu.",
         )
       : teams.length === 0
         ? React.createElement(
             "div",
-            { className: "bg-white rounded-lg shadow-md p-6 text-gray-600" },
+            { className: "bg-white rounded-lg shadow-md p-3 text-gray-600 text-xs" },
             "V tejto ubytovni zatiaľ nie sú priradené žiadne tímy.",
           )
         : React.createElement(TeamList, {
