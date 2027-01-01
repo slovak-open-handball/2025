@@ -1056,27 +1056,24 @@ const formatDateToDMMYYYY = (dateString) => {
   return dateString;
 };
 function MemberStatusCircles({ arrival, registered }) {
+  if (!arrival && !registered) return null;
   return React.createElement(
     "div",
     { className: "flex flex-col items-center gap-1" },
-    React.createElement("span", {
-      className: "inline-block w-3 h-3 rounded-full",
-      style: {
-        backgroundColor: arrival ? "#bfdbfe" : "#dbeafe",
-        opacity: arrival ? 1 : 0.4,
-      },
-      title: `Príchod na ubytovňu: ${arrival ? "áno" : "nie"}`,
-      "aria-label": `Príchod na ubytovňu: ${arrival ? "áno" : "nie"}`,
-    }),
-    React.createElement("span", {
-      className: "inline-block w-3 h-3 rounded-full",
-      style: {
-        backgroundColor: registered ? "#bbf7d0" : "#dcfce7",
-        opacity: registered ? 1 : 0.4,
-      },
-      title: `Zaevidovaný člen tímu: ${registered ? "áno" : "nie"}`,
-      "aria-label": `Zaevidovaný člen tímu: ${registered ? "áno" : "nie"}`,
-    }),
+    arrival &&
+      React.createElement("span", {
+        className: "inline-block w-3 h-3 rounded-full",
+        style: { backgroundColor: "#bfdbfe" },
+        title: "Príchod na ubytovňu",
+        "aria-label": "Príchod na ubytovňu",
+      }),
+    registered &&
+      React.createElement("span", {
+        className: "inline-block w-3 h-3 rounded-full",
+        style: { backgroundColor: "#bbf7d0" },
+        title: "Zaevidovaný člen tímu",
+        "aria-label": "Zaevidovaný člen tímu",
+      }),
   );
 }
 function TeamDetailsContent({
@@ -1735,7 +1732,7 @@ function TeamDetailsContent({
               className:
                 "px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap min-w-max",
             },
-            "Stavy",
+            "",
           ),
           mealDates.map((date) =>
             React.createElement(
