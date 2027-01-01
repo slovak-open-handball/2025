@@ -32,6 +32,7 @@ function PagesSettings({
   const [accommodationTypes, setAccommodationTypes] = useState([]);
   const [globalIsPublic, setGlobalIsPublic] = useState(false);
   const [isUpdatingPublic, setIsUpdatingPublic] = useState(false);
+  const [activeGroup, setActiveGroup] = useState("private");
   const registrationLimitOriginalValues = React.useRef({});
   const PAGE_DEFINITIONS = [
     {
@@ -43,12 +44,6 @@ function PagesSettings({
     {
       id: "hostel-register",
       label: "Registrácia ubytovne",
-      defaultVisible: false,
-      link: null,
-    },
-    {
-      id: "volunteer-register",
-      label: "Registrácia dobrovoľníkov",
       defaultVisible: false,
       link: null,
     },
@@ -100,6 +95,27 @@ function PagesSettings({
       defaultVisible: false,
       link: null,
     },
+    {
+      id: "volunteer-register",
+      label: "Registrácia dobrovoľníkov",
+      defaultVisible: false,
+      link: null,
+    },
+  ];
+  const PRIVATE_PAGE_IDS = [
+    "admin-register",
+    "hostel-register",
+    "category-creation",
+    "group-creation",
+  ];
+  const PUBLIC_PAGE_IDS = [
+    "map",
+    "teams-in-groups",
+    "matches",
+    "catering",
+    "transport",
+    "rosters",
+    "volunteer-register",
   ];
   const sortPagesByDefinition = (pagesArray) => {
     const orderMap = {};
@@ -588,6 +604,11 @@ function PagesSettings({
       }),
     );
   }
+  const filteredPages = pages.filter((page) =>
+    activeGroup === "private"
+      ? PRIVATE_PAGE_IDS.includes(page.id)
+      : PUBLIC_PAGE_IDS.includes(page.id),
+  );
   return React.createElement(
     "div",
     {
@@ -596,7 +617,7 @@ function PagesSettings({
     React.createElement(
       "div",
       {
-        className: "flex justify-between items-center",
+        className: "flex flex-col gap-3 sm:gap-4",
       },
       React.createElement(
         "h2",
@@ -605,6 +626,38 @@ function PagesSettings({
             "text-lg sm:text-2xl font-bold text-gray-800 leading-tight",
         },
         "Nastavenia viditeľnosti webových stránok",
+      ),
+      React.createElement(
+        "div",
+        {
+          className: "flex gap-2",
+        },
+        React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => setActiveGroup("private"),
+            className: `px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg text-xs sm:text-base font-medium transition-colors touch-manipulation ${
+              activeGroup === "private"
+                ? "bg-blue-500 text-white"
+                : "bg-gray-200 text-gray-700 hover:bg-gray-300 active:bg-gray-400"
+            }`,
+          },
+          "Súkromné stránky",
+        ),
+        React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => setActiveGroup("public"),
+            className: `px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg text-xs sm:text-base font-medium transition-colors touch-manipulation ${
+              activeGroup === "public"
+                ? "bg-blue-500 text-white"
+                : "bg-gray-200 text-gray-700 hover:bg-gray-300 active:bg-gray-400"
+            }`,
+          },
+          "Verejné stránky",
+        ),
       ),
     ),
     React.createElement(
@@ -618,7 +671,7 @@ function PagesSettings({
         {
           className: "grid grid-cols-1 divide-y divide-gray-200",
         },
-        pages.map((page) => [
+        filteredPages.map((page) => [
           React.createElement(
             "div",
             {
