@@ -338,6 +338,7 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
     };
     const calculateStatsFromEvents = (eventsSnapshot) => {
       const stats = {};
+      const statsByDbKey = new Map();
       rosterData.forEach((member) => {
         const memberKey = `${member.type}_${member.originalIndex}`;
         stats[memberKey] = {
@@ -356,6 +357,12 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
           teamName: member.teamName,
           categoryName: member.categoryName,
         };
+        if (member.categoryName === currentCategoryName) {
+          statsByDbKey.set(
+            `${member.dbArrayName}|${member.originalIndex}`,
+            memberKey,
+          );
+        }
       });
       eventsSnapshot.forEach((doc) => {
         const eventData = doc.data();
@@ -398,16 +405,8 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
         if (eventMemberIndex === undefined || eventMemberIndex === null) {
           return;
         }
-        for (const [memberKey, stat] of Object.entries(stats)) {
-          if (
-            stat.dbArrayName === eventMemberTypeKey &&
-            stat.dbIndex === eventMemberIndex &&
-            stat.categoryName === currentCategoryName
-          ) {
-            foundMemberKey = memberKey;
-            break;
-          }
-        }
+        foundMemberKey =
+          statsByDbKey.get(`${eventMemberTypeKey}|${eventMemberIndex}`) || null;
         if (!foundMemberKey) {
           const typeMapping = {
             players: "playerDetails",
@@ -417,16 +416,8 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
           };
           const mappedType =
             typeMapping[eventMemberTypeKey] || eventMemberTypeKey;
-          for (const [memberKey, stat] of Object.entries(stats)) {
-            if (
-              stat.dbArrayName === mappedType &&
-              stat.dbIndex === eventMemberIndex &&
-              stat.categoryName === currentCategoryName
-            ) {
-              foundMemberKey = memberKey;
-              break;
-            }
-          }
+          foundMemberKey =
+            statsByDbKey.get(`${mappedType}|${eventMemberIndex}`) || null;
         }
         if (!foundMemberKey) {
           return;
@@ -680,36 +671,66 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
       mappingIncomplete = false;
       let retryableIncomplete = false;
       const previousMatchTeamMap = matchTeamMap || {};
-      for (const { id: matchId, data: matchData } of rawMatches) {
+      const mappedMatches = await Promise.all(
+        rawMatches.map(async ({ id: matchId, data: matchData }) => {
+          const convertedHome = convertIdentifierToDisplayName(
+            matchData.homeTeamIdentifier,
+          );
+          const convertedAway = convertIdentifierToDisplayName(
+            matchData.awayTeamIdentifier,
+          );
+          const homeCategory =
+            matchData.homeCategory ||
+            matchData.categoryName ||
+            matchData.categoryId ||
+            "";
+          const awayCategory =
+            matchData.awayCategory ||
+            matchData.categoryName ||
+            matchData.categoryId ||
+            "";
+          const homeContainsCategory = teamNameContainsCategory(
+            convertedHome,
+            homeCategory,
+          );
+          const awayContainsCategory = teamNameContainsCategory(
+            convertedAway,
+            awayCategory,
+          );
+          const [homeResult, awayResult] = await Promise.all([
+            mapMatchTeamName(convertedHome, homeCategory),
+            mapMatchTeamName(convertedAway, awayCategory),
+          ]);
+          return {
+            matchId,
+            matchData,
+            convertedHome,
+            convertedAway,
+            homeCategory,
+            awayCategory,
+            homeContainsCategory,
+            awayContainsCategory,
+            homeResult,
+            awayResult,
+          };
+        }),
+      );
+      for (const mapped of mappedMatches) {
         if (isCancelled) return;
-        let convertedHome = convertIdentifierToDisplayName(
-          matchData.homeTeamIdentifier,
-        );
-        let convertedAway = convertIdentifierToDisplayName(
-          matchData.awayTeamIdentifier,
-        );
-        const homeCategory =
-          matchData.homeCategory ||
-          matchData.categoryName ||
-          matchData.categoryId ||
-          "";
-        const awayCategory =
-          matchData.awayCategory ||
-          matchData.categoryName ||
-          matchData.categoryId ||
-          "";
-        const homeContainsCategory = teamNameContainsCategory(
-          convertedHome,
+        const {
+          matchId,
+          matchData,
           homeCategory,
-        );
-        const awayContainsCategory = teamNameContainsCategory(
-          convertedAway,
           awayCategory,
-        );
-        const homeResult = await mapMatchTeamName(convertedHome, homeCategory);
-        const awayResult = await mapMatchTeamName(convertedAway, awayCategory);
-        const homeIncomplete = homeContainsCategory && homeResult.incomplete;
-        const awayIncomplete = awayContainsCategory && awayResult.incomplete;
+          homeResult,
+          awayResult,
+        } = mapped;
+        let convertedHome = mapped.convertedHome;
+        let convertedAway = mapped.convertedAway;
+        const homeIncomplete =
+          mapped.homeContainsCategory && homeResult.incomplete;
+        const awayIncomplete =
+          mapped.awayContainsCategory && awayResult.incomplete;
         if (homeIncomplete) {
           mappingIncomplete = true;
           if (
@@ -775,9 +796,6 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
           categoryMatches(awayCategory, currentCategoryName);
         if (isHomeMatch || isAwayMatch) {
           newMatchIds.add(matchId);
-        }
-        if (homeIncomplete || awayIncomplete) {
-          continue;
         }
       }
       rawMatches.forEach(({ id: matchId, data: matchData }) => {
