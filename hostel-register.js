@@ -788,6 +788,12 @@ function App() {
     accommodations.every(
       (item) => registeredAccommodationIds[item.id] === true,
     );
+  const hasUnregisteredAccommodations =
+    !accommodationsLoading &&
+    registeredAccommodationIds !== null &&
+    accommodations.some(
+      (item) => registeredAccommodationIds[item.id] !== true,
+    );
   if (!pageVisible) return null;
   if (successMessage) {
     return React.createElement(
@@ -821,7 +827,11 @@ function App() {
     );
   }
 
-  if (allAccommodationsRegistered) {
+  if (
+    allAccommodationsRegistered &&
+    !formSubmitting &&
+    !successMessage
+  ) {
     return React.createElement(
       "div",
       {
@@ -839,6 +849,8 @@ function App() {
       ),
     );
   }
+
+  if (!hasUnregisteredAccommodations) return null;
 
   const inputClasses =
     "shadow appearance-none border rounded-lg w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500";
