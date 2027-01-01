@@ -1697,7 +1697,7 @@ function UsersManagementApp() {
                     "px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider",
                 },
                 selectedRoles.length === 0
-                  ? "Úprava súpisiek/názov haly"
+                  ? "Úprava súpisiek/názov haly/názov ubytovne"
                   : selectedRoles.length === 1 && selectedRoles[0] === "hostel"
                     ? "Názov ubytovne"
                     : selectedRoles.length === 1 && selectedRoles[0] === "club"
