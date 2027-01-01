@@ -1490,7 +1490,9 @@ function UsersManagementApp() {
           {
             className: "text-center text-gray-500 py-8 bg-white rounded-lg",
           },
-          "Žiadni používatelia",
+          selectedRoles.length > 0
+            ? "Pre zvolený filter role neexistuje žiadny používateľ."
+            : "Žiadni používatelia",
         )
       : React.createElement(
           "div",

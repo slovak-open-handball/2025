@@ -1916,6 +1916,20 @@ function UsersManagementApp() {
               ),
             );
           }),
+          selectedRoles.length > 0 &&
+            filteredUsers.length === 0 &&
+            React.createElement(
+              "tr",
+              { key: "empty-role-filter" },
+              React.createElement(
+                "td",
+                {
+                  colSpan: 7,
+                  className: "px-6 py-8 text-center text-sm text-gray-500",
+                },
+                "Pre zvolený filter role neexistuje žiadny používateľ.",
+              ),
+            ),
         ),
       ),
     ),
