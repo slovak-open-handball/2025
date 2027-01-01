@@ -165,7 +165,7 @@ const ProfileSection = ({
   const profileContent = React.createElement(
     "div",
     {
-      className: `w-full max-w-2xl bg-white rounded-xl shadow-xl p-8 transform transition-all duration-500 hover:scale-[1.01]`,
+      className: `w-full max-w-2xl bg-white rounded-xl shadow-xl p-8 transform transition-all duration-500`,
     },
     React.createElement(
       "div",
@@ -330,7 +330,7 @@ const ProfileSection = ({
       "div",
       {
         className:
-          "w-full max-w-2xl bg-white rounded-xl shadow-xl p-8 transform transition-all duration-500 hover:scale-[1.01]",
+          "w-full max-w-2xl bg-white rounded-xl shadow-xl p-8 transform transition-all duration-500",
       },
       React.createElement(
         "div",
@@ -570,7 +570,7 @@ const ProfileSection = ({
       "div",
       {
         className:
-          "w-full max-w-2xl bg-white rounded-xl shadow-xl p-8 transform transition-all duration-500 hover:scale-[1.01]",
+          "w-full max-w-2xl bg-white rounded-xl shadow-xl p-8 transform transition-all duration-500",
       },
       React.createElement(
         "div",
