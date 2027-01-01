@@ -11,6 +11,7 @@ import {
 const { useState, useEffect, useMemo } = React;
 const isMobile = false;
 const hostelRoleColor = "#007800";
+const hostelRowBackground = `${hostelRoleColor}40`;
 const hostelCheckboxStyle = { accentColor: hostelRoleColor };
 
 const memberGroups = [
@@ -362,7 +363,13 @@ const TeamDetailModal = ({
                   ];
                   return React.createElement(
                     "tr",
-                    { key: member.memberKey },
+                    {
+                      key: member.memberKey,
+                      style:
+                        member.checked === true
+                          ? { backgroundColor: hostelRowBackground }
+                          : undefined,
+                    },
                     values.map((value, cellIndex) =>
                       React.createElement(
                         "td",
