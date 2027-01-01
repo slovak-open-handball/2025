@@ -1055,8 +1055,33 @@ const formatDateToDMMYYYY = (dateString) => {
   }
   return dateString;
 };
+function MemberStatusCircles({ arrival, registered }) {
+  return React.createElement(
+    "div",
+    { className: "flex flex-col items-center gap-1" },
+    React.createElement("span", {
+      className: "inline-block w-3 h-3 rounded-full",
+      style: {
+        backgroundColor: arrival ? "#bfdbfe" : "#dbeafe",
+        opacity: arrival ? 1 : 0.4,
+      },
+      title: `Príchod na ubytovňu: ${arrival ? "áno" : "nie"}`,
+      "aria-label": `Príchod na ubytovňu: ${arrival ? "áno" : "nie"}`,
+    }),
+    React.createElement("span", {
+      className: "inline-block w-3 h-3 rounded-full",
+      style: {
+        backgroundColor: registered ? "#bbf7d0" : "#dcfce7",
+        opacity: registered ? 1 : 0.4,
+      },
+      title: `Zaevidovaný člen tímu: ${registered ? "áno" : "nie"}`,
+      "aria-label": `Zaevidovaný člen tímu: ${registered ? "áno" : "nie"}`,
+    }),
+  );
+}
 function TeamDetailsContent({
   team,
+  hostelTeamStatusMap,
   tshirtSizeOrder,
   showDetailsAsCollapsible,
   showUsersChecked,
@@ -1077,6 +1102,11 @@ function TeamDetailsContent({
       "Žiadne tímové registrácie.",
     );
   }
+  const teamHostelStatus =
+    hostelTeamStatusMap?.[
+      `${team._userId}-${team._category}-${team._teamIndex}`
+    ] || {};
+  const hasTeamArrival = teamHostelStatus.hostelArrival === true;
   const getAllRegistrationNumbers = React.useMemo(() => {
     const registrationNumbers = new Map();
     if (allTeamsData) {
@@ -1699,6 +1729,14 @@ function TeamDetailsContent({
             },
             "Ubytovanie",
           ),
+          React.createElement(
+            "th",
+            {
+              className:
+                "px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap min-w-max",
+            },
+            "Stavy",
+          ),
           mealDates.map((date) =>
             React.createElement(
               "th",
@@ -1759,6 +1797,9 @@ function TeamDetailsContent({
           const jerseyNumber2CellClass = isJersey2Duplicate
             ? "px-4 py-2 whitespace-nowrap min-w-max font-bold text-red-600"
             : "px-4 py-2 whitespace-nowrap min-w-max";
+          const memberKey = `${member.originalArray}-${member.originalIndex}`;
+          const isRegistered =
+            teamHostelStatus.memberChecked?.[memberKey] === true;
           return React.createElement(
             "tr",
             {
@@ -1891,6 +1932,16 @@ function TeamDetailsContent({
                       accommodationStatus,
                     );
               })(),
+            ),
+            React.createElement(
+              "td",
+              {
+                className: "px-4 py-2 whitespace-nowrap min-w-max",
+              },
+              React.createElement(MemberStatusCircles, {
+                arrival: hasTeamArrival,
+                registered: isRegistered,
+              }),
             ),
             mealDates.map((date) =>
               React.createElement(
@@ -4963,6 +5014,7 @@ function AllRegistrationsApp() {
   const [userNotificationMessage, setUserNotificationMessage] =
     React.useState("");
   const [allUsers, setAllUsers] = React.useState([]);
+  const [hostelTeamStatusMap, setHostelTeamStatusMap] = React.useState({});
   const [filteredUsers, setFilteredUsers] = React.useState([]);
   const [currentSort, setCurrentSort] = React.useState({
     column: "registrationDate",
@@ -5583,6 +5635,22 @@ function AllRegistrationsApp() {
                 privateSnapshot.docs.forEach((doc) => {
                   privateDataMap[doc.id] = doc.data();
                 });
+                const nextHostelTeamStatusMap = {};
+                usersData.forEach((user) => {
+                  if (user.role === "hostel") {
+                    const hostelStatus =
+                      privateDataMap[user.id]?.hostelTeamStatus || {};
+                    Object.entries(hostelStatus).forEach(
+                      ([teamKey, status]) => {
+                        nextHostelTeamStatusMap[teamKey] = {
+                          ...(nextHostelTeamStatusMap[teamKey] || {}),
+                          ...status,
+                        };
+                      },
+                    );
+                  }
+                });
+                setHostelTeamStatusMap(nextHostelTeamStatusMap);
                 const mergedUsersData = usersData.map((user) => {
                   const privateData = privateDataMap[user.id] || {};
                   const mergedUser = {
@@ -5746,6 +5814,7 @@ function AllRegistrationsApp() {
                 setFilteredUsers(mergedUsersData);
               },
               (error) => {
+                setHostelTeamStatusMap({});
                 setAllUsers(usersData);
                 setFilteredUsers(usersData);
               },
@@ -8726,6 +8795,7 @@ function AllRegistrationsApp() {
                                   showTeamsChecked: showTeams,
                                   openEditModal: openEditModal,
                                   db: db,
+                                  hostelTeamStatusMap: hostelTeamStatusMap,
                                   setUserNotificationMessage:
                                     setUserNotificationMessage,
                                   onAddMember: handleOpenAddMemberTypeModal,
@@ -9075,6 +9145,7 @@ function AllRegistrationsApp() {
                                         showTeamsChecked: showTeams,
                                         openEditModal: openEditModal,
                                         db: db,
+                                        hostelTeamStatusMap: hostelTeamStatusMap,
                                         setUserNotificationMessage:
                                           setUserNotificationMessage,
                                         onAddMember:
