@@ -867,8 +867,9 @@ const TeamsAccommApp = ({ userProfileData }) => {
               React.createElement(
                 "span",
                 {
-                  className: `text-sm font-medium ${viewMode === "accommodation" ? "" : "text-gray-500"}`,
+                  className: `text-sm font-medium cursor-pointer ${viewMode === "accommodation" ? "" : "text-gray-500"}`,
                   style: viewMode === "accommodation" ? { color: "#47b3ff" } : null,
+                  onClick: () => setViewMode("accommodation"),
                 },
                 "ubytovne",
               ),
@@ -903,8 +904,9 @@ const TeamsAccommApp = ({ userProfileData }) => {
               React.createElement(
                 "span",
                 {
-                  className: `text-sm font-medium ${viewMode === "category" ? "" : "text-gray-500"}`,
+                  className: `text-sm font-medium cursor-pointer ${viewMode === "category" ? "" : "text-gray-500"}`,
                   style: viewMode === "category" ? { color: "#47b3ff" } : null,
+                  onClick: () => setViewMode("category"),
                 },
                 "kategórie",
               ),
