@@ -1570,6 +1570,12 @@ function UsersManagementApp() {
     selectedRoles.length > 0
       ? sortedUsers.filter((user) => selectedRoles.includes(user.role))
       : sortedUsers;
+  const isSingleRoleFilter = (role) =>
+    selectedRoles.length === 1 && selectedRoles[0] === role;
+  const hideDataEditColumn =
+    isSingleRoleFilter("admin") || isSingleRoleFilter("hall");
+  const hideRosterColumn =
+    isSingleRoleFilter("admin") || isSingleRoleFilter("volunteer");
   return React.createElement(
     "div",
     {
@@ -1656,6 +1662,7 @@ function UsersManagementApp() {
               ),
             ),
             window.isCurrentUserAdmin &&
+              !hideDataEditColumn &&
               React.createElement(
                 "th",
                 {
@@ -1665,6 +1672,7 @@ function UsersManagementApp() {
                 "Úprava údajov",
               ),
             window.isCurrentUserAdmin &&
+              !hideRosterColumn &&
               React.createElement(
                 "th",
                 {
@@ -1769,6 +1777,7 @@ function UsersManagementApp() {
                 ),
               ),
               window.isCurrentUserAdmin &&
+                !hideDataEditColumn &&
                 React.createElement(
                   "td",
                   {
@@ -1784,6 +1793,7 @@ function UsersManagementApp() {
                   formatDate(user.dataEditDeadline),
                 ),
               window.isCurrentUserAdmin &&
+                !hideRosterColumn &&
                 (isHall || isHostel) &&
                 React.createElement(
                   "td",
@@ -1798,6 +1808,7 @@ function UsersManagementApp() {
                     : getAccommodationDisplay(user),
                 ),
               window.isCurrentUserAdmin &&
+                !hideRosterColumn &&
                 !isHall &&
                 !isHostel &&
                 React.createElement(
@@ -1924,7 +1935,12 @@ function UsersManagementApp() {
               React.createElement(
                 "td",
                 {
-                  colSpan: 7,
+                  colSpan:
+                    5 +
+                    (window.isCurrentUserAdmin
+                      ? (hideDataEditColumn ? 0 : 1) +
+                        (hideRosterColumn ? 0 : 1)
+                      : 0),
                   className: "px-6 py-8 text-center text-sm text-gray-500",
                 },
                 "Pre zvolený filter role neexistuje žiadny používateľ.",

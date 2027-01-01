@@ -1445,6 +1445,8 @@ function UsersManagementApp() {
     selectedRoles.length > 0
       ? sortedUsers.filter((user) => selectedRoles.includes(user.role))
       : sortedUsers;
+  const hideRosterColumn =
+    selectedRoles.length === 1 && selectedRoles[0] === "volunteer";
   return React.createElement(
     "div",
     {
@@ -1688,6 +1690,7 @@ function UsersManagementApp() {
                       formatDate(user.dataEditDeadline),
                     ),
                   ),
+                  !hideRosterColumn &&
                   React.createElement(
                     "div",
                     {
