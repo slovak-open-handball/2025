@@ -314,6 +314,7 @@ export const ChangeProfileModal = ({
   userProfileData,
   roleColor,
   onlyAllowPasswordChange,
+  allowEmailChange = false,
   privateData,
 }) => {
   const [firstName, setFirstName] = useState("");
@@ -437,20 +438,23 @@ export const ChangeProfileModal = ({
       emailChanged &&
       passwordEmpty &&
       isEmailValid &&
-      !onlyAllowPasswordChange
+      (!onlyAllowPasswordChange || allowEmailChange)
     ) {
       setEmailChangeError(true);
     } else {
       setEmailChangeError(false);
     }
-  }, [email, currentPassword, isEmailValid, onlyAllowPasswordChange]);
+  }, [email, currentPassword, isEmailValid, onlyAllowPasswordChange, allowEmailChange]);
   const isFormChanged = () => {
     if (isInitialLoad.current && !onlyAllowPasswordChange) {
       return false;
     }
     if (onlyAllowPasswordChange) {
       return (
-        newPassword !== "" || retypePassword !== "" || currentPassword !== ""
+        newPassword !== "" ||
+        retypePassword !== "" ||
+        currentPassword !== "" ||
+        (allowEmailChange && email !== "")
       );
     }
     const currentFirstName =
@@ -488,7 +492,7 @@ export const ChangeProfileModal = ({
     setSelectedDialCode(dialCode);
   };
   const isEmailChanged = () => {
-    if (onlyAllowPasswordChange) return false;
+    if (onlyAllowPasswordChange && !allowEmailChange) return false;
     return email !== "";
   };
   const isPasswordChanged = () => {
@@ -499,15 +503,26 @@ export const ChangeProfileModal = ({
     const passwordChanged = isPasswordChanged();
     if (onlyAllowPasswordChange) {
       const newPasswordStatus = validatePassword(newPassword);
-      return (
+      const passwordIsValid =
         newPasswordStatus.minLength &&
         newPasswordStatus.hasUpperCase &&
         newPasswordStatus.hasLowerCase &&
         newPasswordStatus.hasNumber &&
         newPassword === retypePassword &&
-        validatePassword(currentPassword).minLength &&
-        newPassword !== ""
-      );
+        newPassword !== "";
+      const currentPasswordIsValid =
+        validatePassword(currentPassword).minLength;
+      if (!allowEmailChange) {
+        return passwordIsValid && currentPasswordIsValid;
+      }
+      if (isEmailChanged()) {
+        return (
+          isEmailValid &&
+          currentPasswordIsValid &&
+          (!isPasswordChanged() || passwordIsValid)
+        );
+      }
+      return passwordIsValid && currentPasswordIsValid;
     }
     if (emailChanged) {
       return (
@@ -621,7 +636,7 @@ export const ChangeProfileModal = ({
       onClose();
       return;
     }
-    if (onlyAllowPasswordChange) {
+    if (onlyAllowPasswordChange && !allowEmailChange) {
       if (!passwordChanged) {
         window.showGlobalNotification(
           "Pre zmenu hesla musíte zadať nové heslo.",
@@ -633,6 +648,27 @@ export const ChangeProfileModal = ({
       const passwordUpdateSuccess = await handlePasswordChange();
       setLoading(false);
       if (passwordUpdateSuccess) {
+        onClose();
+      }
+      return;
+    }
+    if (onlyAllowPasswordChange && allowEmailChange) {
+      if (!passwordChanged && !emailChanged) {
+        window.showGlobalNotification("Nič sa nezmenilo.", "error");
+        setLoading(false);
+        onClose();
+        return;
+      }
+      let emailUpdateSuccess = true;
+      if (emailChanged) {
+        emailUpdateSuccess = await handleEmailChange();
+      }
+      let passwordUpdateSuccess = true;
+      if (passwordChanged) {
+        passwordUpdateSuccess = await handlePasswordChange();
+      }
+      setLoading(false);
+      if (emailUpdateSuccess && passwordUpdateSuccess) {
         onClose();
       }
       return;
@@ -725,7 +761,11 @@ export const ChangeProfileModal = ({
       onClose();
     }
   };
-  const modalTitle = onlyAllowPasswordChange ? "Zmeniť heslo" : "Upraviť údaje";
+  const modalTitle = onlyAllowPasswordChange
+    ? allowEmailChange
+      ? "Zmeniť heslo a e-mail"
+      : "Zmeniť heslo"
+    : "Upraviť údaje";
   const ModalHeader = React.createElement(
     "div",
     {
@@ -788,7 +828,7 @@ export const ChangeProfileModal = ({
           handleSaveChanges();
         },
       },
-      !onlyAllowPasswordChange &&
+      (!onlyAllowPasswordChange || allowEmailChange) &&
         React.createElement(
           React.Fragment,
           null,
@@ -809,6 +849,7 @@ export const ChangeProfileModal = ({
               type: "text",
               id: "firstName",
               value: firstName,
+              disabled: onlyAllowPasswordChange,
               onChange: (e) => handleValueChange(setFirstName, e.target.value),
               placeholder: originalData.current.firstName,
               className:
@@ -836,6 +877,7 @@ export const ChangeProfileModal = ({
               type: "text",
               id: "lastName",
               value: lastName,
+              disabled: onlyAllowPasswordChange,
               onChange: (e) => handleValueChange(setLastName, e.target.value),
               placeholder: originalData.current.lastName,
               className:
@@ -879,6 +921,7 @@ export const ChangeProfileModal = ({
                     {
                       type: "button",
                       onClick: () => setShowDialCodeModal(true),
+                      disabled: onlyAllowPasswordChange,
                       className: `p-2 flex items-center justify-between focus:outline-none text-gray-700 rounded-l-lg`,
                       style: {
                         backgroundColor: "white",
@@ -917,6 +960,7 @@ export const ChangeProfileModal = ({
                   type: "text",
                   id: "phoneNumber",
                   value: phoneNumber,
+                  disabled: onlyAllowPasswordChange,
                   onChange: (e) => {
                     const cleanedValue = e.target.value.replace(/[^\d]/g, "");
                     const formattedValue =

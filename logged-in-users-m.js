@@ -844,16 +844,38 @@ function UsersManagementApp() {
               if (userData.hasOwnProperty("email")) delete userData.email;
               if (
                 userData.role === "admin" ||
-                userData.role === "hall" ||
-                userData.role === "hostel"
+                userData.role === "hall"
               ) {
                 const updateData = {};
                 if (userData.hasOwnProperty("dataEditDeadline"))
                   updateData.dataEditDeadline = deleteField();
                 if (userData.hasOwnProperty("rosterEditDeadline"))
                   updateData.rosterEditDeadline = deleteField();
+                delete userData.dataEditDeadline;
+                delete userData.rosterEditDeadline;
                 if (Object.keys(updateData).length > 0)
                   await updateDoc(doc(db, "users", userData.id), updateData);
+              } else if (userData.role === "hostel") {
+                const updateData = {};
+                let needsUpdate = false;
+                if (userData.hasOwnProperty("rosterEditDeadline")) {
+                  updateData.rosterEditDeadline = deleteField();
+                  delete userData.rosterEditDeadline;
+                  needsUpdate = true;
+                }
+                if (
+                  !userData.dataEditDeadline &&
+                  defaultDeadlines.dataEditDeadline
+                ) {
+                  updateData.dataEditDeadline =
+                    defaultDeadlines.dataEditDeadline;
+                  userData.dataEditDeadline =
+                    defaultDeadlines.dataEditDeadline;
+                  needsUpdate = true;
+                }
+                if (needsUpdate) {
+                  await updateDoc(doc(db, "users", userData.id), updateData);
+                }
               } else if (
                 userData.role === "club" ||
                 userData.role === "volunteer"
@@ -976,8 +998,11 @@ function UsersManagementApp() {
         role: newRole,
         approved: isApproved,
       };
-      if (newRole === "admin" || newRole === "hall" || newRole === "hostel") {
+      if (newRole === "admin" || newRole === "hall") {
         updateData.dataEditDeadline = deleteField();
+        updateData.rosterEditDeadline = deleteField();
+      } else if (newRole === "hostel") {
+        updateData.dataEditDeadline = defaultDeadlines.dataEditDeadline;
         updateData.rosterEditDeadline = deleteField();
       } else if (newRole === "club") {
         updateData.dataEditDeadline = defaultDeadlines.dataEditDeadline;
@@ -1464,7 +1489,7 @@ function UsersManagementApp() {
               isCurrentUserOldestAdmin &&
               isNotCurrentUser &&
               user.role === "admin";
-            const canEditDataDeadline = ["club", "volunteer"].includes(
+            const canEditDataDeadline = ["club", "volunteer", "hostel"].includes(
               user.role,
             );
             const canEditRosterDeadline = user.role === "club";
@@ -1558,11 +1583,44 @@ function UsersManagementApp() {
                   getTranslatedRoleForDisplay(user.role, isUserOldestAdmin),
                 ),
               ),
-              isHall || isHostel
-                ? React.createElement(
+              (isHall || isHostel) &&
+                React.createElement(
+                  "div",
+                  {
+                    className: "space-y-1 mb-2 text-sm",
+                  },
+                  isHostel &&
+                    React.createElement(
+                      "div",
+                      {
+                        className: `flex justify-between ${canEditDataDeadline ? "cursor-pointer hover:bg-gray-50 rounded px-1 -mx-1" : ""}`,
+                        onClick: () =>
+                          canEditDataDeadline &&
+                          handleEditDateClick(
+                            user,
+                            "dataEditDeadline",
+                            user.dataEditDeadline,
+                          ),
+                      },
+                      React.createElement(
+                        "span",
+                        {
+                          className: "text-gray-500",
+                        },
+                        "Úprava údajov:",
+                      ),
+                      React.createElement(
+                        "span",
+                        {
+                          className: "text-gray-700 font-medium",
+                        },
+                        formatDate(user.dataEditDeadline),
+                      ),
+                    ),
+                  React.createElement(
                     "div",
                     {
-                      className: "text-sm text-gray-600 mb-2",
+                      className: "text-sm text-gray-600",
                     },
                     React.createElement(
                       "span",
@@ -1576,69 +1634,71 @@ function UsersManagementApp() {
                         ? hallNames[user.hallId] || "…"
                         : "Žiadna priradená hala"
                       : getAccommodationDisplay(user),
-                  )
-                : user.role === "admin"
-                  ? null
-                  : React.createElement(
-                      "div",
+                  ),
+                ),
+              !isHall &&
+                !isHostel &&
+                user.role !== "admin" &&
+                React.createElement(
+                  "div",
+                  {
+                    className: "space-y-1 mb-2 text-sm",
+                  },
+                  React.createElement(
+                    "div",
+                    {
+                      className: `flex justify-between ${canEditDataDeadline ? "cursor-pointer hover:bg-gray-50 rounded px-1 -mx-1" : ""}`,
+                      onClick: () =>
+                        canEditDataDeadline &&
+                        handleEditDateClick(
+                          user,
+                          "dataEditDeadline",
+                          user.dataEditDeadline,
+                        ),
+                    },
+                    React.createElement(
+                      "span",
                       {
-                        className: "space-y-1 mb-2 text-sm",
+                        className: "text-gray-500",
                       },
-                      React.createElement(
-                        "div",
-                        {
-                          className: `flex justify-between ${canEditDataDeadline ? "cursor-pointer hover:bg-gray-50 rounded px-1 -mx-1" : ""}`,
-                          onClick: () =>
-                            canEditDataDeadline &&
-                            handleEditDateClick(
-                              user,
-                              "dataEditDeadline",
-                              user.dataEditDeadline,
-                            ),
-                        },
-                        React.createElement(
-                          "span",
-                          {
-                            className: "text-gray-500",
-                          },
-                          "Úprava údajov:",
-                        ),
-                        React.createElement(
-                          "span",
-                          {
-                            className: "text-gray-700 font-medium",
-                          },
-                          formatDate(user.dataEditDeadline),
-                        ),
-                      ),
-                      React.createElement(
-                        "div",
-                        {
-                          className: `flex justify-between ${canEditRosterDeadline ? "cursor-pointer hover:bg-gray-50 rounded px-1 -mx-1" : ""}`,
-                          onClick: () =>
-                            canEditRosterDeadline &&
-                            handleEditDateClick(
-                              user,
-                              "rosterEditDeadline",
-                              user.rosterEditDeadline,
-                            ),
-                        },
-                        React.createElement(
-                          "span",
-                          {
-                            className: "text-gray-500",
-                          },
-                          "Úprava súpisiek:",
-                        ),
-                        React.createElement(
-                          "span",
-                          {
-                            className: "text-gray-700 font-medium",
-                          },
-                          formatDate(user.rosterEditDeadline),
-                        ),
-                      ),
+                      "Úprava údajov:",
                     ),
+                    React.createElement(
+                      "span",
+                      {
+                        className: "text-gray-700 font-medium",
+                      },
+                      formatDate(user.dataEditDeadline),
+                    ),
+                  ),
+                  React.createElement(
+                    "div",
+                    {
+                      className: `flex justify-between ${canEditRosterDeadline ? "cursor-pointer hover:bg-gray-50 rounded px-1 -mx-1" : ""}`,
+                      onClick: () =>
+                        canEditRosterDeadline &&
+                        handleEditDateClick(
+                          user,
+                          "rosterEditDeadline",
+                          user.rosterEditDeadline,
+                        ),
+                    },
+                    React.createElement(
+                      "span",
+                      {
+                        className: "text-gray-500",
+                      },
+                      "Úprava súpisiek:",
+                    ),
+                    React.createElement(
+                      "span",
+                      {
+                        className: "text-gray-700 font-medium",
+                      },
+                      formatDate(user.rosterEditDeadline),
+                    ),
+                  ),
+                ),
               isNotCurrentUser &&
                 React.createElement(
                   "div",

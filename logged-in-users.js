@@ -927,8 +927,7 @@ function UsersManagementApp() {
               }
               if (
                 userData.role === "admin" ||
-                userData.role === "hall" ||
-                userData.role === "hostel"
+                userData.role === "hall"
               ) {
                 const updateData = {};
                 if (userData.hasOwnProperty("dataEditDeadline")) {
@@ -937,7 +936,30 @@ function UsersManagementApp() {
                 if (userData.hasOwnProperty("rosterEditDeadline")) {
                   updateData.rosterEditDeadline = deleteField();
                 }
+                delete userData.dataEditDeadline;
+                delete userData.rosterEditDeadline;
                 if (Object.keys(updateData).length > 0) {
+                  await updateDoc(doc(db, "users", userData.id), updateData);
+                }
+              } else if (userData.role === "hostel") {
+                const updateData = {};
+                let needsUpdate = false;
+                if (userData.hasOwnProperty("rosterEditDeadline")) {
+                  updateData.rosterEditDeadline = deleteField();
+                  delete userData.rosterEditDeadline;
+                  needsUpdate = true;
+                }
+                if (
+                  !userData.dataEditDeadline &&
+                  defaultDeadlines.dataEditDeadline
+                ) {
+                  updateData.dataEditDeadline =
+                    defaultDeadlines.dataEditDeadline;
+                  userData.dataEditDeadline =
+                    defaultDeadlines.dataEditDeadline;
+                  needsUpdate = true;
+                }
+                if (needsUpdate) {
                   await updateDoc(doc(db, "users", userData.id), updateData);
                 }
               } else if (
@@ -1067,8 +1089,11 @@ function UsersManagementApp() {
         role: newRole,
         approved: isApproved,
       };
-      if (newRole === "admin" || newRole === "hall" || newRole === "hostel") {
+      if (newRole === "admin" || newRole === "hall") {
         updateData.dataEditDeadline = deleteField();
+        updateData.rosterEditDeadline = deleteField();
+      } else if (newRole === "hostel") {
+        updateData.dataEditDeadline = defaultDeadlines.dataEditDeadline;
         updateData.rosterEditDeadline = deleteField();
       } else if (newRole === "club") {
         updateData.dataEditDeadline = defaultDeadlines.dataEditDeadline;
@@ -1622,11 +1647,7 @@ function UsersManagementApp() {
                   className:
                     "px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider",
                 },
-                selectedRoles.length === 1 && selectedRoles[0] === "hostel"
-                  ? "Názov ubytovne"
-                  : selectedRoles.length > 0
-                    ? "Názov haly"
-                    : "Úprava údajov",
+                "Úprava údajov",
               ),
             window.isCurrentUserAdmin &&
               React.createElement(
@@ -1635,7 +1656,11 @@ function UsersManagementApp() {
                   className:
                     "px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider",
                 },
-                selectedRoles.length > 0 ? "" : "Úprava súpisiek",
+                selectedRoles.length === 1 && selectedRoles[0] === "hostel"
+                  ? "Názov ubytovne"
+                  : selectedRoles.length > 0
+                    ? "Názov haly"
+                    : "Úprava súpisiek",
               ),
             React.createElement(
               "th",
@@ -1659,7 +1684,7 @@ function UsersManagementApp() {
               isCurrentUserOldestAdmin &&
               isNotCurrentUser &&
               user.role === "admin";
-            const canEditDataDeadline = ["club", "volunteer"].includes(
+            const canEditDataDeadline = ["club", "volunteer", "hostel"].includes(
               user.role,
             );
             const canEditRosterDeadline = ["club"].includes(user.role);
@@ -1729,23 +1754,6 @@ function UsersManagementApp() {
                 ),
               ),
               window.isCurrentUserAdmin &&
-                (isHall || isHostel) &&
-                React.createElement(
-                  "td",
-                  {
-                    colSpan: "2",
-                    className:
-                      "px-6 py-4 whitespace-nowrap text-sm text-gray-500 font-medium",
-                  },
-                  isHall
-                    ? user.hallId
-                      ? hallNames[user.hallId] || ""
-                      : "Žiadna priradená hala"
-                    : getAccommodationDisplay(user),
-                ),
-              window.isCurrentUserAdmin &&
-                !isHall &&
-                !isHostel &&
                 React.createElement(
                   "td",
                   {
@@ -1759,6 +1767,20 @@ function UsersManagementApp() {
                       ),
                   },
                   formatDate(user.dataEditDeadline),
+                ),
+              window.isCurrentUserAdmin &&
+                (isHall || isHostel) &&
+                React.createElement(
+                  "td",
+                  {
+                    className:
+                      "px-6 py-4 whitespace-nowrap text-sm text-gray-500 font-medium",
+                  },
+                  isHall
+                    ? user.hallId
+                      ? hallNames[user.hallId] || ""
+                      : "Žiadna priradená hala"
+                    : getAccommodationDisplay(user),
                 ),
               window.isCurrentUserAdmin &&
                 !isHall &&

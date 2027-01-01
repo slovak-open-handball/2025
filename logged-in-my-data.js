@@ -143,7 +143,9 @@ const ProfileSection = ({
       ? "Telefónne číslo kontaktnej osoby"
       : "Telefónne číslo";
   const showProfilePencil =
-    canEdit || (userProfileData.role === "club" && isPasswordChangeOnlyMode);
+    canEdit ||
+    (["club", "hostel"].includes(userProfileData.role) &&
+      isPasswordChangeOnlyMode);
   const showBillingPencil = canEdit;
   const showVolunteerPencil = canEdit;
   const formatDate = (dateString) => {
@@ -971,7 +973,7 @@ const MyDataApp = ({ userProfileData: initialUserProfileData }) => {
           timer = setTimeout(
             () => {
               setCanEdit(false);
-              if (userProfileData.role === "club") {
+              if (["club", "hostel"].includes(userProfileData.role)) {
                 setIsPasswordChangeOnlyMode(true);
               } else {
                 setIsPasswordChangeOnlyMode(false);
@@ -982,7 +984,7 @@ const MyDataApp = ({ userProfileData: initialUserProfileData }) => {
         }
       } else {
         setCanEdit(false);
-        if (userProfileData.role === "club") {
+        if (["club", "hostel"].includes(userProfileData.role)) {
           setIsPasswordChangeOnlyMode(true);
         } else {
           setIsPasswordChangeOnlyMode(false);
@@ -1033,6 +1035,7 @@ const MyDataApp = ({ userProfileData: initialUserProfileData }) => {
       userProfileData: userProfileData,
       roleColor: roleColor,
       onlyAllowPasswordChange: isPasswordChangeOnlyMode,
+      allowEmailChange: userProfileData.role === "hostel",
       privateData: privateData,
     }),
     React.createElement(ChangeBillingModal, {

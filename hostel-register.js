@@ -6,6 +6,7 @@ import {
   addDoc,
   serverTimestamp,
   onSnapshot,
+  Timestamp,
 } from "./firestore.js";
 import { CountryCodeModal } from "./register-page1.js";
 const RECAPTCHA_SITE_KEY = window.recaptchaSiteKey;
@@ -291,6 +292,7 @@ function App() {
   const [accommodationsLoading, setAccommodationsLoading] =
     React.useState(true);
   const [accommodationsError, setAccommodationsError] = React.useState("");
+  const [dataEditDeadline, setDataEditDeadline] = React.useState(null);
 
   React.useEffect(() => {
     if (document.querySelector('script[src*="recaptcha/enterprise.js"]')) {
@@ -319,6 +321,35 @@ function App() {
         );
       },
       () => setPageVisible(false),
+    );
+    return () => unsubscribe();
+  }, [db, isAuthReady]);
+
+  React.useEffect(() => {
+    if (!db || !isAuthReady) return;
+    const unsubscribe = onSnapshot(
+      doc(db, "settings", "registration"),
+      (docSnap) => {
+        if (!docSnap.exists()) {
+          setDataEditDeadline(null);
+          return;
+        }
+        const deadline = docSnap.data().dataEditDeadline;
+        let deadlineDate = null;
+        if (deadline) {
+          if (typeof deadline.toDate === "function") {
+            deadlineDate = deadline.toDate();
+          } else if (deadline instanceof Date) {
+            deadlineDate = deadline;
+          } else if (typeof deadline.seconds === "number") {
+            deadlineDate = new Date(deadline.seconds * 1000);
+          } else {
+            deadlineDate = new Date(deadline);
+          }
+        }
+        setDataEditDeadline(deadlineDate);
+      },
+      () => setDataEditDeadline(null),
     );
     return () => unsubscribe();
   }, [db, isAuthReady]);
@@ -542,6 +573,12 @@ function App() {
       setErrorMessage("Firebase Auth alebo Firestore nie je inicializovaný.");
       return;
     }
+    if (!dataEditDeadline) {
+      setErrorMessage(
+        "Dátum na úpravu údajov sa načítava alebo nie je nastavený. Skúste to prosím neskôr.",
+      );
+      return;
+    }
     if (
       !selectedAccommodation ||
       !firstName.trim() ||
@@ -597,6 +634,9 @@ function App() {
         registrationDate: serverTimestamp(),
         displayNotifications: true,
         passwordLastChanged: serverTimestamp(),
+        dataEditDeadline: dataEditDeadline
+          ? Timestamp.fromDate(dataEditDeadline)
+          : null,
       };
       await setDoc(
         doc(db, "users", userCredential.user.uid),
@@ -673,6 +713,7 @@ function App() {
 
   const isFormValid =
     selectedAccommodation !== null &&
+    dataEditDeadline !== null &&
     firstName.trim() !== "" &&
     lastName.trim() !== "" &&
     contactPhoneNumber.trim() !== "" &&
