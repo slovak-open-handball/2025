@@ -420,6 +420,11 @@ function PagesSettings({
       }
       return;
     }
+    const originalLimit = originalValue === "" ? 0 : Number(originalValue);
+    if (originalLimit === registrationLimit) {
+      delete registrationLimitOriginalValues.current[pageId];
+      return;
+    }
     const newVisible =
       registrationLimit === 0 ? false : pageToUpdate.visible;
     setPages((prevPages) =>
