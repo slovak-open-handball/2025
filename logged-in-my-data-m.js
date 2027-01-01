@@ -278,6 +278,26 @@ const ProfileSection = ({
             formatPhoneNumber(userProfileData.contactPhoneNumber),
           ),
         ),
+      userProfileData.role === "hostel" &&
+        userProfileData.accommodationName &&
+        React.createElement(
+          "div",
+          null,
+          React.createElement(
+            "div",
+            {
+              className: "font-bold text-gray-700 text-sm",
+            },
+            "Priradená ubytovňa",
+          ),
+          React.createElement(
+            "div",
+            {
+              className: "font-normal",
+            },
+            userProfileData.accommodationName,
+          ),
+        ),
       userProfileData.club &&
         userProfileData.club !== "" &&
         React.createElement(
