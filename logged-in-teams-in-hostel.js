@@ -231,9 +231,9 @@ const TeamDetailModal = ({
         "PSČ",
         "Mesto",
         "Štát",
-        "Zaškrtnuté",
+        "Zaevidované",
       ]
-    : [...baseHeaders, "Adresa", "Zaškrtnuté"];
+    : [...baseHeaders, "Adresa", "Zaevidované"];
   const cellClass = isMobile
     ? "px-2 py-2 text-xs text-gray-700 align-top"
     : "px-4 py-3 text-sm text-gray-700 align-top";
@@ -381,7 +381,7 @@ const TeamDetailModal = ({
                         disabled: saving,
                         className:
                           "h-4 w-4 text-green-700 focus:ring-green-700",
-                        "aria-label": `Zaškrtnuté – ${member.firstName || ""} ${member.lastName || ""}`.trim(),
+                        "aria-label": `Zaevidované – ${member.firstName || ""} ${member.lastName || ""}`.trim(),
                       }),
                     ),
                   );
