@@ -925,7 +925,11 @@ function UsersManagementApp() {
               if (userData.hasOwnProperty("email")) {
                 delete userData.email;
               }
-              if (userData.role === "admin" || userData.role === "hall") {
+              if (
+                userData.role === "admin" ||
+                userData.role === "hall" ||
+                userData.role === "hostel"
+              ) {
                 const updateData = {};
                 if (userData.hasOwnProperty("dataEditDeadline")) {
                   updateData.dataEditDeadline = deleteField();
@@ -938,7 +942,6 @@ function UsersManagementApp() {
                 }
               } else if (
                 userData.role === "club" ||
-                userData.role === "hostel" ||
                 userData.role === "volunteer"
               ) {
                 const updateData = {};
@@ -1061,13 +1064,13 @@ function UsersManagementApp() {
         role: newRole,
         approved: isApproved,
       };
-      if (newRole === "admin" || newRole === "hall") {
+      if (newRole === "admin" || newRole === "hall" || newRole === "hostel") {
         updateData.dataEditDeadline = deleteField();
         updateData.rosterEditDeadline = deleteField();
       } else if (newRole === "club") {
         updateData.dataEditDeadline = defaultDeadlines.dataEditDeadline;
         updateData.rosterEditDeadline = defaultDeadlines.rosterEditDeadline;
-      } else if (newRole === "hostel" || newRole === "volunteer") {
+      } else if (newRole === "volunteer") {
         updateData.dataEditDeadline = defaultDeadlines.dataEditDeadline;
         updateData.rosterEditDeadline = deleteField();
       }
@@ -1652,11 +1655,9 @@ function UsersManagementApp() {
               isCurrentUserOldestAdmin &&
               isNotCurrentUser &&
               user.role === "admin";
-            const canEditDataDeadline = [
-              "club",
-              "hostel",
-              "volunteer",
-            ].includes(user.role);
+            const canEditDataDeadline = ["club", "volunteer"].includes(
+              user.role,
+            );
             const canEditRosterDeadline = ["club"].includes(user.role);
             const isHall = user.role === "hall";
             const isHostel = user.role === "hostel";
@@ -1724,7 +1725,7 @@ function UsersManagementApp() {
                 ),
               ),
               window.isCurrentUserAdmin &&
-                isHall &&
+                (isHall || isHostel) &&
                 React.createElement(
                   "td",
                   {
@@ -1732,54 +1733,32 @@ function UsersManagementApp() {
                     className:
                       "px-6 py-4 whitespace-nowrap text-sm text-gray-500 font-medium",
                   },
-                  user.hallId
-                    ? hallNames[user.hallId] || ""
-                    : "Žiadna priradená hala",
+                  isHall
+                    ? user.hallId
+                      ? hallNames[user.hallId] || ""
+                      : "Žiadna priradená hala"
+                    : getAccommodationDisplay(user),
                 ),
               window.isCurrentUserAdmin &&
                 !isHall &&
+                !isHostel &&
                 React.createElement(
                   "td",
                   {
-                    className: `px-6 py-4 whitespace-nowrap text-sm text-gray-500 ${canEditDataDeadline && !isHostel ? "cursor-pointer hover:bg-gray-50" : ""}`,
-                    onClick: !isHostel
-                      ? () =>
-                          canEditDataDeadline &&
-                          handleEditDateClick(
-                            user,
-                            "dataEditDeadline",
-                            user.dataEditDeadline,
-                          )
-                      : undefined,
+                    className: `px-6 py-4 whitespace-nowrap text-sm text-gray-500 ${canEditDataDeadline ? "cursor-pointer hover:bg-gray-50" : ""}`,
+                    onClick: () =>
+                      canEditDataDeadline &&
+                      handleEditDateClick(
+                        user,
+                        "dataEditDeadline",
+                        user.dataEditDeadline,
+                      ),
                   },
-                  isHostel
-                    ? React.createElement(
-                        React.Fragment,
-                        null,
-                        React.createElement(
-                          "div",
-                          { className: "font-medium" },
-                          getAccommodationDisplay(user),
-                        ),
-                        React.createElement(
-                          "div",
-                          {
-                            className: `text-xs mt-1 ${canEditDataDeadline ? "cursor-pointer hover:text-gray-700" : ""}`,
-                            onClick: () =>
-                              canEditDataDeadline &&
-                              handleEditDateClick(
-                                user,
-                                "dataEditDeadline",
-                                user.dataEditDeadline,
-                              ),
-                          },
-                          formatDate(user.dataEditDeadline),
-                        ),
-                      )
-                    : formatDate(user.dataEditDeadline),
+                  formatDate(user.dataEditDeadline),
                 ),
               window.isCurrentUserAdmin &&
                 !isHall &&
+                !isHostel &&
                 React.createElement(
                   "td",
                   {

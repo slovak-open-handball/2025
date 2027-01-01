@@ -842,7 +842,11 @@ function UsersManagementApp() {
                 ...docSnapshot.data(),
               };
               if (userData.hasOwnProperty("email")) delete userData.email;
-              if (userData.role === "admin" || userData.role === "hall") {
+              if (
+                userData.role === "admin" ||
+                userData.role === "hall" ||
+                userData.role === "hostel"
+              ) {
                 const updateData = {};
                 if (userData.hasOwnProperty("dataEditDeadline"))
                   updateData.dataEditDeadline = deleteField();
@@ -852,7 +856,6 @@ function UsersManagementApp() {
                   await updateDoc(doc(db, "users", userData.id), updateData);
               } else if (
                 userData.role === "club" ||
-                userData.role === "hostel" ||
                 userData.role === "volunteer"
               ) {
                 const updateData = {};
@@ -970,13 +973,13 @@ function UsersManagementApp() {
         role: newRole,
         approved: isApproved,
       };
-      if (newRole === "admin" || newRole === "hall") {
+      if (newRole === "admin" || newRole === "hall" || newRole === "hostel") {
         updateData.dataEditDeadline = deleteField();
         updateData.rosterEditDeadline = deleteField();
       } else if (newRole === "club") {
         updateData.dataEditDeadline = defaultDeadlines.dataEditDeadline;
         updateData.rosterEditDeadline = defaultDeadlines.rosterEditDeadline;
-      } else if (newRole === "hostel" || newRole === "volunteer") {
+      } else if (newRole === "volunteer") {
         updateData.dataEditDeadline = defaultDeadlines.dataEditDeadline;
         updateData.rosterEditDeadline = deleteField();
       }
@@ -1457,11 +1460,9 @@ function UsersManagementApp() {
               isCurrentUserOldestAdmin &&
               isNotCurrentUser &&
               user.role === "admin";
-            const canEditDataDeadline = [
-              "club",
-              "hostel",
-              "volunteer",
-            ].includes(user.role);
+            const canEditDataDeadline = ["club", "volunteer"].includes(
+              user.role,
+            );
             const canEditRosterDeadline = user.role === "club";
             const isHall = user.role === "hall";
             const isHostel = user.role === "hostel";
@@ -1553,7 +1554,7 @@ function UsersManagementApp() {
                   getTranslatedRoleForDisplay(user.role, isUserOldestAdmin),
                 ),
               ),
-              isHall
+              isHall || isHostel
                 ? React.createElement(
                     "div",
                     {
@@ -1564,11 +1565,13 @@ function UsersManagementApp() {
                       {
                         className: "font-medium",
                       },
-                      "Hala: ",
+                      isHall ? "Hala: " : "Ubytovňa: ",
                     ),
-                    user.hallId
-                      ? hallNames[user.hallId] || "…"
-                      : "Žiadna priradená hala",
+                    isHall
+                      ? user.hallId
+                        ? hallNames[user.hallId] || "…"
+                        : "Žiadna priradená hala"
+                      : getAccommodationDisplay(user),
                   )
                 : user.role === "admin"
                   ? null
@@ -1577,12 +1580,6 @@ function UsersManagementApp() {
                       {
                         className: "space-y-1 mb-2 text-sm",
                       },
-                      isHostel &&
-                        React.createElement(
-                          "div",
-                          { className: "font-medium text-gray-700" },
-                          `Ubytovňa: ${getAccommodationDisplay(user)}`,
-                        ),
                       React.createElement(
                         "div",
                         {
