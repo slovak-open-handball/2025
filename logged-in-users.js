@@ -310,7 +310,9 @@ const getAccommodationDisplay = (user) =>
   user.accommodationId
     ? user.accommodationName || "Neznáma ubytovňa"
     : "Žiadna priradená ubytovňa";
+const HOSTEL_ROLE_COLOR = "#007800";
 function AssignPlaceModal({ user, onClose, onAssign, accommodation = false }) {
+  const [defaultAccommodationId] = useState(user.accommodationId || "");
   const [halls, setHalls] = useState([]);
   const [selectedHallId, setSelectedHallId] = useState(
     accommodation ? user.accommodationId || "" : user.hallId || "",
@@ -447,7 +449,13 @@ function AssignPlaceModal({ user, onClose, onAssign, accommodation = false }) {
                         "label",
                         {
                           htmlFor: hall.id,
-                          className: `text-gray-700 ${accommodation && (selectedHallId === hall.id || user.accommodationId === hall.id) ? "font-bold" : ""}`,
+                          className: `text-gray-700 ${accommodation && (selectedHallId === hall.id || defaultAccommodationId === hall.id) ? "font-bold" : ""}`,
+                          style: {
+                            color:
+                              accommodation && defaultAccommodationId === hall.id
+                                ? HOSTEL_ROLE_COLOR
+                                : undefined,
+                          },
                         },
                         hall.name,
                       ),
@@ -1412,7 +1420,7 @@ function UsersManagementApp() {
       case "club":
         return "#9333EA";
       case "hostel":
-        return "#007800";
+        return HOSTEL_ROLE_COLOR;
       case "volunteer":
         return "#FFAC1C";
       default:
