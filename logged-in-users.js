@@ -15,6 +15,23 @@ import {
   documentId,
   where,
 } from "./firestore.js";
+const VALID_USER_ROLES = ["admin", "club", "hall", "hostel", "volunteer"];
+const getRolesFromHash = () => {
+  const hash = window.location.hash;
+  if (!hash.startsWith("#role=")) return [];
+  return hash
+    .substring("#role=".length)
+    .split(",")
+    .filter((role) => VALID_USER_ROLES.includes(role));
+};
+const setRoleHash = (roles) => {
+  const baseUrl = window.location.pathname + window.location.search;
+  window.history.replaceState(
+    null,
+    "",
+    roles.length > 0 ? `${baseUrl}#role=${roles.join(",")}` : baseUrl,
+  );
+};
 function NotificationModal({ message, onClose, type = "info" }) {
   const [show, setShow] = React.useState(false);
   const timerRef = React.useRef(null);
@@ -797,7 +814,7 @@ function UsersManagementApp() {
   const [userToRemoteLogout, setUserToRemoteLogout] = useState(null);
   const [oldestAdminId, setOldestAdminId] = useState(null);
   const [showFilterModal, setShowFilterModal] = useState(false);
-  const [selectedRoles, setSelectedRoles] = useState([]);
+  const [selectedRoles, setSelectedRoles] = useState(getRolesFromHash);
   const [hallNames, setHallNames] = useState({});
   const [globalResultEntryMode, setGlobalResultEntryMode] =
     useState("manual");
@@ -1996,6 +2013,7 @@ function UsersManagementApp() {
         onClose: () => setShowFilterModal(false),
         onApplyFilter: (roles) => {
           setSelectedRoles(roles);
+          setRoleHash(roles);
           setShowFilterModal(false);
         },
         initialRoles: selectedRoles,
