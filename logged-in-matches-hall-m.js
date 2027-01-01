@@ -2056,6 +2056,7 @@ const MatchTimer = React.forwardRef(
         await resetTime();
         setShowResetModal(false);
       } catch (err) {
+        console.error("Potvrdenie resetu zlyhalo:", err);
       } finally {
         resetInProgressRef.current = false;
         setResetLoading(false);
@@ -3421,7 +3422,9 @@ const MatchTimer = React.forwardRef(
           setTimeout(() => {
             lastServerUpdateRef.current = 0;
           }, 300);
-        } catch (err) {}
+        } catch (err) {
+          console.error("Reset zápasu zlyhal:", err);
+        }
       }
       resetInProgressRef.current = false;
     };
