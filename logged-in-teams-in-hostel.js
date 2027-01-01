@@ -698,8 +698,8 @@ const TeamsInHostelApp = ({ userProfileData }) => {
         (!member.memberKey ||
           !team.members.some(
             (teamMember) => teamMember.memberKey === member.memberKey,
-          )) ||
-        member.checked === checked)
+          ) ||
+          member.checked === checked))
     ) {
       return;
     }
