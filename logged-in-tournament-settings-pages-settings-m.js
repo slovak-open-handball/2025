@@ -423,7 +423,7 @@ function PagesSettings({
         },
         { merge: true },
       );
-      const changeDescription = "Zmena povoleného počtu";
+      const changeDescription = `Zmena povoleného počtu z '${originalValue}' na '${registrationLimit ?? ""}'`;
       if (sendAdminNotification) {
         try {
           await sendAdminNotification({
