@@ -253,7 +253,8 @@ const TeamDetailModal = ({
       "div",
       {
         className:
-          "bg-white rounded-lg shadow-xl w-full max-w-6xl max-h-[90vh] flex flex-col",
+          "bg-white rounded-lg shadow-xl w-full max-w-6xl flex flex-col overflow-hidden",
+        style: { maxHeight: "85vh" },
       },
       React.createElement(
         "div",
@@ -289,7 +290,7 @@ const TeamDetailModal = ({
       ),
       React.createElement(
         "div",
-        { className: "overflow-auto p-2" },
+        { className: "min-h-0 overflow-y-auto p-2" },
         React.createElement(
           "div",
           { className: "flex justify-end mb-2" },
