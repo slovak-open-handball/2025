@@ -235,8 +235,8 @@ const TeamDetailModal = ({
       ]
     : [...baseHeaders, "Adresa", "Zaevidované"];
   const cellClass = isMobile
-    ? "px-1 py-1 text-[10px] text-gray-700 align-top"
-    : "px-2 py-2 text-xs text-gray-700 align-top";
+    ? "px-1 py-1 text-[10px] text-gray-700 align-top whitespace-nowrap"
+    : "px-2 py-2 text-xs text-gray-700 align-top whitespace-nowrap";
   return React.createElement(
     "div",
     {
