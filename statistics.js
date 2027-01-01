@@ -538,8 +538,8 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
         chunks.push(matchIdsArray.slice(i, i + chunkSize));
       }
       const listeners = [];
-      let processedChunks = 0;
-      chunks.forEach((chunk) => {
+      const chunkStatsCache = new Map();
+      chunks.forEach((chunk, chunkIndex) => {
         const eventsRef = collection(window.db, "matchEvents");
         const eventsQuery = query(eventsRef, where("matchId", "in", chunk));
         const listener = onSnapshot(
@@ -549,66 +549,65 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
             if (!hasChange) {
               return;
             }
+            chunkStatsCache.set(
+              chunkIndex,
+              calculateStatsFromEvents(eventsSnapshot),
+            );
             const combinedStats = {};
-            const chunkStats = calculateStatsFromEvents(eventsSnapshot);
-            Object.entries(chunkStats).forEach(([memberKey, stat]) => {
-              if (!combinedStats[memberKey]) {
-                combinedStats[memberKey] = {
-                  goals: 0,
-                  convertedPenalties: 0,
-                  missedPenalties: 0,
-                  yellowCards: 0,
-                  redCards: 0,
-                  blueCards: 0,
-                  exclusions: 0,
-                  dbArrayName: stat.dbArrayName,
-                  dbIndex: stat.dbIndex,
-                  name: stat.name,
-                  jerseyNumber: stat.jerseyNumber,
-                  memberType: stat.memberType,
-                  teamName: stat.teamName,
-                  categoryName: stat.categoryName,
-                };
-              }
-              combinedStats[memberKey].goals += stat.goals;
-              combinedStats[memberKey].convertedPenalties +=
-                stat.convertedPenalties;
-              combinedStats[memberKey].missedPenalties += stat.missedPenalties;
-              combinedStats[memberKey].yellowCards += stat.yellowCards;
-              combinedStats[memberKey].redCards += stat.redCards;
-              combinedStats[memberKey].blueCards += stat.blueCards;
-              combinedStats[memberKey].exclusions += stat.exclusions;
-            });
-            processedChunks++;
-            if (processedChunks === chunks.length) {
-              const finalStats = {};
-              Object.entries(combinedStats).forEach(([memberKey, stat]) => {
-                finalStats[memberKey] = {
-                  goals: stat.goals || 0,
-                  convertedPenalties: stat.convertedPenalties || 0,
-                  missedPenalties: stat.missedPenalties || 0,
-                  yellowCards: stat.yellowCards || 0,
-                  redCards: stat.redCards || 0,
-                  blueCards: stat.blueCards || 0,
-                  exclusions: stat.exclusions || 0,
-                  dbArrayName: stat.dbArrayName,
-                  dbIndex: stat.dbIndex,
-                  name: stat.name,
-                  jerseyNumber: stat.jerseyNumber,
-                  memberType: stat.memberType,
-                  teamName: stat.teamName,
-                  categoryName: stat.categoryName,
-                };
+            chunkStatsCache.forEach((chunkStats) => {
+              Object.entries(chunkStats).forEach(([memberKey, stat]) => {
+                if (!combinedStats[memberKey]) {
+                  combinedStats[memberKey] = {
+                    goals: 0,
+                    convertedPenalties: 0,
+                    missedPenalties: 0,
+                    yellowCards: 0,
+                    redCards: 0,
+                    blueCards: 0,
+                    exclusions: 0,
+                    dbArrayName: stat.dbArrayName,
+                    dbIndex: stat.dbIndex,
+                    name: stat.name,
+                    jerseyNumber: stat.jerseyNumber,
+                    memberType: stat.memberType,
+                    teamName: stat.teamName,
+                    categoryName: stat.categoryName,
+                  };
+                }
+                combinedStats[memberKey].goals += stat.goals;
+                combinedStats[memberKey].convertedPenalties +=
+                  stat.convertedPenalties;
+                combinedStats[memberKey].missedPenalties +=
+                  stat.missedPenalties;
+                combinedStats[memberKey].yellowCards += stat.yellowCards;
+                combinedStats[memberKey].redCards += stat.redCards;
+                combinedStats[memberKey].blueCards += stat.blueCards;
+                combinedStats[memberKey].exclusions += stat.exclusions;
               });
-              setMembersStats(finalStats);
-              if (onStatsUpdate) onStatsUpdate(teamName, finalStats);
-              processedChunks = 0;
-            }
+            });
+            const finalStats = {};
+            Object.entries(combinedStats).forEach(([memberKey, stat]) => {
+              finalStats[memberKey] = {
+                goals: stat.goals || 0,
+                convertedPenalties: stat.convertedPenalties || 0,
+                missedPenalties: stat.missedPenalties || 0,
+                yellowCards: stat.yellowCards || 0,
+                redCards: stat.redCards || 0,
+                blueCards: stat.blueCards || 0,
+                exclusions: stat.exclusions || 0,
+                dbArrayName: stat.dbArrayName,
+                dbIndex: stat.dbIndex,
+                name: stat.name,
+                jerseyNumber: stat.jerseyNumber,
+                memberType: stat.memberType,
+                teamName: stat.teamName,
+                categoryName: stat.categoryName,
+              };
+            });
+            setMembersStats(finalStats);
+            if (onStatsUpdate) onStatsUpdate(teamName, finalStats);
           },
-          (error) => {
-            processedChunks++;
-            if (processedChunks === chunks.length) processedChunks = 0;
-          },
+          (error) => {},
         );
         listeners.push(listener);
       });
