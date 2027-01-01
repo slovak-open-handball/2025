@@ -15,7 +15,6 @@ const getRecaptchaToken = async (action) => {
     !grecaptcha.enterprise ||
     !grecaptcha.enterprise.ready
   ) {
-    console.error("reCAPTCHA API nie je načítané alebo pripravené");
     return null;
   }
   try {
@@ -34,7 +33,6 @@ const getRecaptchaToken = async (action) => {
     });
     return token;
   } catch (e) {
-    console.error("reCAPTCHA execute zlyhalo:", e);
     return null;
   }
 };

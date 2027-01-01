@@ -36,9 +36,7 @@ const createCategorySettingsChangeNotification = async (
       relatedCategoryName: categoryData.categoryName || null,
       settingsType: "category_settings",
     });
-    console.log("[NOTIFIKÁCIA – zmena nastavení kategórie]", changesArray);
   } catch (err) {
-    console.error("[CHYBA pri ukladaní notifikácie nastavení kategórie]", err);
   }
 };
 export function CategorySettings({
@@ -109,7 +107,6 @@ export function CategorySettings({
       const [year, month, day] = dateString.split("-");
       return `${day}. ${month}. ${year}`;
     } catch (e) {
-      console.error("Chyba pri formátovaní dátumu:", dateString, e);
       return dateString;
     }
   };
@@ -134,26 +131,12 @@ export function CategorySettings({
             }
           });
           setExistingMatches(matchesByCategory);
-          console.log(
-            "[CategorySettings] Aktualizované existujúce zápasy:",
-            Object.keys(matchesByCategory)
-              .map(
-                (catId) =>
-                  `${catId}: ${matchesByCategory[catId].length} zápasov`,
-              )
-              .join(", "),
-          );
         },
         (err) => {
-          console.error("[CategorySettings] Chyba pri sledovaní zápasov:", err);
         },
       );
       return unsubscribe;
     } catch (err) {
-      console.error(
-        "[CategorySettings] Chyba pri nastavovaní sledovania zápasov:",
-        err,
-      );
       return null;
     }
   };
@@ -179,28 +162,12 @@ export function CategorySettings({
             });
           }
           setExistingTransfers(transfersByCategory);
-          console.log(
-            "[CategorySettings] Aktualizované vygenerované presuny:",
-            Object.keys(transfersByCategory)
-              .map(
-                (cat) => `${cat}: ${transfersByCategory[cat].length} presunov`,
-              )
-              .join(", "),
-          );
         },
         (err) => {
-          console.error(
-            "[CategorySettings] Chyba pri sledovaní presunov:",
-            err,
-          );
         },
       );
       return unsubscribe;
     } catch (err) {
-      console.error(
-        "[CategorySettings] Chyba pri nastavovaní sledovania presunov:",
-        err,
-      );
       return null;
     }
   };
@@ -220,29 +187,16 @@ export function CategorySettings({
             const now = new Date();
             const frozen = regStart && now >= regStart;
             setIsRegistrationFrozen(frozen);
-            console.log(
-              "[CategorySettings] Dátum začiatku registrácie:",
-              regStart,
-            );
-            console.log("[CategorySettings] Registrácia zmrazená:", frozen);
           } else {
             setRegistrationStartDate(null);
             setIsRegistrationFrozen(false);
           }
         },
         (err) => {
-          console.error(
-            "[CategorySettings] Chyba pri sledovaní registračných nastavení:",
-            err,
-          );
         },
       );
       return unsubscribe;
     } catch (err) {
-      console.error(
-        "[CategorySettings] Chyba pri nastavovaní sledovania registračných nastavení:",
-        err,
-      );
       return null;
     }
   };
@@ -598,9 +552,6 @@ export function CategorySettings({
       const frozen = now >= registrationStartDate;
       setIsRegistrationFrozen((prev) => {
         if (prev !== frozen) {
-          console.log(
-            `[CategorySettings] Stav registrácie sa zmenil: ${prev} -> ${frozen}`,
-          );
           return frozen;
         }
         return prev;
@@ -862,7 +813,6 @@ export function CategorySettings({
     isRegistrationFrozen,
   ]);
   const resetAllChanges = React.useCallback(() => {
-    console.log("resetAllChanges - spúšťam reset kategórií");
     const initialMaxTeams = {};
     const initialMaxPlayers = {};
     const initialMaxImplementationTeam = {};
@@ -916,13 +866,8 @@ export function CategorySettings({
     setEditedTimeoutDuration(initialTimeoutDuration);
     setEditedExclusionTime(initialExclusionTime);
     setEditedCarryOverPoints(initialCarryOverPoints);
-    console.log("resetAllChanges - reset dokončený");
   }, []);
   React.useEffect(() => {
-    console.log(
-      "Registrujem reset funkciu, onResetChanges existuje:",
-      !!onResetChanges,
-    );
     if (onResetChanges) {
       onResetChanges(resetAllChanges);
     }

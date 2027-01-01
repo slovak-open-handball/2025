@@ -534,7 +534,6 @@ function App() {
       !grecaptcha.enterprise ||
       !grecaptcha.enterprise.ready
     ) {
-      console.error("reCAPTCHA API nie je načítané alebo pripravené");
       dispatchAppNotification(
         "reCAPTCHA API nie je načítané alebo pripravené.",
         "error",
@@ -557,7 +556,6 @@ function App() {
       });
       return token;
     } catch (e) {
-      console.error("reCAPTCHA execute zlyhalo:", e);
       dispatchAppNotification(`Chyba reCAPTCHA: ${e.message}`, "error");
       return null;
     }

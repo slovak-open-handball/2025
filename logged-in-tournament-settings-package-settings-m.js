@@ -90,10 +90,6 @@ export function PackageSettings({
                 "error",
               );
             } else {
-              console.error(
-                "Chyba pri načítaní balíčkov a showNotification nie je funkcia:",
-                error,
-              );
             }
           },
         );
@@ -104,10 +100,6 @@ export function PackageSettings({
             "error",
           );
         } else {
-          console.error(
-            "Chyba pri nastavovaní poslucháča pre balíčky a showNotification nie je funkcia:",
-            e,
-          );
         }
       }
       return () => {
@@ -229,14 +221,7 @@ export function PackageSettings({
                 updatedAt: Timestamp.fromDate(new Date()),
               },
             );
-            console.log(
-              `Balíček ${pkgData.name} bol aktualizovaný na nové dátumy turnaja.`,
-            );
           } catch (error) {
-            console.error(
-              `Chyba pri aktualizácii balíčka ${pkgData.name}:`,
-              error,
-            );
             showNotification(
               `Chyba pri aktualizácii balíčka ${pkgData.name} s novými dátumami: ${error.message}`,
               "error",
@@ -330,15 +315,9 @@ export function PackageSettings({
   const handleRefreshmentItemChange = (date, itemIndex, field, value) => {};
   const handleSavePackage = async () => {
     if (typeof showNotification !== "function") {
-      console.error(
-        "DEBUG: showNotification prop is not a function in handleSavePackage!",
-      );
       return;
     }
     if (typeof sendAdminNotification !== "function") {
-      console.error(
-        "DEBUG: sendAdminNotification prop is not a function in handleSavePackage!",
-      );
     }
     if (!db || !userProfileData || userProfileData.role !== "admin") {
       showNotification(
@@ -473,15 +452,9 @@ export function PackageSettings({
   };
   const handleDeletePackage = async () => {
     if (typeof showNotification !== "function") {
-      console.error(
-        "DEBUG: showNotification prop is not a function in handleDeletePackage!",
-      );
       return;
     }
     if (typeof sendAdminNotification !== "function") {
-      console.error(
-        "DEBUG: sendAdminNotification prop is not a function in handleDeletePackage!",
-      );
     }
     if (!db || !userProfileData || userProfileData.role !== "admin") {
       showNotification("Nemáte oprávnenie na zmazanie balíčka.", "error");

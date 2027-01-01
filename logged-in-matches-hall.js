@@ -1905,7 +1905,6 @@ const MatchTimer = React.forwardRef(
         await resetTime();
         setShowResetModal(false);
       } catch (err) {
-        console.error("Potvrdenie resetu zlyhalo:", err);
       } finally {
         resetInProgressRef.current = false;
         setResetLoading(false);
@@ -3051,7 +3050,7 @@ const MatchTimer = React.forwardRef(
         if (!isRunningRef.current) updateData.pausedAt = Timestamp.now();
         if (isRunningRef.current) updateData.startedAt = Timestamp.now();
         updateDoc(doc(window.db, "matches", matchId), updateData).catch(
-          console.error,
+          () => {},
         );
       }
     };
@@ -3272,7 +3271,6 @@ const MatchTimer = React.forwardRef(
             lastServerUpdateRef.current = 0;
           }, 300);
         } catch (err) {
-          console.error("Reset zápasu zlyhal:", err);
         }
       }
       resetInProgressRef.current = false;

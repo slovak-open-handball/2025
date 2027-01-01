@@ -340,7 +340,6 @@ function App() {
       !grecaptcha.enterprise ||
       !grecaptcha.enterprise.ready
     ) {
-      console.error("reCAPTCHA API nie je načítané alebo pripravené");
       setErrorMessage("reCAPTCHA API nie je načítané alebo pripravené.");
       return null;
     }
@@ -363,7 +362,6 @@ function App() {
       );
       return token;
     } catch (e) {
-      console.error("reCAPTCHA execute zlyhalo:", e);
       setErrorMessage(`reCAPTCHA Chyba: ${e.message}`);
       return null;
     }

@@ -1,9 +1,9 @@
 const DEBUG_MODE = false;
-const originalConsoleLog = console.log;
-const originalConsoleDebug = console.debug;
-const originalConsoleInfo = console.info;
-const originalConsoleWarn = console.warn;
-const originalConsoleError = console.error;
+const originalConsoleLog = function () {};
+const originalConsoleDebug = function () {};
+const originalConsoleInfo = function () {};
+const originalConsoleWarn = function () {};
+const originalConsoleError = function () {};
 let isDataReady = false;
 let localLog = originalConsoleLog;
 let localDebug = originalConsoleDebug;

@@ -119,10 +119,6 @@ export function TShirtSizeSettings({
                       "error",
                     );
                   } else {
-                    console.error(
-                      "Chyba pri vytváraní predvolených veľkostí tričiek a showNotification nie je funkcia:",
-                      e,
-                    );
                   }
                 });
               setTshirtSizes([]);
@@ -135,10 +131,6 @@ export function TShirtSizeSettings({
                 "error",
               );
             } else {
-              console.error(
-                "Chyba pri načítaní veľkostí tričiek a showNotification nie je funkcia:",
-                error,
-              );
             }
           },
         );
@@ -154,10 +146,6 @@ export function TShirtSizeSettings({
             "error",
           );
         } else {
-          console.error(
-            "Chyba pri nastavovaní poslucháča pre veľkosti tričiek a showNotification nie je funkcia:",
-            e,
-          );
         }
       }
     };
@@ -183,15 +171,9 @@ export function TShirtSizeSettings({
   };
   const handleSaveSize = async () => {
     if (typeof showNotification !== "function") {
-      console.error(
-        "DEBUG: showNotification prop is not a function in handleSaveSize!",
-      );
       return;
     }
     if (typeof sendAdminNotification !== "function") {
-      console.error(
-        "DEBUG: sendAdminNotification prop is not a function in handleSaveSize!",
-      );
     }
     if (!db || !userProfileData || userProfileData.role !== "admin") {
       showNotification(
@@ -279,18 +261,9 @@ export function TShirtSizeSettings({
   };
   const handleDeleteSize = async () => {
     if (typeof showNotification !== "function") {
-      console.error(
-        "DEBUG: showNotification prop is not a function in handleDeleteSize!",
-      );
-      console.error(
-        "Chyba: Nemáte oprávnenie na zmazanie veľkosti trička (showNotification not available).",
-      );
       return;
     }
     if (typeof sendAdminNotification !== "function") {
-      console.error(
-        "DEBUG: sendAdminNotification prop is not a function in handleDeleteSize!",
-      );
     }
     if (!db || !userProfileData || userProfileData.role !== "admin") {
       showNotification(

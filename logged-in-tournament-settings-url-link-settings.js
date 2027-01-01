@@ -47,9 +47,6 @@ export function UrlLinkSettings({
       docRef,
       (docSnap) => {
         if (hasUnsavedChangesRef.current) {
-          console.log(
-            "[UrlLinkSettings] onSnapshot ignorovaný – používateľ má neuložené zmeny",
-          );
           return;
         }
         if (docSnap.exists()) {
@@ -149,25 +146,9 @@ export function UrlLinkSettings({
           merge: true,
         },
       );
-      console.log("[UrlLinkSettings] Uložené do Firestore.");
-      console.log(
-        "[UrlLinkSettings] sendAdminNotification je:",
-        typeof sendAdminNotification,
-      );
-      console.log("[UrlLinkSettings] Pôvodné hodnoty:", {
-        originalRules,
-        originalReglement,
-      });
-      console.log("[UrlLinkSettings] Nové hodnoty:", {
-        trimmedRules,
-        trimmedReglement,
-      });
       if (sendAdminNotification) {
         if (originalRules !== trimmedRules) {
           const isNewRules = originalRules === "" && trimmedRules !== "";
-          console.log(
-            `[UrlLinkSettings] Zmena Pravidiel turnaja: '${originalRules}' -> '${trimmedRules}' (typ: ${isNewRules ? "create" : "edit"})`,
-          );
           try {
             if (isNewRules) {
               sendAdminNotification({
@@ -189,18 +170,11 @@ export function UrlLinkSettings({
               });
             }
           } catch (notifError) {
-            console.error(
-              "[UrlLinkSettings] Chyba pri odosielaní notifikácie (Pravidlá):",
-              notifError,
-            );
           }
         }
         if (originalReglement !== trimmedReglement) {
           const isNewReglement =
             originalReglement === "" && trimmedReglement !== "";
-          console.log(
-            `[UrlLinkSettings] Zmena Reglementu turnaja: '${originalReglement}' -> '${trimmedReglement}' (typ: ${isNewReglement ? "create" : "edit"})`,
-          );
           try {
             if (isNewReglement) {
               sendAdminNotification({
@@ -222,10 +196,6 @@ export function UrlLinkSettings({
               });
             }
           } catch (notifError) {
-            console.error(
-              "[UrlLinkSettings] Chyba pri odosielaní notifikácie (Reglement):",
-              notifError,
-            );
           }
         }
         const additionalLinkChanges = [
@@ -261,16 +231,9 @@ export function UrlLinkSettings({
               });
             }
           } catch (notifError) {
-            console.error(
-              `[UrlLinkSettings] Chyba pri odosielaní notifikácie (${label}):`,
-              notifError,
-            );
           }
         });
       } else {
-        console.warn(
-          "[UrlLinkSettings] sendAdminNotification nie je k dispozícii!",
-        );
       }
       originalValuesRef.current = {
         tournamentRulesUrl: trimmedRules,
@@ -280,7 +243,6 @@ export function UrlLinkSettings({
       };
       showNotification("URL adresy boli úspešne uložené.", "success");
     } catch (error) {
-      console.error("[UrlLinkSettings] Chyba pri ukladaní:", error);
       showNotification(
         `Chyba pri ukladaní URL adries: ${error.message}`,
         "error",

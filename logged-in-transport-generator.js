@@ -1092,7 +1092,6 @@ class TransportGenerator {
           : computedDepartureStr;
       return `Presun z ${fromLabel} do ${toLabel}`;
     };
-    console.log("[TRANSPORT] ===== ČASOVÁ OS UDALOSTÍ PRE KAŽDÝ TÍM =====");
     const globalFirstDay = (() => {
       const keys = [];
       Object.values(grouped).forEach((teamsObj) => {
@@ -1227,14 +1226,12 @@ class TransportGenerator {
         if (!groupsMap.has(gName)) groupsMap.set(gName, new Set());
         groupsMap.get(gName).add(tn);
       });
-      console.log(`\n[TRANSPORT][GROUPS] ██ Skupiny v kategórii ${cat} ██`);
       const sortedGroupNames = [...groupsMap.keys()].sort((a, b) =>
         a.localeCompare(b, "sk", {
           sensitivity: "base",
         }),
       );
       if (sortedGroupNames.length === 0) {
-        console.log(`  (žiadne tímy v kategórii ${cat})`);
       } else {
         sortedGroupNames.forEach((gName) => {
           const teams = [...groupsMap.get(gName)].sort((a, b) =>
@@ -1243,10 +1240,6 @@ class TransportGenerator {
             }),
           );
           const gChar = getGroupLastChar(gName);
-          console.log(
-            `%c  Skupina: "${gName}" (písmeno: ${gChar || "—"}) – ${teams.length} tímov:`,
-            "font-weight: bold; color: #7c3aed;",
-          );
           teams.forEach((tn) => {
             const nameChar = (() => {
               if (isSpiderTeamName(tn)) return "SPIDER";
@@ -1267,28 +1260,15 @@ class TransportGenerator {
               ? `groupName: "${teamGroupName}"`
               : `groupName: (chýba!)`;
             if (teamGroupName) {
-              console.log(
-                `    • ${tn}  [písmeno názvu: ${nameChar}]  [${groupNameLabel}]`,
-              );
             } else {
-              console.log(
-                "%c" +
-                  `    • ${tn}  [písmeno názvu: ${nameChar}]  [${groupNameLabel}]`,
-                "color: #b91c1c;",
-              );
             }
           });
         });
       }
-      console.log("[TRANSPORT][GROUPS] ─────────────────────────────");
       const teamsWithGroupInfo = (
         this.ctx.teamsArrivalBufferRef?.current || []
       ).filter((t) => cleanCategory(t.category) === cat && t.teamName);
       if (teamsWithGroupInfo.length > 0) {
-        console.log(
-          `%c[TRANSPORT][GROUPS] ██ Tímy v kategórii ${cat} a ich skupiny ██`,
-          "font-weight: bold; color: #ea580c;",
-        );
         teamsWithGroupInfo.forEach((t) => {
           const tn = String(t.teamName).trim();
           if (isSpiderTeamName(tn)) {
@@ -1304,14 +1284,6 @@ class TransportGenerator {
             }
           }
           if (!lastCharFromName) return;
-          console.log(`%c  Tím: "${tn}"`, "font-weight: bold; color: #ea580c;");
-          console.log(
-            `    • groupName: ${t.groupName ? String(t.groupName).trim() : "(žiadny)"}`,
-          );
-          console.log(
-            `    • písmeno skupiny: ${lastCharFromName} (zdroj: ${lastCharSource})`,
-          );
-          console.log("    ─────────────────────────────");
         });
       }
       const superstructureTeamsInCategory = (
@@ -1323,59 +1295,19 @@ class TransportGenerator {
           t.teamName,
       );
       if (superstructureTeamsInCategory.length > 0) {
-        console.log(
-          `%c[TRANSPORT][SUPERSTRUCTURE] ██ Superstructure tímy v kategórii ${cat} a ich skupiny ██`,
-          "font-weight: bold; color: #ea580c;",
-        );
         superstructureTeamsInCategory.forEach((t) => {
           const tn = String(t.teamName).trim();
           if (isSpiderTeamName(tn)) {
-            console.log(
-              `%c  Superstructure tím: "${tn}"`,
-              "font-weight: bold; color: #ea580c;",
-            );
-            console.log(
-              `%c    → SPIDER TEAM (pavúkový tím) – nepatrí do žiadnej skupiny podľa posledného písmena.`,
-              "font-weight: bold; color: #7c3aed;",
-            );
-            console.log(
-              `    • groupName: ${t.groupName ? String(t.groupName).trim() : "(žiadny)"}`,
-            );
-            console.log("    ─────────────────────────────");
             return;
           }
           if (isSpiderTeamName(tn)) {
-            console.log(
-              `    → PAVÚKOVÝ TÍM – skupina sa neurčuje podľa posledného písmena názvu.`,
-            );
-            console.log("    ─────────────────────────────");
             return;
           }
           let lastCharFromName = getGroupLastChar(t.groupName);
           let lastCharSource = "groupName";
-          console.log(
-            `%c  Superstructure tím: "${tn}"`,
-            "font-weight: bold; color: #ea580c;",
-          );
-          console.log(
-            `    • groupName: ${t.groupName ? String(t.groupName).trim() : "(žiadny)"}`,
-          );
-          console.log(
-            `    • posledné písmeno názvu tímu: ${(() => {
-              const m = /\d([A-ZÁ-Ž])\s*$/.exec(tn);
-              return m ? m[1].toUpperCase() : "—";
-            })()}`,
-          );
           if (!lastCharFromName) {
-            console.log(
-              `    → (nepodarilo sa určiť písmeno skupiny z groupName – tím nie je zaradený do žiadnej skupiny)`,
-            );
-            console.log("    ─────────────────────────────");
             return;
           }
-          console.log(
-            `    • písmeno skupiny: ${lastCharFromName} (zdroj: ${lastCharSource})`,
-          );
           const teamsInSameGroupUsers = [];
           const teamsInSameGroupSuperstructure = [];
           (this.ctx.teamsArrivalBufferRef?.current || []).forEach((other) => {
@@ -1401,24 +1333,11 @@ class TransportGenerator {
             }),
           );
           if (uniqueTeams.length > 0) {
-            console.log(
-              `%c    → Tímy v skupine "${lastCharFromName}" (${uniqueTeams.length}):`,
-              "font-weight: bold; color: #16a34a;",
-            );
             uniqueTeams.forEach((otherTn) => {
-              console.log(`        • ${otherTn}`);
             });
           } else {
-            console.log(
-              `    → (žiadne iné tímy v skupine "${lastCharFromName}")`,
-            );
           }
-          console.log("    ─────────────────────────────");
         });
-        console.log(
-          "%c[TRANSPORT][SUPERSTRUCTURE] ─────────────────────────────",
-          "color: #ea580c;",
-        );
       }
     };
     const categories = Object.keys(grouped).sort((a, b) =>
@@ -1520,7 +1439,6 @@ class TransportGenerator {
       categories.forEach((category) => {
         if (normalizedFilter && cleanCategory(category) !== normalizedFilter)
           return;
-        console.log(`\n[TRANSPORT] ██ Kategória: ${category} ██`);
         logGroupsAndTeamsForCategory(category);
         const teams = Object.keys(grouped[category]).sort((a, b) =>
           a.localeCompare(b, "sk", {
@@ -1880,19 +1798,9 @@ class TransportGenerator {
                     }
                     return [];
                   })();
-                  console.log(
-                    `%c[TRANSPORT][GROUP-MEMBERS] Pavúkový zápas (${spiderTypeLabel}): "${spiderTeam}" – tímy v zápase podľa chronológie:`,
-                    "font-weight: bold; color: #ea580c;",
-                  );
                   if (prevTeams.length > 0) {
-                    console.log(
-                      `    • Predchádzajúca udalosť: ${lastPrevEvent.when || "—"} | ${lastPrevEvent.text || ""}`,
-                    );
-                    prevTeams.forEach((tn) => console.log(`    • ${tn}`));
+                    prevTeams.forEach((tn) => {});
                   } else {
-                    console.log(
-                      "    (žiadna predchádzajúca udalosť pre tímy v pavúkovom zápase)",
-                    );
                   }
                 } else {
                   const currentTeamLastChar = (() => {
@@ -1933,15 +1841,9 @@ class TransportGenerator {
                       sensitivity: "base",
                     }),
                   );
-                  console.log(
-                    `%c[TRANSPORT][GROUP-MEMBERS] Tím "${teamName}" (skupina "${teamGroupName}", písmeno ${groupCharForLog}) – tímy v skupine (${uniqueTeamsForLog.length}):`,
-                    "font-weight: bold; color: #7c3aed;",
-                  );
                   if (uniqueTeamsForLog.length === 0) {
-                    console.log("    (žiadne iné tímy v skupine)");
                   } else {
                     uniqueTeamsForLog.forEach((tn) => {
-                      console.log(`    • ${tn}`);
                       const teamEvents =
                         (grouped[cleanCategory(category)] &&
                           grouped[cleanCategory(category)][tn]) ||
@@ -1985,15 +1887,6 @@ class TransportGenerator {
                           const place = ev.location || "(bez miesta)";
                           return `${timeStr} | ${place}`;
                         };
-                        console.log(
-                          `        ${formatDateDDMMYYYY(dayKey) || dayKey}:`,
-                        );
-                        console.log(
-                          `          Prvá: ${formatEventInfo(firstEvent)}`,
-                        );
-                        console.log(
-                          `          Posledná: ${formatEventInfo(lastEvent)}`,
-                        );
                       });
                     });
                   }
@@ -2017,10 +1910,6 @@ class TransportGenerator {
                 cleanCategory(t.category) === cleanCategory(category) &&
                 String(t.teamName || "").trim() ===
                   String(teamName || "").trim(),
-            );
-            console.log(
-              `%c[BULK-DEBUG] team="${teamName}" cat="${category}" isRegistered=${_dbgInfo?.isRegistered} isSuperstructure=${_dbgInfo?.isSuperstructure} groupName=${_dbgInfo?.groupName || "(chýba)"} teamIsInUsers=${teamIsInUsers}`,
-              teamIsInUsers ? "color:#16a34a" : "color:#b91c1c",
             );
           }
           if (teamIsInUsers) {
@@ -2076,14 +1965,6 @@ class TransportGenerator {
                     continuationGroupCharsSet.add(groupChar);
                   }
                 },
-              );
-              console.log("\n\n\n\n\n\n");
-              console.log(
-                `%c[TRANSPORT][SS-DAYS] Tím "${teamName}" (skupina "${userTeamGroupName}", písmeno ${userTeamGroupChar}):`,
-                "font-weight: bold; color: #7c3aed;",
-              );
-              console.log(
-                `  Skupiny, ktoré sú pokračovaním "${userTeamGroupChar}": ${[...continuationGroupCharsSet].filter((c) => c !== userTeamGroupChar).join(", ") || "(žiadne)"}`,
               );
               const superstructureTeamsWithSameChar = (
                 this.ctx.teamsArrivalBufferRef?.current || []
@@ -2163,9 +2044,6 @@ class TransportGenerator {
                 });
                 const allRelevantChars = new Set(continuationGroupCharsSet);
                 allRelevantChars.add(userTeamGroupChar);
-                console.log(
-                  `  → Detailný výpis udalostí pre tímy s písmenami ${[...allRelevantChars].sort().join(", ")}:`,
-                );
                 if (teamIsInUsers) {
                   const thisTeamEvents =
                     grouped[cleanCategory(category)]?.[teamName] || [];
@@ -2196,14 +2074,9 @@ class TransportGenerator {
                       return String(a.text).localeCompare(String(b.text), "sk");
                     });
                     const dayLabel = formatDateDDMMYYYY(dayKey) || dayKey;
-                    console.log(`  → Deň ${dayLabel}:`);
-                    console.log(`      • ${teamName}:`);
                     evs.forEach((ev) => {
                       const place = ev.location || "(bez miesta)";
                       const timeStr = ev.when || "—";
-                      console.log(
-                        `          ${timeStr} | ${place} | ${ev.text || ""}`,
-                      );
                     });
                   });
                 } else {
@@ -2247,7 +2120,6 @@ class TransportGenerator {
                     .forEach((dayKey) => {
                       const teamsMap = eventsByDayForAllRelevant.get(dayKey);
                       const dayLabel = formatDateDDMMYYYY(dayKey) || dayKey;
-                      console.log(`  → Deň ${dayLabel}:`);
                       [...teamsMap.keys()]
                         .sort((a, b) =>
                           a.localeCompare(b, "sk", {
@@ -2275,25 +2147,15 @@ class TransportGenerator {
                               "sk",
                             );
                           });
-                          console.log(`      • ${tn}:`);
                           evs.forEach((ev) => {
                             const place = ev.location || "(bez miesta)";
                             const timeStr = ev.when || "—";
-                            console.log(
-                              `          ${timeStr} | ${place} | ${ev.text || ""}`,
-                            );
                           });
                         });
                     });
                 }
                 superstructureFirstPlacesByDay.forEach((placesMap, dayKey) => {
-                  console.log(
-                    `  → Deň ${dayKey}: miesta prvých udalostí SS tímov:`,
-                  );
                   placesMap.forEach((info, loc) => {
-                    console.log(
-                      `      • ${loc} (SS tím: ${info.ssTeamName}, čas: ${info.firstEvent.when})`,
-                    );
                   });
                 });
               }
@@ -2380,17 +2242,13 @@ class TransportGenerator {
                     category,
                     teamGroupChar,
                   );
-                  console.log(
-                    `%c[TRANSPORT][PLACEMENT] Tím "${teamName}" (písmeno skupiny: ${teamGroupChar}) – nájdených ${teamsInGroupWithChar.size} tímov v skupine "${teamGroupChar}":`,
-                    "font-weight: bold; color: #ea580c;",
-                  );
                   [...teamsInGroupWithChar]
                     .sort((a, b) =>
                       a.localeCompare(b, "sk", {
                         sensitivity: "base",
                       }),
                     )
-                    .forEach((tn) => console.log(`    • ${tn}`));
+                    .forEach((tn) => {});
                   const dayForMatch = currentDay;
                   const currentMatchStartTs = current.startTs;
                   if (dayForMatch && teamsInGroupWithChar.size > 0) {
@@ -3119,10 +2977,6 @@ class TransportGenerator {
                         );
                       });
                     })();
-                    console.log(
-                      `%c[TRANSPORT][SS-DIAG] Tím "${teamName}", deň ${currentDay}: ssTeamLastChar=${ssTeamLastChar}, hasEarlierSameDayEventForSS=${hasEarlierSameDayEventForSS}, anyUserTeamHasEventTodayForSS=${anyUserTeamHasEventTodayForSS}`,
-                      "color: #b91c1c; font-weight: bold;",
-                    );
                     if (
                       !hasEarlierSameDayEventForSS &&
                       anyUserTeamHasEventTodayForSS
@@ -3145,16 +2999,8 @@ class TransportGenerator {
                         (t) => teamBelongsToGroupChar(t, ssTeamLastChar),
                       );
                       if (otherTeamsInSameGroup.length === 0) {
-                        console.log(
-                          `%c[TRANSPORT][SS-DIAG] Fallback: žiadne tímy v skupine "${ssTeamLastChar}", používam všetky user tímy v kategórii (${allUserTeamsInCategory.length}).`,
-                          "color: #b91c1c;",
-                        );
                         otherTeamsInSameGroup = allUserTeamsInCategory;
                       } else {
-                        console.log(
-                          `%c[TRANSPORT][SS-DIAG] Nájdených ${otherTeamsInSameGroup.length} user tímov v skupine "${ssTeamLastChar}".`,
-                          "color: #b91c1c;",
-                        );
                       }
                       const lastPlaceByTeamInGroup = (() => {
                         if (!currentDay) return new Map();
@@ -3238,10 +3084,6 @@ class TransportGenerator {
                       })();
                       const anyOtherTeamHasEvent =
                         lastPlaceByTeamInGroup.size > 0;
-                      console.log(
-                        `%c[TRANSPORT][SS-DIAG] lastPlaceByTeamInGroup: ${lastPlaceByTeamInGroup.size} záznamov`,
-                        "color: #b91c1c;",
-                      );
                       if (anyOtherTeamHasEvent) {
                         const ssTeamNameForLog = String(teamName).trim();
                         const groupCharForLog = ssTeamLastChar;
@@ -3253,10 +3095,6 @@ class TransportGenerator {
                               sensitivity: "base",
                             }),
                           );
-                        console.log(
-                          `%c[TRANSPORT][SS-LAST-EVENTS] Deň ${currentDay} – SS tím "${ssTeamNameForLog}" (skupina ${groupCharForLog}) – posledné udalosti user tímov v skupine:`,
-                          "font-weight: bold; color: #7c3aed;",
-                        );
                         const lastEventByUserTeam = new Map();
                         sortedUserTeamsForLog.forEach((otherTn) => {
                           const teamEventsOnDay = (
@@ -3286,9 +3124,6 @@ class TransportGenerator {
                               return tb - ta;
                             });
                           if (teamEventsOnDay.length === 0) {
-                            console.log(
-                              `    • ${otherTn}: (žiadna udalosť s miestom v tento deň)`,
-                            );
                             return;
                           }
                           const lastEv = teamEventsOnDay[0];
@@ -3312,13 +3147,7 @@ class TransportGenerator {
                             when: lastEv.when,
                             text: lastEv.text,
                           });
-                          console.log(
-                            `    • ${otherTn}: ${lastTimeStr} | ${lastEv.location} | ${lastEv.text || ""}`,
-                          );
                         });
-                        console.log(
-                          "[TRANSPORT][SS-LAST-EVENTS] ─────────────────────────────",
-                        );
                         let globalLatestEndTs = -Infinity;
                         lastEventByUserTeam.forEach((info) => {
                           if (
@@ -4364,10 +4193,6 @@ class TransportGenerator {
                     ? getGroupLastChar(teamInfo.groupName)
                     : null;
                 if (!groupCharFromGroupName) {
-                  console.log(
-                    `%c[TRANSPORT][SS-FUTURE-CHECK] Tím "${teamNameStr}" nemá groupName (pavúkový tím) → presun sa VŽDY generuje.`,
-                    "color: #16a34a; font-weight: bold;",
-                  );
                   return false;
                 }
                 const baseChars = new Set();
@@ -4406,10 +4231,6 @@ class TransportGenerator {
                       }
                     }
                   },
-                );
-                console.log(
-                  `%c[TRANSPORT][SS-FUTURE-CHECK] Tím "${teamNameStr}": bareName="${bareTeamName}", nameChar=${nameChar || "—"}, groupChar=${groupCharFromGroupName || "—"}, continuationCharsSet={${[...continuationCharsSet].sort().join(", ")}}`,
-                  "color: #ea580c; font-weight: bold;",
                 );
                 const pavukNumberedRegex = /^\s*(\d+)([A-ZÁ-Ž])\d*\s*$/i;
                 let foundNumbered = false;
@@ -4490,23 +4311,11 @@ class TransportGenerator {
                   });
                 });
                 if (foundNumbered) {
-                  console.log(
-                    `%c[TRANSPORT][SS-FUTURE-CHECK] Tím "${teamNameStr}" MÁ budúci pavúkový zápas → presun sa negeneruje.`,
-                    "color: #b91c1c; font-weight: bold;",
-                  );
                 } else {
-                  console.log(
-                    `%c[TRANSPORT][SS-FUTURE-CHECK] Tím "${teamNameStr}" NEMÁ budúci pavúkový zápas → presun sa vygeneruje.`,
-                    "color: #16a34a; font-weight: bold;",
-                  );
                 }
                 return foundNumbered;
               })();
               if (pavukFutureMatchExists) {
-                console.log(
-                  `%c[TRANSPORT][SS-FUTURE] Tím "${teamName}" má budúci pavúkový zápas – presun na miesto nástupu/výstupu sa negeneruje.`,
-                  "color: #b91c1c; font-weight: bold;",
-                );
               } else {
                 const meetingPointStopForLastDay = (() => {
                   const fromAllPlaces = (
@@ -5171,19 +4980,14 @@ class TransportGenerator {
           );
           timelineLines.forEach((line) => {
             if (line.includes("🚐")) {
-              console.log("%c" + line, "font-weight: bold; color: #2563eb;");
             } else if (line.startsWith("─────")) {
-              console.log("%c" + line, "color: #16a34a; font-weight: bold;");
             } else if (line.includes("[superstructure]")) {
-              console.log("%c" + line, "color:#7c3aed;font-weight:bold;");
             } else {
-              console.log(line);
             }
           });
         });
       });
     }
-    console.log("[TRANSPORT] ===============================================");
   }
   async applyWalkingRulesToParent(parentKey) {
     if (!this.ctx) return;

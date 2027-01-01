@@ -28,8 +28,8 @@ function setupTeamBubblesListener() {
         updateDoc(userRef, {
           displayTeamBubbles: true,
         })
-          .then(() => console.log(""))
-          .catch((err) => console.error("", err));
+          .then(() => {})
+          .catch(() => {});
         return;
       }
       const data = snap.data() || {};
@@ -37,7 +37,7 @@ function setupTeamBubblesListener() {
       if (newValue === undefined) {
         updateDoc(userRef, {
           displayTeamBubbles: true,
-        }).catch((err) => console.error("", err));
+        }).catch(() => {});
         shouldShowTeamBubbles = true;
       } else {
         shouldShowTeamBubbles = !!newValue;

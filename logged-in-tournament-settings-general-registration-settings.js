@@ -38,7 +38,6 @@ const checkIfClubExists = async (db) => {
     });
     return clubExists;
   } catch (error) {
-    console.error("Chyba pri kontrole existencie klubov:", error);
     return false;
   }
 };
@@ -81,7 +80,6 @@ export function GeneralRegistrationSettings({
         checkClubExistence();
       },
       (error) => {
-        console.error("Chyba pri sledovaní zmien v používateľoch:", error);
       },
     );
     return () => {
