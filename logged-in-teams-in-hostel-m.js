@@ -10,7 +10,8 @@ import {
 
 const { useState, useEffect, useMemo } = React;
 const isMobile = true;
-const hostelCheckboxStyle = { accentColor: "#007800" };
+const hostelRoleColor = "#007800";
+const hostelCheckboxStyle = { accentColor: hostelRoleColor };
 
 const memberGroups = [
   ["playerDetails", "players", "Hráč"],
@@ -529,44 +530,110 @@ const TeamRow = ({ team, onOpen, onToggleStatus, saving }) => {
 };
 
 const TeamList = ({ teams, onOpenTeam, onToggleStatus, savingTeamKey }) => {
+  const [activeFilters, setActiveFilters] = useState({
+    arrival: false,
+    notRegistered: false,
+  });
   const cellClass = isMobile
     ? "px-1 py-1 text-[10px]"
     : "px-2 py-2 text-xs";
+  const visibleTeams = teams.filter((team) => {
+    if (activeFilters.arrival && team.hostelArrival !== true) return false;
+    if (activeFilters.notRegistered && team.hostelRegistered === true) {
+      return false;
+    }
+    return true;
+  });
+  const filterButtons = [
+    { key: "arrival", label: "iba príchod na ubytovňu" },
+    { key: "notRegistered", label: "zaevidovaný odškrtnutý" },
+  ];
+  const toggleFilter = (filter) =>
+    setActiveFilters((current) => ({
+      ...current,
+      [filter]: !current[filter],
+    }));
   return React.createElement(
-    "div",
-    { className: "bg-white rounded-lg shadow-md overflow-x-auto" },
+    React.Fragment,
+    null,
     React.createElement(
-      "table",
-      { className: "min-w-full divide-y divide-gray-200" },
-      React.createElement(
-        "thead",
-        { className: "bg-gray-50" },
+      "div",
+      { className: "flex flex-wrap gap-2 mb-3" },
+      filterButtons.map((filter) =>
         React.createElement(
-          "tr",
-          null,
-          ["Kategória", "Klub", "Tím", "Realizačný tím", "Stav", "Detail"].map((header) =>
-            React.createElement(
-              "th",
-              {
-                key: header,
-                className: `${cellClass} text-left font-semibold text-gray-600`,
-              },
-              header,
+          "button",
+          {
+            key: filter.key,
+            type: "button",
+            onClick: () => toggleFilter(filter.key),
+            className: isMobile
+              ? "px-2 py-1 rounded border text-xs font-medium cursor-pointer"
+              : "px-3 py-1.5 rounded border text-sm font-medium cursor-pointer",
+            style: {
+              backgroundColor: activeFilters[filter.key]
+                ? hostelRoleColor
+                : "#ffffff",
+              color: activeFilters[filter.key]
+                ? "#ffffff"
+                : hostelRoleColor,
+              borderColor: hostelRoleColor,
+            },
+            "aria-pressed": activeFilters[filter.key],
+          },
+          filter.label,
+        ),
+      ),
+    ),
+    React.createElement(
+      "div",
+      { className: "bg-white rounded-lg shadow-md overflow-x-auto" },
+      React.createElement(
+        "table",
+        { className: "min-w-full divide-y divide-gray-200" },
+        React.createElement(
+          "thead",
+          { className: "bg-gray-50" },
+          React.createElement(
+            "tr",
+            null,
+            ["Kategória", "Klub", "Tím", "Realizačný tím", "Stav", "Detail"].map(
+              (header) =>
+                React.createElement(
+                  "th",
+                  {
+                    key: header,
+                    className: `${cellClass} text-left font-semibold text-gray-600`,
+                  },
+                  header,
+                ),
             ),
           ),
         ),
-      ),
-      React.createElement(
-        "tbody",
-        { className: "divide-y divide-gray-200" },
-        teams.map((team) =>
-          React.createElement(TeamRow, {
-            key: team.key,
-            team,
-            onOpen: () => onOpenTeam(team),
-            onToggleStatus,
-            saving: savingTeamKey === team.key,
-          }),
+        React.createElement(
+          "tbody",
+          { className: "divide-y divide-gray-200" },
+          visibleTeams.length === 0
+            ? React.createElement(
+                "tr",
+                null,
+                React.createElement(
+                  "td",
+                  {
+                    colSpan: 6,
+                    className: `${cellClass} text-center text-gray-600`,
+                  },
+                  "Žiadne tímy nezodpovedajú vybranému filtru.",
+                ),
+              )
+            : visibleTeams.map((team) =>
+                React.createElement(TeamRow, {
+                  key: team.key,
+                  team,
+                  onOpen: () => onOpenTeam(team),
+                  onToggleStatus,
+                  saving: savingTeamKey === team.key,
+                }),
+              ),
         ),
       ),
     ),
