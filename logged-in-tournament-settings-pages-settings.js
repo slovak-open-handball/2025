@@ -390,13 +390,15 @@ function PagesSettings({
       normalizedValue === "" ? null : Number(normalizedValue);
     if (
       registrationLimit !== null &&
-      (!Number.isInteger(registrationLimit) || registrationLimit < 0)
+      (!Number.isInteger(registrationLimit) ||
+        registrationLimit < 0 ||
+        registrationLimit > 99)
     ) {
       handleRegistrationLimitChange(pageId, originalValue);
       delete registrationLimitOriginalValues.current[pageId];
       if (showNotification) {
         showNotification(
-          "Počet registrácií musí byť nezáporné celé číslo.",
+          "Počet registrácií musí byť celé číslo od 0 do 99.",
           "error",
         );
       }
@@ -538,6 +540,7 @@ function PagesSettings({
       {
         key: `${page.id}-registration-limit`,
         className: "flex items-center gap-3 px-4 pb-4",
+        style: { borderTopWidth: 0 },
       },
       React.createElement(
         "label",
@@ -551,6 +554,7 @@ function PagesSettings({
         id: `${page.id}-registration-limit`,
         type: "number",
         min: 0,
+        max: 99,
         step: 1,
         value: page.registrationLimit ?? "",
         onFocus: () => {
@@ -567,8 +571,7 @@ function PagesSettings({
         disabled: saving,
         placeholder: "Neobmedzené",
         className:
-          "border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-700",
-        style: { width: "140px" },
+          "ml-auto w-16 shrink-0 border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-700",
       }),
     );
   };
