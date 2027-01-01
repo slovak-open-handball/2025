@@ -1158,7 +1158,16 @@ const _init = () => {
     window.auth = auth;
     window.firebaseConfig = _cfg;
     const _k = _g();
-    if (_k && isAppCheckSupported()) {
+    const appCheckPages = [
+      "register",
+      "admin-register",
+      "hostel-register",
+      "volunteer-register",
+    ];
+    const isRegistrationPage = appCheckPages.includes(
+      getFileNameFromPath(window.location.pathname),
+    );
+    if (_k && isAppCheckSupported() && isRegistrationPage) {
       try {
         _ac = initializeAppCheck(app, {
           provider: new ReCaptchaEnterpriseProvider(_k),
