@@ -227,7 +227,7 @@ const TeamDetailModal = ({
     ? [
         ...baseHeaders,
         "Ulica",
-        "Číslo domu",
+        "Popisné číslo",
         "PSČ",
         "Mesto",
         "Štát",
