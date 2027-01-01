@@ -304,7 +304,9 @@ const getAccommodationDisplay = (user) =>
     : "Žiadna priradená ubytovňa";
 const HOSTEL_ROLE_COLOR = "#007800";
 function AssignPlaceModal({ user, onClose, onAssign, accommodation = false }) {
-  const [defaultAccommodationId] = useState(user.accommodationId || "");
+  const [defaultAccommodationId] = useState(
+    user.registrationAccommodationId ?? user.accommodationId ?? "",
+  );
   const [halls, setHalls] = useState([]);
   const [selectedHallId, setSelectedHallId] = useState(
     accommodation ? user.accommodationId || "" : user.hallId || "",
@@ -1092,7 +1094,12 @@ function UsersManagementApp() {
           }
         } catch (error) {}
       }
-      const updateData = {};
+      const updateData = {
+        registrationAccommodationId:
+          userToUpdate.registrationAccommodationId ??
+          userToUpdate.accommodationId ??
+          "",
+      };
       if (accommodationId) {
         updateData.accommodationId = accommodationId;
         updateData.accommodationName = accommodationNameForLog;
