@@ -555,7 +555,8 @@ function PagesSettings({
       "div",
       {
         key: `${page.id}-registration-limit`,
-        className: "flex items-center gap-3 px-4 pb-4 -mt-2",
+        className:
+          "flex items-center gap-3 px-4 pb-4 -mt-2 group-hover:bg-gray-100 transition-colors",
         style: { borderTopWidth: 0 },
       },
       React.createElement(
@@ -668,65 +669,74 @@ function PagesSettings({
         {
           className: "grid grid-cols-1 divide-y divide-gray-200",
         },
-        filteredPages.map((page) => [
+        filteredPages.map((page) =>
           React.createElement(
-            "div",
-            {
-              key: page.id,
-              className:
-                "flex items-center justify-between p-4 hover:bg-gray-100 transition-colors",
-            },
+            React.Fragment,
+            { key: page.id },
             React.createElement(
               "div",
-              {
-                className: "flex items-center gap-4",
-              },
-              (() => {
-                const def = PAGE_DEFINITIONS.find((d) => d.id === page.id);
-                const link = def ? def.link : null;
-                return link
-                  ? React.createElement(
-                      "a",
-                      {
-                        href: link,
-                        target: "_blank",
-                        rel: "noopener noreferrer",
-                        className:
-                          "font-medium text-gray-800 hover:text-gray-600",
-                      },
-                      page.label,
-                    )
-                  : React.createElement(
-                      "span",
-                      {
-                        className: "font-medium text-gray-800",
-                      },
-                      page.label,
-                    );
-              })(),
-            ),
-            React.createElement(
-              "div",
-              {
-                className: "flex items-center gap-3",
-              },
+              { className: "group" },
               React.createElement(
-                "span",
+                "div",
                 {
-                  className: `text-sm ${page.visible ? "text-green-600" : "text-red-500"}`,
+                  className:
+                    "flex items-center justify-between p-4 group-hover:bg-gray-100 transition-colors",
                 },
-                getVisibilityText(page),
+                React.createElement(
+                  "div",
+                  {
+                    className: "flex items-center gap-4",
+                  },
+                  (() => {
+                    const def = PAGE_DEFINITIONS.find(
+                      (d) => d.id === page.id,
+                    );
+                    const link = def ? def.link : null;
+                    return link
+                      ? React.createElement(
+                          "a",
+                          {
+                            href: link,
+                            target: "_blank",
+                            rel: "noopener noreferrer",
+                            className:
+                              "font-medium text-gray-800 hover:text-gray-600",
+                          },
+                          page.label,
+                        )
+                      : React.createElement(
+                          "span",
+                          {
+                            className: "font-medium text-gray-800",
+                          },
+                          page.label,
+                        );
+                  })(),
+                ),
+                React.createElement(
+                  "div",
+                  {
+                    className: "flex items-center gap-3",
+                  },
+                  React.createElement(
+                    "span",
+                    {
+                      className: `text-sm ${page.visible ? "text-green-600" : "text-red-500"}`,
+                    },
+                    getVisibilityText(page),
+                  ),
+                  React.createElement(ToggleSwitch, {
+                    isOn: page.visible,
+                    onToggle: () => handleToggleVisibility(page.id),
+                    disabled: saving,
+                  }),
+                ),
               ),
-              React.createElement(ToggleSwitch, {
-                isOn: page.visible,
-                onToggle: () => handleToggleVisibility(page.id),
-                disabled: saving,
-              }),
+              renderRegistrationLimitInput(page),
             ),
+            page.id === "map" ? renderAccommodationRow() : null,
           ),
-          renderRegistrationLimitInput(page),
-          page.id === "map" && renderAccommodationRow(),
-        ]),
+        ),
       ),
     ),
   );

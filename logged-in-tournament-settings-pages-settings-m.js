@@ -557,7 +557,7 @@ function PagesSettings({
       {
         key: `${page.id}-registration-limit`,
         className:
-          "flex items-center gap-2 px-2.5 pb-2.5 sm:px-4 sm:pb-4 -mt-1 sm:-mt-2",
+          "flex items-center gap-2 px-2.5 pb-2.5 sm:px-4 sm:pb-4 -mt-1 sm:-mt-2 group-hover:bg-gray-100 transition-colors",
         style: { borderTopWidth: 0 },
       },
       React.createElement(
@@ -671,67 +671,77 @@ function PagesSettings({
         {
           className: "grid grid-cols-1 divide-y divide-gray-200",
         },
-        filteredPages.map((page) => [
+        filteredPages.map((page) =>
           React.createElement(
-            "div",
-            {
-              key: page.id,
-              className:
-                "flex items-start sm:items-center justify-between gap-2 p-2.5 sm:p-4 hover:bg-gray-100 active:bg-gray-100 transition-colors",
-            },
+            React.Fragment,
+            { key: page.id },
             React.createElement(
               "div",
-              {
-                className:
-                  "flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-4 min-w-0 flex-1",
-              },
-              (() => {
-                const def = PAGE_DEFINITIONS.find((d) => d.id === page.id);
-                const link = def ? def.link : null;
-                return link
-                  ? React.createElement(
-                      "a",
-                      {
-                        href: link,
-                        target: "_blank",
-                        rel: "noopener noreferrer",
-                        className:
-                          "font-medium text-xs sm:text-base text-gray-800 hover:text-gray-600 active:text-gray-500 leading-snug break-words touch-manipulation",
-                      },
-                      page.label,
-                    )
-                  : React.createElement(
-                      "span",
-                      {
-                        className:
-                          "font-medium text-xs sm:text-base text-gray-800 leading-snug break-words",
-                      },
-                      page.label,
-                    );
-              })(),
-            ),
-            React.createElement(
-              "div",
-              {
-                className: "flex items-center shrink-0 pt-0.5 sm:pt-0 gap-2",
-              },
+              { className: "group" },
               React.createElement(
-                "span",
+                "div",
                 {
-                  className: `text-[11px] sm:text-sm font-medium ${page.visible ? "text-green-600" : "text-red-500"} leading-tight`,
+                  className:
+                    "flex items-start sm:items-center justify-between gap-2 p-2.5 sm:p-4 group-hover:bg-gray-100 transition-colors",
                 },
-                getVisibilityText(page),
+                React.createElement(
+                  "div",
+                  {
+                    className:
+                      "flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-4 min-w-0 flex-1",
+                  },
+                  (() => {
+                    const def = PAGE_DEFINITIONS.find(
+                      (d) => d.id === page.id,
+                    );
+                    const link = def ? def.link : null;
+                    return link
+                      ? React.createElement(
+                          "a",
+                          {
+                            href: link,
+                            target: "_blank",
+                            rel: "noopener noreferrer",
+                            className:
+                              "font-medium text-xs sm:text-base text-gray-800 hover:text-gray-600 active:text-gray-500 leading-snug break-words touch-manipulation",
+                          },
+                          page.label,
+                        )
+                      : React.createElement(
+                          "span",
+                          {
+                            className:
+                              "font-medium text-xs sm:text-base text-gray-800 leading-snug break-words",
+                          },
+                          page.label,
+                        );
+                  })(),
+                ),
+                React.createElement(
+                  "div",
+                  {
+                    className:
+                      "flex items-center shrink-0 pt-0.5 sm:pt-0 gap-2",
+                  },
+                  React.createElement(
+                    "span",
+                    {
+                      className: `text-[11px] sm:text-sm font-medium ${page.visible ? "text-green-600" : "text-red-500"} leading-tight`,
+                    },
+                    getVisibilityText(page),
+                  ),
+                  React.createElement(ToggleSwitch, {
+                    isOn: page.visible,
+                    onToggle: () => handleToggleVisibility(page.id),
+                    disabled: saving,
+                  }),
+                ),
               ),
-              React.createElement(ToggleSwitch, {
-                isOn: page.visible,
-                onToggle: () => handleToggleVisibility(page.id),
-                disabled: saving,
-              }),
+              renderRegistrationLimitInput(page),
             ),
+            page.id === "map" ? renderAccommodationRow() : null,
           ),
-          renderRegistrationLimitInput(page),
-          page.id === "map" && renderAccommodationRow(),
-        ]),
+        ),
       ),
     ),
   );
