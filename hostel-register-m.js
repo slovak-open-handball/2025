@@ -306,6 +306,10 @@ function App() {
   const [accommodationsLoading, setAccommodationsLoading] =
     React.useState(true);
   const [accommodationsError, setAccommodationsError] = React.useState("");
+  const [registeredAccommodationIds, setRegisteredAccommodationIds] =
+    React.useState(null);
+  const [registeredAccommodationsError, setRegisteredAccommodationsError] =
+    React.useState("");
   const [dataEditDeadline, setDataEditDeadline] = React.useState(null);
 
   React.useEffect(() => {
@@ -402,6 +406,36 @@ function App() {
           `Ubytovne sa nepodarilo načítať: ${error.message}`,
         );
         setAccommodationsLoading(false);
+      },
+    );
+    return () => unsubscribe();
+  }, [db, isAuthReady]);
+
+  React.useEffect(() => {
+    if (!db || !isAuthReady) return;
+    setRegisteredAccommodationIds(null);
+    setRegisteredAccommodationsError("");
+    const unsubscribe = onSnapshot(
+      collection(db, "users"),
+      (snapshot) => {
+        const ids = {};
+        snapshot.forEach((userDoc) => {
+          const data = userDoc.data() || {};
+          if (data.role === "hostel" && data.accommodationId) {
+            ids[data.accommodationId] = true;
+          }
+        });
+        setRegisteredAccommodationIds(ids);
+        setSelectedAccommodationId((current) =>
+          current && ids[current] ? "" : current,
+        );
+        setRegisteredAccommodationsError("");
+      },
+      (error) => {
+        setRegisteredAccommodationIds(null);
+        setRegisteredAccommodationsError(
+          `Registrácie ubytovní sa nepodarilo načítať: ${error.message}`,
+        );
       },
     );
     return () => unsubscribe();
@@ -619,6 +653,16 @@ function App() {
       );
       return;
     }
+    if (registeredAccommodationIds === null) {
+      setErrorMessage(
+        "Registrácie ubytovní sa načítavajú. Skúste to prosím neskôr.",
+      );
+      return;
+    }
+    if (registeredAccommodationIds[selectedAccommodation.id]) {
+      setErrorMessage("Táto ubytovňa je už registrovaná.");
+      return;
+    }
     const recaptchaToken = await getRecaptchaToken("hostel_register");
     if (!recaptchaToken) {
       setErrorMessage("Overenie reCAPTCHA zlyhalo. Skúste to prosím znova.");
@@ -727,6 +771,8 @@ function App() {
 
   const isFormValid =
     selectedAccommodation !== null &&
+    registeredAccommodationIds !== null &&
+    !registeredAccommodationIds?.[selectedAccommodation?.id] &&
     dataEditDeadline !== null &&
     firstName.trim() !== "" &&
     lastName.trim() !== "" &&
@@ -873,7 +919,10 @@ function App() {
                 onChange: (event) =>
                   setSelectedAccommodationId(event.target.value),
                 required: true,
-                disabled: formSubmitting || accommodationsLoading,
+                disabled:
+                  formSubmitting ||
+                  accommodationsLoading ||
+                  registeredAccommodationIds === null,
               },
               React.createElement(
                 "option",
@@ -882,19 +931,37 @@ function App() {
                   ? "Načítavam ubytovne..."
                   : "Vyberte ubytovňu",
               ),
-              accommodations.map((item) =>
-                React.createElement(
+              accommodations.map((item) => {
+                const isRegistered =
+                  registeredAccommodationIds?.[item.id] === true;
+                return React.createElement(
                   "option",
-                  { key: item.id, value: item.id },
-                  item.name,
-                ),
-              ),
+                  {
+                    key: item.id,
+                    value: item.id,
+                    disabled: isRegistered,
+                    className: isRegistered
+                      ? "text-gray-400 cursor-not-allowed"
+                      : "",
+                    style: isRegistered
+                      ? { color: "#9ca3af", cursor: "not-allowed" }
+                      : undefined,
+                  },
+                  `${item.name}${isRegistered ? " (registrované)" : ""}`,
+                );
+              }),
             )),
             accommodationsError &&
               React.createElement(
                 "p",
                 { className: "text-red-500 text-[10px] italic mt-0.5" },
                 accommodationsError,
+              ),
+            registeredAccommodationsError &&
+              React.createElement(
+                "p",
+                { className: "text-red-500 text-[10px] italic mt-0.5" },
+                registeredAccommodationsError,
               ),
             !accommodationsLoading &&
               accommodations.length === 0 &&
