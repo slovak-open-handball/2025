@@ -818,11 +818,8 @@ const TeamStatsCollector = ({ teamName, categoryName, onStatsUpdate }) => {
       const matchIdsChanged =
         newMatchIdsArray.length !== oldMatchIdsArray.length ||
         newMatchIdsArray.some((id) => !oldMatchIdsArray.includes(id));
-      if (shouldRemap) {
-        matchIds = newMatchIds;
-        setupEventsListener(newMatchIdsArray);
-      } else if (matchIdsChanged) {
-        matchIds = newMatchIds;
+      matchIds = newMatchIds;
+      if (matchIdsChanged) {
         setupEventsListener(newMatchIdsArray);
       }
       if (retryableIncomplete && !isCancelled) {
