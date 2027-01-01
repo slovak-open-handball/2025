@@ -869,7 +869,13 @@ const TeamsAccommApp = ({ userProfileData }) => {
                 {
                   className: `text-sm font-medium cursor-pointer ${viewMode === "accommodation" ? "" : "text-gray-500"}`,
                   style: viewMode === "accommodation" ? { color: "#47b3ff" } : null,
-                  onClick: () => setViewMode("accommodation"),
+                  onClick: () => {
+                    const newMode =
+                      viewMode === "accommodation"
+                        ? "category"
+                        : "accommodation";
+                    setViewMode(newMode);
+                  },
                 },
                 "ubytovne",
               ),
@@ -906,7 +912,13 @@ const TeamsAccommApp = ({ userProfileData }) => {
                 {
                   className: `text-sm font-medium cursor-pointer ${viewMode === "category" ? "" : "text-gray-500"}`,
                   style: viewMode === "category" ? { color: "#47b3ff" } : null,
-                  onClick: () => setViewMode("category"),
+                  onClick: () => {
+                    const newMode =
+                      viewMode === "accommodation"
+                        ? "category"
+                        : "accommodation";
+                    setViewMode(newMode);
+                  },
                 },
                 "kategórie",
               ),
