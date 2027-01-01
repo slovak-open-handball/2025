@@ -91,6 +91,13 @@ const getTeamMembers = (team, privateTeam = {}) => {
   return members;
 };
 
+const getRealizationTeamMembers = (team) =>
+  team.members.filter(
+    (member) =>
+      member.type === "Realizačný tím (žena)" ||
+      member.type === "Realizačný tím (muž)",
+  );
+
 const isTeamInAccommodation = (team, place) => {
   if (!place) return false;
   const accommodation = team.accommodation || {};
@@ -281,44 +288,109 @@ const TeamDetailModal = ({ team, onClose }) => {
   );
 };
 
-const TeamCard = ({ team, onOpen }) =>
-  React.createElement(
-    "div",
-    {
-      className:
-        "bg-white rounded-lg shadow-md border-l-4 border-green-700 p-4 flex flex-col justify-between",
-    },
+const TeamRow = ({ team, onOpen }) => {
+  const realizationMembers = getRealizationTeamMembers(team);
+  const cellClass = isMobile
+    ? "px-2 py-2 text-xs text-gray-700 align-top"
+    : "px-4 py-3 text-sm text-gray-700 align-top";
+  return React.createElement(
+    "tr",
+    null,
     React.createElement(
-      "div",
-      null,
+      "td",
+      { className: cellClass },
       React.createElement(
-        "h2",
-        { className: "text-lg font-bold text-gray-800" },
+        "div",
+        { className: "font-semibold text-gray-800" },
         team.teamName,
       ),
       React.createElement(
-        "p",
-        { className: "text-sm text-gray-600 mt-1" },
+        "div",
+        { className: "text-gray-600 mt-1" },
         [team.category, team.clubName].filter(Boolean).join(" • "),
-      ),
-      React.createElement(
-        "p",
-        { className: "text-sm text-gray-600 mt-3" },
-        `Počet členov: ${team.members.length}`,
       ),
     ),
     React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: onOpen,
-        className:
-          "mt-4 px-4 py-2 rounded-full bg-green-700 text-white text-sm font-semibold hover:bg-green-800 focus:outline-none focus:ring-2 focus:ring-green-700 self-start",
-        "aria-label": `Zobraziť detail tímu ${team.teamName}`,
-      },
-      "Detaily tímu",
+      "td",
+      { className: cellClass },
+      realizationMembers.length > 0
+        ? React.createElement(
+            "div",
+            { className: "space-y-1" },
+            realizationMembers.map((member, index) =>
+              React.createElement(
+                "div",
+                { key: `${member.type}-${index}` },
+                `${member.firstName || "-"} ${member.lastName || "-"}`,
+              ),
+            ),
+          )
+        : React.createElement(
+            "span",
+            { className: "text-gray-500" },
+            "Žiadni členovia realizačného tímu",
+          ),
+    ),
+    React.createElement(
+      "td",
+      { className: `${cellClass} text-right` },
+      React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: onOpen,
+          className:
+            "px-3 py-1.5 rounded-full bg-green-700 text-white text-xs font-semibold hover:bg-green-800 focus:outline-none focus:ring-2 focus:ring-green-700",
+          "aria-label": `Zobraziť detail tímu ${team.teamName}`,
+        },
+        "Detaily tímu",
+      ),
     ),
   );
+};
+
+const TeamList = ({ teams, onOpenTeam }) => {
+  const cellClass = isMobile
+    ? "px-2 py-2 text-xs"
+    : "px-4 py-3 text-sm";
+  return React.createElement(
+    "div",
+    { className: "bg-white rounded-lg shadow-md overflow-x-auto" },
+    React.createElement(
+      "table",
+      { className: "min-w-full divide-y divide-gray-200" },
+      React.createElement(
+        "thead",
+        { className: "bg-gray-50" },
+        React.createElement(
+          "tr",
+          null,
+          ["Tím", "Realizačný tím", "Detail"].map((header) =>
+            React.createElement(
+              "th",
+              {
+                key: header,
+                className: `${cellClass} text-left font-semibold text-gray-600`,
+              },
+              header,
+            ),
+          ),
+        ),
+      ),
+      React.createElement(
+        "tbody",
+        { className: "divide-y divide-gray-200" },
+        teams.map((team) =>
+          React.createElement(TeamRow, {
+            key: team.key,
+            team,
+            onOpen: () => onOpenTeam(team),
+          }),
+        ),
+      ),
+    ),
+  );
+};
 
 const TeamsInHostelApp = ({ userProfileData }) => {
   const db = window.db;
@@ -481,21 +553,10 @@ const TeamsInHostelApp = ({ userProfileData }) => {
             { className: "bg-white rounded-lg shadow-md p-6 text-gray-600" },
             "V tejto ubytovni zatiaľ nie sú priradené žiadne tímy.",
           )
-        : React.createElement(
-            "div",
-            {
-              className: isMobile
-                ? "grid grid-cols-1 gap-3"
-                : "grid grid-cols-1 md:grid-cols-2 gap-4",
-            },
-            teams.map((team) =>
-              React.createElement(TeamCard, {
-                key: team.key,
-                team,
-                onOpen: () => setSelectedTeamKey(team.key),
-              }),
-            ),
-          ),
+        : React.createElement(TeamList, {
+            teams,
+            onOpenTeam: (team) => setSelectedTeamKey(team.key),
+          }),
     selectedTeam &&
       React.createElement(TeamDetailModal, {
         team: selectedTeam,
