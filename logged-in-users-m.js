@@ -439,7 +439,7 @@ function AssignPlaceModal({ user, onClose, onAssign, accommodation = false }) {
                         "label",
                         {
                           htmlFor: hall.id,
-                          className: `text-gray-700 ${accommodation && selectedHallId === hall.id ? "font-bold" : ""}`,
+                          className: `text-gray-700 ${accommodation && (selectedHallId === hall.id || user.accommodationId === hall.id) ? "font-bold" : ""}`,
                         },
                         hall.name,
                       ),
