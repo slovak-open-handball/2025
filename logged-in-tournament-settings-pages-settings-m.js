@@ -636,19 +636,6 @@ function PagesSettings({
           "button",
           {
             type: "button",
-            onClick: () => setActiveGroup("private"),
-            className: `px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg text-xs sm:text-base font-medium transition-colors touch-manipulation ${
-              activeGroup === "private"
-                ? "bg-blue-500 text-white"
-                : "bg-gray-200 text-gray-700 hover:bg-gray-300 active:bg-gray-400"
-            }`,
-          },
-          "Súkromné stránky",
-        ),
-        React.createElement(
-          "button",
-          {
-            type: "button",
             onClick: () => setActiveGroup("public"),
             className: `px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg text-xs sm:text-base font-medium transition-colors touch-manipulation ${
               activeGroup === "public"
@@ -657,6 +644,19 @@ function PagesSettings({
             }`,
           },
           "Verejné stránky",
+        ),
+        React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => setActiveGroup("private"),
+            className: `px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg text-xs sm:text-base font-medium transition-colors touch-manipulation ${
+              activeGroup === "private"
+                ? "bg-blue-500 text-white"
+                : "bg-gray-200 text-gray-700 hover:bg-gray-300 active:bg-gray-400"
+            }`,
+          },
+          "Súkromné stránky",
         ),
       ),
     ),
