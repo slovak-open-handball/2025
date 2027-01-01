@@ -1913,7 +1913,7 @@ function TeamDetailsContent({
                       checked: hasAccommodation,
                       onChange: (e) =>
                         handleAccommodationToggle(member, e.target.checked),
-                      className: "form-checkbox h-4 w-4 text-blue-600",
+                      className: "form-checkbox h-4 w-4 text-blue-600 block mx-auto",
                       title: hasAccommodation
                         ? `Odstrániť ubytovanie (aktuálne: ${accommodationStatus})`
                         : `Priradiť tímové ubytovanie (${team.accommodation.type})`,
