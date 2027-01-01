@@ -290,7 +290,10 @@ const TeamDetailModal = ({
       ),
       React.createElement(
         "div",
-        { className: "min-h-0 overflow-auto p-4" },
+        {
+          className:
+            "w-full min-w-0 min-h-0 overflow-x-auto overflow-y-auto p-4",
+        },
         React.createElement(
           "div",
           { className: "flex justify-end mb-3" },
