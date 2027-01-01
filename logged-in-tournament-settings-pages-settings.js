@@ -32,7 +32,7 @@ function PagesSettings({
   const [accommodationTypes, setAccommodationTypes] = useState([]);
   const [globalIsPublic, setGlobalIsPublic] = useState(false);
   const [isUpdatingPublic, setIsUpdatingPublic] = useState(false);
-  const [activeGroup, setActiveGroup] = useState("private");
+  const [activeGroup, setActiveGroup] = useState("public");
   const registrationLimitOriginalValues = React.useRef({});
   const PAGE_DEFINITIONS = [
     {
