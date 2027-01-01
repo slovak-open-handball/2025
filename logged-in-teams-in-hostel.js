@@ -340,7 +340,7 @@ const TeamRow = ({ team, onOpen }) => {
             "px-3 py-1.5 rounded-full bg-green-700 text-white text-xs font-semibold hover:bg-green-800 focus:outline-none focus:ring-2 focus:ring-green-700",
           "aria-label": `Zobraziť detail tímu ${team.teamName}`,
         },
-        "Detaily tímu",
+        "Detail tímu",
       ),
     ),
   );
